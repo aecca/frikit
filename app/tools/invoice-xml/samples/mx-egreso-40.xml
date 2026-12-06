@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sat.gob.mx/cfd/4 http://www.sat.gob.mx/sitio_internet/cfd/4/cfdv40.xsd" Version="4.0" Serie="NC" Folio="214" Fecha="2026-11-27T09:15:00" Sello="ZmFrZSBzZWxsbyBwYXJhIHVuYSBub3RhIGRlIGNyw6lkaXRvIGRlIHBydWViYS4=" FormaPago="03" NoCertificado="00001000000712345678" Certificado="ZmFrZSBjZXJ0aWZpY2Fkbw==" SubTotal="500.00" Moneda="MXN" Total="580.00" TipoDeComprobante="E" Exportacion="01" MetodoPago="PUE" LugarExpedicion="64000">
+  <cfdi:CfdiRelacionados TipoRelacion="01">
+    <cfdi:CfdiRelacionado UUID="1701AF73-E4B7-424C-B62A-78E761A8BDD1"/>
+  </cfdi:CfdiRelacionados>
+  <cfdi:Emisor Rfc="CVM210315KA7" Nombre="COMERCIALIZADORA VALLE MEXICANO" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="SOAJ850412ABA" Nombre="JUAN SOTO ARELLANO" DomicilioFiscalReceptor="06700" RegimenFiscalReceptor="612" UsoCFDI="G02"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT" Descripcion="Bonificación por pronto pago" ValorUnitario="500.00" Importe="500.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="500.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="80.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="80.00">
+    <cfdi:Traslados>
+      <cfdi:Traslado Base="500.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="80.00"/>
+    </cfdi:Traslados>
+  </cfdi:Impuestos>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" xsi:schemaLocation="http://www.sat.gob.mx/TimbreFiscalDigital http://www.sat.gob.mx/sitio_internet/cfd/TimbreFiscalDigital/TimbreFiscalDigitalv11.xsd" Version="1.1" UUID="51B09343-428C-431D-A778-3C117C54BE7E" FechaTimbrado="2026-11-27T09:15:42" RfcProvCertif="FCE200101ABA" SelloCFD="ZmFrZSBzZWxsbyBwYXJhIHVuYSBub3RhIGRlIGNyw6lkaXRvIGRlIHBydWViYS4=" NoCertificadoSAT="00001000000709876543" SelloSAT="ZmFrZSBzZWxsbyBkZWwgU0FUIHBhcmEgdW4gZWplbXBsbyBkZSBwcnVlYmEu"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

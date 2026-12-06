@@ -1,0 +1,207 @@
+import { degrees } from "pdf-lib";
+import { baseName } from "~/lib/files";
+import type { Box, Point, Size } from "~/lib/geometry";
+import { clamp } from "~/lib/math";
+import type { Lang } from "~/lib/paths";
+import { loadPdf, normalizeRotation, pageFrame, shownSize } from "~/lib/pdf-edit";
+
+export type Placement = { x: number; y: number; width: number };
+export type Ink = { pixels: Uint8ClampedArray<ArrayBuffer>; width: number; height: number };
+
+export const smallestWidth = 0.08;
+const startWidth = 0.3;
+const sideMargin = 0.08;
+const bottomMargin = 0.1;
+const lowestContrast = 40;
+const busiestInk = 0.35;
+
+const suffixes: Record<Lang, string> = { es: "-firmado", pt: "-assinado", en: "-signed" };
+
+export function signedName(fileName: string, lang: Lang) {
+  return `${baseName(fileName)}${suffixes[lang]}.pdf`;
+}
+
+export function heightRatio(signature: Size, page: Size) {
+  return (signature.height / signature.width) * (page.width / page.height);
+}
+
+export function fitPlacement(placement: Placement, signature: Size, page: Size): Placement {
+  const ratio = heightRatio(signature, page);
+  const width = clamp(placement.width, Math.min(smallestWidth, 1 / ratio), Math.min(1, 1 / ratio));
+  return { width, x: clamp(placement.x, 0, 1 - width), y: clamp(placement.y, 0, 1 - width * ratio) };
+}
+
+export function startPlacement(signature: Size, page: Size): Placement {
+  const height = startWidth * heightRatio(signature, page);
+  return fitPlacement({ width: startWidth, x: 1 - sideMargin - startWidth, y: 1 - bottomMargin - height }, signature, page);
+}
+
+export function resizePlacement(placement: Placement, width: number, signature: Size, page: Size) {
+  return fitPlacement({ ...placement, width }, signature, page);
+}
+
+export function toUserSpace(box: Box, turn: number, point: Point): Point {
+  if (turn === 90) return { x: box.x + box.width - point.y, y: box.y + point.x };
+  if (turn === 180) return { x: box.x + box.width - point.x, y: box.y + box.height - point.y };
+  if (turn === 270) return { x: box.x + point.y, y: box.y + box.height - point.x };
+  return { x: box.x + point.x, y: box.y + point.y };
+}
+
+export async function signPdf(source: Uint8Array, pageIndex: number, placement: Placement, png: Uint8Array) {
+  const document = await loadPdf(source);
+  const image = await document.embedPng(png);
+  const page = document.getPage(pageIndex);
+  const { box, angle } = pageFrame(page);
+  const turn = normalizeRotation(angle);
+  const shown = shownSize(box, turn);
+  const width = placement.width * shown.width;
+  const height = (width * image.height) / image.width;
+  const corner = toUserSpace(box, turn, { x: placement.x * shown.width, y: (1 - placement.y) * shown.height - height });
+  page.drawImage(image, { x: corner.x, y: corner.y, width, height, rotate: degrees(turn) });
+  return document.save();
+}
+
+function otsu(histogram: Uint32Array, total: number) {
+  let sum = 0;
+  for (let level = 0; level < 256; level += 1) sum += level * histogram[level];
+  let below = 0;
+  let belowSum = 0;
+  let best = 0;
+  let threshold = 128;
+  for (let level = 0; level < 256; level += 1) {
+    below += histogram[level];
+    if (below === 0 || below === total) continue;
+    belowSum += level * histogram[level];
+    const above = total - below;
+    const difference = belowSum / below - (sum - belowSum) / above;
+    const spread = below * above * difference * difference;
+    if (spread > best) {
+      best = spread;
+      threshold = level + 1;
+    }
+  }
+  return threshold;
+}
+
+function clearBorders(alpha: Float32Array, width: number, height: number) {
+  const queue = new Int32Array(width * height);
+  let end = 0;
+  const visit = (index: number) => {
+    if (alpha[index] > 0) {
+      alpha[index] = 0;
+      queue[end] = index;
+      end += 1;
+    }
+  };
+  for (let x = 0; x < width; x += 1) {
+    visit(x);
+    visit((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y += 1) {
+    visit(y * width);
+    visit(y * width + width - 1);
+  }
+  for (let start = 0; start < end; start += 1) {
+    const index = queue[start];
+    const x = index % width;
+    if (x > 0) visit(index - 1);
+    if (x < width - 1) visit(index + 1);
+    if (index >= width) visit(index - width);
+    if (index < width * (height - 1)) visit(index + width);
+  }
+}
+
+function inkSpan(counts: Uint32Array, least: number) {
+  let first = 0;
+  while (first < counts.length && counts[first] < least) first += 1;
+  let last = counts.length - 1;
+  while (last > first && counts[last] < least) last -= 1;
+  return first < counts.length ? { first, last } : null;
+}
+
+export function inkFromPhoto(pixels: Uint8ClampedArray, width: number, height: number): Ink | null {
+  const total = width * height;
+  const light = new Uint8Array(total);
+  const histogram = new Uint32Array(256);
+  for (let index = 0; index < total; index += 1) {
+    const at = index * 4;
+    const level = Math.round(0.2126 * pixels[at] + 0.7152 * pixels[at + 1] + 0.0722 * pixels[at + 2]);
+    light[index] = level;
+    histogram[level] += 1;
+  }
+  const threshold = otsu(histogram, total);
+  const alpha = new Float32Array(total);
+  let paperCount = 0;
+  let paperSum = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (light[index] < threshold) {
+      alpha[index] = 1;
+    } else {
+      paperCount += 1;
+      paperSum += light[index];
+    }
+  }
+  clearBorders(alpha, width, height);
+  let inkCount = 0;
+  let inkSum = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (alpha[index] === 0) continue;
+    inkCount += 1;
+    inkSum += light[index];
+  }
+  if (inkCount === 0 || paperCount === 0 || inkCount > total * busiestInk) return null;
+  const inkLevel = inkSum / inkCount;
+  if (paperSum / paperCount - inkLevel < lowestContrast) return null;
+  const ramp = Math.max(1, (threshold - inkLevel) * 0.8);
+  for (let index = 0; index < total; index += 1) {
+    if (alpha[index] > 0) alpha[index] = Math.min(1, (threshold - light[index]) / ramp);
+  }
+  const rows = new Uint32Array(height);
+  const columns = new Uint32Array(width);
+  const color = [0, 0, 0];
+  let solid = 0;
+  for (let index = 0; index < total; index += 1) {
+    if (alpha[index] < 0.5) continue;
+    rows[Math.floor(index / width)] += 1;
+    columns[index % width] += 1;
+    if (alpha[index] < 1) continue;
+    solid += 1;
+    for (let channel = 0; channel < 3; channel += 1) color[channel] += pixels[index * 4 + channel];
+  }
+  if (solid === 0) return null;
+  const across = inkSpan(columns, Math.max(1, Math.round(height * 0.002)));
+  const down = inkSpan(rows, Math.max(1, Math.round(width * 0.002)));
+  if (!across || !down) return null;
+  const margin = Math.round(Math.max(width, height) * 0.01);
+  const left = Math.max(0, across.first - margin);
+  const top = Math.max(0, down.first - margin);
+  const cropWidth = Math.min(width, across.last + margin + 1) - left;
+  const cropHeight = Math.min(height, down.last + margin + 1) - top;
+  const ink = color.map((sum) => Math.round(sum / solid));
+  const output = new Uint8ClampedArray(cropWidth * cropHeight * 4);
+  for (let y = 0; y < cropHeight; y += 1) {
+    for (let x = 0; x < cropWidth; x += 1) {
+      const source = (top + y) * width + left + x;
+      const at = (y * cropWidth + x) * 4;
+      output[at] = ink[0];
+      output[at + 1] = ink[1];
+      output[at + 2] = ink[2];
+      output[at + 3] = Math.round(alpha[source] * 255);
+    }
+  }
+  return { pixels: output, width: cropWidth, height: cropHeight };
+}
+
+export function smoothPath(points: Point[]) {
+  if (points.length === 0) return "";
+  const [first] = points;
+  if (points.length === 1) return `M${first.x} ${first.y}L${first.x + 0.01} ${first.y}`;
+  let path = `M${first.x} ${first.y}`;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const point = points[index];
+    const next = points[index + 1];
+    path += `Q${point.x} ${point.y} ${(point.x + next.x) / 2} ${(point.y + next.y) / 2}`;
+  }
+  const last = points[points.length - 1];
+  return `${path}L${last.x} ${last.y}`;
+}

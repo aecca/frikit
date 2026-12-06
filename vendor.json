@@ -1,0 +1,130 @@
+{
+  "partSize": 20971520,
+  "sources": [
+    {
+      "id": "onnxruntime-web@1.31.1",
+      "npm": "onnxruntime-web",
+      "folder": "dist",
+      "files": [
+        "ort-wasm-simd-threaded.wasm",
+        "ort-wasm-simd-threaded.mjs",
+        "ort-wasm-simd-threaded.asyncify.wasm",
+        "ort-wasm-simd-threaded.asyncify.mjs"
+      ]
+    },
+    {
+      "id": "isnet-general-use-int8@71eff23",
+      "url": "https://huggingface.co/xrds/isnet-general-onnx-int8/resolve/71eff2372ec9c8edbc6ca637ded591423d23b65a/onnx/",
+      "license": "Apache-2.0 (DIS, xuebinqin/DIS)",
+      "files": [
+        {
+          "name": "model_quantized.onnx",
+          "size": 44229662,
+          "sha256": "3b21a6706dc8d6e4ba9f5b31ebc6940f6c785b58862e27bb25daa9dd4424b87f"
+        }
+      ]
+    },
+    {
+      "id": "ppocr-v6-tiny-det@2ba1506",
+      "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/2ba1506c0380b8f0b03dd142459aac66d4421f6c/",
+      "license": "Apache-2.0 (PaddleOCR)",
+      "files": [
+        {
+          "name": "inference.onnx",
+          "size": 1780590,
+          "sha256": "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"
+        }
+      ]
+    },
+    {
+      "id": "ppocr-v5-latin-rec@89d3a50",
+      "url": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/resolve/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f/",
+      "license": "Apache-2.0 (PaddleOCR)",
+      "files": [
+        {
+          "name": "inference.onnx",
+          "size": 8042023,
+          "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498"
+        },
+        {
+          "name": "inference.yml",
+          "size": 6817,
+          "sha256": "0bbe984570f597af3638e50bdf2e8276f3ab26a61966096538b3b0d1849f5c84"
+        }
+      ]
+    },
+    {
+      "id": "whisper-base-timestamped@608c49e",
+      "url": "https://huggingface.co/onnx-community/whisper-base_timestamped/resolve/608c49e61301901684bc36cac8f74b95ff6b5a8e/",
+      "license": "Apache-2.0 (openai/whisper-base)",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 2243,
+          "sha256": "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b"
+        },
+        {
+          "name": "generation_config.json",
+          "size": 3832,
+          "sha256": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0"
+        },
+        {
+          "name": "preprocessor_config.json",
+          "size": 339,
+          "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 2480466,
+          "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size": 282682,
+          "sha256": "2e036e4dbacfdeb7242c7d4ec4149f4a16e86026048f94d1637e3a8ee9c6a573"
+        }
+      ]
+    },
+    {
+      "id": "whisper-base-timestamped-onnx@608c49e",
+      "url": "https://huggingface.co/onnx-community/whisper-base_timestamped/resolve/608c49e61301901684bc36cac8f74b95ff6b5a8e/onnx/",
+      "license": "Apache-2.0 (openai/whisper-base)",
+      "files": [
+        {
+          "name": "encoder_model_quantized.onnx",
+          "size": 23159167,
+          "sha256": "2714484ebe1bae7c1646e8eadb768bb9d415cf11763466d21f23039a29c62e6f"
+        },
+        {
+          "name": "decoder_model_merged_quantized.onnx",
+          "size": 53712708,
+          "sha256": "cf9a8d5bcddc0917a0078135b484cedcaf44f28909cd91910abd29dced9171db"
+        }
+      ]
+    },
+    {
+      "id": "swin2sr-lightweight-x2-64@92a21ac",
+      "url": "https://huggingface.co/Xenova/swin2SR-lightweight-x2-64/resolve/92a21aca5713f20faf9a87590cdfbdce2e34112c/onnx/",
+      "license": "Apache-2.0 (caidas/swin2SR-lightweight-x2-64)",
+      "files": [
+        {
+          "name": "model.onnx",
+          "size": 8078888,
+          "sha256": "c2abbfe0cc8e685b5e11964970f8ebe3d24072e904fd5545a30ac31ec1e110db"
+        }
+      ]
+    },
+    {
+      "id": "swin2sr-compressed-sr-x4-48@7d3f224",
+      "url": "https://huggingface.co/Xenova/swin2SR-compressed-sr-x4-48/resolve/7d3f2242026e00cbd998056c2a11e200fce198a7/onnx/",
+      "license": "Apache-2.0 (caidas/swin2SR-compressed-sr-x4-48)",
+      "files": [
+        {
+          "name": "model.onnx",
+          "size": 55046351,
+          "sha256": "2038700d530bb756a29552d7c8ddbd4a8f734df6cc43162ed543360a7aeb02f7"
+        }
+      ]
+    }
+  ]
+}

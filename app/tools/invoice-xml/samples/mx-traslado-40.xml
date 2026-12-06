@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sat.gob.mx/cfd/4 http://www.sat.gob.mx/sitio_internet/cfd/4/cfdv40.xsd" Version="4.0" Serie="T" Folio="45" Fecha="2026-11-21T07:50:00" Sello="ZmFrZSBzZWxsbyBwYXJhIHVuIHRyYXNsYWRvIGRlIHBydWViYS4=" NoCertificado="00001000000712345678" Certificado="ZmFrZSBjZXJ0aWZpY2Fkbw==" SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="T" Exportacion="01" LugarExpedicion="64000">
+  <cfdi:Emisor Rfc="CVM210315KA7" Nombre="COMERCIALIZADORA VALLE MEXICANO" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="CVM210315KA7" Nombre="COMERCIALIZADORA VALLE MEXICANO" DomicilioFiscalReceptor="64000" RegimenFiscalReceptor="601" UsoCFDI="S01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="43211503" NoIdentificacion="LAP-14-512" Cantidad="25" ClaveUnidad="H87" Unidad="Pieza" Descripcion="Computadora portátil de 14 pulgadas, 16 GB de RAM y 512 GB de almacenamiento" ValorUnitario="0" Importe="0" ObjetoImp="01"/>
+    <cfdi:Concepto ClaveProdServ="43211708" NoIdentificacion="MOU-INL" Cantidad="60" ClaveUnidad="H87" Unidad="Pieza" Descripcion="Mouse inalámbrico &amp; receptor USB" ValorUnitario="0" Importe="0" ObjetoImp="01"/>
+  </cfdi:Conceptos>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" xsi:schemaLocation="http://www.sat.gob.mx/TimbreFiscalDigital http://www.sat.gob.mx/sitio_internet/cfd/TimbreFiscalDigital/TimbreFiscalDigitalv11.xsd" Version="1.1" UUID="05A91F5A-E8A6-4994-9253-ABFCB73444ED" FechaTimbrado="2026-11-21T07:50:31" RfcProvCertif="FCE200101ABA" SelloCFD="ZmFrZSBzZWxsbyBwYXJhIHVuIHRyYXNsYWRvIGRlIHBydWViYS4=" NoCertificadoSAT="00001000000709876543" SelloSAT="ZmFrZSBzZWxsbyBkZWwgU0FUIHBhcmEgdW4gZWplbXBsbyBkZSBwcnVlYmEu"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sat.gob.mx/cfd/4 http://www.sat.gob.mx/sitio_internet/cfd/4/cfdv40.xsd http://www.sat.gob.mx/Pagos20 http://www.sat.gob.mx/sitio_internet/cfd/Pagos/Pagos20.xsd" Version="4.0" Serie="P" Folio="88" Fecha="2026-12-01T17:20:00" Sello="ZmFrZSBzZWxsbyBwYXJhIHVuIHBhZ28gZGUgcHJ1ZWJhLg==" NoCertificado="00001000000712345678" Certificado="ZmFrZSBjZXJ0aWZpY2Fkbw==" SubTotal="0" Moneda="XXX" Total="0" TipoDeComprobante="P" Exportacion="01" LugarExpedicion="64000">
+  <cfdi:Emisor Rfc="CVM210315KA7" Nombre="COMERCIALIZADORA VALLE MEXICANO" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="PSF190722QXA" Nombre="PAPELERIA Y SUMINISTROS DEL FRESNO" DomicilioFiscalReceptor="44100" RegimenFiscalReceptor="601" UsoCFDI="CP01"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="84111506" Cantidad="1" ClaveUnidad="ACT" Descripcion="Pago" ValorUnitario="0" Importe="0" ObjetoImp="01"/>
+  </cfdi:Conceptos>
+  <cfdi:Complemento>
+    <pago20:Pagos Version="2.0">
+      <pago20:Totales TotalTrasladosBaseIVA16="7000.00" TotalTrasladosImpuestoIVA16="1120.00" MontoTotalPagos="8120.00"/>
+      <pago20:Pago FechaPago="2026-11-30T12:00:00" FormaDePagoP="03" MonedaP="MXN" TipoCambioP="1" Monto="8120.00" NumOperacion="SPEI 0778812">
+        <pago20:DoctoRelacionado IdDocumento="66900451-DE90-4B9E-B26A-2E5B07E0E9EE" Serie="A" Folio="1590" MonedaDR="MXN" EquivalenciaDR="1" NumParcialidad="2" ImpSaldoAnt="11600.00" ImpPagado="5800.00" ImpSaldoInsoluto="5800.00" ObjetoImpDR="02">
+          <pago20:ImpuestosDR>
+            <pago20:TrasladosDR>
+              <pago20:TrasladoDR BaseDR="5000.00" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="800.00"/>
+            </pago20:TrasladosDR>
+          </pago20:ImpuestosDR>
+        </pago20:DoctoRelacionado>
+        <pago20:DoctoRelacionado IdDocumento="2C673F0E-96FB-425A-A156-5E8EA467A2FC" Serie="A" Folio="1602" MonedaDR="MXN" EquivalenciaDR="1" NumParcialidad="1" ImpSaldoAnt="2320.00" ImpPagado="2320.00" ImpSaldoInsoluto="0.00" ObjetoImpDR="02">
+          <pago20:ImpuestosDR>
+            <pago20:TrasladosDR>
+              <pago20:TrasladoDR BaseDR="2000.00" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="320.00"/>
+            </pago20:TrasladosDR>
+          </pago20:ImpuestosDR>
+        </pago20:DoctoRelacionado>
+        <pago20:ImpuestosP>
+          <pago20:TrasladosP>
+            <pago20:TrasladoP BaseP="7000.00" ImpuestoP="002" TipoFactorP="Tasa" TasaOCuotaP="0.160000" ImporteP="1120.00"/>
+          </pago20:TrasladosP>
+        </pago20:ImpuestosP>
+      </pago20:Pago>
+    </pago20:Pagos>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" xsi:schemaLocation="http://www.sat.gob.mx/TimbreFiscalDigital http://www.sat.gob.mx/sitio_internet/cfd/TimbreFiscalDigital/TimbreFiscalDigitalv11.xsd" Version="1.1" UUID="7F49C1E8-3C6D-4373-83A2-602C3D68680A" FechaTimbrado="2026-12-01T17:20:44" RfcProvCertif="FCE200101ABA" SelloCFD="ZmFrZSBzZWxsbyBwYXJhIHVuIHBhZ28gZGUgcHJ1ZWJhLg==" NoCertificadoSAT="00001000000709876543" SelloSAT="ZmFrZSBzZWxsbyBkZWwgU0FUIHBhcmEgdW4gZWplbXBsbyBkZSBwcnVlYmEu"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>
