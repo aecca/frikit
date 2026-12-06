@@ -6,7 +6,7 @@ import { Sidebar } from "~/components/sidebar";
 import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
-import { byLang, creditsPath, homePath, type Lang } from "~/lib/paths";
+import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
 import { findTool, toolAlternates } from "~/lib/registry";
 
 const ToolPalette = lazy(() => import("~/components/tool-palette"));
@@ -33,8 +33,15 @@ function Frame({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const current = findTool(lang, useParams().slug);
+  const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
   const atHome = pathname === homePath(lang);
-  const alternates = current ? toolAlternates(current) : pathname === creditsPath(lang) ? byLang(creditsPath) : byLang(homePath);
+  const alternates = current
+    ? toolAlternates(current)
+    : currentCategory
+      ? categoryAlternates(currentCategory)
+      : pathname === creditsPath(lang)
+        ? byLang(creditsPath)
+        : byLang(homePath);
   const [files, setFiles] = useState<File[]>([]);
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -88,6 +95,7 @@ function Frame({ children }: { children: ReactNode }) {
         </header>
         <Sidebar
           current={current}
+          currentCategory={currentCategory}
           atHome={atHome}
           alternates={alternates}
           open={menu}

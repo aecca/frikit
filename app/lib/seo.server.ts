@@ -1,26 +1,47 @@
 import type { MetaDescriptor } from "react-router";
 import { allMessages } from "~/i18n/all.server";
-import { langs, type Lang, type Localized } from "./paths";
+import { htmlLang, langs, type Lang, type Localized } from "./paths";
+import type { Category } from "./types";
 
 export const siteUrl = "https://frikit.app";
 
 const ogLocale: Record<Lang, string> = { es: "es_419", pt: "pt_BR", en: "en_US" };
+
+const appCategory: Record<Category, string> = {
+  pdf: "UtilitiesApplication",
+  images: "MultimediaApplication",
+  media: "MultimediaApplication",
+  text: "UtilitiesApplication",
+  calculators: "UtilitiesApplication",
+  documents: "BusinessApplication",
+  generators: "UtilitiesApplication",
+  dev: "DeveloperApplication",
+};
+
+type JsonLd = Record<string, unknown>;
 
 export function pageMeta({
   lang,
   title,
   description,
   alternates,
+  robots = "index, follow, max-image-preview:large",
+  jsonLd,
 }: {
   lang: Lang;
   title: string;
   description: string;
   alternates: Localized<string>;
+  robots?: string;
+  jsonLd?: JsonLd[];
 }): MetaDescriptor[] {
   const url = siteUrl + alternates[lang];
+  const image = `${siteUrl}/og/${lang}.png`;
+  const imageAlt = `frikit: ${allMessages[lang].app.homeTitle.toLowerCase()}`;
   return [
     { title },
     { name: "description", content: description },
+    { name: "robots", content: robots },
     { tagName: "link", rel: "canonical", href: url },
     ...langs.map((other) => ({ tagName: "link", rel: "alternate", hrefLang: other, href: siteUrl + alternates[other] })),
     { tagName: "link", rel: "alternate", hrefLang: "x-default", href: siteUrl + alternates.es },
@@ -30,10 +51,153 @@ export function pageMeta({
     { property: "og:description", content: description },
     { property: "og:url", content: url },
     { property: "og:locale", content: ogLocale[lang] },
-    { property: "og:image", content: `${siteUrl}/og/${lang}.png` },
+    ...langs
+      .filter((other) => other !== lang)
+      .map((other) => ({ property: "og:locale:alternate", content: ogLocale[other] })),
+    { property: "og:image", content: image },
     { property: "og:image:width", content: "1200" },
     { property: "og:image:height", content: "630" },
-    { property: "og:image:alt", content: `frikit: ${allMessages[lang].app.homeTitle.toLowerCase()}` },
+    { property: "og:image:alt", content: imageAlt },
     { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:title", content: title },
+    { name: "twitter:description", content: description },
+    { name: "twitter:image", content: image },
+    { name: "twitter:image:alt", content: imageAlt },
+    ...(jsonLd ?? []).map((schema) => ({ "script:ld+json": schema })),
+  ];
+}
+
+export function breadcrumbJsonLd(items: { name: string; path: string }[]): JsonLd {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: siteUrl + item.path,
+    })),
+  };
+}
+
+export function websiteJsonLd({
+  lang,
+  path,
+  description,
+  categories,
+}: {
+  lang: Lang;
+  path: string;
+  description: string;
+  categories: { name: string; path: string }[];
+}): JsonLd[] {
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: "frikit",
+      url: siteUrl + path,
+      inLanguage: htmlLang[lang],
+      description,
+      license: "https://www.gnu.org/licenses/agpl-3.0.html",
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      itemListElement: categories.map((category, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: category.name,
+        url: siteUrl + category.path,
+      })),
+    },
+  ];
+}
+
+export function categoryJsonLd({
+  lang,
+  name,
+  description,
+  path,
+  homeName,
+  homeUrlPath,
+  tools,
+}: {
+  lang: Lang;
+  name: string;
+  description: string;
+  path: string;
+  homeName: string;
+  homeUrlPath: string;
+  tools: { name: string; path: string; description: string }[];
+}): JsonLd[] {
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name,
+      url: siteUrl + path,
+      description,
+      inLanguage: htmlLang[lang],
+      mainEntity: {
+        "@type": "ItemList",
+        itemListElement: tools.map((tool, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          name: tool.name,
+          description: tool.description,
+          url: siteUrl + tool.path,
+        })),
+      },
+    },
+    breadcrumbJsonLd([
+      { name: homeName, path: homeUrlPath },
+      { name, path },
+    ]),
+  ];
+}
+
+export function toolJsonLd({
+  lang,
+  name,
+  description,
+  path,
+  category,
+  categoryName,
+  categoryUrlPath,
+  homeName,
+  homeUrlPath,
+  keywords,
+}: {
+  lang: Lang;
+  name: string;
+  description: string;
+  path: string;
+  category: Category;
+  categoryName: string;
+  categoryUrlPath: string;
+  homeName: string;
+  homeUrlPath: string;
+  keywords: string[];
+}): JsonLd[] {
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name,
+      url: siteUrl + path,
+      description,
+      inLanguage: htmlLang[lang],
+      applicationCategory: appCategory[category],
+      operatingSystem: "Any",
+      isAccessibleForFree: true,
+      keywords: keywords.join(", "),
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    },
+    breadcrumbJsonLd([
+      { name: homeName, path: homeUrlPath },
+      { name: categoryName, path: categoryUrlPath },
+      { name, path },
+    ]),
   ];
 }

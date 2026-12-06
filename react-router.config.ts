@@ -1,6 +1,7 @@
 import type { Config } from "@react-router/dev/config";
 import { tools } from "./app/lib/registry.ts";
-import { creditsPath, homePath, langs, localPath, toolPath } from "./app/lib/paths.ts";
+import { categoryPath, creditsPath, homePath, langs, localPath, toolPath } from "./app/lib/paths.ts";
+import { categories } from "./app/lib/types.ts";
 
 export default {
   ssr: false,
@@ -8,6 +9,7 @@ export default {
     ...langs.flatMap((lang) => [
       homePath(lang),
       creditsPath(lang),
+      ...categories.map((category) => categoryPath(lang, category)),
       ...tools.map((tool) => toolPath(lang, tool.slug[lang])),
     ]),
     ...langs.map((lang) => localPath(lang, "manifest.webmanifest")),

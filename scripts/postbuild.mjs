@@ -54,6 +54,7 @@ for (const file of files.filter((file) => file.endsWith("index.html"))) {
 }
 entries.sort((a, b) => a.canonical.localeCompare(b.canonical));
 
+const lastmod = new Date().toISOString().slice(0, 10);
 const sitemap = [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
@@ -61,6 +62,7 @@ const sitemap = [
     [
       "  <url>",
       `    <loc>${canonical}</loc>`,
+      `    <lastmod>${lastmod}</lastmod>`,
       ...alternates.map(({ lang, href }) => `    <xhtml:link rel="alternate" hreflang="${lang}" href="${href}"/>`),
       "  </url>",
     ].join("\n"),
@@ -70,9 +72,18 @@ const sitemap = [
 ].join("\n");
 await writeFile(join(root, "sitemap.xml"), sitemap);
 
-const manifestFile = files.find((file) => /^\/assets\/manifest-[\w-]+\.js$/.test(urlOf(file)));
+const manifestCandidates = files.filter((file) => /^\/assets\/manifest-[\w-]+\.js$/.test(urlOf(file)));
+let manifestFile;
+let manifestSource = "";
+for (const candidate of manifestCandidates) {
+  const source = await readFile(candidate, "utf8");
+  if (source.includes("window.__reactRouterManifest")) {
+    manifestFile = candidate;
+    manifestSource = source;
+    break;
+  }
+}
 if (!manifestFile) throw new Error("React Router manifest not found in build/client/assets");
-const manifestSource = await readFile(manifestFile, "utf8");
 const manifest = JSON.parse(manifestSource.slice(manifestSource.indexOf("{"), manifestSource.lastIndexOf("}") + 1));
 const routeAssets = new Set([urlOf(manifestFile), manifest.entry.module, ...manifest.entry.imports, ...(manifest.entry.css ?? [])]);
 for (const route of Object.values(manifest.routes)) {

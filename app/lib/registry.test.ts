@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { allMessages } from "~/i18n/all.server";
-import { langs } from "./paths";
+import { categorySlug, langs } from "./paths";
 import { findTool, groups, nextTools, toolOrder, tools } from "./registry";
-import { inputsOf, type ToolInfo } from "./types";
+import { categories, inputsOf, type ToolInfo } from "./types";
 
 const toolModules = import.meta.glob<{ tool: ToolInfo }>("../tools/*/tool.ts", { eager: true });
 const uiModules = Object.keys(import.meta.glob("../tools/*/ui.tsx"));
@@ -18,10 +18,13 @@ describe("registry", () => {
   it("uses clean, unique slugs in every language", () => {
     for (const lang of langs) {
       const slugs = tools.map((tool) => tool.slug[lang]);
+      const catSlugs = categories.map((category) => categorySlug(category, lang));
       expect(new Set(slugs).size).toBe(slugs.length);
+      expect(new Set(catSlugs).size).toBe(catSlugs.length);
       for (const slug of slugs) {
         expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
         expect(langs).not.toContain(slug);
+        expect(catSlugs).not.toContain(slug);
       }
     }
   });

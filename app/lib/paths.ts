@@ -1,3 +1,5 @@
+import type { Category } from "./types";
+
 export const langs = ["es", "pt", "en"] as const;
 
 export type Lang = (typeof langs)[number];
@@ -25,6 +27,44 @@ const creditsSlug: Localized<string> = { es: "creditos", pt: "creditos", en: "cr
 
 export function creditsPath(lang: Lang) {
   return localPath(lang, creditsSlug[lang]);
+}
+
+export const categorySlugs: Record<Category, Localized<string>> = {
+  pdf: { es: "pdf", pt: "pdf", en: "pdf" },
+  images: { es: "imagenes", pt: "imagens", en: "images" },
+  media: { es: "video-y-audio", pt: "video-e-audio", en: "video-and-audio" },
+  text: { es: "texto", pt: "texto", en: "text" },
+  calculators: { es: "calculadoras", pt: "calculadoras", en: "calculators" },
+  documents: { es: "documentos", pt: "documentos", en: "documents" },
+  generators: { es: "generadores", pt: "geradores", en: "generators" },
+  dev: { es: "programacion", pt: "programacao", en: "developer" },
+};
+
+export function categorySlug(category: Category, lang: Lang) {
+  return categorySlugs[category][lang];
+}
+
+export function categoryPath(lang: Lang, category: Category) {
+  return localPath(lang, categorySlugs[category][lang]);
+}
+
+export function categoryAlternates(category: Category): Localized<string> {
+  return byLang((lang) => categoryPath(lang, category));
+}
+
+export function findCategory(lang: Lang, slug: string | undefined): Category | undefined {
+  if (!slug) return undefined;
+  for (const [category, slugs] of Object.entries(categorySlugs) as [Category, Localized<string>][]) {
+    if (slugs[lang] === slug) return category;
+  }
+  return undefined;
+}
+
+export function categoryFromPath(lang: Lang, pathname: string): Category | undefined {
+  const clean = pathname.replace(/\.data$/, "").replace(/\/+$/, "");
+  const parts = clean.split("/").filter(Boolean);
+  const slug = lang === "es" ? (parts.length === 1 ? parts[0] : undefined) : parts.length === 2 ? parts[1] : undefined;
+  return findCategory(lang, slug);
 }
 
 export function toolPath(lang: Lang, slug: string) {

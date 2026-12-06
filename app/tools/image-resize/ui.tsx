@@ -1,8 +1,9 @@
-import { DownloadIcon, XIcon } from "lucide-react";
+import { DownloadIcon, EyeIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -17,6 +18,7 @@ import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { decodeImage } from "~/lib/image";
 import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { maxSide, parsePixels, resizeImage, type Target, targetKey } from "./logic";
 
@@ -67,7 +69,9 @@ function PixelField({
 }
 
 export default function ImageResize({ lang }: { lang: Lang }) {
-  const t = useMessages().tools["image-resize"].ui;
+  const messages = useMessages();
+  const t = messages.tools["image-resize"].ui;
+  const galleryText = messages.components.gallery;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [items, setItems] = useState<Item[]>([]);
@@ -76,6 +80,7 @@ export default function ImageResize({ lang }: { lang: Lang }) {
   const [width, setWidth] = useState("");
   const [height, setHeight] = useState("");
   const [keepRatio, setKeepRatio] = useState(true);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const typedWidth = parsePixels(width, locale);
   const typedHeight = parsePixels(height, locale);
   const target: Target | null =
@@ -144,20 +149,43 @@ export default function ImageResize({ lang }: { lang: Lang }) {
   const after = done.reduce((sum, item) => sum + item.output.resized.blob.size, 0);
   const capped = done.some((item) => item.output.resized.capped);
   const busy = items.some((item) => !item.unreadable && (key === null ? !item.source : item.output?.key !== key));
+  const previewable = items.filter((item) => !item.unreadable && ((item.output?.key === key && item.output.resized) || item.preview !== undefined));
+  const previewIndex = previewId ? previewable.findIndex((item) => item.id === previewId) : -1;
+  const activeItem = previewIndex >= 0 ? previewable[previewIndex] : undefined;
+  const activeResized = activeItem?.output?.key === key ? activeItem.output.resized : undefined;
+  const activeUrl = useObjectUrl(activeResized?.blob ?? null);
+
+  function summaryText(item: Item) {
+    const bytes = formatBytes(item.file.size, locale);
+    if (key === null) return item.source ? `${dimensions(item.source)} · ${bytes}` : bytes;
+    if (item.output?.key !== key || !item.output.resized) return undefined;
+    const resized = item.output.resized;
+    return `${dimensions(resized.from)} → ${dimensions(resized.to)} · ${bytes} → ${formatBytes(resized.blob.size, locale)}`;
+  }
 
   function meta(item: Item) {
-    const bytes = formatBytes(item.file.size, locale);
     if (item.unreadable) return <span className="text-destructive">{t.unreadable}</span>;
-    if (key === null) return item.source ? `${dimensions(item.source)} · ${bytes}` : bytes;
+    if (key === null) return summaryText(item);
     if (item.output?.key !== key) return t.working;
-    const resized = item.output.resized;
-    if (!resized) return <span className="text-destructive">{t.failed}</span>;
-    return `${dimensions(resized.from)} → ${dimensions(resized.to)} · ${bytes} → ${formatBytes(resized.blob.size, locale)}`;
+    if (!item.output.resized) return <span className="text-destructive">{t.failed}</span>;
+    return summaryText(item);
   }
 
   function downloadAll() {
     return saveFiles(done.map((item) => item.output.resized), t.zipName);
   }
+
+  const galleryItems: GalleryItem[] = previewable.map((item) => {
+    const resized = item.output?.key === key ? item.output.resized : undefined;
+    return {
+      id: item.id,
+      title: resized?.name ?? item.file.name,
+      src: item.id === activeItem?.id ? (activeUrl ?? item.preview) : item.preview,
+      thumbnail: item.preview,
+      meta: summaryText(item),
+      onDownload: resized ? () => saveBlob(resized.blob, resized.name) : undefined,
+    };
+  });
 
   if (items.length === 0) return <FileDrop lang={lang} kind="image" multiple onFiles={add} />;
 
@@ -229,8 +257,26 @@ export default function ImageResize({ lang }: { lang: Lang }) {
       <FileList>
         {items.map((item) => {
           const resized = item.output?.key === key ? item.output.resized : undefined;
+          const canPreview = !item.unreadable && (resized !== undefined || item.preview !== undefined);
           return (
-            <FileRow key={item.id} {...thumbnail(item.preview, item.unreadable)} name={item.file.name} meta={meta(item)}>
+            <FileRow
+              key={item.id}
+              {...thumbnail(item.preview, item.unreadable)}
+              previewLabel={`${galleryText.preview}: ${item.file.name}`}
+              onPreview={canPreview ? () => setPreviewId(item.id) : undefined}
+              name={item.file.name}
+              meta={meta(item)}
+            >
+              {canPreview && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`${galleryText.preview}: ${item.file.name}`}
+                  onClick={() => setPreviewId(item.id)}
+                >
+                  <EyeIcon />
+                </Button>
+              )}
               {resized && (
                 <Button
                   variant="ghost"
@@ -248,11 +294,17 @@ export default function ImageResize({ lang }: { lang: Lang }) {
           );
         })}
       </FileList>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button size="lg" disabled={busy || done.length === 0} onClick={downloadAll}>
           <DownloadIcon />
           {done.length > 1 ? t.downloadAll : t.download}
         </Button>
+        {previewable.length > 0 && (
+          <Button variant="outline" size="lg" onClick={() => setPreviewId(previewable[0].id)}>
+            <EyeIcon />
+            {previewable.length > 1 ? galleryText.open : galleryText.preview}
+          </Button>
+        )}
         <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
           {key === null
             ? t.needSize
@@ -268,6 +320,11 @@ export default function ImageResize({ lang }: { lang: Lang }) {
           }
         />
       )}
+      <ImageGallery
+        items={galleryItems}
+        index={previewIndex >= 0 ? previewIndex : null}
+        onIndexChange={(next) => setPreviewId(next === null ? null : (previewable[next]?.id ?? null))}
+      />
     </div>
   );
 }

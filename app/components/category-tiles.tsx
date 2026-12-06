@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
-import { htmlLang } from "~/lib/paths";
+import { categoryPath, htmlLang } from "~/lib/paths";
 import { useNumberLocale } from "~/lib/numbers";
 import { groups, toolById, toolHref } from "~/lib/registry";
 import type { Category, ToolId, ToolInfo } from "~/lib/types";
@@ -179,6 +179,7 @@ function Figure({ label, detail, children }: { label: string; detail: ReactNode;
 }
 
 export function CategoryTiles() {
+  const lang = useLang();
   const messages = useMessages();
   return (
     <div className="grid grid-cols-2 gap-2.5 @2xl/main:grid-cols-3 @5xl/main:grid-cols-4">
@@ -189,7 +190,13 @@ export function CategoryTiles() {
         return (
           <section key={group.category} id={group.category} className="flex scroll-mt-20 flex-col rounded-[14px] border bg-card p-3.5 max-sm:p-3">
             <h3 className="mb-2.5 flex items-baseline justify-between font-semibold">
-              {messages.app.categories[group.category]}
+              <Link
+                to={categoryPath(lang, group.category)}
+                prefetch="intent"
+                className="transition-colors hover:text-brand"
+              >
+                {messages.app.categories[group.category]}
+              </Link>
               <span className="text-[12.5px] font-normal text-muted-foreground tabular-nums">{group.tools.length}</span>
             </h3>
             <div aria-hidden className="relative mb-2.5 grid h-28 place-items-center overflow-hidden rounded-[10px] bg-background max-sm:h-24">

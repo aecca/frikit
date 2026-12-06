@@ -18,13 +18,13 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
-import { homePath, langNames, langs, type Localized } from "~/lib/paths";
-import { groups, toolById, toolHref } from "~/lib/registry";
+import { categoryPath, homePath, langNames, langs, type Localized } from "~/lib/paths";
+import { groups, toolById, toolHref, type ToolGroup } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
 import type { Category, ToolInfo } from "~/lib/types";
 
@@ -50,6 +50,7 @@ function useMac() {
 
 export function Sidebar({
   current,
+  currentCategory,
   atHome,
   alternates,
   open,
@@ -57,6 +58,7 @@ export function Sidebar({
   onSearch,
 }: {
   current?: ToolInfo;
+  currentCategory?: Category;
   atHome: boolean;
   alternates: Localized<string>;
   open: boolean;
@@ -67,7 +69,13 @@ export function Sidebar({
   const messages = useMessages();
   const t = messages.app;
   const mac = useMac();
-  const { starred } = useShelf();
+  const { starred, recent } = useShelf();
+  const activeCategory = current?.category ?? currentCategory;
+  const starredSet = new Set(starred);
+  const recentTools = recent
+    .filter((visit) => !starredSet.has(visit.id))
+    .slice(0, 3)
+    .map((visit) => toolById(visit.id));
 
   return (
     <>
@@ -121,7 +129,7 @@ export function Sidebar({
             <HouseIcon aria-hidden className="size-[18px] text-muted-foreground" />
             {t.nav.home}
           </Link>
-          <p className="px-2.5 pt-5 pb-1.5 text-xs text-muted-foreground">{t.nav.favorites}</p>
+          <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.favorites}</p>
           {starred.length === 0 ? (
             <p className="px-2.5 pb-1 text-[13px] text-pretty text-muted-foreground">{t.nav.favoritesHint}</p>
           ) : (
@@ -139,39 +147,39 @@ export function Sidebar({
               })}
             </ul>
           )}
-          <p className="px-2.5 pt-5 pb-1.5 text-xs text-muted-foreground">{t.nav.tools}</p>
-          {groups.map((group) => {
-            const Icon = categoryIcons[group.category];
-            return (
-              <details key={group.category} open={current?.category === group.category} className="group/category">
-                <summary className={cn(row, "cursor-pointer list-none select-none group-open/category:font-medium [&::-webkit-details-marker]:hidden")}>
-                  <Icon aria-hidden className="size-[18px] text-muted-foreground" />
-                  <span className="flex-1">{t.categories[group.category]}</span>
-                  <span className="text-[12.5px] text-muted-foreground tabular-nums group-open/category:hidden">{group.tools.length}</span>
-                  <ChevronRightIcon
-                    aria-hidden
-                    className="hidden size-4 rotate-90 text-muted-foreground group-open/category:block"
-                  />
-                </summary>
-                <ul className="mt-0.5 mb-1.5 ml-[1.15rem] border-l pl-3">
-                  {group.tools.map((tool) => (
-                    <li key={tool.id}>
-                      <Link
-                        to={toolHref(tool, lang)}
-                        aria-current={current?.id === tool.id ? "page" : undefined}
-                        onClick={onClose}
-                        className="block truncate rounded-md px-2 py-1.5 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[0_1px_2px_oklch(0_0_0/7%)]"
-                      >
-                        {messages.tools[tool.id].name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            );
-          })}
+          {recentTools.length > 0 && (
+            <>
+              <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.recent}</p>
+              <ul>
+                {recentTools.map((tool) => (
+                  <li key={tool.id}>
+                    <Link
+                      to={toolHref(tool, lang)}
+                      aria-current={current?.id === tool.id ? "page" : undefined}
+                      onClick={onClose}
+                      className={row}
+                    >
+                      <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
+                      <span className="truncate">{messages.tools[tool.id].name}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.tools}</p>
+          {groups.map((group) => (
+            <SidebarCategory
+              key={group.category}
+              group={group}
+              active={activeCategory === group.category}
+              isCategoryPage={currentCategory === group.category}
+              currentToolId={current?.id}
+              onClose={onClose}
+            />
+          ))}
         </nav>
-        <div className="sticky bottom-0 mt-auto flex shrink-0 flex-col gap-2 bg-linear-to-b from-transparent to-side to-[1rem] pt-4 pb-3">
+        <div className="mt-auto shrink-0 pt-5 pb-2">
           <div className="rounded-[14px] border bg-card p-3">
             <div className="flex gap-2.5 border-b pb-2.5">
               <ShieldCheckIcon aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
@@ -183,6 +191,8 @@ export function Sidebar({
             <TrustRow icon={WifiOffIcon} label={t.trust.offline} />
             <TrustRow icon={BotIcon} label={t.trust.agents} />
           </div>
+        </div>
+        <div className="sticky bottom-0 shrink-0 border-t bg-side py-2">
           <nav aria-label={t.language} className="flex items-center gap-0.5 px-1 text-[12.5px]">
             {langs.map((other) => (
               <Link
@@ -202,6 +212,83 @@ export function Sidebar({
         </div>
       </aside>
     </>
+  );
+}
+
+const sidebarPreviewLimit = 5;
+
+function SidebarCategory({
+  group,
+  active,
+  isCategoryPage,
+  currentToolId,
+  onClose,
+}: {
+  group: ToolGroup;
+  active: boolean;
+  isCategoryPage: boolean;
+  currentToolId?: ToolInfo["id"];
+  onClose: () => void;
+}) {
+  const lang = useLang();
+  const messages = useMessages();
+  const t = messages.app;
+  const Icon = categoryIcons[group.category];
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (active && detailsRef.current) detailsRef.current.open = true;
+  }, [active]);
+
+  const preview = group.tools.slice(0, sidebarPreviewLimit);
+  const currentInGroup = currentToolId ? group.tools.find((tool) => tool.id === currentToolId) : undefined;
+  const shown =
+    currentInGroup && !preview.some((tool) => tool.id === currentInGroup.id)
+      ? [...preview.slice(0, sidebarPreviewLimit - 1), currentInGroup]
+      : preview;
+  const hasMore = group.tools.length > shown.length;
+
+  return (
+    <details ref={detailsRef} open={active} className="group/category">
+      <summary
+        className={cn(
+          row,
+          "cursor-pointer list-none select-none group-open/category:font-medium [&::-webkit-details-marker]:hidden",
+          isCategoryPage && "bg-card font-medium shadow-[0_1px_2px_oklch(0_0_0/7%),0_0_0_1px_oklch(0_0_0/4%)]",
+        )}
+      >
+        <Icon aria-hidden className="size-[18px] text-muted-foreground" />
+        <span className="flex-1">{t.categories[group.category]}</span>
+        <span className="text-[12.5px] text-muted-foreground tabular-nums group-open/category:hidden">{group.tools.length}</span>
+        <ChevronRightIcon aria-hidden className="hidden size-4 rotate-90 text-muted-foreground group-open/category:block" />
+      </summary>
+      <ul className="mt-0.5 mb-1.5 ml-[1.15rem] border-l pl-3">
+        {shown.map((tool) => (
+          <li key={tool.id}>
+            <Link
+              to={toolHref(tool, lang)}
+              aria-current={currentToolId === tool.id ? "page" : undefined}
+              onClick={onClose}
+              className="block truncate rounded-md px-2 py-1.5 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:shadow-[0_1px_2px_oklch(0_0_0/7%)]"
+            >
+              {messages.tools[tool.id].name}
+            </Link>
+          </li>
+        ))}
+        {hasMore && (
+          <li>
+            <Link
+              to={categoryPath(lang, group.category)}
+              aria-current={isCategoryPage ? "page" : undefined}
+              onClick={onClose}
+              className="block truncate rounded-md px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {messages.home.showAll(group.tools.length)} →
+            </Link>
+          </li>
+        )}
+      </ul>
+    </details>
   );
 }
 

@@ -1,8 +1,9 @@
-import { DownloadIcon, XIcon } from "lucide-react";
+import { DownloadIcon, EyeIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
@@ -13,6 +14,7 @@ import { type Encoding, encodings, formatLabel } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { convertImage, targets } from "./logic";
 
@@ -22,12 +24,15 @@ type Item = { id: string; file: File; preview?: string; unreadable?: boolean; ou
 type Done = Item & { output: { key: string; converted: Converted } };
 
 export default function ImageConvert({ lang }: { lang: Lang }) {
-  const t = useMessages().tools["image-convert"].ui;
+  const messages = useMessages();
+  const t = messages.tools["image-convert"].ui;
+  const galleryText = messages.components.gallery;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
   const [target, setTarget] = useState<Encoding>("jpeg");
   const [quality, setQuality] = useState(90);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const lossy = encodings[target].lossy;
   const key = lossy ? `${target}:${quality}` : target;
   const previews = usePreviews();
@@ -76,21 +81,43 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
   const after = done.reduce((sum, item) => sum + item.output.converted.blob.size, 0);
   const flattened = done.filter((item) => item.output.converted.flattened).length;
   const busy = items.some((item) => !item.unreadable && item.output?.key !== key);
+  const previewable = items.filter((item) => !item.unreadable && ((item.output?.key === key && item.output.converted) || item.preview !== undefined));
+  const previewIndex = previewId ? previewable.findIndex((item) => item.id === previewId) : -1;
+  const activeItem = previewIndex >= 0 ? previewable[previewIndex] : undefined;
+  const activeConverted = activeItem?.output?.key === key ? activeItem.output.converted : undefined;
+  const activeUrl = useObjectUrl(activeConverted?.blob ?? null);
 
-  function meta(item: Item) {
-    if (item.unreadable) return <span className="text-destructive">{t.unreadable}</span>;
-    if (item.output?.key !== key) return t.working;
+  function summaryText(item: Item) {
+    if (item.output?.key !== key || !item.output.converted) return undefined;
     const { converted } = item.output;
-    if (!converted) return <span className="text-destructive">{t.failed}</span>;
     const to = encodings[target].label;
     if (converted.kept) return `${t.already(to)} · ${formatBytes(item.file.size, locale)}`;
     const from = formatLabel(item.file);
     return `${from ? `${from} → ` : ""}${to} · ${formatBytes(item.file.size, locale)} → ${formatBytes(converted.blob.size, locale)}`;
   }
 
+  function meta(item: Item) {
+    if (item.unreadable) return <span className="text-destructive">{t.unreadable}</span>;
+    if (item.output?.key !== key) return t.working;
+    if (!item.output.converted) return <span className="text-destructive">{t.failed}</span>;
+    return summaryText(item);
+  }
+
   function downloadAll() {
     return saveFiles(done.map((item) => item.output.converted), t.zipName);
   }
+
+  const galleryItems: GalleryItem[] = previewable.map((item) => {
+    const converted = item.output?.key === key ? item.output.converted : undefined;
+    return {
+      id: item.id,
+      title: converted?.name ?? item.file.name,
+      src: item.id === activeItem?.id ? (activeUrl ?? item.preview) : item.preview,
+      thumbnail: item.preview,
+      meta: summaryText(item),
+      onDownload: converted ? () => saveBlob(converted.blob, converted.name) : undefined,
+    };
+  });
 
   if (items.length === 0) return <FileDrop lang={lang} kind="image" multiple onFiles={add} />;
 
@@ -134,8 +161,26 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
       <FileList>
         {items.map((item) => {
           const converted = item.output?.key === key ? item.output.converted : undefined;
+          const canPreview = !item.unreadable && (converted !== undefined || item.preview !== undefined);
           return (
-            <FileRow key={item.id} {...thumbnail(item.preview, item.unreadable)} name={item.file.name} meta={meta(item)}>
+            <FileRow
+              key={item.id}
+              {...thumbnail(item.preview, item.unreadable)}
+              previewLabel={`${galleryText.preview}: ${item.file.name}`}
+              onPreview={canPreview ? () => setPreviewId(item.id) : undefined}
+              name={item.file.name}
+              meta={meta(item)}
+            >
+              {canPreview && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`${galleryText.preview}: ${item.file.name}`}
+                  onClick={() => setPreviewId(item.id)}
+                >
+                  <EyeIcon />
+                </Button>
+              )}
               {converted && (
                 <Button
                   variant="ghost"
@@ -153,11 +198,17 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
           );
         })}
       </FileList>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button size="lg" disabled={busy || done.length === 0} onClick={downloadAll}>
           <DownloadIcon />
           {done.length > 1 ? t.downloadAll : t.download}
         </Button>
+        {previewable.length > 0 && (
+          <Button variant="outline" size="lg" onClick={() => setPreviewId(previewable[0].id)}>
+            <EyeIcon />
+            {previewable.length > 1 ? galleryText.open : galleryText.preview}
+          </Button>
+        )}
         <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
           {!busy && done.length > 0
             ? `${t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}${flattened > 0 ? ` ${t.flattened(flattened, done.length)}` : ""}`
@@ -171,6 +222,11 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
           }
         />
       )}
+      <ImageGallery
+        items={galleryItems}
+        index={previewIndex >= 0 ? previewIndex : null}
+        onIndexChange={(next) => setPreviewId(next === null ? null : (previewable[next]?.id ?? null))}
+      />
     </div>
   );
 }

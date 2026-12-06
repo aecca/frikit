@@ -1,7 +1,8 @@
-import { DownloadIcon } from "lucide-react";
-import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
+import { DownloadIcon, EyeIcon } from "lucide-react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
 import {
   PageButton,
   PageCell,
@@ -25,6 +26,7 @@ import { imageName, type PageFormat, pageImage, type PageQuality, zipName } from
 type Texts = Messages["tools"]["pdf-to-images"]["ui"];
 type Source = { id: string; file: File };
 type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
+type RenderedPage = { blob: Blob; url: string };
 
 export default function PdfToImages({ lang }: { lang: Lang }) {
   const [source, setSource] = useState<Source | null>(null);
@@ -57,7 +59,9 @@ function Editor({ lang, file, onFiles }: EditorProps) {
 }
 
 function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPages }) {
-  const t = useMessages().tools["pdf-to-images"].ui;
+  const messages = useMessages();
+  const t = messages.tools["pdf-to-images"].ui;
+  const galleryText = messages.components.gallery;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [format, setFormat] = useState<PageFormat>("jpeg");
@@ -65,34 +69,76 @@ function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPag
   const [progress, setProgress] = useState<{ page: number; total: number } | null>(null);
   const [done, setDone] = useState<{ count: number; size: number; files: File[] } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [cache, setCache] = useState<Record<string, RenderedPage>>({});
+  const cacheRef = useRef<Record<string, RenderedPage>>({});
   const run = useRef(0);
   const count = pages.sizes.length;
 
   useEffect(() => {
     const current = run;
+    const urls = cacheRef;
     return () => {
       current.current += 1;
+      for (const entry of Object.values(urls.current)) URL.revokeObjectURL(entry.url);
+      urls.current = {};
     };
   }, []);
+
+  const clearCache = useCallback(() => {
+    for (const entry of Object.values(cacheRef.current)) URL.revokeObjectURL(entry.url);
+    cacheRef.current = {};
+    setCache({});
+  }, []);
+
+  const storeRendered = useCallback((key: string, blob: Blob) => {
+    const existing = cacheRef.current[key];
+    if (existing) return existing;
+    const entry: RenderedPage = { blob, url: URL.createObjectURL(blob) };
+    cacheRef.current = { ...cacheRef.current, [key]: entry };
+    setCache(cacheRef.current);
+    return entry;
+  }, []);
+
+  useEffect(() => {
+    if (previewIndex === null) return;
+    const page = previewIndex + 1;
+    const key = `${format}:${quality}:${page}`;
+    if (cacheRef.current[key]) return;
+    let cancelled = false;
+    pageImage(pages.document, page, pages.sizes[previewIndex], format, quality)
+      .then((blob) => {
+        if (!cancelled) storeRendered(key, blob);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewIndex, format, quality, pages, storeRendered]);
 
   function restart() {
     run.current += 1;
     setProgress(null);
     setDone(null);
     setFailed(false);
+    clearCache();
   }
 
   const downloadPage = useCallback(
     async (page: number) => {
       setFailed(false);
       try {
-        const blob = await pageImage(pages.document, page, pages.sizes[page - 1], format, quality);
+        const key = `${format}:${quality}:${page}`;
+        const cached = cacheRef.current[key];
+        const blob = cached ? cached.blob : storeRendered(key, await pageImage(pages.document, page, pages.sizes[page - 1], format, quality)).blob;
         saveBlob(blob, imageName(file.name, page, count, format));
       } catch {
         setFailed(true);
       }
     },
-    [pages, file.name, count, format, quality],
+    [pages, file.name, count, format, quality, storeRendered],
   );
 
   async function downloadAll() {
@@ -104,8 +150,11 @@ function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPag
     try {
       for (let page = 1; page <= count; page += 1) {
         setProgress({ page, total: count });
-        const blob = await pageImage(pages.document, page, pages.sizes[page - 1], format, quality);
+        const key = `${format}:${quality}:${page}`;
+        const cached = cacheRef.current[key];
+        const blob = cached ? cached.blob : await pageImage(pages.document, page, pages.sizes[page - 1], format, quality);
         if (run.current !== ticket) return;
+        if (!cached) storeRendered(key, blob);
         images.push({ name: imageName(file.name, page, count, format), blob });
       }
       const result =
@@ -126,6 +175,28 @@ function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPag
       if (run.current === ticket) setProgress(null);
     }
   }
+
+  const formatLabel = format === "jpeg" ? "JPG" : "PNG";
+  const qualityLabel = quality === "high" ? t.high : t.normal;
+
+  const galleryItems = useMemo<GalleryItem[]>(
+    () =>
+      pages.sizes.map((_, index) => {
+        const page = index + 1;
+        const rendered = cache[`${format}:${quality}:${page}`];
+        return {
+          id: `page-${page}`,
+          title: imageName(file.name, page, count, format),
+          src: rendered?.url,
+          loading: previewIndex === index && !rendered,
+          meta: `${formatLabel} · ${qualityLabel}${rendered ? ` · ${formatBytes(rendered.blob.size, locale)}` : ""}`,
+          onDownload: () => downloadPage(page),
+        };
+      }),
+    [pages.sizes, cache, format, quality, file.name, count, previewIndex, formatLabel, qualityLabel, locale, downloadPage],
+  );
+
+  const openPreview = useCallback((index: number) => setPreviewIndex(index), []);
 
   return (
     <div className="grid gap-6">
@@ -166,10 +237,14 @@ function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPag
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button size="lg" onClick={downloadAll}>
           <DownloadIcon />
           {count > 1 ? t.downloadAll : t.downloadOne}
+        </Button>
+        <Button variant="outline" size="lg" onClick={() => setPreviewIndex(0)}>
+          <EyeIcon />
+          {count > 1 ? galleryText.open : galleryText.preview}
         </Button>
         {progress && (
           <Progress value={progress.page} max={progress.total} className="w-full max-w-56 gap-2">
@@ -189,34 +264,70 @@ function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPag
       {done && <ContinueWith files={() => done.files} />}
       <PageGrid aria-label={t.list}>
         {pages.sizes.map((_, index) => (
-          <ImageCell key={`page-${index + 1}`} t={t} pages={pages} index={index} onDownload={downloadPage} />
+          <ImageCell
+            key={`page-${index + 1}`}
+            t={t}
+            previewLabel={galleryText.preview}
+            pages={pages}
+            index={index}
+            onPreview={openPreview}
+            onDownload={downloadPage}
+          />
         ))}
       </PageGrid>
+      <ImageGallery
+        items={galleryItems}
+        index={previewIndex}
+        onIndexChange={setPreviewIndex}
+        renderThumb={(_, itemIndex) => <PageThumbnail pages={pages} index={itemIndex} className="h-full" />}
+      />
     </div>
   );
 }
 
 const ImageCell = memo(function ImageCell({
   t,
+  previewLabel,
   pages,
   index,
+  onPreview,
   onDownload,
 }: {
   t: Texts;
+  previewLabel: string;
   pages: PdfPages;
   index: number;
+  onPreview: (index: number) => void;
   onDownload: (page: number) => Promise<void>;
 }) {
   return (
     <PageCell
       label={index + 1}
       actions={
-        <PageButton aria-label={`${t.download}: ${t.page(index + 1)}`} onClick={() => onDownload(index + 1)}>
-          <DownloadIcon />
-        </PageButton>
+        <>
+          <PageButton aria-label={`${previewLabel}: ${t.page(index + 1)}`} onClick={() => onPreview(index)}>
+            <EyeIcon />
+          </PageButton>
+          <PageButton aria-label={`${t.download}: ${t.page(index + 1)}`} onClick={() => onDownload(index + 1)}>
+            <DownloadIcon />
+          </PageButton>
+        </>
       }
     >
-      <PageThumbnail pages={pages} index={index} />
+      <button
+        type="button"
+        aria-label={`${previewLabel}: ${t.page(index + 1)}`}
+        onClick={() => onPreview(index)}
+        className="group/thumb relative block w-full cursor-zoom-in rounded-sm text-left outline-offset-2 transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <PageThumbnail pages={pages} index={index} />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute right-2 bottom-2 grid size-7 place-items-center rounded-md border bg-background/90 text-foreground opacity-0 shadow-xs backdrop-blur-xs transition-opacity group-hover/thumb:opacity-100"
+        >
+          <EyeIcon className="size-3.5" />
+        </span>
+      </button>
     </PageCell>
   );
 });

@@ -17,7 +17,8 @@ import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { groups, toolHref, toolById } from "~/lib/registry";
 import { matchesAll, normalize, queryWords } from "~/lib/search";
-import type { ToolId } from "~/lib/types";
+import { useShelf } from "~/lib/shelf";
+import type { ToolId, ToolInfo } from "~/lib/types";
 
 const indexes = new WeakMap<Messages, Map<ToolId, string>>();
 
@@ -42,6 +43,7 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
   const messages = useMessages();
   const t = messages.app;
   const navigate = useNavigate();
+  const { starred, recent } = useShelf();
   const [query, setQuery] = useState("");
 
   const words = queryWords(query);
@@ -49,6 +51,15 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
   const matches = groups
     .map((group) => ({ ...group, tools: group.tools.filter((tool) => matchesAll(index.get(tool.id) ?? "", words)) }))
     .filter((group) => group.tools.length > 0);
+  const favoriteTools = words.length === 0 ? starred.map(toolById) : [];
+  const starredSet = new Set(starred);
+  const recentTools =
+    words.length === 0
+      ? recent
+          .filter((visit) => !starredSet.has(visit.id))
+          .slice(0, 4)
+          .map((visit) => toolById(visit.id))
+      : [];
 
   return (
     <Dialog
@@ -69,7 +80,8 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
           pendingAnnouncement={t.working}
           onAction={(value) => {
             onOpenChange(false);
-            navigate(toolHref(toolById(value as ToolId), lang));
+            const id = value.replace(/^(?:fav|recent):/, "") as ToolId;
+            navigate(toolHref(toolById(id), lang));
           }}
           className="flex min-h-0 flex-col"
         >
@@ -85,33 +97,46 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
             {t.noResults}
           </CommandEmpty>
           <CommandList className="min-h-0 overflow-y-auto overscroll-contain p-2 empty:hidden">
+            {favoriteTools.length > 0 && (
+              <PaletteGroup label={t.nav.favorites} tools={favoriteTools} prefix="fav:" />
+            )}
+            {recentTools.length > 0 && (
+              <PaletteGroup label={t.nav.recent} tools={recentTools} prefix="recent:" />
+            )}
             {matches.map((group) => (
-              <CommandGroup key={group.category} className="pb-1">
-                <CommandGroupLabel className="px-2 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground">
-                  {t.categories[group.category]}
-                </CommandGroupLabel>
-                {group.tools.map((tool) => {
-                  const texts = messages.tools[tool.id];
-                  return (
-                    <CommandItem
-                      key={tool.id}
-                      value={tool.id}
-                      label={texts.name}
-                      className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-[15px] data-highlighted:bg-accent"
-                    >
-                      <CommandItemIcon className="flex shrink-0">
-                        <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
-                      </CommandItemIcon>
-                      <span className="shrink-0">{texts.name}</span>
-                      <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">{texts.description}</span>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
+              <PaletteGroup key={group.category} label={t.categories[group.category]} tools={group.tools} />
             ))}
           </CommandList>
         </Command>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function PaletteGroup({ label, tools, prefix = "" }: { label: string; tools: ToolInfo[]; prefix?: string }) {
+  const messages = useMessages();
+  return (
+    <CommandGroup className="pb-1">
+      <CommandGroupLabel className="px-2 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground">
+        {label}
+      </CommandGroupLabel>
+      {tools.map((tool) => {
+        const texts = messages.tools[tool.id];
+        return (
+          <CommandItem
+            key={`${prefix}${tool.id}`}
+            value={`${prefix}${tool.id}`}
+            label={texts.name}
+            className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-[15px] data-highlighted:bg-accent"
+          >
+            <CommandItemIcon className="flex shrink-0">
+              <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
+            </CommandItemIcon>
+            <span className="shrink-0">{texts.name}</span>
+            <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">{texts.description}</span>
+          </CommandItem>
+        );
+      })}
+    </CommandGroup>
   );
 }

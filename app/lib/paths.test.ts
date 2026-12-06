@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homePath, langFromPath, langFromRequest, toolPath } from "./paths";
+import { categoryAlternates, categoryFromPath, categoryPath, findCategory, homePath, langFromPath, langFromRequest, toolPath } from "./paths";
 
 describe("paths", () => {
   it("reads the language from the first segment", () => {
@@ -22,5 +22,15 @@ describe("paths", () => {
     expect(homePath("pt")).toBe("/pt");
     expect(toolPath("es", "contar-palabras")).toBe("/contar-palabras");
     expect(toolPath("en", "word-counter")).toBe("/en/word-counter");
+  });
+
+  it("builds and resolves localized category paths", () => {
+    expect(categoryPath("es", "images")).toBe("/imagenes");
+    expect(categoryPath("pt", "images")).toBe("/pt/imagens");
+    expect(categoryPath("en", "images")).toBe("/en/images");
+    expect(categoryAlternates("pdf")).toEqual({ es: "/pdf", pt: "/pt/pdf", en: "/en/pdf" });
+    expect(findCategory("es", "video-y-audio")).toBe("media");
+    expect(categoryFromPath("pt", "/pt/programacao.data")).toBe("dev");
+    expect(categoryFromPath("en", "/en/pdf-to-jpg")).toBeUndefined();
   });
 });

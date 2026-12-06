@@ -6,9 +6,9 @@ import { Hero } from "~/components/hero";
 import { RecentTools } from "~/components/recent-tools";
 import { useMessages } from "~/i18n/context";
 import { allMessages } from "~/i18n/all.server";
-import { byLang, homePath, langFromRequest } from "~/lib/paths";
-import { tools } from "~/lib/registry";
-import { pageMeta } from "~/lib/seo.server";
+import { byLang, categoryPath, homePath, langFromRequest } from "~/lib/paths";
+import { groups, tools } from "~/lib/registry";
+import { pageMeta, websiteJsonLd } from "~/lib/seo.server";
 import type { Route } from "./+types/home";
 
 export function loader({ request }: Route.LoaderArgs) {
@@ -20,6 +20,15 @@ export function loader({ request }: Route.LoaderArgs) {
       title: `frikit: ${t.homeTitle.toLowerCase()}`,
       description: t.homeDescription,
       alternates: byLang(homePath),
+      jsonLd: websiteJsonLd({
+        lang,
+        path: homePath(lang),
+        description: t.homeDescription,
+        categories: groups.map((group) => ({
+          name: t.categories[group.category],
+          path: categoryPath(lang, group.category),
+        })),
+      }),
     }),
   };
 }

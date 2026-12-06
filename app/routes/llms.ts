@@ -1,4 +1,5 @@
 import { allMessages } from "~/i18n/all.server";
+import { categoryPath } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
 import { siteUrl } from "~/lib/seo.server";
 
@@ -17,7 +18,7 @@ export function loader() {
     "En navegadores con WebMCP, cada página registra find_tools y open_tool, y cada herramienta agrega las suyas.",
     ...groups.flatMap((group) => [
       "",
-      `## ${t.categories[group.category]}`,
+      `## [${t.categories[group.category]}](${siteUrl}${categoryPath("es", group.category)})`,
       "",
       ...group.tools.map((tool) => {
         const texts = messages.tools[tool.id];
