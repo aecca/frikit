@@ -84,13 +84,14 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
           </div>
 
           {country === "PE" && (
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:items-end">
               <div className="grid gap-2">
                 <Label>{t.pensionRegime}</Label>
                 <SegmentedControl
                   aria-label={t.pensionRegime}
                   value={pePension}
                   onValueChange={setPePension}
+                  className="w-full"
                   options={[
                     { value: "afp", label: "AFP" },
                     { value: "onp", label: "ONP (13%)" },
@@ -99,10 +100,10 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
               </div>
               {pePension === "afp" && (
                 <div className="grid gap-2">
-                  <Label htmlFor={`${id}-afp`}>{t.afpPctLabel}</Label>
-                  <div className="flex items-center gap-1.5">
-                    <NumberField id={`${id}-afp`} value={peAfpText} onChange={setPeAfpText} className="w-24" />
-                    <span className="text-muted-foreground">%</span>
+                  <Label htmlFor={`${id}-afp`} className="truncate">{t.afpPctLabel}</Label>
+                  <div className="relative">
+                    <NumberField id={`${id}-afp`} value={peAfpText} onChange={setPeAfpText} className="w-full pr-8 text-left" />
+                    <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground">%</span>
                   </div>
                 </div>
               )}
