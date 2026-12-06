@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { calculateSalary } from "./logic";
+
+describe("salary-calculator LATAM logic", () => {
+  it("calculates Peru 5th-category IR, AFP/ONP, gratificaciones, and CTS", () => {
+    const pe = calculateSalary({ country: "PE", grossMonthly: 5000, pePension: "afp", peAfpPct: 11.74 });
+    expect(pe.netMonthly).toBeLessThan(5000);
+    expect(pe.netMonthly).toBeGreaterThan(3900);
+    expect(pe.deductions[0].amount).toBeCloseTo(587, 1);
+    expect(pe.deductions[1].amount).toBeGreaterThan(0); // 70,000 > 7*5350 = 37,450
+    expect(pe.annualBonuses).toBeGreaterThan(15000);
+  });
+
+  it("calculates net salaries across Mexico, Colombia, Brazil, and Chile", () => {
+    for (const country of ["MX", "CO", "BR", "CL"] as const) {
+      const res = calculateSalary({ country, grossMonthly: country === "CO" ? 6_000_000 : country === "CL" ? 1_800_000 : 15_000 });
+      expect(res.netMonthly).toBeGreaterThan(0);
+      expect(res.netMonthly).toBeLessThan(res.grossMonthly);
+      expect(res.totalDeductions).toBeGreaterThan(0);
+      expect(res.annualBonuses).toBeGreaterThan(0);
+    }
+  });
+});

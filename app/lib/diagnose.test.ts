@@ -235,5 +235,11 @@ describe("diagnose", () => {
       facts: { format: "map" },
       finding: { id: "map-viewer", reason: "map" },
     });
+
+    const srt = new File([strToU8("1\n00:00:01,000 --> 00:00:03,000\nHola\n")], "video.srt", { type: "text/plain" });
+    expect(await diagnoseFiles([srt])).toEqual({
+      facts: { format: "subtitle" },
+      finding: { id: "subtitle-editor", reason: "subtitle" },
+    });
   });
 });

@@ -14,7 +14,7 @@ export type FileFacts = {
   invoice?: InvoiceStandard;
   xmlCount?: number;
   zipFiles?: number;
-  format?: "xlsx" | "csv" | "markdown" | "svg" | "sql" | "json" | "yaml" | "toml" | "docx" | "sqlite" | "map";
+  format?: "xlsx" | "csv" | "markdown" | "svg" | "sql" | "json" | "yaml" | "toml" | "docx" | "sqlite" | "map" | "subtitle";
 };
 
 export type Finding =
@@ -34,6 +34,7 @@ export type Finding =
   | { id: "sql-formatter"; reason: "sql" }
   | { id: "sql-playground"; reason: "sqlite" }
   | { id: "map-viewer"; reason: "map" }
+  | { id: "subtitle-editor"; reason: "subtitle" }
   | { id: "json-formatter"; reason: "json" }
   | { id: "data-converter"; reason: "config"; format: "yaml" | "toml" }
   | { id: "video-merge"; reason: "manyVideos"; count: number }
@@ -203,6 +204,9 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
     }
     if (ext === "geojson" || ext === "gpx" || ext === "kml") {
       return { facts: { format: "map" }, finding: { id: "map-viewer", reason: "map" } };
+    }
+    if (ext === "srt" || ext === "vtt") {
+      return { facts: { format: "subtitle" }, finding: { id: "subtitle-editor", reason: "subtitle" } };
     }
     if (ext === "json") {
       return { facts: { format: "json" }, finding: { id: "json-formatter", reason: "json" } };

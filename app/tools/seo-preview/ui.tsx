@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { GlobeIcon, ImageIcon, MonitorIcon, SmartphoneIcon } from "lucide-react";
+import { DownloadIcon, GlobeIcon, ImageIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
@@ -28,6 +28,8 @@ export default function SeoPreview({ lang: _lang }: { lang: Lang }) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [localImage, setLocalImage] = useState<File | null>(null);
   const localImageUrl = useObjectUrl(localImage);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [form, setForm] = useState<SeoInput>({
     title: t.sampleTitle,
     description: t.sampleDescription,
@@ -48,6 +50,44 @@ export default function SeoPreview({ lang: _lang }: { lang: Lang }) {
       ? form.imageUrl.slice("https://frikit.app".length)
       : null;
   const previewSrc = localImageUrl ?? sameOriginPreview;
+
+  async function importFromUrl() {
+    const clean = form.url.trim();
+    if (!clean) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const res = await fetch(`/api/inspect?url=${encodeURIComponent(clean)}`);
+      const data = (await res.json()) as {
+        finalUrl?: string;
+        seo?: { title?: string; description?: string; canonical?: string; robots?: string; ogImage?: string; ogSiteName?: string };
+        error?: string;
+      };
+      if (!res.ok || !data.seo) {
+        setImportError(data.error ?? "Error");
+        return;
+      }
+      const rawRobots = (data.seo.robots ?? "").toLowerCase();
+      const nextRobots: SeoInput["robots"] = rawRobots.includes("noindex")
+        ? rawRobots.includes("nofollow")
+          ? "noindex, nofollow"
+          : "noindex, follow"
+        : "index, follow";
+      setForm((prev) => ({
+        ...prev,
+        title: data.seo?.title || prev.title,
+        description: data.seo?.description || prev.description,
+        url: data.seo?.canonical || data.finalUrl || prev.url,
+        siteName: data.seo?.ogSiteName || prev.siteName,
+        imageUrl: data.seo?.ogImage || prev.imageUrl,
+        robots: data.seo?.robots ? nextRobots : prev.robots,
+      }));
+    } catch {
+      setImportError("Offline");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   return (
     <Workspace>
@@ -152,7 +192,14 @@ export default function SeoPreview({ lang: _lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelGroup label={t.urlLabel}>
-          <Input value={form.url} onChange={(event) => setForm((prev) => ({ ...prev, url: event.target.value }))} />
+          <div className="flex gap-1.5">
+            <Input value={form.url} onChange={(event) => setForm((prev) => ({ ...prev, url: event.target.value }))} className="min-w-0 flex-1" />
+            <Button variant="outline" size="sm" disabled={importing} onClick={() => void importFromUrl()}>
+              {importing ? <LoaderCircleIcon className="size-3.5 animate-spin" /> : <DownloadIcon className="size-3.5" />}
+              {t.importUrl}
+            </Button>
+          </div>
+          {importError && <p className="text-xs text-destructive">{importError}</p>}
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-site`} className="text-xs font-normal text-muted-foreground">
               {t.siteNameLabel}

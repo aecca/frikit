@@ -1,10 +1,11 @@
+import { DEFAULT_FX_RATES } from "./fx-client";
 import { tryEvaluateMath } from "./math-eval";
 import { formatNumber } from "./numbers";
 import { normalize } from "./search";
 import type { ToolId } from "./types";
 
 export type InstantAnswer = {
-  kind: "math" | "percent" | "unit" | "color" | "uuid" | "jwt";
+  kind: "math" | "percent" | "unit" | "fx" | "color" | "uuid" | "jwt";
   expression: string;
   value: string;
   detail?: string;
@@ -110,8 +111,53 @@ const UNIT_FACTORS: Record<string, { group: string; toBase: number; label: strin
   kb: { group: "data", toBase: 1 / 1024, label: "KB" },
 };
 
-/** Evaluates Spotlight-style instant answers directly inside the search bar (100% local). */
-export function evaluateInstantAnswer(rawQuery: string, locale: string): InstantAnswer | null {
+const CURRENCY_ALIASES: Record<string, string> = {
+  usd: "USD",
+  dolar: "USD",
+  dolares: "USD",
+  dollar: "USD",
+  dollars: "USD",
+  pen: "PEN",
+  sol: "PEN",
+  soles: "PEN",
+  mxn: "MXN",
+  peso: "MXN",
+  pesos: "MXN",
+  brl: "BRL",
+  real: "BRL",
+  reales: "BRL",
+  reais: "BRL",
+  cop: "COP",
+  clp: "CLP",
+  ars: "ARS",
+  eur: "EUR",
+  euro: "EUR",
+  euros: "EUR",
+  gbp: "GBP",
+  libra: "GBP",
+  libras: "GBP",
+  jpy: "JPY",
+  yen: "JPY",
+  cad: "CAD",
+  chf: "CHF",
+  uyu: "UYU",
+  bob: "BOB",
+  dop: "DOP",
+};
+
+const FX_QUERY_RE = /^(-?\d+(?:[.,]\d+)?)\s*([a-z]+)\s+(?:a|en|to|in|para|em)\s+([a-z]+)$/i;
+
+export function looksLikeFxQuery(rawQuery: string): boolean {
+  const m = FX_QUERY_RE.exec(normalize(rawQuery.trim()));
+  return Boolean(m && CURRENCY_ALIASES[m[2]] && CURRENCY_ALIASES[m[3]]);
+}
+
+/** Evaluates Spotlight-style instant answers directly inside the search bar (100% local + optional live FX). */
+export function evaluateInstantAnswer(
+  rawQuery: string,
+  locale: string,
+  fxRates: Record<string, number> = DEFAULT_FX_RATES,
+): InstantAnswer | null {
   const trimmed = rawQuery.trim();
   if (trimmed.length < 2) return null;
 
@@ -204,7 +250,31 @@ export function evaluateInstantAnswer(rawQuery: string, locale: string): Instant
     }
   }
 
-  // 5. Quick unit conversions: "100 km a millas", "72 f a c", "5 kg to lb"
+  // 5. Quick currency conversion: "100 usd a pen", "500 dolares a soles", "2000 pesos a dolares"
+  const fxMatch = FX_QUERY_RE.exec(norm);
+  if (fxMatch) {
+    const val = Number(fxMatch[1].replace(",", "."));
+    const fromCode = CURRENCY_ALIASES[fxMatch[2]];
+    const toCode = CURRENCY_ALIASES[fxMatch[3]];
+    if (fromCode && toCode && fromCode !== toCode && Number.isFinite(val)) {
+      const rFrom = fxRates[fromCode];
+      const rTo = fxRates[toCode];
+      if (rFrom > 0 && rTo > 0) {
+        const out = (val / rFrom) * rTo;
+        const unit = rTo / rFrom;
+        return {
+          kind: "fx",
+          expression: `${formatNumber(val, locale, 2)} ${fromCode} → ${toCode}`,
+          value: `${formatNumber(out, locale, 2)} ${toCode}`,
+          detail: `1 ${fromCode} = ${formatNumber(unit, locale, 4)} ${toCode}`,
+          copyValue: out.toFixed(2),
+          toolId: "currency-converter",
+        };
+      }
+    }
+  }
+
+  // 6. Quick unit conversions: "100 km a millas", "72 f a c", "5 kg to lb"
   const unitMatch = /^(-?\d+(?:[.,]\d+)?)\s*([a-z°]+)\s+(?:a|en|to|in|para|em)\s+([a-z°]+)$/i.exec(norm);
   if (unitMatch) {
     const val = Number(unitMatch[1].replace(",", "."));
@@ -272,6 +342,14 @@ export function evaluateInstantAnswer(rawQuery: string, locale: string): Instant
  */
 const ALIAS_BOOSTS: Array<{ terms: string[]; tools: ToolId[] }> = [
   { terms: ["dolar", "dollar", "usd", "bcrp", "ptax", "trm", "blue", "mep", "ccl", "cambio", "divisa", "moneda", "soles", "pesos", "reales", "forex", "exchange", "currency"], tools: ["currency-converter"] },
+  { terms: ["sueldo", "salario", "planilla", "nomina", "liquidacion", "afp", "onp", "cts", "gratificacion", "isr", "imss", "aguinaldo", "inss", "irrf", "salary", "payroll"], tools: ["salary-calculator"] },
+  { terms: ["margen", "markup", "equilibrio", "breakeven", "precio", "venta", "mercadolibre", "stripe", "niubiz", "comision", "ganancia", "utilidad", "margin"], tools: ["margin-calculator"] },
+  { terms: ["cv", "curriculum", "curriculo", "hoja", "vida", "resume", "ats", "empleo", "trabajo"], tools: ["cv-builder"] },
+  { terms: ["firma", "assinatura", "signature", "correo", "gmail", "outlook", "utm", "campana", "tracking"], tools: ["email-signature"] },
+  { terms: ["dns", "spf", "dmarc", "ssl", "headers", "cabeceras", "redirecciones", "auditoria", "inspector", "inspect", "dominio"], tools: ["site-inspector", "seo-preview"] },
+  { terms: ["zona", "horaria", "fuso", "horario", "timezone", "reunion", "meeting", "hora", "mundial", "reloj"], tools: ["world-clock"] },
+  { terms: ["pomodoro", "cronometro", "temporizador", "timer", "stopwatch", "enfoque", "focus", "alarma"], tools: ["pomodoro-timer"] },
+  { terms: ["subtitulos", "legendas", "subtitles", "srt", "vtt", "webvtt", "sincronizar", "desfase"], tools: ["subtitle-editor", "audio-transcribe"] },
   { terms: ["bcp", "bbva", "interbank", "scotiabank", "itau", "nubank", "banamex", "bancolombia", "tcea", "cat", "cet", "cae", "sac", "hipoteca", "hipotecario", "credito", "prestamo", "emprestimo", "loan", "mortgage", "cuota", "desgravamen", "amortizacion"], tools: ["loan-calculator"] },
   { terms: ["tir", "van", "npv", "irr", "interes", "compuesto", "juros", "compostos", "inversion", "ahorro", "compound", "payback", "flujo"], tools: ["compound-interest"] },
   { terms: ["grafica", "graficar", "funcion", "derivada", "integral", "cientifica", "trigonometria", "graph", "calculus", "plot", "seno", "coseno"], tools: ["math-grapher"] },

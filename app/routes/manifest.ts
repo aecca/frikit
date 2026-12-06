@@ -32,6 +32,7 @@ const opens = {
   "application/geo+json": [".geojson"],
   "application/gpx+xml": [".gpx"],
   "application/vnd.google-earth.kml+xml": [".kml"],
+  "text/vtt": [".vtt", ".srt"],
   "text/markdown": [".md", ".markdown"],
 };
 
@@ -96,6 +97,8 @@ export function loader({ request }: Route.LoaderArgs) {
               ".geojson",
               ".gpx",
               ".kml",
+              ".srt",
+              ".vtt",
               ".md",
             ],
           },

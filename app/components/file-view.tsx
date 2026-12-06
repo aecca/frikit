@@ -73,6 +73,8 @@ function findingText(finding: Finding, size: string, texts: Messages["home"]["su
       return texts.sqlite;
     case "map":
       return texts.map;
+    case "subtitle":
+      return texts.subtitle;
     case "json":
       return texts.json;
     case "config":
@@ -120,6 +122,9 @@ function extraToolsFor(finding: Finding | null): ToolInfo[] {
   }
   if (finding.reason === "map") {
     return [toolById("map-viewer"), toolById("json-formatter"), toolById("zip-files")];
+  }
+  if (finding.reason === "subtitle") {
+    return [toolById("subtitle-editor"), toolById("text-cleaner"), toolById("zip-files")];
   }
   if (finding.reason === "json") {
     return [toolById("json-formatter"), toolById("data-converter"), toolById("csv-json"), toolById("zip-files")];
@@ -242,7 +247,7 @@ function iconForFile(file: File): LucideIcon {
   const ext = extensionOf(file.name);
   if (ext === "zip") return FolderArchiveIcon;
   if (ext === "xlsx" || ext === "csv" || ext === "tsv") return FileSpreadsheetIcon;
-  if (ext === "md" || ext === "markdown" || ext === "tex" || ext === "docx") return FileTextIcon;
+  if (ext === "md" || ext === "markdown" || ext === "tex" || ext === "docx" || ext === "srt" || ext === "vtt") return FileTextIcon;
   if (ext === "sqlite" || ext === "db" || ext === "sqlite3") return DatabaseIcon;
   if (ext === "geojson" || ext === "gpx" || ext === "kml") return MapIcon;
   if (ext === "sql" || ext === "json" || ext === "yaml" || ext === "yml" || ext === "toml") return FileCodeIcon;

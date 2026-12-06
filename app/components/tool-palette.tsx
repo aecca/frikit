@@ -16,11 +16,12 @@ import { CopyButton } from "~/components/copy-button";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { useLiveFxRates } from "~/lib/fx-client";
 import { createIntentIndex, type IntentIndex, understand } from "~/lib/intent";
 import { useNumberLocale } from "~/lib/numbers";
 import { startPlan } from "~/lib/plan";
 import { groups, toolById, toolHref, tools } from "~/lib/registry";
-import { evaluateInstantAnswer, smartRankTools } from "~/lib/smart-search";
+import { evaluateInstantAnswer, looksLikeFxQuery, smartRankTools } from "~/lib/smart-search";
 import { useShelf } from "~/lib/shelf";
 import type { ToolId, ToolInfo } from "~/lib/types";
 
@@ -46,7 +47,8 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
 
   const trimmed = query.trim();
   const entries = useMemo(() => tools.map((tool) => ({ id: tool.id, ...messages.tools[tool.id] })), [messages]);
-  const instant = useMemo(() => evaluateInstantAnswer(trimmed, locale), [trimmed, locale]);
+  const fxRates = useLiveFxRates(looksLikeFxQuery(trimmed));
+  const instant = useMemo(() => evaluateInstantAnswer(trimmed, locale, fxRates), [trimmed, locale, fxRates]);
 
   const intent = useMemo(
     () => (trimmed.length >= 2 ? understand(getIntentIndex(messages), trimmed, []) : null),

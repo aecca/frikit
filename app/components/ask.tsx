@@ -20,12 +20,13 @@ import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { recordUnmatchedAsk } from "~/lib/analytics";
 import { type FileKind, kindsOf } from "~/lib/file-kinds";
+import { useLiveFxRates } from "~/lib/fx-client";
 import { handOff } from "~/lib/handoff";
 import { createIntentIndex, type Intent, type IntentIndex, understand } from "~/lib/intent";
 import { useNumberLocale } from "~/lib/numbers";
 import { startPlan } from "~/lib/plan";
 import { toolById, toolHref, tools } from "~/lib/registry";
-import { evaluateInstantAnswer, type InstantAnswer, smartRankTools } from "~/lib/smart-search";
+import { evaluateInstantAnswer, type InstantAnswer, looksLikeFxQuery, smartRankTools } from "~/lib/smart-search";
 import type { ToolId } from "~/lib/types";
 
 type Reading = { intent: Intent; plan?: ToolId[]; best?: ToolId; listed: ToolId[]; first?: string };
@@ -84,7 +85,8 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
   const [query, setQuery] = useState(() => draft);
   const locale = useNumberLocale(lang);
   const kinds = files ? kindsOf(files) : [];
-  const instant = useMemo(() => evaluateInstantAnswer(query, locale), [query, locale]);
+  const fxRates = useLiveFxRates(looksLikeFxQuery(query));
+  const instant = useMemo(() => evaluateInstantAnswer(query, locale, fxRates), [query, locale, fxRates]);
   const reading = read(messages, query, kinds, instant?.toolId);
   const unmatched = Boolean(reading && !instant && (reading.listed.length === 0 || reading.intent.kindOnly));
 

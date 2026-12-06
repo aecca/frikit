@@ -474,11 +474,248 @@ async function handleFx(request: Request, env: Env): Promise<Response> {
   }
 }
 
+function isPublicHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || !host.includes(".")) return false;
+  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost")) return false;
+  // Block IPv4 private / loopback / link-local / CGNAT
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+  }
+  // Block IPv6 private / loopback / link-local
+  if (host.includes(":")) {
+    if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) return false;
+  }
+  return true;
+}
+
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+}
+
+function extractMeta(html: string): {
+  title: string;
+  description: string;
+  canonical: string;
+  robots: string;
+  ogTitle: string;
+  ogDescription: string;
+  ogImage: string;
+  ogSiteName: string;
+  twitterCard: string;
+} {
+  const head = html.slice(0, 128_000);
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head);
+  const title = titleMatch ? decodeHtmlEntities(titleMatch[1].replace(/\s+/g, " ").trim()) : "";
+
+  const metaTags = [...head.matchAll(/<meta\s+([^>]+)>/gi)];
+  const findMeta = (keys: string[]): string => {
+    for (const tag of metaTags) {
+      const attrs = tag[1];
+      const nameMatch = /(?:name|property)\s*=\s*["']([^"']+)["']/i.exec(attrs);
+      if (!nameMatch) continue;
+      if (!keys.includes(nameMatch[1].toLowerCase())) continue;
+      const contentMatch = /content\s*=\s*["']([^"']*)["']/i.exec(attrs);
+      if (contentMatch) return decodeHtmlEntities(contentMatch[1].trim());
+    }
+    return "";
+  };
+
+  let canonical = "";
+  for (const link of head.matchAll(/<link\s+([^>]+)>/gi)) {
+    const attrs = link[1];
+    if (/rel\s*=\s*["'][^"']*canonical[^"']*["']/i.test(attrs)) {
+      const hrefMatch = /href\s*=\s*["']([^"']+)["']/i.exec(attrs);
+      if (hrefMatch) {
+        canonical = decodeHtmlEntities(hrefMatch[1].trim());
+        break;
+      }
+    }
+  }
+
+  return {
+    title,
+    description: findMeta(["description"]),
+    canonical,
+    robots: findMeta(["robots"]),
+    ogTitle: findMeta(["og:title"]),
+    ogDescription: findMeta(["og:description"]),
+    ogImage: findMeta(["og:image"]),
+    ogSiteName: findMeta(["og:site_name"]),
+    twitterCard: findMeta(["twitter:card"]),
+  };
+}
+
+async function queryDoh(name: string, type: string): Promise<string[]> {
+  try {
+    const data = await fetchJson<{ Answer?: Array<{ data: string }> }>(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`,
+      5000,
+    );
+    return (data.Answer ?? []).map((a) => String(a.data ?? "").replace(/^"|"$/g, "")).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function handleInspect(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response(JSON.stringify({ error: "Method not allowed (read-only endpoint)" }), {
+      status: 405,
+      headers: { Allow: "GET, HEAD", "Content-Type": "application/json; charset=utf-8", "Cross-Origin-Resource-Policy": "same-origin" },
+    });
+  }
+
+  const reqUrl = new URL(request.url);
+  const rawTarget = (reqUrl.searchParams.get("url") ?? "").trim();
+  if (!rawTarget || rawTarget.length > 500) {
+    return new Response(JSON.stringify({ error: "Missing or invalid url parameter" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cross-Origin-Resource-Policy": "same-origin" },
+    });
+  }
+
+  let target: URL;
+  try {
+    target = new URL(/^https?:\/\//i.test(rawTarget) ? rawTarget : `https://${rawTarget}`);
+  } catch {
+    return new Response(JSON.stringify({ error: "Invalid URL" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cross-Origin-Resource-Policy": "same-origin" },
+    });
+  }
+
+  if ((target.protocol !== "https:" && target.protocol !== "http:") || !isPublicHost(target.hostname)) {
+    return new Response(JSON.stringify({ error: "Only public HTTP/HTTPS hosts are allowed" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cross-Origin-Resource-Policy": "same-origin" },
+    });
+  }
+
+  const normalizedKey = `inspect:v1:${target.origin}${target.pathname}`.toLowerCase();
+  if (env.FX_CACHE) {
+    const cached = await env.FX_CACHE.get(normalizedKey, "text");
+    if (cached) return jsonResponse(cached, 900, "KV-HIT");
+  }
+
+  const startMs = Date.now();
+  const hops: Array<{ url: string; status: number }> = [];
+  let currentUrl = target.toString();
+  let finalRes: Response | null = null;
+
+  try {
+    for (let i = 0; i < 5; i += 1) {
+      const checkUrl = new URL(currentUrl);
+      if (!isPublicHost(checkUrl.hostname)) break;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(currentUrl, {
+        redirect: "manual",
+        signal: ctrl.signal,
+        headers: {
+          "User-Agent": "frikit-inspector/1.0 (+https://frikit.app)",
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+        },
+      }).finally(() => clearTimeout(timer));
+
+      hops.push({ url: currentUrl, status: res.status });
+      const loc = res.headers.get("location");
+      if (loc && res.status >= 300 && res.status < 400) {
+        currentUrl = new URL(loc, currentUrl).toString();
+        continue;
+      }
+      finalRes = res;
+      break;
+    }
+
+    const durationMs = Date.now() - startMs;
+    const finalHost = new URL(currentUrl).hostname;
+    const apex = finalHost.replace(/^www\./i, "");
+
+    const [htmlText, dnsA, dnsAAAA, dnsMX, dnsNS, dnsTXT, dnsDmarc] = await Promise.all([
+      finalRes && (finalRes.headers.get("content-type") ?? "").toLowerCase().includes("html")
+        ? finalRes.text().then((s) => s.slice(0, 128_000)).catch(() => "")
+        : Promise.resolve(""),
+      queryDoh(finalHost, "A"),
+      queryDoh(finalHost, "AAAA"),
+      queryDoh(apex, "MX"),
+      queryDoh(apex, "NS"),
+      queryDoh(apex, "TXT"),
+      queryDoh(`_dmarc.${apex}`, "TXT"),
+    ]);
+
+    const headerNames = [
+      "strict-transport-security",
+      "content-security-policy",
+      "x-frame-options",
+      "x-content-type-options",
+      "referrer-policy",
+      "permissions-policy",
+      "cross-origin-opener-policy",
+      "cross-origin-embedder-policy",
+      "server",
+      "content-type",
+      "cache-control",
+    ];
+    const headers: Record<string, string | null> = {};
+    for (const h of headerNames) headers[h] = finalRes?.headers.get(h) ?? null;
+
+    const payload = {
+      requestedUrl: target.toString(),
+      finalUrl: currentUrl,
+      host: finalHost,
+      https: currentUrl.startsWith("https://"),
+      status: finalRes?.status ?? 0,
+      durationMs,
+      hops,
+      headers,
+      seo: extractMeta(htmlText),
+      dns: {
+        A: dnsA,
+        AAAA: dnsAAAA,
+        MX: dnsMX,
+        NS: dnsNS,
+        TXT: dnsTXT,
+        DMARC: dnsDmarc,
+        hasSpf: dnsTXT.some((t) => /v=spf1/i.test(t)),
+        hasDmarc: dnsDmarc.some((t) => /v=DMARC1/i.test(t)),
+      },
+      checkedAt: new Date().toISOString(),
+    };
+
+    const serialized = JSON.stringify(payload);
+    if (env.FX_CACHE) {
+      await env.FX_CACHE.put(normalizedKey, serialized, { expirationTtl: 1800 });
+    }
+    return jsonResponse(serialized, 900, "MISS");
+  } catch {
+    return new Response(JSON.stringify({ error: "Could not reach target host" }), {
+      status: 502,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cross-Origin-Resource-Policy": "same-origin" },
+    });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/fx") {
       return handleFx(request, env);
+    }
+    if (url.pathname === "/api/inspect") {
+      return handleInspect(request, env);
     }
     return env.ASSETS.fetch(request);
   },
