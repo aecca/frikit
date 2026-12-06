@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 export type Cell = string | number | undefined;
 
@@ -142,4 +142,121 @@ export function writeXlsx(sheets: Sheet[]) {
     files[`xl/worksheets/sheet${index + 1}.xml`] = strToU8(worksheet(sheet));
   });
   return zipSync(files);
+}
+
+export type ParsedSheet = { name: string; rows: string[][] };
+
+function decodeXmlEntities(text: string) {
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, entity: string) => {
+    if (entity === "amp") return "&";
+    if (entity === "lt") return "<";
+    if (entity === "gt") return ">";
+    if (entity === "quot") return '"';
+    if (entity === "apos") return "'";
+    if (entity.startsWith("#x")) return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
+    if (entity.startsWith("#")) return String.fromCodePoint(Number.parseInt(entity.slice(1), 10));
+    return `&${entity};`;
+  });
+}
+
+function columnIndexFromRef(ref: string) {
+  const letters = ref.match(/^[A-Z]+/i)?.[0].toUpperCase() ?? "";
+  let index = 0;
+  for (let i = 0; i < letters.length; i += 1) {
+    index = index * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return Math.max(0, index - 1);
+}
+
+function parseSharedStrings(xml: string) {
+  const strings: string[] = [];
+  for (const match of xml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
+    const inner = match[1];
+    const parts = [...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((m) => decodeXmlEntities(m[1]));
+    strings.push(parts.join(""));
+  }
+  return strings;
+}
+
+function parseWorksheetXml(xml: string, shared: string[]): string[][] {
+  const rows: string[][] = [];
+  for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    const row: string[] = [];
+    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const attrs = cellMatch[1];
+      const body = cellMatch[2] ?? "";
+      const ref = attrs.match(/\br="([^"]+)"/)?.[1];
+      const type = attrs.match(/\bt="([^"]+)"/)?.[1];
+      const col = ref ? columnIndexFromRef(ref) : row.length;
+      while (row.length < col) row.push("");
+
+      let value = "";
+      if (type === "inlineStr") {
+        value = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((m) => decodeXmlEntities(m[1])).join("");
+      } else {
+        const raw = body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/)?.[1] ?? "";
+        if (type === "s") {
+          const idx = Number.parseInt(raw, 10);
+          value = Number.isFinite(idx) ? (shared[idx] ?? "") : "";
+        } else if (type === "b") {
+          value = raw === "1" ? "TRUE" : "FALSE";
+        } else {
+          value = decodeXmlEntities(raw);
+        }
+      }
+      row[col] = value;
+    }
+    if (row.some((cell) => cell !== "")) rows.push(row);
+  }
+  const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+  return rows.map((row) => (row.length < width ? [...row, ...Array<string>(width - row.length).fill("")] : row));
+}
+
+export function isZipBytes(bytes: Uint8Array) {
+  return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+}
+
+export function readXlsx(bytes: Uint8Array): ParsedSheet[] {
+  const archive = unzipSync(bytes);
+  const textOf = (path: string) => {
+    const key = Object.keys(archive).find((entry) => entry.toLowerCase() === path.toLowerCase());
+    return key ? strFromU8(archive[key]) : undefined;
+  };
+
+  const sharedXml = textOf("xl/sharedStrings.xml");
+  const shared = sharedXml ? parseSharedStrings(sharedXml) : [];
+  const workbookXml = textOf("xl/workbook.xml") ?? "";
+  const relsXml = textOf("xl/_rels/workbook.xml.rels") ?? "";
+
+  const relTargets = new Map<string, string>();
+  for (const rel of relsXml.matchAll(/<Relationship\b([^>]+)\/?>/g)) {
+    const attrs = rel[1];
+    const id = attrs.match(/\bId="([^"]+)"/)?.[1];
+    const target = attrs.match(/\bTarget="([^"]+)"/)?.[1];
+    if (id && target) {
+      const normalized = target.startsWith("/") ? target.slice(1) : target.startsWith("xl/") ? target : `xl/${target}`;
+      relTargets.set(id, normalized);
+    }
+  }
+
+  const sheets: ParsedSheet[] = [];
+  for (const sheetTag of workbookXml.matchAll(/<sheet\b([^>]+)\/?>/g)) {
+    const attrs = sheetTag[1];
+    const name = decodeXmlEntities(attrs.match(/\bname="([^"]+)"/)?.[1] ?? `Sheet ${sheets.length + 1}`);
+    const relId = attrs.match(/\br:id="([^"]+)"/)?.[1];
+    const target = (relId && relTargets.get(relId)) || `xl/worksheets/sheet${sheets.length + 1}.xml`;
+    const xml = textOf(target);
+    if (xml) sheets.push({ name, rows: parseWorksheetXml(xml, shared) });
+  }
+
+  if (sheets.length === 0) {
+    const fallbackKeys = Object.keys(archive)
+      .filter((key) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(key))
+      .sort();
+    fallbackKeys.forEach((key, index) => {
+      sheets.push({ name: `Sheet ${index + 1}`, rows: parseWorksheetXml(strFromU8(archive[key]), shared) });
+    });
+  }
+
+  return sheets;
 }

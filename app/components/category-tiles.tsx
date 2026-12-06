@@ -9,14 +9,15 @@ import { groups, toolById, toolHref } from "~/lib/registry";
 import type { Category, ToolId, ToolInfo } from "~/lib/types";
 
 const picks: Record<Category, ToolId[]> = {
-  pdf: ["pdf-merge", "pdf-split", "pdf-compress"],
+  pdf: ["pdf-editor", "pdf-merge", "pdf-compress"],
   images: ["image-compress", "remove-background", "heic-to-jpg"],
   media: ["video-compress", "video-to-mp3", "audio-transcribe"],
-  text: ["word-counter", "image-to-text", "text-diff"],
+  text: ["markdown-latex", "word-counter", "image-to-text"],
+  data: ["table-viewer", "zip-files", "csv-json"],
   calculators: ["percentage", "vat-calculator", "loan-calculator"],
   documents: ["number-to-words", "ruc", "curp"],
   generators: ["qr-code", "qr-scanner", "password-generator"],
-  dev: ["json-formatter", "csv-json", "jwt-decoder"],
+  dev: ["json-formatter", "jwt-decoder", "regex-tester"],
 };
 
 const qrPath = "M0 0.5h7m3 0h1m2 0h1m4 0h7M0 1.5h1m5 0h1m1 0h1m1 0h1m7 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h2m2 0h1m2 0h1m2 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m1 0h1m2 0h2m1 0h1m3 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m2 0h3m1 0h1m2 0h1m1 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m2 0h1m3 0h2m1 0h1m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7.5h1m1 0h2m1 0h1M0 8.5h1m5 0h1m1 0h1m3 0h1m1 0h2m1 0h2m2 0h3M0 9.5h3m1 0h2m2 0h5m1 0h2m1 0h1m1 0h5M3 10.5h2m1 0h1m1 0h1m2 0h1m3 0h1m2 0h1m1 0h2m1 0h2M0 11.5h1m1 0h1m2 0h1m2 0h2m2 0h1m1 0h3m2 0h1m1 0h1m2 0h1M2 12.5h1m1 0h3m4 0h1m1 0h2m1 0h1m1 0h2m4 0h1M0 13.5h2m7 0h1m2 0h4m3 0h1m3 0h1M0 14.5h1m1 0h1m2 0h2m2 0h2m2 0h3m3 0h3m1 0h2M0 15.5h1m2 0h1m3 0h4m1 0h3m2 0h3m1 0h2m1 0h1M0 16.5h1m1 0h1m1 0h5m1 0h1m1 0h1m1 0h7m1 0h1M8 17.5h1m1 0h1m4 0h2m3 0h1M0 18.5h7m2 0h1m2 0h3m1 0h1m1 0h1m1 0h1m3 0h1M0 19.5h1m5 0h1m2 0h3m2 0h3m3 0h1M0 20.5h1m1 0h3m1 0h1m3 0h2m3 0h6m1 0h1m1 0h1M0 21.5h1m1 0h3m1 0h1m2 0h1m2 0h2m1 0h4m4 0h2M0 22.5h1m1 0h3m1 0h1m3 0h1m2 0h4m4 0h2m1 0h1M0 23.5h1m5 0h1m3 0h1m1 0h2m2 0h1m2 0h2m3 0h1M0 24.5h7m1 0h1m1 0h4m2 0h1m4 0h1m2 0h1";
@@ -124,6 +125,20 @@ function Visual({ category }: { category: Category }) {
             {sample.sentence[1]}
           </p>
           <p className="mt-2 text-xs text-muted-foreground">{sample.stats}</p>
+        </div>
+      );
+    case "data":
+      return (
+        <div className="grid w-[82%] grid-cols-3 gap-px overflow-hidden rounded-md border bg-border text-[11px] tabular-nums">
+          <span className="bg-side px-2 py-1 font-medium">ID</span>
+          <span className="bg-side px-2 py-1 font-medium">CSV</span>
+          <span className="bg-side px-2 py-1 font-medium">XLSX</span>
+          <span className="bg-card px-2 py-1 text-muted-foreground">01</span>
+          <span className="bg-card px-2 py-1">1 240</span>
+          <span className="bg-card px-2 py-1 text-success">OK</span>
+          <span className="bg-card px-2 py-1 text-muted-foreground">02</span>
+          <span className="bg-card px-2 py-1">890</span>
+          <span className="bg-card px-2 py-1 text-success">OK</span>
         </div>
       );
     case "calculators":

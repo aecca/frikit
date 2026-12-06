@@ -6,6 +6,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -242,6 +243,7 @@ function Compressor({
   return (
     <div className="grid gap-6">
       {header}
+      <MemoryWarning neededMb={Math.max(120, Math.round((file.size / 1048576) * 3))} />
       <div ref={settings} inert={working} className={cn("flex flex-wrap items-end gap-x-8 gap-y-5", working && "opacity-50")}>
         <div className="grid gap-2">
           <span id={`${id}-quality`} className="text-sm leading-none font-medium">

@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "dividir-pdf", pt: "dividir-pdf", en: "split-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

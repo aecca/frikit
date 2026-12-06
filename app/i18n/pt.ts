@@ -38,6 +38,7 @@ const pt = {
       images: "Imagens",
       media: "Vídeo e áudio",
       text: "Texto",
+      data: "Dados e arquivos",
       calculators: "Calculadoras",
       documents: "Documentos",
       generators: "Geradores",
@@ -48,6 +49,7 @@ const pt = {
       images: "Comprimir, remover fundo, converter HEIC, redimensionar e limpar metadados de fotos no seu dispositivo.",
       media: "Comprimir vídeo, extrair MP3, transcrever áudio, cortar e gravar sem enviar arquivos.",
       text: "Contar palavras, extrair texto de imagens (OCR), comparar textos e limpar listas no navegador.",
+      data: "Abrir, filtrar e limpar planilhas CSV ou Excel, explorar e criar arquivos ZIP e converter formatos no navegador.",
       calculators: "Calcular porcentagens, impostos, financiamentos, dias úteis, regra de três e unidades.",
       documents: "Ler faturas eletrônicas XML e validar CPF, CNPJ, RUC, RFC, CURP e outros documentos da América Latina em lote.",
       generators: "Criar e ler códigos QR, gerar códigos de barras e senhas seguras no seu navegador.",
@@ -170,6 +172,14 @@ const pt = {
       added: (count) => (count === 1 ? "1 arquivo adicionado." : `${count} arquivos adicionados.`),
     },
     jobProgress: { cancel: "Cancelar" },
+    memoryWarning: {
+      lowRam: (gb?: number) => (gb ? `Memória limitada neste dispositivo (${gb} GB de RAM)` : "Memória limitada neste dispositivo"),
+      highHeap: (percent: number) => `Uso alto de memória nesta aba (${percent} %)`,
+      mobileHeavy: "Tarefa pesada para um dispositivo móvel",
+      advice: (mb: number) =>
+        `Esta ferramenta pode usar cerca de ${mb} MB de memória. Feche outras abas ou use arquivos menores se ficar lento.`,
+      dismiss: "Ocultar aviso",
+    },
     modelStatus: {
       firstTime: (size?: string) => `Na primeira vez, o modelo é baixado${size ? ` (${size})` : ""}. Depois funciona sem conexão.`,
       ready: "Modelo pronto. Funciona sem conexão.",
@@ -2269,6 +2279,142 @@ const pt = {
         sentences: "Frases",
         paragraphs: "Parágrafos",
         reading: "Leitura",
+      },
+    },
+    "pdf-editor": {
+      name: "Editor de PDF",
+      description: "Edite, anote, censure, recorte margens e ajuste metadados de um PDF.",
+      keywords: ["editar pdf", "anotar pdf", "censurar pdf", "recortar pdf", "metadados pdf", "pdf studio"],
+      ui: {
+        reading: "Lendo…",
+        pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
+        pageOf: (page: number, total: number) => `Página ${page} de ${total}`,
+        redactionNote:
+          "O texto com fundo branco substitui visualmente. Páginas com censura são rasterizadas ao exportar para remover o conteúdo oculto de verdade.",
+        dismiss: "Ocultar aviso",
+        toolbar: "Ferramentas de edição",
+        tools: {
+          select: "Selecionar",
+          text: "Texto",
+          highlight: "Destacar",
+          redact: "Censurar",
+          rect: "Retângulo",
+          draw: "Desenhar",
+        },
+        newText: "Novo texto",
+        fontSize: "Tamanho da fonte",
+        coverBackground: "Cobrir fundo",
+        undo: "Desfazer",
+        redo: "Refazer",
+        zoomIn: "Ampliar",
+        zoomOut: "Reduzir",
+        export: "Exportar PDF",
+        exporting: "Exportando…",
+        deleteItem: "Excluir seleção",
+        addBlank: "Página em branco",
+        deletePage: "Excluir página",
+        cropTitle: "Recortar margens (pt)",
+        crop: { top: "Topo", bottom: "Base", left: "Esquerda", right: "Direita" },
+        applyAll: "Aplicar a todas",
+        reset: "Redefinir",
+        metadata: "Propriedades e metadados",
+        metaFields: { title: "Título", author: "Autor", subject: "Assunto", keywords: "Palavras-chave" },
+        clearMeta: "Limpar metadados",
+        suffix: "editado",
+        done: (count: number, size: string) =>
+          count === 1 ? `Pronto: 1 página, ${size}.` : `Pronto: ${count} páginas, ${size}.`,
+        failed: "Não foi possível exportar o PDF. Tente de novo.",
+      },
+    },
+    "table-viewer": {
+      name: "Visualizador de CSV e Excel",
+      description: "Abra, filtre, ordene, remova duplicados e exporte planilhas CSV ou Excel.",
+      keywords: ["abrir excel", "visualizar xlsx", "ver csv", "remover duplicados csv", "excel para csv", "csv para excel"],
+      ui: {
+        dropTitle: "Solte seu arquivo Excel (.xlsx) ou CSV aqui",
+        dropHint: "Funciona com UTF-8, Windows-1252 e separadores vírgula, ponto e vírgula ou tabulação.",
+        choose: "Escolher arquivo",
+        otherFile: "Escolher outro",
+        clear: "Fechar arquivo",
+        unreadable: "Não foi possível ler tabelas neste arquivo.",
+        sheets: "Abas",
+        filter: "Buscar em todas as colunas…",
+        firstRowHeader: "Primeira linha como cabeçalho",
+        dedupe: "Remover duplicados",
+        dropEmpty: "Remover linhas vazias",
+        columnFallback: (index: number) => `Coluna ${index}`,
+        summary: (rows: number, cols: number, show: (n: number) => string) => `${show(rows)} linhas · ${show(cols)} colunas`,
+        dupesRemoved: (count: number, show: (n: number) => string) => `${show(count)} duplicados removidos`,
+        noRows: "Nenhuma linha corresponde ao filtro.",
+        truncated: (shown: string, total: string) => `Mostrando ${shown} de ${total} linhas. A exportação inclui tudo.`,
+      },
+    },
+    "zip-files": {
+      name: "Arquivos ZIP",
+      description: "Abra arquivos ZIP, visualize o conteúdo, extraia ou crie um novo ZIP.",
+      keywords: ["descompactar zip", "abrir zip", "criar zip", "compactar arquivos", "extrair zip"],
+      ui: {
+        dropTitle: "Solte um arquivo ZIP para abrir, ou vários arquivos para compactar",
+        dropHint: "Você pode ver imagens e texto dentro do ZIP antes de baixar.",
+        choose: "Escolher arquivos",
+        unreadable: "Não foi possível ler o arquivo ZIP.",
+        defaultName: "arquivos",
+        archiveName: "Nome do ZIP",
+        downloadZip: "Baixar ZIP",
+        addFiles: "Adicionar arquivos",
+        clear: "Limpar",
+        summary: (count: number, size: string) =>
+          count === 1 ? `1 arquivo · ${size}` : `${count} arquivos · ${size}`,
+        filter: "Filtrar por nome…",
+        preview: "Ver arquivo",
+        closePreview: "Fechar prévia",
+        download: "Baixar",
+        remove: "Remover",
+      },
+    },
+    "markdown-latex": {
+      name: "Editor Markdown e LaTeX",
+      description: "Escreva Markdown com fórmulas LaTeX, prévia ao vivo e exportação para PDF.",
+      keywords: ["editor latex", "markdown para pdf", "equações latex", "fórmulas matemáticas", "katex"],
+      ui: {
+        view: "Visualização",
+        views: { split: "Dividida", edit: "Editor", preview: "Prévia" },
+        copyHtml: "Copiar HTML",
+        printPdf: "Imprimir / PDF",
+        insert: "Inserir",
+        snippets: {
+          fraction: "Fração",
+          integral: "Integral",
+          sum: "Somatório",
+          matrix: "Matriz",
+          aligned: "Alinhada",
+          table: "Tabela",
+        },
+        editorLabel: "Código Markdown e LaTeX",
+        previewLabel: "Prévia do documento",
+        docTitle: "Documento",
+        fileName: "documento",
+        sample: `# Notas com Markdown e LaTeX
+
+Escreva texto com **negrito**, *itálico* e fórmulas na linha como $E = mc^2$.
+
+## Fórmula quadrática
+
+$$
+x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
+$$
+
+## Integral e matriz
+
+$$
+\\int_0^1 x^2\\,dx = \\frac{1}{3} \\qquad A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}
+$$
+
+| Variável | Significado |
+|---|---|
+| $x$ | Incógnita |
+| $A$ | Matriz $2 \\times 2$ |
+`,
       },
     },
   },

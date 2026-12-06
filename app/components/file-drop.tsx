@@ -70,7 +70,7 @@ export function FileDrop({
 
   return (
     <FileInput
-      className={cn(compact && "grid justify-items-end")}
+      className={cn(compact ? "grid justify-items-end" : "flex flex-1 flex-col items-center justify-center py-4")}
       accept={kindsFor(kind)?.map((each) => fileAccept[each]).join(",")}
       multiple={multiple}
       value={[]}
@@ -99,18 +99,20 @@ export function FileDrop({
         <FileInputDropzone
           target="document"
           pasteTarget={pasteTarget}
-          className="grid justify-items-center gap-5 rounded-xl border border-dashed border-input bg-card px-6 py-14 text-center transition-colors data-dragging:border-foreground/30 data-dragging:bg-accent data-drag-reject:border-destructive/60"
+          className="grid w-full max-w-lg justify-items-center gap-5 rounded-2xl border bg-card px-6 py-12 text-center shadow-[0_1px_2px_oklch(0_0_0/4%)] transition-colors data-dragging:border-foreground/30 data-dragging:bg-accent data-drag-reject:border-destructive/60"
         >
-          <Icon className="size-8 stroke-[1.5] text-muted-foreground" />
+          <span className="grid size-12 place-items-center rounded-xl border bg-background">
+            <Icon className="size-6 stroke-[1.5] text-muted-foreground" />
+          </span>
           <div className="grid gap-1">
-            <p className="text-[17px] font-medium text-balance">{t.title[kind][count]}</p>
+            <p className="text-lg font-semibold tracking-[-0.01em] text-balance">{t.title[kind][count]}</p>
             {kind === "image" && <p className="text-sm text-muted-foreground">{t.paste[count]}</p>}
           </div>
           <FileInputTrigger className={cn(buttonVariants({ size: "lg" }))}>{t.choose[count]}</FileInputTrigger>
         </FileInputDropzone>
       )}
       {rejected.length > 0 && kind !== "any" && (
-        <p role="alert" className={cn("mt-3 text-sm text-destructive", compact && "text-right")}>
+        <p role="alert" className={cn("mt-3 text-sm text-destructive", compact ? "text-right" : "max-w-lg text-center")}>
           {t.wrong[kind]}
           {openable && (
             <>

@@ -1,5 +1,7 @@
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { cn } from "cn";
-import { Link } from "react-router";
+import { ChevronDownIcon } from "lucide-react";
+import { useNavigate } from "react-router";
 import { useToolPage } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
 import { buttonVariants } from "~/components/ui/button";
@@ -7,26 +9,37 @@ import { useLang, useMessages } from "~/i18n/context";
 import { handOff } from "~/lib/handoff";
 import { toolHref } from "~/lib/registry";
 
-export function ContinueWith({ files }: { files: () => File[] }) {
+export function ContinueWith({ files, className }: { files: () => File[]; className?: string }) {
   const lang = useLang();
   const messages = useMessages();
+  const navigate = useNavigate();
   const { next } = useToolPage();
   if (next.length === 0) return null;
-  const label = messages.app.continueWith;
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="mr-1 text-muted-foreground">{label}</span>
-      {next.map((tool) => (
-        <Link
-          key={tool.id}
-          to={toolHref(tool, lang)}
-          onClick={() => handOff(files())}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5 font-normal")}
-        >
-          <ToolIcon node={tool.icon} className="text-muted-foreground" />
-          {messages.tools[tool.id].name}
-        </Link>
-      ))}
-    </nav>
+    <Menu>
+      <MenuTrigger className={cn(buttonVariants({ variant: "outline" }), "w-fit gap-1.5", className)}>
+        {messages.app.continueWith}
+        <ChevronDownIcon aria-hidden className="text-muted-foreground" />
+      </MenuTrigger>
+      <MenuContent
+        align="start"
+        sideOffset={6}
+        className="z-50 max-h-(--available-height) min-w-56 origin-(--transform-origin) overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0"
+      >
+        {next.map((tool) => (
+          <MenuItem
+            key={tool.id}
+            onSelect={() => {
+              handOff(files());
+              navigate(toolHref(tool, lang));
+            }}
+            className="flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-[14.5px] outline-hidden select-none data-highlighted:bg-accent"
+          >
+            <ToolIcon node={tool.icon} className="size-4 text-muted-foreground" />
+            {messages.tools[tool.id].name}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }

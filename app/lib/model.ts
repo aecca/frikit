@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useBrowserValue } from "./browser";
+import { isLowMemoryDevice } from "./memory";
 import { VendorDownloadError } from "./vendor";
 
 type ModelProblem = "offline" | "download" | "load";
@@ -20,7 +21,7 @@ type OpenModel<Engine> = (options: {
 type Connection = { saveData?: boolean; type?: string };
 
 function downloadsFreely() {
-  if (!navigator.onLine) return false;
+  if (!navigator.onLine || isLowMemoryDevice()) return false;
   const connection = (navigator as Navigator & { connection?: Connection }).connection;
   if (connection?.saveData) return false;
   if (connection?.type) return connection.type === "wifi" || connection.type === "ethernet";

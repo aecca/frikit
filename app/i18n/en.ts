@@ -38,6 +38,7 @@ const en = {
       images: "Images",
       media: "Video and audio",
       text: "Text",
+      data: "Data and files",
       calculators: "Calculators",
       documents: "Documents",
       generators: "Generators",
@@ -48,6 +49,7 @@ const en = {
       images: "Compress, remove backgrounds, convert HEIC, resize, and strip photo metadata on your device.",
       media: "Compress video, extract MP3, transcribe audio, trim, and record without uploading files.",
       text: "Count words, extract text from images (OCR), diff texts, and clean lists in your browser.",
+      data: "Inspect, filter, and clean CSV or Excel sheets, browse or create ZIP archives, and convert formats locally.",
       calculators: "Calculate percentages, VAT, loans, business days, rule of three, and unit conversions.",
       documents: "Inspect electronic XML invoices and batch-validate Latin American tax and identity IDs.",
       generators: "Create and scan QR codes, generate barcodes, and create strong passwords locally.",
@@ -165,6 +167,14 @@ const en = {
       added: (count) => (count === 1 ? "1 file added." : `${count} files added.`),
     },
     jobProgress: { cancel: "Cancel" },
+    memoryWarning: {
+      lowRam: (gb?: number) => (gb ? `Limited memory on this device (${gb} GB RAM)` : "Limited memory on this device"),
+      highHeap: (percent: number) => `High memory usage in this tab (${percent}%)`,
+      mobileHeavy: "Heavy workload for a mobile device",
+      advice: (mb: number) =>
+        `This tool may use around ${mb} MB of memory. Close other tabs or use smaller files if it slows down.`,
+      dismiss: "Dismiss notice",
+    },
     modelStatus: {
       firstTime: (size?: string) => `The first time, the model is downloaded${size ? ` (${size})` : ""}. After that it works offline.`,
       ready: "Model ready. It works offline.",
@@ -2219,6 +2229,140 @@ const en = {
         sentences: "Sentences",
         paragraphs: "Paragraphs",
         reading: "Reading",
+      },
+    },
+    "pdf-editor": {
+      name: "PDF Editor",
+      description: "Annotate, redact, crop margins, rotate, and edit PDF metadata locally.",
+      keywords: ["edit pdf", "annotate pdf", "redact pdf", "crop pdf", "pdf metadata", "pdf studio"],
+      ui: {
+        reading: "Reading…",
+        pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
+        pageOf: (page: number, total: number) => `Page ${page} of ${total}`,
+        redactionNote:
+          "White-background text replaces visually. Pages with redactions are rasterized on export so hidden content is truly gone.",
+        dismiss: "Dismiss notice",
+        toolbar: "Editing tools",
+        tools: {
+          select: "Select",
+          text: "Text",
+          highlight: "Highlight",
+          redact: "Redact",
+          rect: "Box",
+          draw: "Draw",
+        },
+        newText: "New text",
+        fontSize: "Font size",
+        coverBackground: "Cover background",
+        undo: "Undo",
+        redo: "Redo",
+        zoomIn: "Zoom in",
+        zoomOut: "Zoom out",
+        export: "Export PDF",
+        exporting: "Exporting…",
+        deleteItem: "Delete selection",
+        addBlank: "Insert blank page",
+        deletePage: "Delete page",
+        cropTitle: "Crop margins (pt)",
+        crop: { top: "Top", bottom: "Bottom", left: "Left", right: "Right" },
+        applyAll: "Apply to all",
+        reset: "Reset",
+        metadata: "Properties and metadata",
+        metaFields: { title: "Title", author: "Author", subject: "Subject", keywords: "Keywords" },
+        clearMeta: "Clear metadata",
+        suffix: "edited",
+        done: (count: number, size: string) => (count === 1 ? `Done: 1 page, ${size}.` : `Done: ${count} pages, ${size}.`),
+        failed: "Could not export the PDF. Try again.",
+      },
+    },
+    "table-viewer": {
+      name: "CSV & Excel viewer",
+      description: "Open, filter, sort, deduplicate, and convert CSV or Excel (.xlsx) files.",
+      keywords: ["open excel", "xlsx viewer", "csv viewer", "deduplicate csv", "excel to csv", "csv to excel"],
+      ui: {
+        dropTitle: "Drop your Excel (.xlsx) or CSV file here",
+        dropHint: "Handles UTF-8, Windows-1252, and comma, semicolon, or tab delimiters automatically.",
+        choose: "Choose file",
+        otherFile: "Choose another",
+        clear: "Close file",
+        unreadable: "No readable table data was found in this file.",
+        sheets: "Sheets",
+        filter: "Search across all columns…",
+        firstRowHeader: "First row as header",
+        dedupe: "Remove duplicates",
+        dropEmpty: "Drop empty rows",
+        columnFallback: (index: number) => `Column ${index}`,
+        summary: (rows: number, cols: number, show: (n: number) => string) => `${show(rows)} rows · ${show(cols)} columns`,
+        dupesRemoved: (count: number, show: (n: number) => string) => `${show(count)} duplicates removed`,
+        noRows: "No rows match your filter.",
+        truncated: (shown: string, total: string) => `Showing ${shown} of ${total} rows. Export includes all rows.`,
+      },
+    },
+    "zip-files": {
+      name: "ZIP extractor & creator",
+      description: "Inspect ZIP contents, preview images and text, extract, or create new ZIPs.",
+      keywords: ["unzip online", "open zip", "create zip", "zip archive", "extract zip"],
+      ui: {
+        dropTitle: "Drop a ZIP archive to inspect, or multiple files to pack into a ZIP",
+        dropHint: "Preview images and text files inside the ZIP before downloading.",
+        choose: "Choose files",
+        unreadable: "Could not read this ZIP archive.",
+        defaultName: "archive",
+        archiveName: "Archive name",
+        downloadZip: "Download ZIP",
+        addFiles: "Add files",
+        clear: "Clear",
+        summary: (count: number, size: string) => (count === 1 ? `1 file · ${size}` : `${count} files · ${size}`),
+        filter: "Filter by name…",
+        preview: "Preview file",
+        closePreview: "Close preview",
+        download: "Download",
+        remove: "Remove",
+      },
+    },
+    "markdown-latex": {
+      name: "Markdown & LaTeX editor",
+      description: "Write Markdown with LaTeX math, live preview, and clean PDF/HTML export.",
+      keywords: ["latex editor", "markdown to pdf", "latex equations", "math editor", "katex"],
+      ui: {
+        view: "View",
+        views: { split: "Split", edit: "Editor", preview: "Preview" },
+        copyHtml: "Copy HTML",
+        printPdf: "Print / PDF",
+        insert: "Insert",
+        snippets: {
+          fraction: "Fraction",
+          integral: "Integral",
+          sum: "Sum",
+          matrix: "Matrix",
+          aligned: "Aligned",
+          table: "Table",
+        },
+        editorLabel: "Markdown and LaTeX source",
+        previewLabel: "Document preview",
+        docTitle: "Document",
+        fileName: "document",
+        sample: `# Markdown & LaTeX Notes
+
+Write clean prose with **bold**, *italic*, and inline math such as $E = mc^2$.
+
+## Quadratic Formula
+
+$$
+x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
+$$
+
+## Integral & Matrix
+
+$$
+\\int_0^1 x^2\\,dx = \\frac{1}{3} \\qquad A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}
+$$
+
+| Variable | Meaning |
+|---|---|
+| $x$ | Unknown |
+| $A$ | $2 \\times 2$ matrix |
+`,
       },
     },
   },

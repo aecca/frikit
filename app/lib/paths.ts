@@ -34,6 +34,7 @@ export const categorySlugs: Record<Category, Localized<string>> = {
   images: { es: "imagenes", pt: "imagens", en: "images" },
   media: { es: "video-y-audio", pt: "video-e-audio", en: "video-and-audio" },
   text: { es: "texto", pt: "texto", en: "text" },
+  data: { es: "datos-y-archivos", pt: "dados-e-arquivos", en: "data-and-files" },
   calculators: { es: "calculadoras", pt: "calculadoras", en: "calculators" },
   documents: { es: "documentos", pt: "documentos", en: "documents" },
   generators: { es: "generadores", pt: "geradores", en: "generators" },

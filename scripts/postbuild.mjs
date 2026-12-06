@@ -113,7 +113,7 @@ for (const file of files.sort()) {
   const size = (await stat(file)).size;
   if (size > fileLimit) oversized.push(`${url} (${Math.round(size / 1048576)} MB)`);
   hash.update(url).update(await readFile(file));
-  const isCore = routeAssets.has(url) || url.endsWith(".css") || url.endsWith(".woff2");
+  const isCore = routeAssets.has(url) || url.endsWith(".css") || (url.endsWith(".woff2") && !url.includes("KaTeX_"));
   if (isCore || homeData.has(url) || shell.has(url)) {
     precache.push(url);
     precachedBytes.push(size);

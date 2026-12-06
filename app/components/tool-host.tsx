@@ -4,6 +4,7 @@ import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { type AgentTool, agentReady, registerAgentTools } from "~/lib/agent";
 import type { Lang } from "~/lib/paths";
+import { toolById } from "~/lib/registry";
 import type { ToolId, ToolInfo } from "~/lib/types";
 
 type ToolUi = ComponentType<{ lang: Lang }>;
@@ -11,6 +12,14 @@ type ToolUi = ComponentType<{ lang: Lang }>;
 const loaders = import.meta.glob<{ default: ToolUi }>("../tools/*/ui.tsx");
 const loaded = new Map<ToolId, LazyExoticComponent<ToolUi>>();
 const agents = import.meta.glob<{ agentTools: (lang: Lang, messages: Messages) => AgentTool[] }>("../tools/*/agent.ts");
+
+function Fill({ children }: { children: ReactNode }) {
+  return <div className="flex flex-1 flex-col">{children}</div>;
+}
+
+function Column({ children }: { children: ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pt-6 pb-16 sm:px-8 sm:pt-8">{children}</div>;
+}
 
 function toolUi(id: ToolId) {
   const cached = loaded.get(id);
@@ -26,7 +35,7 @@ function Failure() {
   const t = useMessages().app;
   const offline = typeof navigator !== "undefined" && !navigator.onLine;
   return (
-    <div role="alert" className="grid max-w-xl justify-items-start gap-4 py-6">
+    <div role="alert" className="mx-auto grid w-full max-w-5xl justify-items-start gap-4 px-5 py-8 sm:px-8">
       <p className="text-pretty">{offline ? `${t.offline}. ${t.offlineHint}` : t.toolFailed}</p>
       <Button variant="outline" onClick={() => window.location.reload()}>
         {t.retry}
@@ -73,14 +82,17 @@ export function ToolHost({ id, next }: { id: ToolId; next: ToolInfo[] }) {
   const messages = useMessages();
   const Ui = toolUi(id);
   const page = useMemo(() => ({ next }), [next]);
+  const Body = toolById(id).layout === "workspace" ? Fill : Column;
   useToolAgent(id, lang, messages);
   return (
     <ToolPageContext value={page}>
-      <LoadFailure>
-        <Suspense fallback={<div className="h-64 rounded-xl bg-muted/60" />}>
-          <Ui lang={lang} />
-        </Suspense>
-      </LoadFailure>
+      <Body>
+        <LoadFailure>
+          <Suspense fallback={<div className="m-5 flex-1 rounded-xl bg-muted/50 sm:m-8" />}>
+            <Ui lang={lang} />
+          </Suspense>
+        </LoadFailure>
+      </Body>
     </ToolPageContext>
   );
 }

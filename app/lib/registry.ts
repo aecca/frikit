@@ -5,6 +5,7 @@ import { categories, inputsOf, type Category, type ToolId, type ToolInfo } from 
 const modules = import.meta.glob<ToolInfo>("../tools/*/tool.ts", { eager: true, import: "tool" });
 
 export const toolOrder = [
+  "pdf-editor",
   "pdf-merge",
   "pdf-split",
   "pdf-compress",
@@ -43,12 +44,16 @@ export const toolOrder = [
   "audio-merge",
   "video-mute",
   "audio-denoise",
+  "markdown-latex",
   "word-counter",
   "image-to-text",
   "case-converter",
   "text-cleaner",
   "sort-lines",
   "text-diff",
+  "table-viewer",
+  "zip-files",
+  "csv-json",
   "percentage",
   "vat-calculator",
   "loan-calculator",
@@ -75,7 +80,6 @@ export const toolOrder = [
   "barcode-generator",
   "password-generator",
   "json-formatter",
-  "csv-json",
   "base64",
   "jwt-decoder",
   "url-encoder",

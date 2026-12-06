@@ -1,20 +1,17 @@
 import { cn } from "cn";
 import {
   AudioLinesIcon,
-  BotIcon,
   CalculatorIcon,
-  CheckIcon,
   ChevronRightIcon,
   CodeIcon,
   FileTextIcon,
+  FolderArchiveIcon,
   HouseIcon,
   IdCardIcon,
   ImageIcon,
   QrCodeIcon,
   SearchIcon,
-  ShieldCheckIcon,
   TypeIcon,
-  WifiOffIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -23,7 +20,7 @@ import { Link } from "react-router";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
-import { categoryPath, homePath, langNames, langs, type Localized } from "~/lib/paths";
+import { categoryPath, creditsPath, homePath, langNames, langs, type Localized } from "~/lib/paths";
 import { groups, toolById, toolHref, type ToolGroup } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
 import type { Category, ToolInfo } from "~/lib/types";
@@ -33,6 +30,7 @@ const categoryIcons: Record<Category, LucideIcon> = {
   images: ImageIcon,
   media: AudioLinesIcon,
   text: TypeIcon,
+  data: FolderArchiveIcon,
   calculators: CalculatorIcon,
   documents: IdCardIcon,
   generators: QrCodeIcon,
@@ -69,13 +67,8 @@ export function Sidebar({
   const messages = useMessages();
   const t = messages.app;
   const mac = useMac();
-  const { starred, recent } = useShelf();
+  const { starred } = useShelf();
   const activeCategory = current?.category ?? currentCategory;
-  const starredSet = new Set(starred);
-  const recentTools = recent
-    .filter((visit) => !starredSet.has(visit.id))
-    .slice(0, 3)
-    .map((visit) => toolById(visit.id));
 
   return (
     <>
@@ -129,11 +122,10 @@ export function Sidebar({
             <HouseIcon aria-hidden className="size-[18px] text-muted-foreground" />
             {t.nav.home}
           </Link>
-          <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.favorites}</p>
-          {starred.length === 0 ? (
-            <p className="px-2.5 pb-1 text-[13px] text-pretty text-muted-foreground">{t.nav.favoritesHint}</p>
-          ) : (
-            <ul>
+          {starred.length > 0 && (
+            <>
+              <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.favorites}</p>
+              <ul>
               {starred.map((id) => {
                 const tool = toolById(id);
                 return (
@@ -145,25 +137,6 @@ export function Sidebar({
                   </li>
                 );
               })}
-            </ul>
-          )}
-          {recentTools.length > 0 && (
-            <>
-              <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.recent}</p>
-              <ul>
-                {recentTools.map((tool) => (
-                  <li key={tool.id}>
-                    <Link
-                      to={toolHref(tool, lang)}
-                      aria-current={current?.id === tool.id ? "page" : undefined}
-                      onClick={onClose}
-                      className={row}
-                    >
-                      <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
-                      <span className="truncate">{messages.tools[tool.id].name}</span>
-                    </Link>
-                  </li>
-                ))}
               </ul>
             </>
           )}
@@ -179,21 +152,8 @@ export function Sidebar({
             />
           ))}
         </nav>
-        <div className="mt-auto shrink-0 pt-5 pb-2">
-          <div className="rounded-[14px] border bg-card p-3">
-            <div className="flex gap-2.5 border-b pb-2.5">
-              <ShieldCheckIcon aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
-              <p className="text-[13.5px] leading-snug">
-                <span className="block font-medium">{t.trust.title}</span>
-                <span className="text-[12.5px] text-muted-foreground">{t.trust.body}</span>
-              </p>
-            </div>
-            <TrustRow icon={WifiOffIcon} label={t.trust.offline} />
-            <TrustRow icon={BotIcon} label={t.trust.agents} />
-          </div>
-        </div>
-        <div className="sticky bottom-0 shrink-0 border-t bg-side py-2">
-          <nav aria-label={t.language} className="flex items-center gap-0.5 px-1 text-[12.5px]">
+        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-2 bg-side pt-4 pb-2.5">
+          <nav aria-label={t.language} className="flex items-center gap-0.5 text-[12.5px]">
             {langs.map((other) => (
               <Link
                 key={other}
@@ -209,6 +169,13 @@ export function Sidebar({
               </Link>
             ))}
           </nav>
+          <Link
+            to={creditsPath(lang)}
+            onClick={onClose}
+            className="truncate rounded-md px-2 py-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {t.credits}
+          </Link>
         </div>
       </aside>
     </>
@@ -289,15 +256,5 @@ function SidebarCategory({
         )}
       </ul>
     </details>
-  );
-}
-
-function TrustRow({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
-  return (
-    <p className="flex items-center gap-2.5 pt-1.5 text-[13px] text-muted-foreground">
-      <Icon aria-hidden className="size-4 shrink-0" />
-      <span className="flex-1 truncate">{label}</span>
-      <CheckIcon aria-hidden className="size-4 shrink-0 text-success" />
-    </p>
   );
 }

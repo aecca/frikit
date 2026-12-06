@@ -103,13 +103,7 @@ function Frame({ children }: { children: ReactNode }) {
           onSearch={openPalette}
         />
         <div className="@container/main flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col bg-background md:min-h-[calc(100dvh-1rem)] md:rounded-2xl">
-          <main className="flex-1">{children}</main>
-          <footer className="flex flex-wrap gap-x-5 gap-y-1 px-5 py-6 text-[13px] text-muted-foreground sm:px-8">
-            <span>{t.footer}</span>
-            <Link to={creditsPath(lang)} className="transition-colors hover:text-foreground">
-              {t.credits}
-            </Link>
-          </footer>
+          <main className="flex flex-1 flex-col">{children}</main>
         </div>
       </div>
       {!atHome && <DropGuard onDrop={openFiles} />}

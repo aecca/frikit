@@ -114,6 +114,7 @@ export const creditGroups: { id: CreditGroup; credits: Credit[] }[] = [
       { name: "Tailwind CSS", url: "https://tailwindcss.com", license: "MIT" },
       { name: "tw-animate-css", url: "https://github.com/Wombosvideo/tw-animate-css", license: "MIT", packages: ["tw-animate-css"] },
       { name: "Lucide", url: "https://lucide.dev", license: "ISC", packages: ["lucide", "lucide-react"] },
+      { name: "KaTeX", url: "https://katex.org", license: "MIT", packages: ["katex"] },
       {
         name: "Instrument Sans",
         url: "https://github.com/Instrument/instrument-sans",

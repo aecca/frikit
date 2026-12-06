@@ -12,6 +12,7 @@ const appCategory: Record<Category, string> = {
   images: "MultimediaApplication",
   media: "MultimediaApplication",
   text: "UtilitiesApplication",
+  data: "UtilitiesApplication",
   calculators: "UtilitiesApplication",
   documents: "BusinessApplication",
   generators: "UtilitiesApplication",
