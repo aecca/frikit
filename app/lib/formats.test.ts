@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { categoryPopular, formatNames, formats, formatTools, popularTools, type Format } from "./formats";
 import { hubCopy } from "./hub-copy/index.server";
@@ -70,6 +71,19 @@ describe("hub copy", () => {
       for (const category of categories) {
         expect(`${copy.categories[category].title} · frikit`.length, `${lang} ${category}`).toBeLessThanOrEqual(62);
         expect(copy.categories[category].h1.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("ships an OG image in public/og for every language, category, and format hub", () => {
+    const ogDir = new URL("../../public/og/", import.meta.url);
+    for (const lang of langs) {
+      expect(existsSync(new URL(`${lang}.png`, ogDir)), `${lang}.png`).toBe(true);
+      for (const category of categories) {
+        expect(existsSync(new URL(`${lang}-${category}.png`, ogDir)), `${lang}-${category}.png`).toBe(true);
+      }
+      for (const format of formats) {
+        expect(existsSync(new URL(`${lang}-${format}.png`, ogDir)), `${lang}-${format}.png`).toBe(true);
       }
     }
   });

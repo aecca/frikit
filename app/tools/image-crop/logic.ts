@@ -8,6 +8,23 @@ export const presets = ["free", "original", "1:1", "4:5", "3:4", "2:3", "9:16"] 
 export type Preset = (typeof presets)[number];
 export type FixedPreset = Exclude<Preset, "free" | "original">;
 
+export type SocialPresetId = "ig-post" | "ig-portrait" | "story" | "youtube" | "linkedin" | "whatsapp";
+export type SocialPreset = {
+  id: SocialPresetId;
+  preset: FixedPreset;
+  portrait: boolean;
+  ratioLabel: string;
+};
+
+export const socialPresets: SocialPreset[] = [
+  { id: "ig-post", preset: "1:1", portrait: true, ratioLabel: "1:1" },
+  { id: "ig-portrait", preset: "4:5", portrait: true, ratioLabel: "4:5" },
+  { id: "story", preset: "9:16", portrait: true, ratioLabel: "9:16" },
+  { id: "youtube", preset: "9:16", portrait: false, ratioLabel: "16:9" },
+  { id: "linkedin", preset: "2:3", portrait: false, ratioLabel: "3:2" },
+  { id: "whatsapp", preset: "1:1", portrait: true, ratioLabel: "1:1" },
+];
+
 export function turns(preset: Preset) {
   return preset !== "free" && preset !== "original" && preset !== "1:1";
 }

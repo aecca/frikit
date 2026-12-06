@@ -55,6 +55,8 @@ export type MediaInfo = {
 
 export type VideoMedia = MediaInfo & { video: VideoInfo };
 
+export type SubtitleCue = { start: number; end: number; text: string };
+
 export type VideoRecipe = {
   codec?: "avc" | "hevc" | "vp9" | "av1";
   width?: number;
@@ -62,6 +64,7 @@ export type VideoRecipe = {
   frameRate?: number;
   bitrate?: number;
   quality?: "very-low" | "low" | "medium" | "high" | "very-high";
+  subtitles?: SubtitleCue[];
 };
 
 export type AudioRecipe = {
@@ -155,4 +158,14 @@ export function fadeGain(time: number, length: number, fadeIn: number, fadeOut: 
   if (fadeIn > 0 && time < fadeIn) gain = Math.max(0, time / fadeIn);
   if (fadeOut > 0 && time > length - fadeOut) gain = Math.min(gain, Math.max(0, (length - time) / fadeOut));
   return gain >= 1 ? 1 : 0.5 - 0.5 * Math.cos(Math.PI * gain);
+}
+
+export function findActiveSubtitle(cues: SubtitleCue[], time: number): string | null {
+  for (const cue of cues) {
+    if (time >= cue.start && time <= cue.end) {
+      const clean = cue.text.trim();
+      if (clean) return clean;
+    }
+  }
+  return null;
 }

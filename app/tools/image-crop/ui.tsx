@@ -38,6 +38,9 @@ import {
   presetLabel,
   presetRatio,
   presets,
+  type SocialPreset,
+  type SocialPresetId,
+  socialPresets,
   sourceCrop,
   turns,
 } from "./logic";
@@ -109,6 +112,7 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
   const url = useObjectUrl(opened.blob);
   const [controller] = useState(createImageCropperController);
   const [preset, setPreset] = useState<Preset>("free");
+  const [socialId, setSocialId] = useState<SocialPresetId | null>(null);
   const [portrait, setPortrait] = useState(upright);
   const [crop, setCrop] = useState<Crop>();
   const [angle, setAngle] = useState(0);
@@ -136,11 +140,16 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
     change(next);
   }
 
-  function refit(nextPreset: Preset, nextPortrait: boolean) {
+  function refit(nextPreset: Preset, nextPortrait: boolean, nextSocial: SocialPresetId | null = null) {
     setPreset(nextPreset);
+    setSocialId(nextSocial);
     setPortrait(nextPortrait);
     const nextRatio = presetRatio(nextPreset, nextPortrait, frame);
     if (crop && nextRatio) change({ ...crop, ...presetCrop(frame, nextRatio, centerOf(crop)) });
+  }
+
+  function pickSocial(choice: SocialPreset) {
+    refit(choice.preset, choice.portrait, choice.id);
   }
 
   function resize(wanted: Partial<Size>) {
@@ -155,6 +164,7 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
 
   function reset() {
     setPreset("free");
+    setSocialId(null);
     setPortrait(upright);
     setAngle(0);
     change(fullCrop(preview));
@@ -191,6 +201,7 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
       </Canvas>
       <Panel aria-label={texts.name}>
         <RatioPicker preset={preset} portrait={portrait} frame={frame} onChange={refit} />
+        <SocialPicker active={socialId} onPick={pickSocial} />
         {area && <SizeFields size={area} onResize={resize} />}
         <TurnControls controller={controller} onFlip={flip} />
         <PanelGroup label={t.straighten} value={`${formatNumber(angle, locale, 1)}°`}>
@@ -314,6 +325,28 @@ function RatioPicker({
             </button>
           );
         })}
+      </div>
+    </PanelGroup>
+  );
+}
+
+function SocialPicker({ active, onPick }: { active: SocialPresetId | null; onPick: (choice: SocialPreset) => void }) {
+  const t = useMessages().tools["image-crop"].ui;
+  return (
+    <PanelGroup label={t.social}>
+      <div className="grid grid-cols-2 gap-1.5">
+        {socialPresets.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={active === item.id}
+            onClick={() => onPick(item)}
+            className="flex items-center justify-between gap-1.5 rounded-lg border border-transparent bg-muted/60 px-2.5 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-foreground/80 aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground"
+          >
+            <span className="truncate">{t.socialNames[item.id]}</span>
+            <span className="shrink-0 font-mono text-[11px] opacity-70 tabular-nums">{item.ratioLabel}</span>
+          </button>
+        ))}
       </div>
     </PanelGroup>
   );

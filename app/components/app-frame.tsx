@@ -5,6 +5,7 @@ import { Logo } from "~/components/logo";
 import { Sidebar } from "~/components/sidebar";
 import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { formatAlternates, formatFromPath } from "~/lib/formats";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
 import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
@@ -35,14 +36,17 @@ function Frame({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const current = findTool(lang, useParams().slug);
   const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
+  const currentFormat = current || currentCategory ? undefined : formatFromPath(pathname);
   const atHome = pathname === homePath(lang);
   const alternates = current
     ? toolAlternates(current)
     : currentCategory
       ? categoryAlternates(currentCategory)
-      : pathname === creditsPath(lang)
-        ? byLang(creditsPath)
-        : byLang(homePath);
+      : currentFormat
+        ? formatAlternates(currentFormat)
+        : pathname === creditsPath(lang)
+          ? byLang(creditsPath)
+          : byLang(homePath);
   const [files, setFiles] = useState<File[]>([]);
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);

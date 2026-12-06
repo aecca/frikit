@@ -59,6 +59,7 @@ import {
   type Converted,
   evenSize,
   fadeGain,
+  findActiveSubtitle,
   type GifSettings,
   type Joined,
   type JoinAudio,
@@ -68,6 +69,7 @@ import {
   type MediaProblem,
   type MediaSignature,
   type Recipe,
+  type SubtitleCue,
   type VideoInfo,
   type VideoRecipe,
 } from "./types";
@@ -275,6 +277,65 @@ async function prepareEncoders(container: Container, audio: AudioRecipe) {
   }
 }
 
+function drawSubtitleOverlay(ctx: OffscreenCanvasRenderingContext2D, text: string, width: number, height: number) {
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (lines.length === 0) return;
+
+  const fontSize = Math.max(18, Math.min(54, Math.round(height * 0.044)));
+  const lineHeight = Math.round(fontSize * 1.28);
+  const padX = Math.round(fontSize * 0.55);
+  const padY = Math.round(fontSize * 0.32);
+  const bottomMargin = Math.max(18, Math.round(height * 0.06));
+  const maxTextWidth = Math.round(width * 0.88);
+
+  ctx.save();
+  ctx.font = `600 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const widest = Math.min(
+    maxTextWidth,
+    Math.max(...lines.map((line) => ctx.measureText(line).width)),
+  );
+  const boxW = Math.min(width - 16, widest + padX * 2);
+  const boxH = lines.length * lineHeight + padY * 2;
+  const boxX = (width - boxW) / 2;
+  const boxY = height - bottomMargin - boxH;
+  const radius = Math.min(12, Math.round(fontSize * 0.35));
+
+  ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, radius);
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = Math.max(2, Math.round(fontSize * 0.08));
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+  lines.forEach((line, index) => {
+    const y = boxY + padY + lineHeight * (index + 0.5);
+    ctx.strokeText(line, width / 2, y, maxTextWidth);
+    ctx.fillText(line, width / 2, y, maxTextWidth);
+  });
+  ctx.restore();
+}
+
+function makeSubtitleProcessor(cues: SubtitleCue[], width: number, height: number): NonNullable<ConversionVideoOptions["process"]> {
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  return (sample) => {
+    if (!ctx) return sample;
+    ctx.clearRect(0, 0, width, height);
+    sample.draw(ctx, 0, 0, width, height);
+    const active = findActiveSubtitle(cues, sample.timestamp);
+    if (active) drawSubtitleOverlay(ctx, active, width, height);
+    return canvas;
+  };
+}
+
 async function videoOptions(video: VideoRecipe, track: InputVideoTrack): Promise<ConversionVideoOptions> {
   const options: ConversionVideoOptions = { codec: video.codec, frameRate: video.frameRate };
   if (video.width) options.width = evenSize(video.width);
@@ -282,7 +343,17 @@ async function videoOptions(video: VideoRecipe, track: InputVideoTrack): Promise
   if (options.width && options.height) options.fit = "contain";
   if (video.bitrate) options.quality = new Quality({ bitrate: video.bitrate });
   else if (video.quality) options.quality = new Quality({ quality: video.quality, preferBitrate: true });
-  if (!options.width && !options.height && video.codec && video.codec !== (await track.getCodec())) {
+
+  const hasSubtitles = Boolean(video.subtitles && video.subtitles.length > 0);
+  if (hasSubtitles) {
+    const [displayW, displayH] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight()]);
+    const w = options.width ?? evenSize(displayW);
+    const h = options.height ?? evenSize(displayH);
+    options.width = w;
+    options.height = h;
+    options.codec ??= "avc";
+    options.process = makeSubtitleProcessor(video.subtitles!, w, h);
+  } else if (!options.width && !options.height && video.codec && video.codec !== (await track.getCodec())) {
     const [width, height] = await Promise.all([track.getDisplayWidth(), track.getDisplayHeight()]);
     if (width % 2 || height % 2) {
       options.width = evenSize(width);

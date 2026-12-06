@@ -228,6 +228,27 @@ export const en: HubCopy = {
         },
       ],
     },
+    word: {
+      title: "Word & DOCX: convert PDF to Word and Word to PDF",
+      description:
+        "Convert PDF to editable Word (.docx) and Word documents to PDF right in your browser. Also run PDF OCR and edit PDFs with zero uploads.",
+      h1: "Word & DOCX documents",
+      lead: "Turn any text PDF into an editable Word (.docx) document or convert Word files to A4 PDF locally in your browser with no uploads.",
+      faqs: [
+        {
+          question: "How do I convert a PDF to editable Word?",
+          answer: "Open PDF to Word & Word to PDF, drop your PDF file, and download an editable .docx compatible with Word and Google Docs.",
+        },
+        {
+          question: "What if my PDF is a scanned photo?",
+          answer: "Run it through Scanned PDF OCR first to recognize the text locally and create a searchable PDF.",
+        },
+        {
+          question: "Are my Word documents uploaded anywhere?",
+          answer: "No. Both .docx parsing and PDF conversion happen entirely inside your browser on your own device.",
+        },
+      ],
+    },
   },
   categories: {
     pdf: { title: "PDF: merge, compress and edit PDFs for free", h1: "PDF tools" },

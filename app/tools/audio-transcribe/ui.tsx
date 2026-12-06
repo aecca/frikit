@@ -1,5 +1,6 @@
-import { CaptionsIcon, DownloadIcon, Trash2Icon } from "lucide-react";
+import { CaptionsIcon, DownloadIcon, FilmIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { JobProgress } from "~/components/job-progress";
@@ -12,9 +13,9 @@ import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Works
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { isKind } from "~/lib/file-kinds";
-import { withExtension } from "~/lib/files";
+import { baseName, withExtension } from "~/lib/files";
 import { keyed } from "~/lib/keys";
-import { isAbortError, problemOf, releaseMedia } from "~/lib/media/client";
+import { convertMedia, isAbortError, problemOf, releaseMedia } from "~/lib/media/client";
 import { useMediaJob } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
 import type { MediaProblem } from "~/lib/media/types";
@@ -23,6 +24,7 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import {
+  captions,
   type Choice,
   choices,
   formats,
@@ -338,7 +340,7 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
           </div>
         )}
       </Canvas>
-      <TranscriptPanel file={file} run={run} choice={choice} onLanguage={changeLanguage} />
+      <TranscriptPanel key={`${file.name}-${file.size}-${file.lastModified}`} file={file} run={run} choice={choice} onLanguage={changeLanguage} />
       <p aria-live="polite" className="sr-only">
         {run.state === "done" ? (run.segments.length > 0 ? t.finished : t.silent) : ""}
       </p>
@@ -391,6 +393,7 @@ function TranscriptPanel({ file, run, choice, onLanguage }: { file: File; run: R
                 </Button>
               ))}
             </div>
+            {isKind(file, "video") && <BurnSubtitlesButton file={file} segments={run.segments} />}
             <p className="text-xs text-muted-foreground">{t.subtitles}</p>
           </>
         ) : (
@@ -398,5 +401,79 @@ function TranscriptPanel({ file, run, choice, onLanguage }: { file: File; run: R
         )}
       </PanelResult>
     </Panel>
+  );
+}
+
+function BurnSubtitlesButton({ file, segments }: { file: File; segments: Segment[] }) {
+  const messages = useMessages();
+  const t = messages.tools["audio-transcribe"].ui;
+  const burning = useMediaJob();
+  const [progress, setProgress] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [burned, setBurned] = useState<File | null>(null);
+
+  async function burn() {
+    const cues = captions(segments);
+    if (cues.length === 0) return;
+    setBusy(true);
+    setFailed(false);
+    setProgress(0);
+    setBurned(null);
+    const signal = burning.start();
+    try {
+      const converted = await convertMedia(
+        file,
+        {
+          container: "mp4",
+          video: { codec: "avc", quality: "high", subtitles: cues },
+          audio: {},
+        },
+        {
+          signal,
+          onProgress: (value) => {
+            if (!signal.aborted) setProgress(value);
+          },
+        },
+      );
+      if (signal.aborted) {
+        releaseMedia(converted.file);
+        return;
+      }
+      burning.keep(converted.file);
+      const name = `${baseName(file.name)}-${t.burnSuffix}.mp4`;
+      const outFile = new File([converted.file], name, { type: "video/mp4" });
+      saveBlob(outFile, name);
+      setBurned(outFile);
+    } catch (error) {
+      if (!signal.aborted && !isAbortError(error)) setFailed(true);
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  function cancelBurn() {
+    burning.cancel();
+    setBusy(false);
+    setProgress(null);
+  }
+
+  return (
+    <div className="grid gap-2 border-t pt-2.5">
+      {busy ? (
+        <JobProgress label={t.burning} value={progress} onCancel={cancelBurn} />
+      ) : (
+        <Button size="sm" className="w-full" onClick={() => void burn()}>
+          <FilmIcon />
+          {t.burnVideo}
+        </Button>
+      )}
+      {failed && (
+        <p role="alert" className="text-xs text-pretty text-destructive">
+          {t.burnFailed}
+        </p>
+      )}
+      {burned && <ContinueWith className="w-full justify-center" files={() => [burned]} />}
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { byLang, localPath, type Lang, type Localized } from "./paths";
 import type { Category, ToolId } from "./types";
 
-export const formats = ["jpg", "png", "webp", "heic", "svg", "mp4", "mp3", "json", "csv", "qr"] as const;
+export const formats = ["jpg", "png", "webp", "heic", "svg", "mp4", "mp3", "json", "csv", "qr", "word"] as const;
 
 export type Format = (typeof formats)[number];
 
@@ -16,6 +16,7 @@ export const formatNames: Record<Format, string> = {
   json: "JSON",
   csv: "CSV",
   qr: "QR",
+  word: "Word",
 };
 
 export const formatTools: Record<Format, ToolId[]> = {
@@ -87,23 +88,24 @@ export const formatTools: Record<Format, ToolId[]> = {
   ],
   mp3: ["video-to-mp3", "audio-convert", "audio-trim", "audio-merge", "audio-transcribe", "audio-denoise", "voice-recorder"],
   json: ["json-formatter", "csv-json", "data-converter", "table-viewer", "jwt-decoder"],
-  csv: ["table-viewer", "csv-json"],
+  csv: ["table-viewer", "pdf-to-excel", "csv-json"],
   qr: ["qr-code", "qr-scanner", "whatsapp-link", "barcode-generator"],
+  word: ["pdf-word", "pdf-ocr", "pdf-editor", "pdf-to-text", "markdown-latex", "word-counter"],
 };
 
 export const popularTools: ToolId[] = [
   "pdf-merge",
   "pdf-compress",
+  "pdf-word",
   "images-to-pdf",
   "remove-background",
-  "pdf-to-images",
   "image-compress",
   "video-to-mp3",
   "qr-code",
 ];
 
 export const categoryPopular: Record<Category, ToolId[]> = {
-  pdf: ["pdf-merge", "pdf-compress", "images-to-pdf", "pdf-to-images"],
+  pdf: ["pdf-merge", "pdf-compress", "pdf-word", "pdf-ocr"],
   images: ["remove-background", "image-compress", "heic-to-jpg", "image-resize"],
   media: ["video-to-mp3", "video-compress", "audio-transcribe", "video-trim"],
   text: ["word-counter", "image-to-text", "case-converter", "text-diff"],

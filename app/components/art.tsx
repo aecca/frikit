@@ -208,6 +208,18 @@ function QrBody() {
   );
 }
 
+function WordBody() {
+  return (
+    <>
+      <rect x="102" y="104" width="38" height="32" rx="6" fill={brand} />
+      <text x="121" y="126" textAnchor="middle" fontSize="19" fontWeight="700" fill={paper}>
+        W
+      </text>
+      <path d="M148 112H196M148 126H190M104 148H196M104 162H184M104 176H168" {...faint} />
+    </>
+  );
+}
+
 function PdfBody() {
   return (
     <>
@@ -337,6 +349,7 @@ const arts: Record<ArtId, { Body: ComponentType; tag?: string }> = {
   json: { Body: JsonBody, tag: ".json" },
   csv: { Body: CsvBody, tag: ".csv" },
   qr: { Body: QrBody },
+  word: { Body: WordBody, tag: ".docx" },
   pdf: { Body: PdfBody, tag: ".pdf" },
   images: { Body: ImagesBody },
   media: { Body: MediaBody },

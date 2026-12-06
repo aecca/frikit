@@ -228,6 +228,27 @@ export const pt: HubCopy = {
         },
       ],
     },
+    word: {
+      title: "Word e DOCX: converta PDF em Word e Word em PDF",
+      description:
+        "Converta PDF em Word editável (.docx) e documentos Word em PDF no navegador. Também faça OCR e edite PDFs grátis e sem enviar seus arquivos.",
+      h1: "Documentos Word e DOCX",
+      lead: "Transforme um PDF em Word editável (.docx) ou converta seu arquivo Word em PDF na hora. Tudo roda no seu navegador, sem enviar nada.",
+      faqs: [
+        {
+          question: "Como converto um PDF em Word editável?",
+          answer: "Abra PDF para Word e Word para PDF, solte seu arquivo PDF e baixe o .docx pronto para editar no Word ou Google Docs.",
+        },
+        {
+          question: "E se o meu PDF for escaneado ou foto?",
+          answer: "Use primeiro o OCR de PDF escaneado para reconhecer o texto localmente e criar um PDF pesquisável.",
+        },
+        {
+          question: "Meus arquivos Word são enviados para algum servidor?",
+          answer: "Não. Toda a leitura e conversão entre .docx e PDF acontece apenas no seu navegador.",
+        },
+      ],
+    },
   },
   categories: {
     pdf: { title: "PDF: junte, comprima e edite PDF grátis", h1: "Ferramentas para PDF" },
