@@ -1,14 +1,13 @@
 import { baseName } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { fitWithin } from "~/lib/image";
-import type { Lang } from "~/lib/paths";
 
 export type Provider = "webgpu" | "wasm";
 export type Background = "transparent" | "white" | "color";
-export type EdgeColors = { foreground: Float32Array; background: Float32Array };
+type EdgeColors = { foreground: Float32Array; background: Float32Array };
 
 export const modelSide = 1024;
-export const largestSide = 4096;
+const largestSide = 4096;
 
 const wideRadius = 32;
 const narrowRadius = 3;
@@ -213,8 +212,6 @@ export function decontaminate(data: Uint8ClampedArray, width: number, height: nu
   }
 }
 
-const suffixes: Record<Lang, string> = { es: "sin-fondo", pt: "sem-fundo", en: "no-background" };
-
-export function outputName(name: string, background: Background, lang: Lang) {
-  return `${baseName(name)}-${suffixes[lang]}.${background === "transparent" ? "png" : "jpg"}`;
+export function outputName(name: string, background: Background, suffix: string) {
+  return `${baseName(name)}-${suffix}.${background === "transparent" ? "png" : "jpg"}`;
 }

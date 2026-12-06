@@ -1,12 +1,13 @@
 import { cn } from "cn";
 import { DownloadIcon, XIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { decodePreview, thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { zipFiles } from "~/lib/files";
@@ -20,72 +21,6 @@ import type { Cutout } from "./worker";
 type Status = "waiting" | "working" | "done" | "unreadable" | "failed";
 type Item = { id: string; file: File; preview?: string; status: Status; cutout?: Cutout & { url: string } };
 type Done = Item & { cutout: Cutout & { url: string } };
-
-const texts = {
-  es: {
-    background: "Fondo",
-    backgrounds: { transparent: "Transparente", white: "Blanco", color: "Color" },
-    pickColor: "Color del fondo",
-    waiting: "En espera",
-    working: "Quitando el fondo…",
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo quitar el fondo de esta imagen.",
-    reduced: "reducida",
-    show: "Ver",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    formats: {
-      transparent: "PNG con fondo transparente.",
-      white: "JPG con fondo blanco.",
-      color: "JPG con el color elegido.",
-    },
-    saveFailed: "No se pudo crear el archivo. Inténtalo de nuevo.",
-    zipName: "imagenes-sin-fondo.zip",
-  },
-  pt: {
-    background: "Fundo",
-    backgrounds: { transparent: "Transparente", white: "Branco", color: "Cor" },
-    pickColor: "Cor do fundo",
-    waiting: "Na fila",
-    working: "Removendo o fundo…",
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível remover o fundo desta imagem.",
-    reduced: "reduzida",
-    show: "Ver",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    formats: {
-      transparent: "PNG com fundo transparente.",
-      white: "JPG com fundo branco.",
-      color: "JPG com a cor escolhida.",
-    },
-    saveFailed: "Não foi possível criar o arquivo. Tente de novo.",
-    zipName: "imagens-sem-fundo.zip",
-  },
-  en: {
-    background: "Background",
-    backgrounds: { transparent: "Transparent", white: "White", color: "Color" },
-    pickColor: "Background color",
-    waiting: "Waiting",
-    working: "Removing the background…",
-    unreadable: "This image could not be opened.",
-    failed: "The background could not be removed from this image.",
-    reduced: "downsized",
-    show: "Show",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    formats: {
-      transparent: "PNG with a transparent background.",
-      white: "JPG with a white background.",
-      color: "JPG with the chosen color.",
-    },
-    saveFailed: "The file could not be created. Try again.",
-    zipName: "images-no-background.zip",
-  },
-};
 
 const backgrounds: Background[] = ["transparent", "white", "color"];
 
@@ -103,8 +38,49 @@ function backdrop(background: Background, color: string): CSSProperties {
   return background === "transparent" ? checker : { backgroundColor: fill(background, color) };
 }
 
+function RowImage({
+  item,
+  surface,
+  selection,
+}: {
+  item: Item;
+  surface: CSSProperties;
+  selection?: { active: boolean; onSelect: () => void };
+}) {
+  const t = useMessages().tools["remove-background"].ui;
+  if (item.status === "unreadable") return thumbnail(undefined, true).icon;
+  const shown = item.cutout?.url ?? item.preview;
+  const image = shown ? (
+    <img
+      src={shown}
+      alt=""
+      className={cn("size-11 rounded-md object-cover", !item.cutout && "bg-muted", item.status === "working" && "opacity-50")}
+      style={item.cutout ? surface : undefined}
+    />
+  ) : (
+    thumbnail(undefined).icon
+  );
+  if (!selection) return image;
+  return (
+    <button
+      type="button"
+      aria-label={`${t.show}: ${item.file.name}`}
+      aria-pressed={selection.active}
+      onClick={selection.onSelect}
+      className={cn(
+        "relative block cursor-pointer rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
+        "after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:border-2 after:border-foreground after:shadow-[inset_0_0_0_2px_var(--background)] after:transition-opacity",
+        selection.active ? "after:opacity-100" : "after:opacity-0",
+      )}
+    >
+      {image}
+    </button>
+  );
+}
+
 export default function RemoveBackground({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const texts = useMessages().tools["remove-background"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
@@ -113,23 +89,27 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
   const [selected, setSelected] = useState<string>();
   const [saveFailed, setSaveFailed] = useState(false);
   const [results, setResults] = useState<{ key: string; files: File[] } | null>(null);
-  const running = useRef(false);
-  const latest = useRef(items);
   const previews = usePreviews();
-
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
-
   const hasItems = items.length > 0;
   const remover = useModel({ open: openRemover, size: downloadSize, needed: hasItems });
   const { model } = remover;
-  const ready = model.state === "ready";
-  const queued = items.filter((item) => item.status === "waiting").length;
+  const working = items.some((item) => item.status === "working");
+  const next = model.state === "ready" && !working ? items.find((item) => item.status === "waiting")?.id : undefined;
+
+  const cut = useEffectEvent(async (itemId: string) => {
+    const engine = remover.engine.current;
+    const item = items.find((other) => other.id === itemId);
+    if (!engine || !item) return;
+    update(item.id, { status: "working" });
+    const result = await engine.cut(item.file);
+    if ("cutout" in result) {
+      update(item.id, { status: "done", cutout: { ...result.cutout, url: previews.track(result.cutout.blob) } });
+    } else update(item.id, { status: result.problem });
+  });
 
   useEffect(() => {
-    if (ready && queued > 0) void work();
-  }, [ready, queued]);
+    if (next) void cut(next);
+  }, [next]);
 
   function revoke(item: Item) {
     previews.release(item.preview);
@@ -138,28 +118,6 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
 
   function update(itemId: string, patch: Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
-  }
-
-  async function work() {
-    if (running.current) return;
-    running.current = true;
-    const started = new Set<string>();
-    try {
-      for (;;) {
-        const engine = remover.engine.current;
-        const next = latest.current.find((item) => item.status === "waiting" && !started.has(item.id));
-        if (!engine || !next) return;
-        started.add(next.id);
-        update(next.id, { status: "working" });
-        const result = await engine.cut(next.file);
-        if ("cutout" in result) {
-          update(next.id, { status: "done", cutout: { ...result.cutout, url: previews.track(result.cutout.blob) } });
-        }
-        else update(next.id, { status: result.problem });
-      }
-    } finally {
-      running.current = false;
-    }
   }
 
   function add(files: File[]) {
@@ -199,13 +157,13 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
     setSaveFailed(false);
     try {
       if (list.length === 1) {
-        saveBlob(await exported(list[0]), outputName(list[0].file.name, background, lang));
+        saveBlob(await exported(list[0]), outputName(list[0].file.name, background, texts.suffix));
         return;
       }
       const entries = [];
       for (const item of list) {
         const blob = await exported(item);
-        entries.push({ name: outputName(item.file.name, background, lang), data: new Uint8Array(await blob.arrayBuffer()) });
+        entries.push({ name: outputName(item.file.name, background, texts.suffix), data: new Uint8Array(await blob.arrayBuffer()) });
       }
       saveBlob(zipFiles(entries), t.zipName);
     } catch {
@@ -218,25 +176,28 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
   const resultsKey = busy ? "" : [background, background === "color" ? color : "", ...done.map((item) => item.id)].join(" ");
   const resultFiles = results?.key === resultsKey ? results.files : null;
 
+  const exportAll = useEffectEvent(async (signal: AbortSignal) => {
+    if (done.length === 0) return;
+    try {
+      const files = await Promise.all(
+        done.map(async (item) => {
+          const blob = await exported(item);
+          return new File([blob], outputName(item.file.name, background, texts.suffix), { type: blob.type });
+        }),
+      );
+      if (!signal.aborted) setResults({ key: resultsKey, files });
+    } catch {
+      if (!signal.aborted) setResults(null);
+    }
+  });
+
   useEffect(() => {
-    if (!resultsKey || done.length === 0) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const files = await Promise.all(
-          done.map(async (item) => {
-            const blob = await exported(item);
-            return new File([blob], outputName(item.file.name, background, lang), { type: blob.type });
-          }),
-        );
-        if (!cancelled) setResults({ key: resultsKey, files });
-      } catch {
-        if (!cancelled) setResults(null);
-      }
-    }, 200);
+    if (!resultsKey) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => exportAll(controller.signal), 200);
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
+      controller.abort();
+      clearTimeout(timer);
     };
   }, [resultsKey]);
 
@@ -252,6 +213,7 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
   const readable = items.filter((item) => item.status !== "unreadable");
   const current = readable.find((item) => item.id === selected) ?? readable[0];
   const several = items.length > 1;
+  const surface = backdrop(background, color);
 
   function meta(item: Item) {
     if (item.status === "unreadable") return <span className="text-destructive">{t.unreadable}</span>;
@@ -261,38 +223,6 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
     const { width, height, reduced } = item.cutout;
     const dimensions = `${formatNumber(width, locale)} × ${formatNumber(height, locale)} px`;
     return reduced ? `${dimensions} · ${t.reduced}` : dimensions;
-  }
-
-  function rowImage(item: Item) {
-    if (item.status === "unreadable") return thumbnail(undefined, true).icon;
-    const shown = item.cutout?.url ?? item.preview;
-    const image = shown ? (
-      <img
-        src={shown}
-        alt=""
-        className={cn("size-11 rounded-md object-cover", !item.cutout && "bg-muted", item.status === "working" && "opacity-50")}
-        style={item.cutout ? backdrop(background, color) : undefined}
-      />
-    ) : (
-      thumbnail(undefined).icon
-    );
-    if (!several) return image;
-    const active = current?.id === item.id;
-    return (
-      <button
-        type="button"
-        aria-label={`${t.show}: ${item.file.name}`}
-        aria-pressed={active}
-        onClick={() => setSelected(item.id)}
-        className={cn(
-          "relative block cursor-pointer rounded-md outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
-          "after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:border-2 after:border-foreground after:shadow-[inset_0_0_0_2px_var(--background)] after:transition-opacity",
-          active ? "after:opacity-100" : "after:opacity-0",
-        )}
-      >
-        {image}
-      </button>
-    );
   }
 
   return (
@@ -338,7 +268,7 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
               src={current.cutout?.url ?? current.preview}
               alt=""
               className={cn("max-h-80 max-w-full", !current.cutout && "opacity-40")}
-              style={current.cutout ? backdrop(background, color) : undefined}
+              style={current.cutout ? surface : undefined}
             />
           ) : (
             <div className="h-80" />
@@ -347,7 +277,18 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
       )}
       <FileList>
         {items.map((item) => (
-          <FileRow key={item.id} icon={rowImage(item)} name={item.file.name} meta={meta(item)}>
+          <FileRow
+            key={item.id}
+            icon={
+              <RowImage
+                item={item}
+                surface={surface}
+                selection={several ? { active: current?.id === item.id, onSelect: () => setSelected(item.id) } : undefined}
+              />
+            }
+            name={item.file.name}
+            meta={meta(item)}
+          >
             {item.status === "done" && item.cutout && (
               <Button
                 variant="ghost"

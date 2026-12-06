@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPasswords, protectedName } from "./logic";
-
-describe("protectedName", () => {
-  it("adds a suffix in each language", () => {
-    expect(protectedName("Contrato.pdf", "es")).toBe("Contrato-protegido.pdf");
-    expect(protectedName("contrato.final.pdf", "pt")).toBe("contrato.final-protegido.pdf");
-    expect(protectedName("lease.pdf", "en")).toBe("lease-protected.pdf");
-  });
-});
+import { checkPasswords } from "./logic";
 
 describe("checkPasswords", () => {
   it("waits for both fields and compares them", () => {

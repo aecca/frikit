@@ -1,81 +1,17 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { StatusMark } from "~/components/status-mark";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { type Comparison, compareTexts, type DiffMode, type DiffPart } from "./logic";
+import { compareTexts, type DiffMode, type DiffPart } from "./logic";
 
-type Count = (value: number) => string;
+export type Count = (value: number) => string;
 
 const removedClass = "bg-destructive/15 line-through decoration-destructive/70";
 const addedClass = "bg-success/15 underline decoration-success/70 underline-offset-[3px]";
-
-const texts = {
-  es: {
-    before: "Antes",
-    after: "Después",
-    beforePlaceholder: "Pega el texto original",
-    afterPlaceholder: "Pega el texto nuevo",
-    compareBy: "Comparar por",
-    modes: { words: "Palabras", lines: "Líneas" },
-    same: "Son iguales",
-    changes: (count: number, number: Count) => (count === 1 ? "1 cambio" : `${number(count)} cambios`),
-    counts: ({ mode, added, removed }: Comparison, number: Count) => {
-      const noun = mode === "words" ? ["palabra", "palabras"] : ["línea", "líneas"];
-      const items: string[] = [];
-      if (added) items.push(`${number(added)} ${noun[added === 1 ? 0 : 1]} ${added === 1 ? "agregada" : "agregadas"}`);
-      if (removed) {
-        const what = added ? "" : `${noun[removed === 1 ? 0 : 1]} `;
-        items.push(`${number(removed)} ${what}${removed === 1 ? "quitada" : "quitadas"}`);
-      }
-      return items;
-    },
-    tooLong: "Es mucho texto para comparar por palabras, así que se comparó por líneas.",
-  },
-  pt: {
-    before: "Antes",
-    after: "Depois",
-    beforePlaceholder: "Cole o texto original",
-    afterPlaceholder: "Cole o texto novo",
-    compareBy: "Comparar por",
-    modes: { words: "Palavras", lines: "Linhas" },
-    same: "São iguais",
-    changes: (count: number, number: Count) => (count === 1 ? "1 alteração" : `${number(count)} alterações`),
-    counts: ({ mode, added, removed }: Comparison, number: Count) => {
-      const noun = mode === "words" ? ["palavra", "palavras"] : ["linha", "linhas"];
-      const items: string[] = [];
-      if (added) {
-        items.push(`${number(added)} ${noun[added === 1 ? 0 : 1]} ${added === 1 ? "adicionada" : "adicionadas"}`);
-      }
-      if (removed) {
-        const what = added ? "" : `${noun[removed === 1 ? 0 : 1]} `;
-        items.push(`${number(removed)} ${what}${removed === 1 ? "removida" : "removidas"}`);
-      }
-      return items;
-    },
-    tooLong: "É texto demais para comparar por palavras, então a comparação foi feita por linhas.",
-  },
-  en: {
-    before: "Before",
-    after: "After",
-    beforePlaceholder: "Paste the original text",
-    afterPlaceholder: "Paste the new text",
-    compareBy: "Compare by",
-    modes: { words: "Words", lines: "Lines" },
-    same: "They're the same",
-    changes: (count: number, number: Count) => (count === 1 ? "1 change" : `${number(count)} changes`),
-    counts: ({ mode, added, removed }: Comparison, number: Count) => {
-      const noun = mode === "words" ? ["word", "words"] : ["line", "lines"];
-      const items: string[] = [];
-      if (added) items.push(`${number(added)} ${noun[added === 1 ? 0 : 1]} added`);
-      if (removed) items.push(`${number(removed)} ${added ? "" : `${noun[removed === 1 ? 0 : 1]} `}removed`);
-      return items;
-    },
-    tooLong: "There's too much text to compare word by word, so it was compared line by line.",
-  },
-};
 
 function WordParts({ parts }: { parts: DiffPart[] }) {
   return (
@@ -130,25 +66,24 @@ function LineParts({ parts }: { parts: DiffPart[] }) {
 }
 
 export default function TextDiff({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["text-diff"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [before, setBefore] = useState("");
   const [after, setAfter] = useState("");
   const [mode, setMode] = useState<DiffMode>("words");
-  const [result, setResult] = useState<Comparison | null>(null);
-  const lastMode = useRef(mode);
+  const [compared, setCompared] = useState({ before, after });
   const number = (value: number) => formatNumber(value, locale);
 
   useEffect(() => {
-    const delay = lastMode.current === mode ? 250 : 0;
-    lastMode.current = mode;
-    const timer = setTimeout(
-      () => setResult(before.trim() && after.trim() ? compareTexts(before, after, mode) : null),
-      delay,
-    );
+    const timer = setTimeout(() => setCompared({ before, after }), 250);
     return () => clearTimeout(timer);
-  }, [before, after, mode]);
+  }, [before, after]);
+
+  const result = useMemo(
+    () => (compared.before.trim() && compared.after.trim() ? compareTexts(compared.before, compared.after, mode) : null),
+    [compared, mode],
+  );
 
   return (
     <div className="grid gap-6">

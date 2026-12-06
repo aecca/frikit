@@ -1,11 +1,12 @@
 import { DownloadIcon, ImageOffIcon, RotateCwIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { previewOf, usePreviews } from "~/lib/codecs/thumbnail";
 import { isHeif } from "~/lib/codecs/types";
 import { saveBlob } from "~/lib/download";
@@ -23,44 +24,8 @@ type Reading =
   | { state: "unreadable" }
   | { state: "failed" };
 
-const texts = {
-  es: {
-    rotate: "Girar",
-    preview: "Imagen elegida",
-    reading: "Leyendo el texto…",
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo leer el texto de esta imagen.",
-    empty: "No encontramos texto en esta imagen. Si está de lado, gírala.",
-    text: "Texto encontrado",
-    ready: "Texto listo.",
-    download: "Descargar .txt",
-  },
-  pt: {
-    rotate: "Girar",
-    preview: "Imagem escolhida",
-    reading: "Lendo o texto…",
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível ler o texto desta imagem.",
-    empty: "Não encontramos texto nesta imagem. Se ela estiver de lado, gire.",
-    text: "Texto encontrado",
-    ready: "Texto pronto.",
-    download: "Baixar .txt",
-  },
-  en: {
-    rotate: "Rotate",
-    preview: "Chosen image",
-    reading: "Reading the text…",
-    unreadable: "This image could not be opened.",
-    failed: "The text in this image could not be read.",
-    empty: "No text found in this image. If it's sideways, rotate it.",
-    text: "Text found",
-    ready: "Text ready.",
-    download: "Download .txt",
-  },
-};
-
 export default function ImageToText({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["image-to-text"].ui;
   const id = useId();
   const [picture, setPicture] = useState<Picture>();
   const [reading, setReading] = useState<Reading>({ state: "waiting" });
@@ -70,11 +35,7 @@ export default function ImageToText({ lang }: { lang: Lang }) {
   const job = useRef(0);
   const previews = usePreviews();
 
-  useEffect(() => {
-    if (model.state === "ready" && picture && reading.state === "waiting") void read(picture);
-  }, [model.state, picture, reading.state]);
-
-  async function read(target: Picture) {
+  const read = useEffectEvent(async (target: Picture) => {
     const engine = reader.engine.current;
     if (!engine) return;
     const ticket = ++job.current;
@@ -87,7 +48,11 @@ export default function ImageToText({ lang }: { lang: Lang }) {
       setText(result.text);
       setReading({ state: "done", found: result.text.length > 0 });
     } else setReading({ state: result.problem });
-  }
+  });
+
+  useEffect(() => {
+    if (model.state === "ready" && picture && reading.state === "waiting") void read(picture);
+  }, [model.state, picture, reading.state]);
 
   async function choose(files: File[]) {
     const file = files[0];
@@ -177,7 +142,7 @@ export default function ImageToText({ lang }: { lang: Lang }) {
             className="min-h-72 p-4 sm:min-h-96 md:text-base"
           />
           <div className="flex flex-wrap gap-2">
-            <CopyButton lang={lang} value={text} />
+            <CopyButton value={text} />
             <Button
               variant="outline"
               disabled={!text}
@@ -192,7 +157,6 @@ export default function ImageToText({ lang }: { lang: Lang }) {
     }
     return (
       <JobProgress
-        lang={lang}
         label={t.reading}
         value={reading.state === "reading" && reading.total > 0 ? reading.done / reading.total : null}
         onCancel={cancel}

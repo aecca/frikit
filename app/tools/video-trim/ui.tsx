@@ -1,5 +1,5 @@
 import { DownloadIcon, FileVideoCameraIcon, ScissorsIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ClipEditor, ClipHeader } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
@@ -8,44 +8,19 @@ import { JobProgress } from "~/components/job-progress";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
 import { convertMedia, isAbortError, keepMedia, problemOf, releaseMedia } from "~/lib/media/client";
-import { audioDroppedNote, mediaProblem } from "~/lib/media/problems";
+import { useMediaJob } from "~/lib/media/job";
+import { mediaProblem } from "~/lib/media/problems";
+import { useVideoSource } from "~/lib/media/source";
 import type { Span } from "~/lib/media/timeline";
 import { containers, type MediaProblem, type VideoMedia } from "~/lib/media/types";
-import { useVideoSource } from "~/lib/media/video-source";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import { trimRecipe } from "./logic";
-
-const texts = {
-  es: {
-    withoutAudio: "Quitar el audio",
-    cut: "Cortar video",
-    working: "Cortando…",
-    download: "Descargar",
-    part: (from: string, to: string) => `De ${from} a ${to}`,
-    suffix: "-recortado",
-  },
-  pt: {
-    withoutAudio: "Remover o áudio",
-    cut: "Cortar vídeo",
-    working: "Cortando…",
-    download: "Baixar",
-    part: (from: string, to: string) => `De ${from} a ${to}`,
-    suffix: "-cortado",
-  },
-  en: {
-    withoutAudio: "Remove the audio",
-    cut: "Trim video",
-    working: "Trimming…",
-    download: "Download",
-    part: (from: string, to: string) => `From ${from} to ${to}`,
-    suffix: "-trimmed",
-  },
-};
 
 type Source = { id: string; file: File };
 type Result = { key: string; file: Blob; name: string; span: Span; audioDropped: boolean };
@@ -74,58 +49,44 @@ function Trimmer({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fi
 }
 
 function TrimEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoMedia }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["video-trim"].ui;
   const locale = useNumberLocale(lang);
   const [span, setSpan] = useState<Span>([0, info.duration]);
   const [withAudio, setWithAudio] = useState(true);
   const [job, setJob] = useState<Job>({ state: "idle" });
   const [result, setResult] = useState<Result>();
-  const running = useRef<AbortController | null>(null);
-  const kept = useRef<Result | undefined>(undefined);
+  const media = useMediaJob();
   const key = `${span[0]}:${span[1]}:${withAudio}`;
   const fresh = result?.key === key;
 
-  useEffect(() => {
-    return () => {
-      running.current?.abort();
-      releaseMedia(kept.current?.file);
-    };
-  }, []);
-
   async function cut() {
-    running.current?.abort();
-    const controller = new AbortController();
-    running.current = controller;
+    const signal = media.start();
     const recipe = trimRecipe(info, span, withAudio);
     const name = outputName(file.name, containers[recipe.container].extension, t.suffix);
-    const done = { key, name, span };
     setJob({ state: "working", progress: 0 });
     try {
       const converted = await convertMedia(file, recipe, {
-        signal: controller.signal,
+        signal,
         onProgress: (progress) => {
-          if (!controller.signal.aborted) setJob({ state: "working", progress });
+          if (!signal.aborted) setJob({ state: "working", progress });
         },
       });
-      if (controller.signal.aborted) {
+      if (signal.aborted) {
         releaseMedia(converted.file);
         return;
       }
-      releaseMedia(kept.current?.file);
-      kept.current = { ...done, file: converted.file, audioDropped: converted.audioDropped };
-      setResult(kept.current);
+      media.keep(converted.file);
+      setResult({ key, name, span, file: converted.file, audioDropped: converted.audioDropped });
       setJob({ state: "idle" });
     } catch (error) {
-      if (controller.signal.aborted || isAbortError(error)) return;
+      if (signal.aborted || isAbortError(error)) return;
       setJob({ state: "failed", problem: problemOf(error) });
-    } finally {
-      if (running.current === controller) running.current = null;
     }
   }
 
   function cancel() {
-    running.current?.abort();
-    running.current = null;
+    media.cancel();
     setJob({ state: "idle" });
   }
 
@@ -140,7 +101,7 @@ function TrimEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoM
       )}
       <div className="grid gap-4">
         {job.state === "working" ? (
-          <JobProgress lang={lang} label={t.working} value={job.progress} onCancel={cancel} />
+          <JobProgress label={t.working} value={job.progress} onCancel={cancel} />
         ) : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button size="lg" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={cut}>
@@ -149,7 +110,7 @@ function TrimEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoM
             </Button>
             {job.state === "failed" && (
               <p role="alert" className="text-sm text-destructive">
-                {mediaProblem(lang, job.problem, "video")}
+                {mediaProblem(messages.mediaProblems, job.problem, "video")}
               </p>
             )}
           </div>
@@ -168,7 +129,7 @@ function TrimEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoM
                 </Button>
               </FileRow>
             </FileList>
-            {result.audioDropped && <p className="text-sm text-muted-foreground">{audioDroppedNote(lang)}</p>}
+            {result.audioDropped && <p className="text-sm text-muted-foreground">{messages.mediaProblems.audioDropped}</p>}
           </div>
         )}
         {result && <ContinueWith files={() => [keepMedia(result.file, result.name)]} />}

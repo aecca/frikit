@@ -34,3 +34,7 @@ export function toolPath(lang: Lang, slug: string) {
 export function langFromRequest(request: Request) {
   return langFromPath(new URL(request.url).pathname.replace(/\.data$/, ""));
 }
+
+export const langNames: Localized<string> = { es: "Español", pt: "Português", en: "English" };
+
+export const htmlLang: Localized<string> = { es: "es", pt: "pt-BR", en: "en" };

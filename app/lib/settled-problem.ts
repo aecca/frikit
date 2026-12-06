@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
 
 export function useSettledProblem(problem: boolean, text: string) {
-  const [shown, setShown] = useState(false);
+  const [settledText, setSettledText] = useState<string | null>(null);
   useEffect(() => {
-    if (!problem) {
-      setShown(false);
-      return;
-    }
-    if (shown) return;
-    const timer = setTimeout(() => setShown(true), 700);
+    if (!problem) return;
+    const timer = setTimeout(() => setSettledText(text), 700);
     return () => clearTimeout(timer);
   }, [problem, text]);
-  return problem && shown;
+  return problem && settledText === text;
 }

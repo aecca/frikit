@@ -56,7 +56,7 @@ function drawOne(context: CanvasRenderingContext2D, mark: Mark, x: number, y: nu
   context.shadowColor = "transparent";
 }
 
-export function drawMark(context: CanvasRenderingContext2D, image: Size, mark: Mark, look: Look) {
+function drawMark(context: CanvasRenderingContext2D, image: Size, mark: Mark, look: Look) {
   const kind: Kind = mark.kind;
   const size = markSize(image, naturalSize(mark), kind, look.scale);
   context.save();

@@ -8,43 +8,13 @@ import {
   ImageCropperViewport,
 } from "@ui-sdk/react/image-cropper";
 import type { CSSProperties, ReactNode } from "react";
+import { useMessages } from "~/i18n/context";
 import type { Crop } from "~/lib/crop";
 import type { Size } from "~/lib/geometry";
-import type { Lang, Localized } from "~/lib/paths";
 
 type Corner = "nw" | "ne" | "sw" | "se";
 
 const corners: Corner[] = ["nw", "ne", "sw", "se"];
-
-const texts: Localized<{ reading: string; corners: Record<Corner, string> }> = {
-  es: {
-    reading: "Leyendo…",
-    corners: {
-      nw: "Esquina superior izquierda",
-      ne: "Esquina superior derecha",
-      sw: "Esquina inferior izquierda",
-      se: "Esquina inferior derecha",
-    },
-  },
-  pt: {
-    reading: "Lendo…",
-    corners: {
-      nw: "Canto superior esquerdo",
-      ne: "Canto superior direito",
-      sw: "Canto inferior esquerdo",
-      se: "Canto inferior direito",
-    },
-  },
-  en: {
-    reading: "Reading…",
-    corners: {
-      nw: "Top left corner",
-      ne: "Top right corner",
-      sw: "Bottom left corner",
-      se: "Bottom right corner",
-    },
-  },
-};
 
 const handleClass =
   "size-8 rounded-sm outline-none pointer-coarse:size-11 focus-visible:shadow-[0_0_0_4px_rgb(0_0_0/0.45)] focus-visible:ring-2 focus-visible:ring-white before:absolute before:size-3.5 before:border-white before:drop-shadow-[0_0_1px_rgb(0_0_0/0.7)]";
@@ -59,7 +29,6 @@ const cornerClasses: Record<Corner, string> = {
 type CropPicture = { id: string; name: string; url?: string; preview?: Size };
 
 export function PhotoCropper({
-  lang,
   picture,
   label,
   selectionLabel,
@@ -68,7 +37,6 @@ export function PhotoCropper({
   onCropChange,
   overlay,
 }: {
-  lang: Lang;
   picture: CropPicture;
   label: string;
   selectionLabel: string;
@@ -77,7 +45,7 @@ export function PhotoCropper({
   onCropChange: (crop: Crop, details: ImageCropperCropChangeDetails) => void;
   overlay?: ReactNode;
 }) {
-  const t = texts[lang];
+  const t = useMessages().components.photoCropper;
 
   if (!picture.url || !picture.preview) {
     return (

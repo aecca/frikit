@@ -9,6 +9,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { describeJsonError } from "~/lib/json-problems";
@@ -34,91 +35,11 @@ function createWorker() {
   return new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 }
 
-const texts = {
-  es: {
-    label: "CSV o JSON",
-    placeholder: "Pega tu CSV o JSON aquí",
-    notText: "Elige un archivo .csv o .json.",
-    unreadable: "No se pudo abrir ese archivo.",
-    delimiter: "Separador",
-    delimiters: { ",": "Coma", ";": "Punto y coma", "\t": "Tabulación", "|": "Barra vertical" },
-    header: "Primera fila como encabezado",
-    directions: { json: "CSV a JSON", csv: "JSON a CSV" },
-    rows: (count: number, number: string) => (count === 1 ? "1 fila" : `${number} filas`),
-    columns: (count: number, number: string) => (count === 1 ? "1 columna" : `${number} columnas`),
-    list: (name: string) => `de «${name}»`,
-    problems: {
-      json: "Este JSON no es válido.",
-      shape: "Para pasarlo a CSV, el JSON tiene que ser una lista de objetos.",
-      mixed: "La lista mezcla objetos con otros valores. Deja solo objetos para pasarla a CSV.",
-      empty: "La lista está vacía: no hay filas que pasar a CSV.",
-    },
-    failed: "No se pudo convertir",
-    converting: "Convirtiendo…",
-    result: "Resultado",
-    download: (to: string) => `Descargar .${to}`,
-    remove: "Quitar",
-    cut: "Aquí se ve solo el comienzo. Copia o descarga el resultado completo.",
-    file: "datos",
-  },
-  pt: {
-    label: "CSV ou JSON",
-    placeholder: "Cole seu CSV ou JSON aqui",
-    notText: "Escolha um arquivo .csv ou .json.",
-    unreadable: "Não foi possível abrir esse arquivo.",
-    delimiter: "Separador",
-    delimiters: { ",": "Vírgula", ";": "Ponto e vírgula", "\t": "Tabulação", "|": "Barra vertical" },
-    header: "Primeira linha como cabeçalho",
-    directions: { json: "CSV para JSON", csv: "JSON para CSV" },
-    rows: (count: number, number: string) => (count === 1 ? "1 linha" : `${number} linhas`),
-    columns: (count: number, number: string) => (count === 1 ? "1 coluna" : `${number} colunas`),
-    list: (name: string) => `de «${name}»`,
-    problems: {
-      json: "Este JSON não é válido.",
-      shape: "Para virar CSV, o JSON precisa ser uma lista de objetos.",
-      mixed: "A lista mistura objetos com outros valores. Deixe só objetos para convertê-la em CSV.",
-      empty: "A lista está vazia: não há linhas para converter em CSV.",
-    },
-    failed: "Não foi possível converter",
-    converting: "Convertendo…",
-    result: "Resultado",
-    download: (to: string) => `Baixar .${to}`,
-    remove: "Remover",
-    cut: "Aqui aparece só o começo. Copie ou baixe o resultado completo.",
-    file: "dados",
-  },
-  en: {
-    label: "CSV or JSON",
-    placeholder: "Paste your CSV or JSON here",
-    notText: "Choose a .csv or .json file.",
-    unreadable: "That file couldn't be opened.",
-    delimiter: "Delimiter",
-    delimiters: { ",": "Comma", ";": "Semicolon", "\t": "Tab", "|": "Pipe" },
-    header: "First row is the header",
-    directions: { json: "CSV to JSON", csv: "JSON to CSV" },
-    rows: (count: number, number: string) => (count === 1 ? "1 row" : `${number} rows`),
-    columns: (count: number, number: string) => (count === 1 ? "1 column" : `${number} columns`),
-    list: (name: string) => `from “${name}”`,
-    problems: {
-      json: "This JSON isn't valid.",
-      shape: "To become a CSV, the JSON has to be a list of objects.",
-      mixed: "The list mixes objects with other values. Leave only objects to turn it into a CSV.",
-      empty: "The list is empty: there are no rows to turn into a CSV.",
-    },
-    failed: "Couldn't convert",
-    converting: "Converting…",
-    result: "Result",
-    download: (to: string) => `Download .${to}`,
-    remove: "Remove",
-    cut: "Only the beginning is shown here. Copy or download the full result.",
-    file: "data",
-  },
-};
-
 type Source = { name: string; size: number; editable: boolean };
 
 export default function CsvJson({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const { tools, jsonProblems } = useMessages();
+  const t = tools["csv-json"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [text, setText] = useState("");
@@ -220,7 +141,6 @@ export default function CsvJson({ lang }: { lang: Lang }) {
           </Label>
         )}
         <OpenFile
-          lang={lang}
           accept={accept}
           onFile={open}
           onReject={() => setFileProblem("notText")}
@@ -283,14 +203,14 @@ export default function CsvJson({ lang }: { lang: Lang }) {
                     <span aria-hidden="true" className="pt-0.5">
                       <StatusMark ok={false} label={t.failed} />
                     </span>
-                    <span>{failure.error ? describeJsonError(lang, failure.error) : t.problems[failure.problem]}</span>
+                    <span>{failure.error ? describeJsonError(jsonProblems, failure.error) : t.problems[failure.problem]}</span>
                   </>
                 )
               )}
             </p>
             {written && (
               <div className="flex gap-2">
-                <CopyButton lang={lang} value={current ? written.text : ""} />
+                <CopyButton value={current ? written.text : ""} />
                 <Button variant="outline" disabled={!current} onClick={download}>
                   <DownloadIcon />
                   {t.download(written.to)}

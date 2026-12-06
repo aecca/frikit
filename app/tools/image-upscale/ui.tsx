@@ -1,5 +1,5 @@
 import { DownloadIcon, ImageIcon, ImageOffIcon } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -7,13 +7,14 @@ import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { isHeif } from "~/lib/codecs/types";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
-import { ui } from "~/lib/i18n";
 import { decodeImage, encodeCanvas, formatOfType, imageFormats, paint } from "~/lib/image";
 import { useModel } from "~/lib/model";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { canUpscale, largestOutput, outputName, outputType, plan, type Scale, scalesFor } from "./logic";
 import { downloadSize, openUpscaler } from "./upscaler";
@@ -21,67 +22,97 @@ import { downloadSize, openUpscaler } from "./upscaler";
 type Side = "before" | "after";
 type Picture =
   | { state: "reading" }
-  | { state: "ready"; bitmap: ImageBitmap; preview: string }
+  | { state: "ready"; bitmap: ImageBitmap; preview: Blob }
   | { state: "unreadable" };
 type Result =
   | { state: "working"; done: number; total: number }
-  | { state: "done"; blob: Blob; url: string; width: number; height: number; reduced: boolean }
+  | { state: "done"; blob: Blob; width: number; height: number; reduced: boolean }
   | { state: "failed" };
-
-const texts = {
-  es: {
-    scale: "Ampliar",
-    working: "Ampliando la imagen…",
-    compare: "Comparar",
-    sides: { before: "Original", after: "Ampliada" },
-    download: "Descargar",
-    reduced: (most: string) => `Se achicó antes de ampliarla para no pasar de ${most} px.`,
-    tooLarge: (most: string) => `Esta imagen ya mide ${most} px o más de lado.`,
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo ampliar la imagen.",
-    finished: "Imagen ampliada.",
-  },
-  pt: {
-    scale: "Ampliar",
-    working: "Ampliando a imagem…",
-    compare: "Comparar",
-    sides: { before: "Original", after: "Ampliada" },
-    download: "Baixar",
-    reduced: (most: string) => `Foi reduzida antes de ampliar para não passar de ${most} px.`,
-    tooLarge: (most: string) => `Esta imagem já tem ${most} px ou mais de lado.`,
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível ampliar a imagem.",
-    finished: "Imagem ampliada.",
-  },
-  en: {
-    scale: "Upscale",
-    working: "Upscaling the image…",
-    compare: "Compare",
-    sides: { before: "Original", after: "Upscaled" },
-    download: "Download",
-    reduced: (most: string) => `It was downsized first so the result stays within ${most} px.`,
-    tooLarge: (most: string) => `This image is already ${most} px or more on its long side.`,
-    unreadable: "This image could not be opened.",
-    failed: "The image could not be upscaled.",
-    finished: "Image upscaled.",
-  },
-} satisfies Record<Lang, unknown>;
 
 const sides: Side[] = ["before", "after"];
 
-async function previewOf(file: File, bitmap: ImageBitmap) {
-  if (!isHeif(file)) return URL.createObjectURL(file);
+async function fullPreview(file: File, bitmap: ImageBitmap) {
+  if (!isHeif(file)) return file;
   const canvas = paint(bitmap, bitmap.width, bitmap.height);
   try {
-    return URL.createObjectURL(await encodeCanvas(canvas, "jpeg", 0.92));
+    return await encodeCanvas(canvas, "jpeg", 0.92);
   } finally {
     canvas.width = 0;
     canvas.height = 0;
   }
 }
 
+function without(previous: Partial<Record<Scale, Result>>, chosen: Scale) {
+  const next = { ...previous };
+  delete next[chosen];
+  return next;
+}
+
+function Comparison({
+  id,
+  side,
+  onSide,
+  before,
+  after,
+  width,
+  height,
+}: {
+  id: string;
+  side: Side;
+  onSide: (side: Side) => void;
+  before: string | null;
+  after: string | null;
+  width: number;
+  height: number;
+}) {
+  const t = useMessages().tools["image-upscale"].ui;
+  const viewer = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const element = viewer.current;
+    if (!element || !after) return;
+    element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
+    element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
+  }, [after]);
+
+  return (
+    <div className="grid gap-3">
+      <span id={id} className="text-sm font-medium">
+        {t.compare}
+      </span>
+      <SegmentedControl
+        aria-labelledby={id}
+        value={side}
+        onValueChange={onSide}
+        options={sides.map((value) => ({ value, label: t.sides[value] }))}
+      />
+      <div
+        ref={viewer}
+        role="region"
+        tabIndex={0}
+        aria-label={t.sides[side]}
+        className="h-80 overflow-auto overscroll-contain rounded-xl bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/20 sm:h-[28rem]"
+      >
+        <div className="flex min-h-full w-max min-w-full items-center justify-center">
+          <img
+            src={(side === "after" ? after : before) ?? undefined}
+            alt=""
+            width={width}
+            height={height}
+            draggable={false}
+            className="max-w-none"
+            style={{ width, height }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ImageUpscale({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const texts = messages.tools["image-upscale"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [file, setFile] = useState<File>();
@@ -91,8 +122,7 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
   const [side, setSide] = useState<Side>("after");
   const reading = useRef<AbortController | undefined>(undefined);
   const job = useRef<{ cancel: () => void } | undefined>(undefined);
-  const latest = useRef<{ picture: Picture; results: Partial<Record<Scale, Result>> }>({ picture, results });
-  const viewer = useRef<HTMLDivElement>(null);
+  const decoded = useRef<ImageBitmap | undefined>(undefined);
   const ready = picture.state === "ready" ? picture : undefined;
   const size = ready ? { width: ready.bitmap.width, height: ready.bitmap.height } : undefined;
   const allowed = size ? canUpscale(size.width, size.height) : false;
@@ -103,47 +133,25 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
   });
   const { model } = upscaler;
   const current = results[scale];
-
-  useEffect(() => {
-    latest.current = { picture, results };
-  });
+  const done = current?.state === "done" ? current : undefined;
+  const previewUrl = useObjectUrl(ready?.preview ?? null);
+  const shown = useObjectUrl(done?.blob ?? null);
 
   useEffect(
     () => () => {
       reading.current?.abort();
       job.current?.cancel();
-      discard(latest.current.picture, latest.current.results);
+      decoded.current?.close();
     },
     [],
   );
-
-  useEffect(() => {
-    if (model.state === "ready" && ready && allowed && !current) void start(ready.bitmap, scale);
-  }, [model.state, ready, allowed, current, scale]);
-
-  const shown = current?.state === "done" ? current.url : undefined;
-
-  useLayoutEffect(() => {
-    const element = viewer.current;
-    if (!element || !shown) return;
-    element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
-    element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
-  }, [shown]);
-
-  function discard(previous: Picture, cached: Partial<Record<Scale, Result>>) {
-    if (previous.state === "ready") {
-      previous.bitmap.close();
-      URL.revokeObjectURL(previous.preview);
-    }
-    for (const result of Object.values(cached)) if (result.state === "done") URL.revokeObjectURL(result.url);
-  }
 
   function halt() {
     job.current?.cancel();
     job.current = undefined;
   }
 
-  async function start(bitmap: ImageBitmap, chosen: Scale) {
+  const start = useEffectEvent(async (bitmap: ImageBitmap, chosen: Scale) => {
     const engine = upscaler.engine.current;
     if (!engine || !file) return;
     const steps = plan(bitmap.width, bitmap.height, chosen);
@@ -171,26 +179,24 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
     if (job.current !== entry) return;
     if ("upscaled" in outcome) {
       const { blob, width, height } = outcome.upscaled;
-      update({ state: "done", blob, url: URL.createObjectURL(blob), width, height, reduced: steps.reduced });
+      update({ state: "done", blob, width, height, reduced: steps.reduced });
     } else update({ state: "failed" });
     job.current = undefined;
-  }
+  });
 
-  function without(previous: Partial<Record<Scale, Result>>, chosen: Scale) {
-    const next = { ...previous };
-    delete next[chosen];
-    return next;
-  }
+  useEffect(() => {
+    if (model.state === "ready" && ready && allowed && !current) void start(ready.bitmap, scale);
+  }, [model.state, ready, allowed, current, scale]);
 
   async function read(next: File, controller: AbortController) {
     try {
       const bitmap = await decodeImage(next);
-      const preview = await previewOf(next, bitmap);
+      const preview = await fullPreview(next, bitmap);
       if (controller.signal.aborted) {
         bitmap.close();
-        URL.revokeObjectURL(preview);
         return;
       }
+      decoded.current = bitmap;
       setPicture({ state: "ready", bitmap, preview });
     } catch {
       if (!controller.signal.aborted) setPicture({ state: "unreadable" });
@@ -201,7 +207,8 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
     halt();
     reading.current?.abort();
     reading.current = undefined;
-    discard(picture, results);
+    decoded.current?.close();
+    decoded.current = undefined;
     setResults({});
     setPicture({ state: "reading" });
   }
@@ -263,8 +270,7 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
 
   const dimensions = (width: number, height: number) => `${formatNumber(width, locale)} × ${formatNumber(height, locale)} px`;
   const offered = size ? scalesFor(size.width, size.height) : [];
-  const done = current?.state === "done" ? current : undefined;
-  const name = outputName(file.name, file.type, lang);
+  const name = outputName(file.name, file.type, texts.suffix);
   const format = imageFormats[formatOfType(outputType(file.type)) ?? "jpeg"].label;
 
   function status() {
@@ -290,14 +296,14 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
         <div role="alert" className="grid justify-items-start gap-3">
           <p className="text-sm text-destructive">{t.failed}</p>
           <Button variant="outline" onClick={retry}>
-            {ui[lang].retry}
+            {messages.app.retry}
           </Button>
         </div>
       );
     }
     if (done || !ready) return null;
     const progress = current?.state === "working" && current.total > 0 ? current.done / current.total : 0;
-    return <JobProgress lang={lang} label={t.working} value={progress} onCancel={stop} />;
+    return <JobProgress label={t.working} value={progress} onCancel={stop} />;
   }
 
   return (
@@ -318,7 +324,7 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
       <FileList>
         <FileRow
           icon={picture.state === "unreadable" ? <ImageOffIcon /> : <ImageIcon />}
-          preview={ready?.preview}
+          preview={previewUrl ?? undefined}
           name={file.name}
           meta={size ? dimensions(size.width, size.height) : formatBytes(file.size, locale)}
         >
@@ -328,36 +334,15 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
       {status()}
       {done && ready && (
         <>
-          <div className="grid gap-3">
-            <span id={`${id}-compare`} className="text-sm font-medium">
-              {t.compare}
-            </span>
-            <SegmentedControl
-              aria-labelledby={`${id}-compare`}
-              value={side}
-              onValueChange={setSide}
-              options={sides.map((value) => ({ value, label: t.sides[value] }))}
-            />
-            <div
-              ref={viewer}
-              role="region"
-              tabIndex={0}
-              aria-label={t.sides[side]}
-              className="h-80 overflow-auto overscroll-contain rounded-xl bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/20 sm:h-[28rem]"
-            >
-              <div className="flex min-h-full w-max min-w-full items-center justify-center">
-                <img
-                  src={side === "after" ? done.url : ready.preview}
-                  alt=""
-                  width={done.width}
-                  height={done.height}
-                  draggable={false}
-                  className="max-w-none"
-                  style={{ width: done.width, height: done.height }}
-                />
-              </div>
-            </div>
-          </div>
+          <Comparison
+            id={`${id}-compare`}
+            side={side}
+            onSide={setSide}
+            before={previewUrl}
+            after={shown}
+            width={done.width}
+            height={done.height}
+          />
           <div className="grid gap-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button size="lg" onClick={() => saveBlob(done.blob, name)}>

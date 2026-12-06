@@ -3,19 +3,15 @@ import { extensionOf, withExtension } from "~/lib/files";
 import { imageFormats } from "~/lib/image";
 import { cleanImage, inspectImage, type Location, type MetadataKind, type Report } from "~/lib/metadata";
 import { formatNumber } from "~/lib/numbers";
-import type { Lang } from "~/lib/paths";
-
-const directions: Record<Lang, { north: string; south: string; east: string; west: string }> = {
-  es: { north: "N", south: "S", east: "E", west: "O" },
-  pt: { north: "N", south: "S", east: "L", west: "O" },
-  en: { north: "N", south: "S", east: "E", west: "W" },
-};
 
 const jpgQuality = 90;
 const cleanable = new Set(["jpg", "jpeg", "jpe", "jfif", "png", "webp", "heic", "heif"]);
 
-export function placeText({ latitude, longitude }: Location, lang: Lang, locale: string) {
-  const { north, south, east, west } = directions[lang];
+export function placeText(
+  { latitude, longitude }: Location,
+  { north, south, east, west }: { north: string; south: string; east: string; west: string },
+  locale: string,
+) {
   const part = (value: number, positive: string, negative: string) =>
     `${formatNumber(Math.abs(value), locale, 4)}° ${value < 0 ? negative : positive}`;
   return `${part(latitude, north, south)}, ${part(longitude, east, west)}`;

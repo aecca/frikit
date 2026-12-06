@@ -12,78 +12,16 @@ import {
   usePdfPages,
 } from "~/components/pdf-pages";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
-import { pdfProblems } from "~/lib/pdf-problems";
 import { changeTurns, rotatePdf, startTurns, type TurnNotice } from "./logic";
 
-const texts = {
-  es: {
-    pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-    rotated: (count: number) => (count === 1 ? "1 girada" : `${count} giradas`),
-    reading: "Leyendo…",
-    list: "Páginas",
-    page: (number: number) => `página ${number}`,
-    rotate: "Girar",
-    allLeft: "Girar todas a la izquierda",
-    allRight: "Girar todas a la derecha",
-    download: "Descargar PDF",
-    clickHint: "Haz clic en una página para girarla.",
-    tapHint: "Toca una página para girarla.",
-    done: (pages: string, size: string) => `Listo: ${pages}, ${size}.`,
-    failed: "No se pudo crear el PDF. Vuelve a intentarlo.",
-    turned: (number: number, angle: number) =>
-      angle === 0 ? `Página ${number} sin girar.` : `Página ${number} girada ${angle}°.`,
-    turnedLeft: "Todas las páginas giradas a la izquierda.",
-    turnedRight: "Todas las páginas giradas a la derecha.",
-    suffix: "rotado",
-  },
-  pt: {
-    pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-    rotated: (count: number) => (count === 1 ? "1 girada" : `${count} giradas`),
-    reading: "Lendo…",
-    list: "Páginas",
-    page: (number: number) => `página ${number}`,
-    rotate: "Girar",
-    allLeft: "Girar todas para a esquerda",
-    allRight: "Girar todas para a direita",
-    download: "Baixar PDF",
-    clickHint: "Clique em uma página para girá-la.",
-    tapHint: "Toque em uma página para girá-la.",
-    done: (pages: string, size: string) => `Pronto: ${pages}, ${size}.`,
-    failed: "Não foi possível criar o PDF. Tente de novo.",
-    turned: (number: number, angle: number) =>
-      angle === 0 ? `Página ${number} sem girar.` : `Página ${number} girada ${angle}°.`,
-    turnedLeft: "Todas as páginas giradas para a esquerda.",
-    turnedRight: "Todas as páginas giradas para a direita.",
-    suffix: "girado",
-  },
-  en: {
-    pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
-    rotated: (count: number) => `${count} rotated`,
-    reading: "Reading…",
-    list: "Pages",
-    page: (number: number) => `page ${number}`,
-    rotate: "Rotate",
-    allLeft: "Rotate all left",
-    allRight: "Rotate all right",
-    download: "Download PDF",
-    clickHint: "Click a page to rotate it.",
-    tapHint: "Tap a page to rotate it.",
-    done: (pages: string, size: string) => `Done: ${pages}, ${size}.`,
-    failed: "The PDF could not be created. Try again.",
-    turned: (number: number, angle: number) =>
-      angle === 0 ? `Page ${number} not rotated.` : `Page ${number} rotated ${angle}°.`,
-    turnedLeft: "All pages rotated left.",
-    turnedRight: "All pages rotated right.",
-    suffix: "rotated",
-  },
-};
-
-type Texts = (typeof texts)[Lang];
+type Texts = Messages["tools"]["pdf-rotate"]["ui"];
 type Source = { id: string; file: File };
 type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
 type Result = { turns: number[]; size?: number; file?: File };
@@ -107,7 +45,8 @@ export default function PdfRotate({ lang }: { lang: Lang }) {
 }
 
 function Editor({ lang, file, onFiles }: EditorProps) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-rotate"].ui;
   const state = usePdfPages(file, editProblem);
 
   if (state.status === "ready") {
@@ -119,14 +58,14 @@ function Editor({ lang, file, onFiles }: EditorProps) {
       file={file}
       onFiles={onFiles}
       meta={
-        state.status === "loading" ? t.reading : <span className="text-destructive">{pdfProblems[lang][state.problem]}</span>
+        state.status === "loading" ? t.reading : <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
       }
     />
   );
 }
 
 function Rotator({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
-  const t = texts[lang];
+  const t = useMessages().tools["pdf-rotate"].ui;
   const locale = useNumberLocale(lang);
   const [state, dispatch] = useReducer(changeTurns, pages.sizes.length, startTurns);
   const [result, setResult] = useState<Result | null>(null);
@@ -191,7 +130,7 @@ function Rotator({ lang, file, onFiles, data, pages }: EditorProps & { data: Uin
       </p>
       <PageGrid aria-label={t.list}>
         {turns.map((turn, index) => (
-          <RotateCell key={index} t={t} pages={pages} index={index} turn={turn} onTurn={turnPage} />
+          <RotateCell key={`page-${index + 1}`} t={t} pages={pages} index={index} turn={turn} onTurn={turnPage} />
         ))}
       </PageGrid>
     </div>

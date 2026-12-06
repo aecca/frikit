@@ -1,29 +1,21 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { ui } from "~/lib/i18n";
-import type { Lang } from "~/lib/paths";
+import { useMessages } from "~/i18n/context";
 
 export function CopyButton({
-  lang,
   value,
   label,
   size = "default",
 }: {
-  lang: Lang;
   value: string;
   label?: string;
   size?: "default" | "sm";
 }) {
+  const t = useMessages().app;
   const [copiedValue, setCopiedValue] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const copied = copiedValue !== null && copiedValue === value;
-  const t = ui[lang];
-
-  useEffect(() => {
-    if (copiedValue === null) return;
-    const timer = setTimeout(() => setCopiedValue(null), 1500);
-    return () => clearTimeout(timer);
-  }, [copiedValue]);
 
   return (
     <Button
@@ -33,6 +25,8 @@ export function CopyButton({
       onClick={async () => {
         await navigator.clipboard.writeText(value);
         setCopiedValue(value);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopiedValue(null), 1500);
       }}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}

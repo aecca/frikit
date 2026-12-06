@@ -15,13 +15,13 @@ export type Rect = Size & { x: number; y: number };
 export type PdfImage = Size & { kind: "jpeg" | "png"; bytes: Uint8Array<ArrayBuffer>; orientation: number };
 export type Matrix = [number, number, number, number, number, number];
 
-export const paperSizes: Record<Exclude<PageSize, "image">, Size> = {
+const paperSizes: Record<Exclude<PageSize, "image">, Size> = {
   a4: { width: 595.28, height: 841.89 },
   letter: { width: 612, height: 792 },
 };
 
 export const marginSize = 72 / 2.54;
-export const largestPage = 14400;
+const largestPage = 14400;
 
 const sofMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

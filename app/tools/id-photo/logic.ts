@@ -2,13 +2,12 @@ import { type Crop, shownSize } from "~/lib/crop";
 import type { Box, Size } from "~/lib/geometry";
 import { clamp } from "~/lib/math";
 import { parseNumber } from "~/lib/numbers";
-import type { Lang } from "~/lib/paths";
 
-export type Unit = "mm" | "cm" | "in";
+type Unit = "mm" | "cm" | "in";
 export type LengthUnit = "cm" | "mm";
-export type Guide = { top: number; bottom: number };
-export type Preset = { width: number; height: number; unit: "cm" | "in"; guide?: Guide };
-export type Grid = {
+type Guide = { top: number; bottom: number };
+type Preset = { width: number; height: number; unit: "cm" | "in"; guide?: Guide };
+type Grid = {
   sheet: Size;
   landscape: boolean;
   columns: number;
@@ -19,11 +18,11 @@ export type Grid = {
 };
 export type Output = "sheet" | "a4" | "single";
 
-export const dpi = 300;
+const dpi = 300;
 export const millimetersPer: Record<Unit, number> = { mm: 1, cm: 10, in: 25.4 };
 export const sideLimits = { min: 10, max: 200 };
-export const guideWidthShare = 0.7;
-export const blurryBelow = 200;
+const guideWidthShare = 0.7;
+const blurryBelow = 200;
 
 export const photoSheet = { width: 4 * millimetersPer.in, height: 6 * millimetersPer.in, margin: 3 };
 export const a4 = { width: 210, height: 297 };
@@ -114,7 +113,7 @@ function fit(area: Size, photo: Size, line: number) {
   return { columns: across(area.width, photo.width), rows: across(area.height, photo.height) };
 }
 
-export function gridFor(sheet: Size, area: Size, photo: Size, line: number, whole = false): Grid {
+function gridFor(sheet: Size, area: Size, photo: Size, line: number, whole = false): Grid {
   const [portrait, landscape] = [false, true].map((turned) => ({
     landscape: turned,
     sheet: turned ? turn(sheet) : sheet,
@@ -230,14 +229,7 @@ export function withJpegDpi(bytes: Uint8Array<ArrayBuffer>, resolution = dpi): U
   return result;
 }
 
-const fileWords: Record<Lang, { one: string; many: string }> = {
-  es: { one: "foto", many: "fotos" },
-  pt: { one: "foto", many: "fotos" },
-  en: { one: "photo", many: "photos" },
-};
-
-export function outputName(output: Output, photo: Size, lang: Lang) {
-  const words = fileWords[lang];
+export function outputName(output: Output, photo: Size, words: { one: string; many: string }) {
   const size = `${Math.round(photo.width)}x${Math.round(photo.height)}mm`;
   if (output === "single") return `${words.one}-${size}.jpg`;
   if (output === "sheet") return `${words.many}-${size}-10x15.jpg`;

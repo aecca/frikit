@@ -33,14 +33,14 @@ describe("savedPercent", () => {
 
 describe("compressedName", () => {
   it("adds a suffix and keeps the extension when the format stays", () => {
-    expect(compressedName("IMG_1234.JPG", "jpeg", "es")).toBe("IMG_1234-comprimido.JPG");
-    expect(compressedName("captura.png", "png", "pt")).toBe("captura-comprimido.png");
-    expect(compressedName("foto.final.jpeg", "jpeg", "en")).toBe("foto.final-compressed.jpeg");
+    expect(compressedName("IMG_1234.JPG", "jpeg", "comprimido")).toBe("IMG_1234-comprimido.JPG");
+    expect(compressedName("captura.png", "png", "comprimido")).toBe("captura-comprimido.png");
+    expect(compressedName("foto.final.jpeg", "jpeg", "compressed")).toBe("foto.final-compressed.jpeg");
   });
 
   it("uses the extension of the new format when it changes", () => {
-    expect(compressedName("captura.png", "webp", "es")).toBe("captura-comprimido.webp");
-    expect(compressedName("IMG_0001.HEIC", "jpeg", "en")).toBe("IMG_0001-compressed.jpg");
-    expect(compressedName("sin-extension", "jpeg", "es")).toBe("sin-extension-comprimido.jpg");
+    expect(compressedName("captura.png", "webp", "comprimido")).toBe("captura-comprimido.webp");
+    expect(compressedName("IMG_0001.HEIC", "jpeg", "compressed")).toBe("IMG_0001-compressed.jpg");
+    expect(compressedName("sin-extension", "jpeg", "comprimido")).toBe("sin-extension-comprimido.jpg");
   });
 });

@@ -2,16 +2,11 @@ import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from
 import { useId, useState } from "react";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { useMessages } from "~/i18n/context";
 import { type Edge, limitSpan, type Span, step } from "~/lib/media/timeline";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { formatTime, parseTime } from "~/lib/time";
-
-const texts = {
-  es: { start: "Inicio", end: "Fin", length: "Duración" },
-  pt: { start: "Início", end: "Fim", length: "Duração" },
-  en: { start: "Start", end: "End", length: "Length" },
-} satisfies Record<Lang, Record<string, string>>;
 
 export function TimeField({
   id,
@@ -71,7 +66,7 @@ export function TimeRange({
   minLength?: number;
   maxLength?: number;
 }) {
-  const t = texts[lang];
+  const t = useMessages().components.timeRange;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [start, end] = value;

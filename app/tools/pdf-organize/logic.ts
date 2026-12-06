@@ -17,13 +17,15 @@ export type PlanState = {
   plan: PagePlan[];
   notice: PlanNotice | null;
   focus: { position: number; action: PageAction } | null;
+  lifted: { page: number; from: number; plan: PagePlan[] } | null;
 };
 
-export type PlanChange =
+type PlanChange =
   | { type: "act"; page: number; action: PageAction }
+  | { type: "lift"; page: number }
   | { type: "hover"; page: number; over: number }
-  | { type: "drop"; page: number; from: number }
-  | { type: "restore"; plan: PagePlan[] }
+  | { type: "drop" }
+  | { type: "cancel" }
   | { type: "reset" };
 
 export function originalPlan(count: number): PagePlan[] {
@@ -35,7 +37,7 @@ export function isOriginal(plan: readonly PagePlan[], count: number) {
 }
 
 export function startPlan(count: number): PlanState {
-  return { count, plan: originalPlan(count), notice: null, focus: null };
+  return { count, plan: originalPlan(count), notice: null, focus: null, lifted: null };
 }
 
 export function changePlan(state: PlanState, change: PlanChange): PlanState {
@@ -43,16 +45,20 @@ export function changePlan(state: PlanState, change: PlanChange): PlanState {
   if (change.type === "reset") {
     return { ...state, plan: originalPlan(state.count), notice: { kind: "restored" }, focus: { position: 0, action: "rotate" } };
   }
-  if (change.type === "restore") return { ...state, plan: change.plan, focus: null };
+  if (change.type === "cancel") return state.lifted ? { ...state, plan: state.lifted.plan, focus: null, lifted: null } : state;
+  if (change.type === "drop") {
+    const { lifted } = state;
+    if (!lifted) return state;
+    const position = plan.findIndex((item) => item.index === lifted.page);
+    if (position === lifted.from) return { ...state, lifted: null };
+    return { ...state, notice: { kind: "moved", page: lifted.page, position, total: plan.length }, lifted: null };
+  }
   const position = plan.findIndex((item) => item.index === change.page);
   if (position < 0) return state;
+  if (change.type === "lift") return { ...state, lifted: { page: change.page, from: position, plan } };
   if (change.type === "hover") {
     const to = plan.findIndex((item) => item.index === change.over);
     return to < 0 || to === position ? state : { ...state, plan: moveItem(plan, position, to), focus: null };
-  }
-  if (change.type === "drop") {
-    if (position === change.from) return state;
-    return { ...state, notice: { kind: "moved", page: change.page, position, total: plan.length } };
   }
   if (change.action === "rotate") {
     const rotation = (plan[position].rotation + 90) % 360;

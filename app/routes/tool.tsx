@@ -1,68 +1,81 @@
-import { LockKeyholeIcon } from "lucide-react";
+import { cn } from "cn";
+import { ChevronRightIcon, LockKeyholeIcon, StarIcon } from "lucide-react";
+import { useEffect } from "react";
 import { data, Link } from "react-router";
-import { Shell } from "~/components/shell";
 import { ToolHost } from "~/components/tool-host";
-import { ToolList } from "~/components/tool-list";
-import { findTool, nextTools, relatedTools, toolAlternates } from "~/lib/catalog.server";
-import { ui } from "~/lib/i18n";
+import { useLang, useMessages } from "~/i18n/context";
+import { allMessages } from "~/i18n/all.server";
 import { homePath, langFromRequest } from "~/lib/paths";
-import { pageMeta } from "~/lib/seo";
-import { inputsOf } from "~/lib/types";
+import { findTool, nextTools, toolAlternates, toolById } from "~/lib/registry";
+import { pageMeta } from "~/lib/seo.server";
+import { rememberVisit, toggleStar, useShelf } from "~/lib/shelf";
+import type { ToolId } from "~/lib/types";
 import type { Route } from "./+types/tool";
 
 export function loader({ request, params }: Route.LoaderArgs) {
   const lang = langFromRequest(request);
   const tool = findTool(lang, params.slug);
   if (!tool) throw data(null, { status: 404 });
+  const texts = allMessages[lang].tools[tool.id];
   return {
-    lang,
     id: tool.id,
-    category: tool.category,
-    takesFiles: inputsOf(tool.input).length > 0,
-    name: tool.name[lang],
-    description: tool.description[lang],
-    alternates: toolAlternates(tool),
-    related: relatedTools(tool, lang),
-    next: nextTools(tool, lang),
+    meta: pageMeta({ lang, title: `${texts.name} · frikit`, description: texts.description, alternates: toolAlternates(tool) }),
   };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
-  return pageMeta({
-    lang: loaderData.lang,
-    title: `${loaderData.name} · frikit`,
-    description: loaderData.description,
-    alternates: loaderData.alternates,
-  });
+  return loaderData.meta;
 }
 
 export default function ToolPage({ loaderData }: Route.ComponentProps) {
-  const { lang, id, category, takesFiles, name, description, alternates, related, next } = loaderData;
-  const t = ui[lang];
+  const lang = useLang();
+  const messages = useMessages();
+  const t = messages.app;
+  const tool = toolById(loaderData.id);
+  const texts = messages.tools[tool.id];
+
+  useEffect(() => rememberVisit(tool.id), [tool.id]);
 
   return (
-    <Shell lang={lang} alternates={alternates} dropGuard={!takesFiles}>
-      <Link
-        to={`${homePath(lang)}#${category}`}
-        className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        {t.categories[category]}
-      </Link>
-      <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.02em] text-balance sm:text-[2rem]">{name}</h1>
-      <p className="mt-2 max-w-2xl text-pretty text-muted-foreground sm:text-[17px]">{description}</p>
-      <p className="mt-3 flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <LockKeyholeIcon className="size-3.5 shrink-0" />
-        {t.privacy}
-      </p>
-      <div className="mt-10">
-        <ToolHost key={id} id={id} lang={lang} next={next} />
+    <>
+      <header className="flex min-h-14 items-center gap-3 border-b px-5 sm:px-6">
+        <nav aria-label={t.nav.tools} className="flex min-w-0 items-center gap-1.5 text-[15px]">
+          <Link
+            to={`${homePath(lang)}#${tool.category}`}
+            className="shrink-0 text-muted-foreground transition-colors hover:text-foreground max-sm:hidden"
+          >
+            {t.categories[tool.category]}
+          </Link>
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground max-sm:hidden" />
+          <h1 className="truncate font-semibold">{texts.name}</h1>
+        </nav>
+        <Star id={tool.id} />
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground max-sm:hidden">
+          <LockKeyholeIcon aria-hidden className="size-3.5" />
+          {t.frame.local}
+        </span>
+      </header>
+      <div className="mx-auto w-full max-w-5xl px-5 pt-6 pb-16 sm:px-8 sm:pt-8">
+        <p className="mb-8 max-w-2xl text-pretty text-muted-foreground sm:text-[17px]">{texts.description}</p>
+        <ToolHost key={tool.id} id={tool.id} next={nextTools(tool)} />
       </div>
-      {related.length > 0 && (
-        <section className="mt-24">
-          <h2 className="mb-2 text-lg font-semibold tracking-tight">{t.related}</h2>
-          <ToolList tools={related} />
-        </section>
-      )}
-    </Shell>
+    </>
+  );
+}
+
+function Star({ id }: { id: ToolId }) {
+  const t = useMessages().app.frame;
+  const starred = useShelf().starred.includes(id);
+  return (
+    <button
+      type="button"
+      aria-pressed={starred}
+      aria-label={starred ? t.unstar : t.star}
+      title={starred ? t.unstar : t.star}
+      onClick={() => toggleStar(id)}
+      className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+    >
+      <StarIcon className={cn("size-4", starred && "fill-brand text-brand")} />
+    </button>
   );
 }

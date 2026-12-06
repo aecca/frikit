@@ -1,14 +1,16 @@
 import { cn } from "cn";
 import { FileVideoCameraIcon, PauseIcon, PlayIcon } from "lucide-react";
-import { type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { TimeRange } from "~/components/time-range";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { isAbortError, readFrames } from "~/lib/media/client";
 import { mediaProblem } from "~/lib/media/problems";
+import type { SourceState } from "~/lib/media/source";
 import {
   coverCrop,
   type Edge,
@@ -23,36 +25,11 @@ import {
   tileTimes,
   timeAt,
 } from "~/lib/media/timeline";
-import type { VideoMedia } from "~/lib/media/types";
-import type { SourceState } from "~/lib/media/video-source";
+import type { MediaInfo, VideoMedia } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
-
-const texts = {
-  es: {
-    reading: "Leyendo…",
-    preview: "Vista previa",
-    play: "Reproducir selección",
-    pause: "Pausar",
-    noPreview: "Tu navegador no puede mostrar este video, pero puedes elegir la parte con los tiempos.",
-  },
-  pt: {
-    reading: "Lendo…",
-    preview: "Prévia",
-    play: "Reproduzir seleção",
-    pause: "Pausar",
-    noPreview: "Seu navegador não consegue mostrar este vídeo, mas você pode escolher o trecho pelos tempos.",
-  },
-  en: {
-    reading: "Reading…",
-    preview: "Preview",
-    play: "Play selection",
-    pause: "Pause",
-    noPreview: "Your browser cannot show this video, but you can pick the part with the times.",
-  },
-};
 
 export function ClipHeader({
   lang,
@@ -62,15 +39,16 @@ export function ClipHeader({
 }: {
   lang: Lang;
   file: File;
-  state: SourceState;
+  state: SourceState<MediaInfo>;
   onFiles: (files: File[]) => void;
 }) {
+  const messages = useMessages();
   const locale = useNumberLocale(lang);
-  let meta: ReactNode = texts[lang].reading;
+  let meta: ReactNode = messages.components.clipEditor.reading;
   if (state.status === "problem") {
     meta = (
       <span role="alert" className="text-destructive">
-        {mediaProblem(lang, state.problem, "video")}
+        {mediaProblem(messages.mediaProblems, state.problem, "video")}
       </span>
     );
   }
@@ -119,7 +97,7 @@ export function ClipEditor({
   loop?: boolean;
   muted?: boolean;
 }) {
-  const t = texts[lang];
+  const t = useMessages().components.clipEditor;
   const { duration } = info;
   const aspect = info.video.width / info.video.height;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -134,9 +112,25 @@ export function ClipEditor({
   const [playable, setPlayable] = useState(true);
   const [framed, setFramed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [shown, setShown] = useState(span[0]);
+  const [shown, setShown] = useState(() => span[0]);
   const [still, setStill] = useState<"waiting" | "shown" | "failed">("waiting");
   const needStill = !playable || !framed;
+
+  const seekTo = useEffectEvent((time: number) => seek(time));
+  const requestStill = useEffectEvent(() => void showStill());
+  const follow = useEffectEvent((video: HTMLVideoElement) => {
+    const [start, end] = span;
+    if (video.currentTime >= end) {
+      if (loop) {
+        video.currentTime = start;
+      } else {
+        video.pause();
+        wanted.current = edgeTime(span, 1);
+        video.currentTime = wanted.current;
+      }
+    }
+    if (playheadRef.current) playheadRef.current.style.left = percent(video.currentTime, duration);
+  });
 
   useEffect(() => {
     const previous = spanRef.current;
@@ -144,7 +138,7 @@ export function ClipEditor({
     const edge = movedEdge(previous, span);
     const video = videoRef.current;
     if (edge === null || (video && !video.paused)) return;
-    seek(edgeTime(span, edge));
+    seekTo(edgeTime(span, edge));
   }, [span]);
 
   useEffect(() => {
@@ -156,7 +150,7 @@ export function ClipEditor({
   useEffect(() => {
     if (!needStill) return;
     stillWanted.current = shown;
-    const timer = setTimeout(() => void showStill(), playable ? 400 : 0);
+    const timer = setTimeout(() => requestStill(), playable ? 400 : 0);
     return () => clearTimeout(timer);
   }, [needStill, playable, shown]);
 
@@ -165,22 +159,12 @@ export function ClipEditor({
     if (!playing || !video) return;
     let frame = 0;
     const tick = () => {
-      const [start, end] = spanRef.current;
-      if (video.currentTime >= end) {
-        if (loop) {
-          video.currentTime = start;
-        } else {
-          video.pause();
-          wanted.current = edgeTime(spanRef.current, 1);
-          video.currentTime = wanted.current;
-        }
-      }
-      if (playheadRef.current) playheadRef.current.style.left = percent(video.currentTime, duration);
+      follow(video);
       frame = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(frame);
-  }, [playing, loop, duration]);
+  }, [playing]);
 
   async function showStill() {
     const signal = alive.current?.signal;
@@ -245,7 +229,7 @@ export function ClipEditor({
       video.pause();
       return;
     }
-    const [start, end] = spanRef.current;
+    const [start, end] = span;
     if (video.currentTime < start || video.currentTime >= end - 0.01) video.currentTime = start;
     void video.play().catch(() => undefined);
   }
@@ -362,10 +346,15 @@ function Filmstrip({
   useEffect(() => {
     const box = boxRef.current;
     if (!box) return;
-    setWidth(Math.round(box.clientWidth));
-    const observer = new ResizeObserver(() => setWidth(Math.round(box.clientWidth)));
+    const measure = () => setWidth(Math.round(box.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(box);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      tiles.current.forEach((bitmap) => bitmap?.close());
+      tiles.current = [];
+    };
   }, []);
 
   useEffect(() => {
@@ -404,13 +393,6 @@ function Filmstrip({
       controller.abort();
     };
   }, [file, duration, count, decodeWidth]);
-
-  useEffect(() => {
-    return () => {
-      tiles.current.forEach((bitmap) => bitmap?.close());
-      tiles.current = [];
-    };
-  }, []);
 
   function timeOf(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();

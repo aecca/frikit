@@ -1,77 +1,77 @@
 import { cn } from "cn";
 import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, XIcon } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "~/components/ui/button";
-import type { Lang } from "~/lib/paths";
+import { useMessages } from "~/i18n/context";
+import { useObjectUrl } from "~/lib/object-url";
 
-type ListedClip = { id: string; name: string; icon: ReactNode; preview?: string; meta: ReactNode };
+type ListedClip = { id: string; name: string; icon: ReactNode; preview?: Blob | null; meta: ReactNode };
 
 type Action = "up" | "down" | "remove";
 
-const texts = {
-  es: { up: "Subir", down: "Bajar", remove: "Quitar", drag: "Arrastra para cambiar el orden" },
-  pt: { up: "Subir", down: "Descer", remove: "Remover", drag: "Arraste para mudar a ordem" },
-  en: { up: "Move up", down: "Move down", remove: "Remove", drag: "Drag to change the order" },
-} satisfies Record<Lang, Record<string, string>>;
+function rows(list: HTMLElement) {
+  return [...list.querySelectorAll<HTMLElement>("[data-clip]")];
+}
 
 function rowAt(list: HTMLElement, y: number) {
-  const rows = [...list.querySelectorAll<HTMLElement>("[data-clip]")];
-  if (rows.length === 0) return -1;
-  const index = rows.findIndex((row) => y < row.getBoundingClientRect().bottom);
-  return index === -1 ? rows.length - 1 : index;
+  const all = rows(list);
+  if (all.length === 0) return -1;
+  const index = all.findIndex((row) => y < row.getBoundingClientRect().bottom);
+  return index === -1 ? all.length - 1 : index;
+}
+
+function rowOf(list: HTMLElement, id: string) {
+  return rows(list).findIndex((row) => row.dataset.clip === id);
+}
+
+function ClipIcon({ clip }: { clip: ListedClip }) {
+  const preview = useObjectUrl(clip.preview ?? null);
+  if (preview) return <img src={preview} alt="" draggable={false} className="size-11 shrink-0 rounded-md bg-muted object-cover" />;
+  return <span className="shrink-0 text-muted-foreground [&_svg]:size-5">{clip.icon}</span>;
 }
 
 export function ClipList({
-  lang,
   clips,
   onMove,
   onRemove,
 }: {
-  lang: Lang;
   clips: ListedClip[];
   onMove: (from: number, to: number) => void;
   onRemove: (id: string) => void;
 }) {
-  const t = texts[lang];
+  const t = useMessages().components.clipList;
   const list = useRef<HTMLUListElement>(null);
-  const latest = useRef(clips);
-  const focus = useRef<{ id: string; action: Action; index: number } | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
-
-  useEffect(() => {
-    latest.current = clips;
-    const pending = focus.current;
-    if (!pending) return;
-    focus.current = null;
-    const row = list.current?.querySelector(`[data-clip="${pending.id}"]`);
-    const other = pending.action === "up" ? "down" : "up";
-    if (row) {
-      (row.querySelector<HTMLElement>(`[data-action="${pending.action}"]:enabled`) ?? row.querySelector<HTMLElement>(`[data-action="${other}"]:enabled`))?.focus();
-      return;
-    }
-    const removes = list.current?.querySelectorAll<HTMLElement>('[data-action="remove"]');
-    if (removes?.length) removes[Math.min(pending.index, removes.length - 1)].focus();
-  }, [clips]);
 
   useEffect(() => () => stop.current?.(), []);
 
   function act(action: Action, id: string, index: number) {
-    focus.current = { id, action, index };
-    if (action === "remove") onRemove(id);
-    else onMove(index, action === "up" ? index - 1 : index + 1);
+    flushSync(() => {
+      if (action === "remove") onRemove(id);
+      else onMove(index, action === "up" ? index - 1 : index + 1);
+    });
+    const row = list.current?.querySelector(`[data-clip="${id}"]`);
+    const other = action === "up" ? "down" : "up";
+    if (row) {
+      (row.querySelector<HTMLElement>(`[data-action="${action}"]:enabled`) ?? row.querySelector<HTMLElement>(`[data-action="${other}"]:enabled`))?.focus();
+      return;
+    }
+    const removes = list.current?.querySelectorAll<HTMLElement>('[data-action="remove"]');
+    if (removes?.length) removes[Math.min(index, removes.length - 1)].focus();
   }
 
   function grab(event: ReactPointerEvent<HTMLSpanElement>, id: string) {
     if (stop.current || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
     event.preventDefault();
     const pointer = event.pointerId;
-    const origin = latest.current.findIndex((clip) => clip.id === id);
+    const origin = clips.findIndex((clip) => clip.id === id);
     setDragged(id);
 
     function move(moveEvent: PointerEvent) {
       if (moveEvent.pointerId !== pointer || !list.current) return;
-      const from = latest.current.findIndex((clip) => clip.id === id);
+      const from = rowOf(list.current, id);
       const to = rowAt(list.current, moveEvent.clientY);
       if (from !== -1 && to !== -1 && to !== from) onMove(from, to);
     }
@@ -83,7 +83,7 @@ export function ClipList({
     function key(keyEvent: KeyboardEvent) {
       if (keyEvent.key !== "Escape") return;
       keyEvent.preventDefault();
-      const from = latest.current.findIndex((clip) => clip.id === id);
+      const from = list.current ? rowOf(list.current, id) : -1;
       if (from !== -1 && from !== origin) onMove(from, origin);
       finish();
     }
@@ -123,11 +123,7 @@ export function ClipList({
           >
             <GripVerticalIcon />
           </span>
-          {clip.preview ? (
-            <img src={clip.preview} alt="" draggable={false} className="size-11 shrink-0 rounded-md bg-muted object-cover" />
-          ) : (
-            <span className="shrink-0 text-muted-foreground [&_svg]:size-5">{clip.icon}</span>
-          )}
+          <ClipIcon clip={clip} />
           <div className="min-w-0 flex-1 [contain:inline-size]">
             <p className="truncate font-medium" title={clip.name}>
               {clip.name}

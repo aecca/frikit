@@ -7,6 +7,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, moveItem, withExtension } from "~/lib/files";
@@ -18,50 +19,8 @@ import { imagesToPdf, type PageSize, type PdfImage, prepareImage, shownSize } fr
 type Item = { id: string; file: File; preview?: string; image?: PdfImage; problem?: boolean };
 type ReadyItem = Item & { image: PdfImage };
 
-const texts = {
-  es: {
-    size: "Tamaño de página",
-    sizes: { a4: "A4", letter: "Carta", image: "Igual a la foto" },
-    margin: "Con margen",
-    reading: "Leyendo…",
-    unreadable: "No se pudo abrir esta imagen. Quedará fuera del PDF.",
-    up: "Subir",
-    down: "Bajar",
-    remove: "Quitar",
-    create: "Crear PDF",
-    done: (pages: number, size: string) => `Listo: ${pages === 1 ? "1 página" : `${pages} páginas`}, ${size}.`,
-    filename: "imagenes.pdf",
-  },
-  pt: {
-    size: "Tamanho da página",
-    sizes: { a4: "A4", letter: "Carta", image: "Igual à foto" },
-    margin: "Com margem",
-    reading: "Lendo…",
-    unreadable: "Não foi possível abrir esta imagem. Ela vai ficar fora do PDF.",
-    up: "Subir",
-    down: "Descer",
-    remove: "Remover",
-    create: "Criar PDF",
-    done: (pages: number, size: string) => `Pronto: ${pages === 1 ? "1 página" : `${pages} páginas`}, ${size}.`,
-    filename: "imagens.pdf",
-  },
-  en: {
-    size: "Page size",
-    sizes: { a4: "A4", letter: "Letter", image: "Same as photo" },
-    margin: "With margin",
-    reading: "Reading…",
-    unreadable: "This image could not be opened. It will be left out of the PDF.",
-    up: "Move up",
-    down: "Move down",
-    remove: "Remove",
-    create: "Create PDF",
-    done: (pages: number, size: string) => `Done: ${pages === 1 ? "1 page" : `${pages} pages`}, ${size}.`,
-    filename: "images.pdf",
-  },
-};
-
 export default function ImagesToPdf({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["images-to-pdf"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);

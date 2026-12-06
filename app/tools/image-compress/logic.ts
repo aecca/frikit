@@ -2,7 +2,6 @@ import { encodeImage } from "~/lib/codecs/client";
 import { cleanOriginal } from "~/lib/codecs/original";
 import { type Encoding, encodings, sourceEncoding } from "~/lib/codecs/types";
 import { baseName } from "~/lib/files";
-import type { Lang } from "~/lib/paths";
 
 export type Output = "original" | "jpeg" | "webp";
 
@@ -11,12 +10,10 @@ export function outputFormat(output: Output, file: { name: string; type: string 
   return sourceEncoding(file) ?? "jpeg";
 }
 
-const suffixes: Record<Lang, string> = { es: "comprimido", pt: "comprimido", en: "compressed" };
-
-export function compressedName(name: string, format: Encoding, lang: Lang) {
+export function compressedName(name: string, format: Encoding, suffix: string) {
   const base = baseName(name);
   const extension = sourceEncoding({ name, type: "" }) === format ? name.slice(base.length + 1) : encodings[format].extension;
-  return `${base}-${suffixes[lang]}.${extension}`;
+  return `${base}-${suffix}.${extension}`;
 }
 
 export function savedPercent(before: number, after: number) {

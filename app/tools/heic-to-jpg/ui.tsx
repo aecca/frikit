@@ -1,9 +1,10 @@
 import { DownloadIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
 import { CodecError } from "~/lib/codecs/client";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { formatLabel } from "~/lib/codecs/types";
@@ -18,69 +19,30 @@ type Converted = { blob: Blob; name: string; kept: boolean };
 type Item = { id: string; file: File; preview?: string; converted?: Converted; problem?: Problem };
 type Done = Item & { converted: Converted };
 
-const texts = {
-  es: {
-    working: "Convirtiendo…",
-    already: "Ya estaba en JPG",
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo convertir esta imagen.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    ready: (count: number) => (count === 1 ? "Tu foto ya está en JPG." : `Tus ${count} fotos ya están en JPG.`),
-    zipName: "fotos-jpg.zip",
-  },
-  pt: {
-    working: "Convertendo…",
-    already: "Já estava em JPG",
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível converter esta imagem.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    ready: (count: number) => (count === 1 ? "Sua foto já está em JPG." : `Suas ${count} fotos já estão em JPG.`),
-    zipName: "fotos-jpg.zip",
-  },
-  en: {
-    working: "Converting…",
-    already: "Already JPG",
-    unreadable: "This image could not be opened.",
-    failed: "This image could not be converted.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    ready: (count: number) => (count === 1 ? "Your photo is now a JPG." : `Your ${count} photos are now JPGs.`),
-    zipName: "jpg-photos.zip",
-  },
-};
-
 export default function HeicToJpg({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["heic-to-jpg"].ui;
   const locale = useNumberLocale(lang);
   const [items, setItems] = useState<Item[]>([]);
-  const latest = useRef(items);
   const previews = usePreviews();
 
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
+  const convert = useEffectEvent(async (signal: AbortSignal) => {
+    for (const item of items) {
+      if (signal.aborted) return;
+      if (item.problem || item.converted) continue;
+      try {
+        const converted = await toJpg(item.file, signal);
+        if (signal.aborted) return;
+        update(item.id, { converted, preview: item.preview ?? previews.track(converted.blob) });
+      } catch (error) {
+        if (signal.aborted) return;
+        update(item.id, { problem: error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed" });
+      }
+    }
+  });
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      for (const item of latest.current) {
-        if (controller.signal.aborted) return;
-        if (item.problem || item.converted) continue;
-        try {
-          const converted = await toJpg(item.file, controller.signal);
-          if (controller.signal.aborted) return;
-          update(item.id, { converted, preview: item.preview ?? previews.track(converted.blob) });
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          update(item.id, { problem: error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed" });
-        }
-      }
-    }, 100);
+    const timer = setTimeout(() => convert(controller.signal), 100);
     return () => {
       controller.abort();
       clearTimeout(timer);

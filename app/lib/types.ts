@@ -1,4 +1,5 @@
 import type { IconNode } from "lucide";
+import type { Messages } from "~/i18n/es";
 import type { FileKind } from "./file-kinds";
 import type { Localized } from "./paths";
 
@@ -6,27 +7,16 @@ export const categories = ["pdf", "images", "media", "text", "calculators", "doc
 
 export type Category = (typeof categories)[number];
 
+export type ToolId = keyof Messages["tools"];
+
 export type ToolInfo = {
-  id: string;
+  id: ToolId;
   category: Category;
   icon: IconNode;
   slug: Localized<string>;
-  name: Localized<string>;
-  description: Localized<string>;
-  keywords: Localized<string[]>;
   input?: FileKind | FileKind[];
   output?: FileKind;
 };
-
-export type ToolCard = {
-  id: string;
-  icon: IconNode;
-  href: string;
-  name: string;
-  description: string;
-};
-
-export type SearchableTool = ToolCard & { search: string; inputs: FileKind[] };
 
 export function inputsOf(input: ToolInfo["input"]): FileKind[] {
   if (input === undefined) return [];

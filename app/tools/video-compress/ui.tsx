@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { DownloadIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -10,14 +11,18 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { VideoIcon } from "~/components/video-icon";
+import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
-import { canProcessVideo, convertMedia, inspectMedia, isAbortError, keepMedia, problemOf, releaseMedia } from "~/lib/media/client";
-import { audioDroppedNote, mediaProblem } from "~/lib/media/problems";
+import { canProcessVideo, convertMedia, isAbortError, keepMedia, problemOf, releaseMedia } from "~/lib/media/client";
+import { useMediaJob, useRefocus } from "~/lib/media/job";
+import { mediaProblem } from "~/lib/media/problems";
+import { type SourceState, useVideoSource } from "~/lib/media/source";
 import { videoThumbnail } from "~/lib/media/thumbnail";
-import type { MediaInfo, MediaProblem, VideoMedia } from "~/lib/media/types";
+import type { MediaProblem, VideoMedia } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import {
@@ -33,65 +38,6 @@ import {
   secondsLeft,
 } from "./logic";
 
-type Left = { value: number; unit: "s" | "min" };
-
-const texts = {
-  es: {
-    reading: "Leyendo…",
-    quality: "Calidad",
-    presets: { small: "Básica", balanced: "Buena", high: "Alta" },
-    resolution: "Resolución",
-    original: "Original",
-    estimate: (size: string, share: string) => `Quedará en unos ${size}, un ${share} menos.`,
-    noGain: "Con esta opción no bajaría de peso: el video ya está bien comprimido.",
-    lighter: "Elige una calidad o una resolución menor.",
-    compress: "Comprimir",
-    working: "Comprimiendo…",
-    left: ({ value, unit }: Left) => (unit === "min" && value === 1 ? "falta 1 min" : `faltan unos ${value} ${unit}`),
-    done: (size: string, share: string) => `Listo: ahora pesa ${size}, un ${share} menos.`,
-    bigger: "No se pudo reducir: el video ya estaba bien comprimido.",
-    download: "Descargar",
-    again: "Comprimir otro video",
-    suffix: "-comprimido",
-  },
-  pt: {
-    reading: "Lendo…",
-    quality: "Qualidade",
-    presets: { small: "Básica", balanced: "Boa", high: "Alta" },
-    resolution: "Resolução",
-    original: "Original",
-    estimate: (size: string, share: string) => `Vai ficar com cerca de ${size}, ${share} menor.`,
-    noGain: "Com esta opção ele não diminuiria: o vídeo já está bem comprimido.",
-    lighter: "Escolha uma qualidade ou uma resolução menor.",
-    compress: "Comprimir",
-    working: "Comprimindo…",
-    left: ({ value, unit }: Left) => (unit === "min" && value === 1 ? "falta 1 min" : `faltam cerca de ${value} ${unit}`),
-    done: (size: string, share: string) => `Pronto: agora tem ${size}, ${share} menor.`,
-    bigger: "Não deu para reduzir: o vídeo já estava bem comprimido.",
-    download: "Baixar",
-    again: "Comprimir outro vídeo",
-    suffix: "-comprimido",
-  },
-  en: {
-    reading: "Reading…",
-    quality: "Quality",
-    presets: { small: "Basic", balanced: "Good", high: "High" },
-    resolution: "Resolution",
-    original: "Original",
-    estimate: (size: string, share: string) => `It will be about ${size}, ${share} smaller.`,
-    noGain: "This option would not make it smaller: the video is already well compressed.",
-    lighter: "Choose a lower quality or resolution.",
-    compress: "Compress",
-    working: "Compressing…",
-    left: ({ value, unit }: Left) => `about ${value} ${unit} left`,
-    done: (size: string, share: string) => `Done: it is now ${size}, ${share} smaller.`,
-    bigger: "It could not be made smaller: the video was already well compressed.",
-    download: "Download",
-    again: "Compress another video",
-    suffix: "-compressed",
-  },
-} satisfies Record<Lang, unknown>;
-
 type Job =
   | { status: "idle" }
   | { status: "working"; progress: number | null; started: number; now: number }
@@ -99,24 +45,21 @@ type Job =
   | { status: "bigger" }
   | { status: "failed"; problem: MediaProblem };
 
-function videoIssue(info: MediaInfo): MediaProblem | null {
-  if (!info.video) return "no-video";
-  if (!(info.duration > 0)) return "unreadable";
-  if (!info.video.canDecode) return "video-codec";
-  return null;
+type Choice = { preset: Preset; resolution: Resolution };
+
+function compressible(state: SourceState<VideoMedia>): SourceState<VideoMedia> {
+  return state.status === "ready" && !state.info.video.canDecode ? { status: "problem", problem: "video-codec" } : state;
+}
+
+function dimensions(width: number, height: number) {
+  return `${width} × ${height}`;
 }
 
 export default function VideoCompress({ lang }: { lang: Lang }) {
+  const messages = useMessages();
   const capable = useBrowserValue(canProcessVideo, true);
   const [source, setSource] = useState<{ id: string; file: File } | null>(null);
   const drop = useRef<HTMLDivElement>(null);
-  const restarted = useRef(false);
-
-  useEffect(() => {
-    if (source || !restarted.current) return;
-    restarted.current = false;
-    drop.current?.querySelector("button")?.focus();
-  }, [source]);
 
   function choose(files: File[]) {
     const file = files[0];
@@ -124,14 +67,14 @@ export default function VideoCompress({ lang }: { lang: Lang }) {
   }
 
   function restart() {
-    restarted.current = true;
-    setSource(null);
+    flushSync(() => setSource(null));
+    drop.current?.querySelector("button")?.focus();
   }
 
   if (!capable) {
     return (
       <p role="alert" className="max-w-xl py-6 text-pretty">
-        {mediaProblem(lang, "browser", "video")}
+        {mediaProblem(messages.mediaProblems, "browser", "video")}
       </p>
     );
   }
@@ -145,6 +88,53 @@ export default function VideoCompress({ lang }: { lang: Lang }) {
   return <Compressor key={source.id} lang={lang} file={source.file} onFiles={choose} onReset={restart} />;
 }
 
+function Header({
+  lang,
+  file,
+  source,
+  onFiles,
+}: {
+  lang: Lang;
+  file: File;
+  source: SourceState<VideoMedia>;
+  onFiles: (files: File[]) => void;
+}) {
+  const messages = useMessages();
+  const locale = useNumberLocale(lang);
+  const info = source.status === "ready" ? source.info : null;
+  const [thumbnail, setThumbnail] = useState<Blob | null>(null);
+  const preview = useObjectUrl(thumbnail);
+
+  useEffect(() => {
+    if (!info) return;
+    const controller = new AbortController();
+    videoThumbnail(file, info, controller.signal).then(
+      (blob) => {
+        if (!controller.signal.aborted) setThumbnail(blob);
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [file, info]);
+
+  const meta =
+    source.status === "problem" ? (
+      <span className="text-destructive">{mediaProblem(messages.mediaProblems, source.problem, "video")}</span>
+    ) : info ? (
+      `${formatTime(info.duration, locale)} · ${dimensions(info.video.width, info.video.height)} · ${formatBytes(file.size, locale)}`
+    ) : (
+      messages.tools["video-compress"].ui.reading
+    );
+
+  return (
+    <FileList>
+      <FileRow preview={preview ?? undefined} icon={<VideoIcon />} name={file.name} meta={meta}>
+        <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+      </FileRow>
+    </FileList>
+  );
+}
+
 function Compressor({
   lang,
   file,
@@ -156,90 +146,55 @@ function Compressor({
   onFiles: (files: File[]) => void;
   onReset: () => void;
 }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["video-compress"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
-  const [info, setInfo] = useState<VideoMedia | null>(null);
-  const [problem, setProblem] = useState<MediaProblem | null>(null);
-  const [thumbnail, setThumbnail] = useState<string | null>(null);
-  const [preset, setPreset] = useState<Preset>("balanced");
-  const [resolution, setResolution] = useState<Resolution>("original");
+  const source = compressible(useVideoSource(file));
+  const [picked, setPicked] = useState<Partial<Choice>>({});
   const [job, setJob] = useState<Job>({ status: "idle" });
-  const running = useRef<AbortController | null>(null);
-  const kept = useRef<Blob | null>(null);
+  const media = useMediaJob();
   const actions = useRef<HTMLDivElement>(null);
   const settings = useRef<HTMLDivElement>(null);
+  const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }), [locale]);
+  useRefocus(
+    `${source.status}:${job.status}`,
+    () => actions.current?.querySelector<HTMLElement>("button:enabled") ?? settings.current?.querySelector<HTMLElement>("[data-checked]"),
+  );
 
-  useEffect(() => {
-    const abort = new AbortController();
-    let preview: string | null = null;
-    async function load() {
-      let media: MediaInfo;
-      try {
-        media = await inspectMedia(file, { signal: abort.signal });
-      } catch (error) {
-        if (!abort.signal.aborted) setProblem(problemOf(error));
-        return;
-      }
-      const issue = videoIssue(media);
-      if (issue || !media.video) {
-        setProblem(issue ?? "no-video");
-        return;
-      }
-      const loaded = { ...media, video: media.video };
-      const choice = initialChoice(loaded);
-      setInfo(loaded);
-      setPreset(choice.preset);
-      setResolution(choice.resolution);
-      preview = await videoThumbnail(file, media, abort.signal).catch(() => null);
-      if (preview) setThumbnail(preview);
-    }
-    void load();
-    return () => {
-      abort.abort();
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [file]);
+  const header = <Header lang={lang} file={file} source={source} onFiles={onFiles} />;
+  if (source.status !== "ready") return <div className="grid gap-6">{header}</div>;
 
-  useEffect(() => {
-    return () => {
-      running.current?.abort();
-      releaseMedia(kept.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!info || document.activeElement !== document.body) return;
-    const next = actions.current?.querySelector<HTMLElement>("button:enabled") ?? settings.current?.querySelector<HTMLElement>("[data-checked]");
-    next?.focus();
-  }, [info, job.status]);
-
-  const percent = (share: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(share);
-  const dimensions = (width: number, height: number) => `${width}\u00a0×\u00a0${height}`;
+  const info = source.info;
+  const { preset, resolution } = { ...initialChoice(info), ...picked };
+  const choices = resolutionChoices(info.video);
+  const options: Resolution[] = ["original", ...choices];
+  const plan = compressPlan(info, preset, resolution);
+  const lighter = presetIds.some((other) => options.some((size) => compressPlan(info, other, size).worthIt));
+  const working = job.status === "working";
   const bytes = (value: number) => formatBytes(value, locale);
+  const share = (after: number) => percent.format(savedShare(file.size, after));
+  const shortName = (value: Resolution) => (value === "original" ? t.original : `${value}p`);
 
-  function discard() {
-    releaseMedia(kept.current);
-    kept.current = null;
+  function choose(next: Partial<Choice>) {
+    media.keep(null);
     setJob({ status: "idle" });
+    setPicked((current) => ({ ...current, ...next }));
   }
 
   async function start() {
-    if (!info) return;
-    discard();
-    const plan = compressPlan(info, preset, resolution);
-    const abort = new AbortController();
-    running.current = abort;
+    media.keep(null);
+    const signal = media.start();
     const started = performance.now();
     setJob({ status: "working", progress: null, started, now: started });
     try {
       const output = await convertMedia(file, plan.recipe, {
-        signal: abort.signal,
+        signal,
         onProgress: (progress) => {
-          if (!abort.signal.aborted) setJob({ status: "working", progress, started, now: performance.now() });
+          if (!signal.aborted) setJob({ status: "working", progress, started, now: performance.now() });
         },
       });
-      if (abort.signal.aborted) {
+      if (signal.aborted) {
         releaseMedia(output.file);
         return;
       }
@@ -248,45 +203,17 @@ function Compressor({
         setJob({ status: "bigger" });
         return;
       }
-      kept.current = output.file;
+      media.keep(output.file);
       setJob({ status: "done", file: output.file, audioDropped: output.audioDropped });
     } catch (error) {
-      if (!isAbortError(error)) setJob({ status: "failed", problem: problemOf(error) });
-    } finally {
-      if (running.current === abort) running.current = null;
+      if (!signal.aborted && !isAbortError(error)) setJob({ status: "failed", problem: problemOf(error) });
     }
   }
 
   function cancel() {
-    running.current?.abort();
-    running.current = null;
+    media.cancel();
     setJob({ status: "idle" });
   }
-
-  const meta = problem ? (
-    <span className="text-destructive">{mediaProblem(lang, problem, "video")}</span>
-  ) : info ? (
-    `${formatTime(info.duration, locale)} · ${dimensions(info.video.width, info.video.height)} · ${bytes(file.size)}`
-  ) : (
-    t.reading
-  );
-
-  const header = (
-    <FileList>
-      <FileRow preview={thumbnail ?? undefined} icon={<VideoIcon />} name={file.name} meta={meta}>
-        <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
-      </FileRow>
-    </FileList>
-  );
-
-  if (!info) return header;
-
-  const choices = resolutionChoices(info.video);
-  const options: Resolution[] = ["original", ...choices];
-  const plan = compressPlan(info, preset, resolution);
-  const lighter = presetIds.some((other) => options.some((size) => compressPlan(info, other, size).worthIt));
-  const working = job.status === "working";
-  const shortName = (value: Resolution) => (value === "original" ? t.original : `${value}p`);
 
   const resolutionLabel = (value: Resolution) => {
     const { size } = scaledSize(info.video, value);
@@ -300,13 +227,13 @@ function Compressor({
 
   function statusText() {
     if (job.status === "done") {
-      const done = t.done(bytes(job.file.size), percent(savedShare(file.size, job.file.size)));
-      return job.audioDropped ? `${done} ${audioDroppedNote(lang)}` : done;
+      const done = t.done(bytes(job.file.size), share(job.file.size));
+      return job.audioDropped ? `${done} ${messages.mediaProblems.audioDropped}` : done;
     }
     if (job.status === "bigger") return t.bigger;
-    if (job.status === "failed") return mediaProblem(lang, job.problem, "video");
+    if (job.status === "failed") return mediaProblem(messages.mediaProblems, job.problem, "video");
     if (job.status === "working") return "";
-    if (plan.worthIt) return t.estimate(bytes(plan.bytes), percent(savedShare(file.size, plan.bytes)));
+    if (plan.worthIt) return t.estimate(bytes(plan.bytes), share(plan.bytes));
     return lighter ? `${t.noGain} ${t.lighter}` : t.noGain;
   }
 
@@ -324,10 +251,7 @@ function Compressor({
             <SegmentedControl
               aria-labelledby={`${id}-quality`}
               value={preset}
-              onValueChange={(next) => {
-                discard();
-                setPreset(next);
-              }}
+              onValueChange={(next) => choose({ preset: next })}
               options={presetIds.map((value) => ({ value, label: t.presets[value] }))}
             />
           </div>
@@ -339,9 +263,7 @@ function Compressor({
               items={options.map((value) => ({ value: String(value), label: shortName(value) }))}
               value={String(resolution)}
               onValueChange={(value: string | null) => {
-                if (!value) return;
-                discard();
-                setResolution(value === "original" ? "original" : Number(value));
+                if (value) choose({ resolution: value === "original" ? "original" : Number(value) });
               }}
             >
               <SelectTrigger id={`${id}-resolution`} className="w-full">
@@ -362,7 +284,6 @@ function Compressor({
         {job.status === "working" ? (
           <div className="w-full">
             <JobProgress
-              lang={lang}
               label={left === null ? t.working : `${t.working} ${t.left(roundedLeft(left))}`}
               value={job.progress}
               onCancel={cancel}

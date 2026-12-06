@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Span } from "~/lib/media/timeline";
 import { fadeGain } from "~/lib/media/types";
 
@@ -6,14 +6,8 @@ type Take = { span: Span; fadeIn: number; fadeOut: number };
 
 export function usePlayer(file: File, take: Take, duration: number, playhead: RefObject<HTMLSpanElement | null>) {
   const audio = useRef<HTMLAudioElement | null>(null);
-  const frame = useRef(0);
-  const latest = useRef(take);
   const [playing, setPlaying] = useState(false);
   const [playable, setPlayable] = useState(true);
-
-  useEffect(() => {
-    latest.current = take;
-  });
 
   function show(time: number | null) {
     const element = playhead.current;
@@ -23,31 +17,27 @@ export function usePlayer(file: File, take: Take, duration: number, playhead: Re
   }
 
   function stop() {
-    cancelAnimationFrame(frame.current);
     audio.current?.pause();
     setPlaying(false);
     show(null);
   }
 
-  function tick() {
-    const element = audio.current;
-    if (!element) return;
-    const { span, fadeIn, fadeOut } = latest.current;
+  const follow = useEffectEvent((element: HTMLAudioElement) => {
+    const { span, fadeIn, fadeOut } = take;
     const time = element.currentTime;
     if (element.paused || element.ended || time >= span[1]) {
       stop();
-      return;
+      return false;
     }
     element.volume = Math.min(1, Math.max(0, fadeGain(time - span[0], span[1] - span[0], fadeIn, fadeOut)));
     show(time);
-    frame.current = requestAnimationFrame(tick);
-  }
+    return true;
+  });
 
   async function play() {
     const element = audio.current;
     if (!element) return;
-    const { span, fadeIn, fadeOut } = latest.current;
-    cancelAnimationFrame(frame.current);
+    const { span, fadeIn, fadeOut } = take;
     element.currentTime = span[0];
     element.volume = fadeGain(0, span[1] - span[0], fadeIn, fadeOut);
     setPlaying(true);
@@ -57,9 +47,7 @@ export function usePlayer(file: File, take: Take, duration: number, playhead: Re
     } catch (error) {
       if (error instanceof DOMException && error.name === "NotSupportedError") setPlayable(false);
       stop();
-      return;
     }
-    frame.current = requestAnimationFrame(tick);
   }
 
   useEffect(() => {
@@ -71,7 +59,6 @@ export function usePlayer(file: File, take: Take, duration: number, playhead: Re
     element.src = url;
     audio.current = element;
     return () => {
-      cancelAnimationFrame(frame.current);
       element.removeEventListener("error", fail);
       element.pause();
       element.removeAttribute("src");
@@ -80,6 +67,15 @@ export function usePlayer(file: File, take: Take, duration: number, playhead: Re
       URL.revokeObjectURL(url);
     };
   }, [file]);
+
+  useEffect(() => {
+    const element = audio.current;
+    if (!playing || !element) return;
+    let frame = requestAnimationFrame(function tick() {
+      if (follow(element)) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
 
   return {
     playing,

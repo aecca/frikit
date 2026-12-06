@@ -1,16 +1,18 @@
 import type { ImageCropperCropChangeDetails } from "@ui-sdk/react/image-cropper";
 import { DownloadIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { PhotoCropper } from "~/components/photo-cropper";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { type Crop, openImage, shownSize } from "~/lib/crop";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import {
   centerOf,
@@ -23,48 +25,16 @@ import {
   sourceCrop,
 } from "./logic";
 
-type Picture = { id: string; file: File; url?: string; source?: Size; preview?: Size; unreadable?: boolean };
+type Picture = { id: string; file: File; blob?: Blob; source?: Size; preview?: Size; unreadable?: boolean };
 type Result = { width: number; height: number; size: number; file: File };
-
-const texts = {
-  es: {
-    ratio: "Proporción",
-    free: "Libre",
-    unreadable: "No se pudo abrir esta imagen.",
-    cropper: "Imagen para recortar",
-    selection: "Área de recorte",
-    crop: "Recortar y descargar",
-    done: (size: string, bytes: string) => `Listo: ${size}, ${bytes}.`,
-    failed: "No se pudo recortar. Prueba con un recorte más pequeño.",
-  },
-  pt: {
-    ratio: "Proporção",
-    free: "Livre",
-    unreadable: "Não foi possível abrir esta imagem.",
-    cropper: "Imagem para recortar",
-    selection: "Área de corte",
-    crop: "Recortar e baixar",
-    done: (size: string, bytes: string) => `Pronto: ${size}, ${bytes}.`,
-    failed: "Não foi possível recortar. Tente um corte menor.",
-  },
-  en: {
-    ratio: "Aspect ratio",
-    free: "Free",
-    unreadable: "This image could not be opened.",
-    cropper: "Image to crop",
-    selection: "Crop area",
-    crop: "Crop and download",
-    done: (size: string, bytes: string) => `Done: ${size}, ${bytes}.`,
-    failed: "It could not be cropped. Try a smaller crop.",
-  },
-};
 
 function dimensions(size: { width: number; height: number }) {
   return `${size.width} × ${size.height} px`;
 }
 
 export default function ImageCrop({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const texts = useMessages().tools["image-crop"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [picture, setPicture] = useState<Picture>();
@@ -74,19 +44,7 @@ export default function ImageCrop({ lang }: { lang: Lang }) {
   const [failed, setFailed] = useState(false);
   const latest = useRef<string | undefined>(undefined);
   const ratio = presetRatio(preset);
-  const url = picture?.url;
-
-  useEffect(() => {
-    return () => {
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [url]);
-
-  useEffect(() => {
-    return () => {
-      latest.current = undefined;
-    };
-  }, []);
+  const url = useObjectUrl(picture?.blob ?? null);
 
   async function choose(files: File[]) {
     const file = files[0];
@@ -100,13 +58,7 @@ export default function ImageCrop({ lang }: { lang: Lang }) {
     try {
       const opened = await openImage(file);
       if (latest.current !== pictureId) return;
-      setPicture({
-        id: pictureId,
-        file,
-        url: URL.createObjectURL(opened.blob),
-        source: opened.source,
-        preview: opened.preview,
-      });
+      setPicture({ id: pictureId, file, blob: opened.blob, source: opened.source, preview: opened.preview });
     } catch {
       if (latest.current === pictureId) setPicture({ id: pictureId, file, unreadable: true });
     }
@@ -139,7 +91,7 @@ export default function ImageCrop({ lang }: { lang: Lang }) {
     setFailed(false);
     try {
       const cropped = await cutImage(picture.file, crop, picture.preview, ratio);
-      const file = new File([cropped.blob], croppedName(picture.file.name, cropped.format, lang), { type: cropped.blob.type });
+      const file = new File([cropped.blob], croppedName(picture.file.name, cropped.format, texts), { type: cropped.blob.type });
       saveBlob(file, file.name);
       setResult({ width: cropped.width, height: cropped.height, size: cropped.blob.size, file });
     } catch {
@@ -183,8 +135,7 @@ export default function ImageCrop({ lang }: { lang: Lang }) {
         </div>
       </div>
       <PhotoCropper
-        lang={lang}
-        picture={{ id: picture.id, name: picture.file.name, url: picture.url, preview: picture.preview }}
+        picture={{ id: picture.id, name: picture.file.name, url: url ?? undefined, preview: picture.preview }}
         label={t.cropper}
         selectionLabel={t.selection}
         ratio={ratio}

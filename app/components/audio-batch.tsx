@@ -1,11 +1,13 @@
 import { DownloadIcon, FileMusicIcon, FileVideoCameraIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { Progress } from "~/components/ui/progress";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
 import { bitrateOf, id3Size, levels, planConversion, type Settings, settingsKey, targets } from "~/lib/media/audio-conversion";
@@ -24,60 +26,6 @@ type Item = { id: string; file: File; info?: MediaInfo; tagSize?: number; proble
 type Done = Item & { result: Converted };
 type Job = { id: string; key: string; controller: AbortController };
 
-const texts = {
-  es: {
-    format: "Formato",
-    quality: "Calidad",
-    levels: { normal: "Normal", high: "Alta", max: "Máxima" },
-    waiting: "En espera",
-    converting: (name: string) => `Convirtiendo ${name}`,
-    kept: (format: string) => `Ya estaba en ${format}`,
-    copied: "Copiado sin perder calidad",
-    unsupported: "Tu navegador no puede leer este formato.",
-    onlyWav: "Tu navegador solo puede convertir archivos WAV. Para los demás, usa Chrome, Edge o Safari actualizados.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    weight: (count: number, sizes: string) => `${count === 1 ? "Peso" : "Peso total"}: ${sizes}.`,
-    suffix: "-convertido",
-    zipName: { video: "audios-de-videos.zip", audio: "audios-convertidos.zip" },
-  },
-  pt: {
-    format: "Formato",
-    quality: "Qualidade",
-    levels: { normal: "Normal", high: "Alta", max: "Máxima" },
-    waiting: "Na fila",
-    converting: (name: string) => `Convertendo ${name}`,
-    kept: (format: string) => `Já estava em ${format}`,
-    copied: "Copiado sem perder qualidade",
-    unsupported: "Seu navegador não consegue ler este formato.",
-    onlyWav: "Seu navegador só consegue converter arquivos WAV. Para os outros, use o Chrome, o Edge ou o Safari atualizados.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    weight: (count: number, sizes: string) => `${count === 1 ? "Peso" : "Peso total"}: ${sizes}.`,
-    suffix: "-convertido",
-    zipName: { video: "audios-dos-videos.zip", audio: "audios-convertidos.zip" },
-  },
-  en: {
-    format: "Format",
-    quality: "Quality",
-    levels: { normal: "Normal", high: "High", max: "Maximum" },
-    waiting: "Waiting",
-    converting: (name: string) => `Converting ${name}`,
-    kept: (format: string) => `Already ${format}`,
-    copied: "Copied with no quality loss",
-    unsupported: "Your browser cannot read this format.",
-    onlyWav: "Your browser can only convert WAV files. For the others, use an up-to-date Chrome, Edge or Safari.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    weight: (count: number, sizes: string) => `${count === 1 ? "File size" : "Total file size"}: ${sizes}.`,
-    suffix: "-converted",
-    zipName: { video: "audio-from-videos.zip", audio: "converted-audio.zip" },
-  },
-};
-
 async function readTagSize(file: File) {
   return id3Size(new Uint8Array(await file.slice(0, 10).arrayBuffer()));
 }
@@ -87,7 +35,8 @@ function release(result: Item["result"]) {
 }
 
 export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.components.audioBatch;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
@@ -96,13 +45,12 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
   const store = useRef<Item[]>([]);
   const chosen = useRef(settings);
   const job = useRef<Job | null>(null);
-  const running = useRef(false);
   const alive = useRef(true);
   const root = useRef<HTMLDivElement>(null);
   const key = settingsKey(settings);
   const mono = items.length > 0 && items.every((item) => item.info?.audio?.channels === 1);
   const bitrate = bitrateOf(settings, mono ? 1 : 2);
-  const percent = new Intl.NumberFormat(locale, { style: "percent" });
+  const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent" }), [locale]);
 
   useEffect(() => {
     alive.current = true;
@@ -166,27 +114,22 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
   }
 
   async function drain() {
-    running.current = true;
-    try {
-      while (alive.current) {
-        const settings = chosen.current;
-        const key = settingsKey(settings);
-        const item = store.current.find((candidate) => !candidate.problem && candidate.result?.key !== key);
-        if (!item) break;
-        const controller = new AbortController();
-        job.current = { id: item.id, key, controller };
-        setProgress({ id: item.id, value: 0 });
-        await convert(item, settings, key, controller.signal);
-        job.current = null;
-      }
-    } finally {
-      running.current = false;
-      setProgress(null);
+    while (alive.current) {
+      const settings = chosen.current;
+      const key = settingsKey(settings);
+      const item = store.current.find((candidate) => !candidate.problem && candidate.result?.key !== key);
+      if (!item) break;
+      const controller = new AbortController();
+      job.current = { id: item.id, key, controller };
+      setProgress({ id: item.id, value: 0 });
+      await convert(item, settings, key, controller.signal);
+      job.current = null;
     }
+    setProgress(null);
   }
 
   function kick() {
-    if (!running.current) void drain();
+    if (!job.current) void drain();
   }
 
   function add(files: File[]) {
@@ -198,12 +141,10 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
     const index = store.current.findIndex((item) => item.id === itemId);
     if (job.current?.id === itemId) job.current.controller.abort();
     release(store.current[index]?.result);
-    commit(store.current.filter((item) => item.id !== itemId));
-    requestAnimationFrame(() => {
-      const buttons = root.current?.querySelectorAll<HTMLElement>("[data-remove]");
-      const next = buttons?.length ? buttons[Math.min(index, buttons.length - 1)] : root.current?.querySelector("button");
-      next?.focus();
-    });
+    flushSync(() => commit(store.current.filter((item) => item.id !== itemId)));
+    const buttons = root.current?.querySelectorAll<HTMLElement>("[data-remove]");
+    const next = buttons?.length ? buttons[Math.min(index, buttons.length - 1)] : root.current?.querySelector("button");
+    next?.focus();
   }
 
   function choose(next: Settings) {
@@ -214,8 +155,8 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
   }
 
   function problemText(problem: MediaProblem) {
-    if (problem !== "browser") return mediaProblem(lang, problem, kind);
-    return kind === "audio" ? t.unsupported : mediaProblem(lang, "audio-codec", kind);
+    if (problem !== "browser") return mediaProblem(messages.mediaProblems, problem, kind);
+    return kind === "audio" ? t.unsupported : mediaProblem(messages.mediaProblems, "audio-codec", kind);
   }
 
   function nameOf(item: Done) {
@@ -343,7 +284,7 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
       </FileList>
       {blocked && (
         <p className="text-sm text-pretty text-muted-foreground">
-          {kind === "audio" ? t.onlyWav : mediaProblem(lang, "browser", "audio")}
+          {kind === "audio" ? t.onlyWav : mediaProblem(messages.mediaProblems, "browser", "audio")}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

@@ -5,6 +5,8 @@ import { resultDigits, ruleOfThree, showNumber, working } from "./logic";
 
 const sides = ["a", "b", "c"] as const;
 
+const list = new Intl.ListFormat("en");
+
 const zero = {
   direct: "a can't be 0 in a direct proportion, because x is divided by it.",
   inverse: "c can't be 0 in an inverse proportion, because x is divided by it.",
@@ -40,7 +42,7 @@ export function agentTools(lang: Lang): AgentTool[] {
         const values = sides.map((side) => input[side]);
         if (!values.every(isNumber)) {
           const missing = sides.filter((side) => !isNumber(input[side]));
-          return { error: `Send ${new Intl.ListFormat("en").format(missing)} as numbers, like 3 or 12.5.` };
+          return { error: `Send ${list.format(missing)} as numbers, like 3 or 12.5.` };
         }
         const proportion = input.proportion ?? "direct";
         if (proportion !== "direct" && proportion !== "inverse") return { error: "Set proportion to direct or inverse." };

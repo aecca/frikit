@@ -3,13 +3,12 @@ import { hasText, joinPages, textName } from "./logic";
 
 describe("joinPages", () => {
   it("returns a single page as it is", () => {
-    expect(joinPages(["Hola\n\nmundo"], "es")).toBe("Hola\n\nmundo");
+    expect(joinPages(["Hola\n\nmundo"], "Página")).toBe("Hola\n\nmundo");
   });
 
-  it("marks where each page starts, in each language", () => {
-    expect(joinPages(["Uno", "", "Tres"], "es")).toBe("— Página 1 —\n\nUno\n\n— Página 2 —\n\n— Página 3 —\n\nTres");
-    expect(joinPages(["Um", "Dois"], "pt")).toBe("— Página 1 —\n\nUm\n\n— Página 2 —\n\nDois");
-    expect(joinPages(["One", "Two"], "en")).toBe("— Page 1 —\n\nOne\n\n— Page 2 —\n\nTwo");
+  it("marks where each page starts with the given word", () => {
+    expect(joinPages(["Uno", "", "Tres"], "Página")).toBe("— Página 1 —\n\nUno\n\n— Página 2 —\n\n— Página 3 —\n\nTres");
+    expect(joinPages(["One", "Two"], "Page")).toBe("— Page 1 —\n\nOne\n\n— Page 2 —\n\nTwo");
   });
 });
 

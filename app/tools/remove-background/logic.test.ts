@@ -185,9 +185,9 @@ describe("edgeColors and decontaminate", () => {
 
 describe("outputName", () => {
   it("names the cutout in each language with the right extension", () => {
-    expect(outputName("producto.jpeg", "transparent", "es")).toBe("producto-sin-fondo.png");
-    expect(outputName("produto.png", "white", "pt")).toBe("produto-sem-fundo.jpg");
-    expect(outputName("shoe.webp", "color", "en")).toBe("shoe-no-background.jpg");
-    expect(outputName("sin extension", "transparent", "es")).toBe("sin extension-sin-fondo.png");
+    expect(outputName("producto.jpeg", "transparent", "sin-fondo")).toBe("producto-sin-fondo.png");
+    expect(outputName("produto.png", "white", "sem-fundo")).toBe("produto-sem-fundo.jpg");
+    expect(outputName("shoe.webp", "color", "no-background")).toBe("shoe-no-background.jpg");
+    expect(outputName("sin extension", "transparent", "sin-fondo")).toBe("sin extension-sin-fondo.png");
   });
 });

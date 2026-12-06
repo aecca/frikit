@@ -1,9 +1,10 @@
-import { catalog } from "~/lib/catalog.server";
-import { ui } from "~/lib/i18n";
-import { siteUrl } from "~/lib/seo";
+import { allMessages } from "~/i18n/all.server";
+import { groups, toolHref } from "~/lib/registry";
+import { siteUrl } from "~/lib/seo.server";
 
 export function loader() {
-  const t = ui.es;
+  const messages = allMessages.es;
+  const t = messages.app;
   const lines = [
     "# frikit",
     "",
@@ -14,11 +15,14 @@ export function loader() {
     `La lista completa, con el tipo de archivo que abre y entrega cada herramienta, está en ${siteUrl}/tools.json.`,
     "",
     "En navegadores con WebMCP, cada página registra find_tools y open_tool, y cada herramienta agrega las suyas.",
-    ...catalog("es").flatMap((group) => [
+    ...groups.flatMap((group) => [
       "",
       `## ${t.categories[group.category]}`,
       "",
-      ...group.tools.map((tool) => `- [${tool.name}](${siteUrl}${tool.href}): ${tool.description}`),
+      ...group.tools.map((tool) => {
+        const texts = messages.tools[tool.id];
+        return `- [${texts.name}](${siteUrl}${toolHref(tool, "es")}): ${texts.description}`;
+      }),
     ]),
     "",
   ];

@@ -22,90 +22,19 @@ import {
   usePdfPages,
 } from "~/components/pdf-pages";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
-import { pdfProblems } from "~/lib/pdf-problems";
 import { changePlan, isOriginal, organizePdf, type PageAction, type PagePlan, type PlanNotice, startPlan } from "./logic";
 
-const texts = {
-  es: {
-    pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-    deleted: (count: number) => (count === 1 ? "1 borrada" : `${count} borradas`),
-    reading: "Leyendo…",
-    list: "Páginas",
-    page: (number: number) => `página ${number}`,
-    left: "Mover a la izquierda",
-    right: "Mover a la derecha",
-    rotate: "Girar",
-    remove: "Borrar",
-    reset: "Volver al original",
-    download: "Descargar PDF",
-    dragHint: "Arrastra las páginas para cambiar el orden.",
-    holdHint: "Mantén presionada una página y arrástrala.",
-    done: (pages: string, size: string) => `Listo: ${pages}, ${size}.`,
-    failed: "No se pudo crear el PDF. Vuelve a intentarlo.",
-    moved: (number: number, position: number, total: number) => `Página ${number}, posición ${position} de ${total}.`,
-    removed: (number: number) => `Página ${number} borrada.`,
-    turned: (number: number, angle: number) =>
-      angle === 0 ? `Página ${number} sin girar.` : `Página ${number} girada ${angle}°.`,
-    restored: "Las páginas volvieron al orden original.",
-    suffix: "ordenado",
-  },
-  pt: {
-    pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-    deleted: (count: number) => (count === 1 ? "1 excluída" : `${count} excluídas`),
-    reading: "Lendo…",
-    list: "Páginas",
-    page: (number: number) => `página ${number}`,
-    left: "Mover para a esquerda",
-    right: "Mover para a direita",
-    rotate: "Girar",
-    remove: "Excluir",
-    reset: "Voltar ao original",
-    download: "Baixar PDF",
-    dragHint: "Arraste as páginas para mudar a ordem.",
-    holdHint: "Toque e segure uma página para arrastá-la.",
-    done: (pages: string, size: string) => `Pronto: ${pages}, ${size}.`,
-    failed: "Não foi possível criar o PDF. Tente de novo.",
-    moved: (number: number, position: number, total: number) => `Página ${number}, posição ${position} de ${total}.`,
-    removed: (number: number) => `Página ${number} excluída.`,
-    turned: (number: number, angle: number) =>
-      angle === 0 ? `Página ${number} sem girar.` : `Página ${number} girada ${angle}°.`,
-    restored: "As páginas voltaram à ordem original.",
-    suffix: "organizado",
-  },
-  en: {
-    pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
-    deleted: (count: number) => `${count} deleted`,
-    reading: "Reading…",
-    list: "Pages",
-    page: (number: number) => `page ${number}`,
-    left: "Move left",
-    right: "Move right",
-    rotate: "Rotate",
-    remove: "Delete",
-    reset: "Back to original",
-    download: "Download PDF",
-    dragHint: "Drag the pages to change their order.",
-    holdHint: "Touch and hold a page, then drag it.",
-    done: (pages: string, size: string) => `Done: ${pages}, ${size}.`,
-    failed: "The PDF could not be created. Try again.",
-    moved: (number: number, position: number, total: number) => `Page ${number}, position ${position} of ${total}.`,
-    removed: (number: number) => `Page ${number} deleted.`,
-    turned: (number: number, angle: number) =>
-      angle === 0 ? `Page ${number} not rotated.` : `Page ${number} rotated ${angle}°.`,
-    restored: "The pages are back in their original order.",
-    suffix: "organized",
-  },
-};
-
-type Texts = (typeof texts)[Lang];
+type Texts = Messages["tools"]["pdf-organize"]["ui"];
 type Source = { id: string; file: File };
 type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
-type Ghost = { page: number; rotation: number; left: number; top: number; width: number };
+type Ghost = { page: number; left: number; top: number; width: number };
 type Drag = { touch: boolean; active: boolean; stop: () => void };
 type Result = { plan: PagePlan[]; size?: number; file?: File };
 
@@ -115,6 +44,20 @@ function describe(t: Texts, notice: PlanNotice | null) {
   if (notice.kind === "removed") return t.removed(notice.page + 1);
   if (notice.kind === "turned") return t.turned(notice.page + 1, notice.rotation);
   return t.restored;
+}
+
+function bindDragListeners(
+  onMove: (event: PointerEvent) => void,
+  onUp: (event: PointerEvent) => void,
+  onKey: (event: KeyboardEvent) => void,
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  window.addEventListener("pointermove", onMove, { signal });
+  window.addEventListener("pointerup", onUp, { signal });
+  window.addEventListener("pointercancel", onUp, { signal });
+  window.addEventListener("keydown", onKey, { signal });
+  return () => controller.abort();
 }
 
 export default function PdfOrganize({ lang }: { lang: Lang }) {
@@ -130,7 +73,8 @@ export default function PdfOrganize({ lang }: { lang: Lang }) {
 }
 
 function Editor({ lang, file, onFiles }: EditorProps) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-organize"].ui;
   const state = usePdfPages(file, editProblem);
 
   if (state.status === "ready") {
@@ -142,14 +86,14 @@ function Editor({ lang, file, onFiles }: EditorProps) {
       file={file}
       onFiles={onFiles}
       meta={
-        state.status === "loading" ? t.reading : <span className="text-destructive">{pdfProblems[lang][state.problem]}</span>
+        state.status === "loading" ? t.reading : <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
       }
     />
   );
 }
 
 function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
-  const t = texts[lang];
+  const t = useMessages().tools["pdf-organize"].ui;
   const locale = useNumberLocale(lang);
   const count = pages.sizes.length;
   const [state, dispatch] = useReducer(changePlan, count, startPlan);
@@ -158,15 +102,10 @@ function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: U
   const list = useRef<HTMLUListElement>(null);
   const ghostElement = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
-  const latest = useRef(state.plan);
   const { plan, focus } = state;
   const changed = !isOriginal(plan, count);
   const shown = result?.plan === plan ? result : null;
   const finished = shown?.file;
-
-  useEffect(() => {
-    latest.current = plan;
-  }, [plan]);
 
   useEffect(() => {
     const cell = focus ? list.current?.children[focus.position] : undefined;
@@ -201,11 +140,10 @@ function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: U
     const start = { x: event.clientX, y: event.clientY };
     const pointer = { ...start };
     const offset = { x: start.x - box.left, y: start.y - box.top };
-    const before = latest.current;
-    const from = before.findIndex((item) => item.index === page);
     const current: Drag = { touch, active: false, stop };
     let frame = 0;
     const timer = touch ? window.setTimeout(activate, 350) : 0;
+    let unbind = () => {};
 
     if (!touch) {
       event.preventDefault();
@@ -214,13 +152,8 @@ function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: U
 
     function activate() {
       current.active = true;
-      setGhost({
-        page,
-        rotation: before[from]?.rotation ?? 0,
-        left: pointer.x - offset.x,
-        top: pointer.y - offset.y,
-        width: box.width,
-      });
+      dispatch({ type: "lift", page });
+      setGhost({ page, left: pointer.x - offset.x, top: pointer.y - offset.y, width: box.width });
       frame = requestAnimationFrame(scroll);
     }
 
@@ -277,24 +210,18 @@ function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: U
       const { active } = current;
       stop();
       setGhost(null);
-      if (active) dispatch(keep ? { type: "drop", page, from } : { type: "restore", plan: before });
+      if (active) dispatch({ type: keep ? "drop" : "cancel" });
     }
 
     function stop() {
       window.clearTimeout(timer);
       cancelAnimationFrame(frame);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-      window.removeEventListener("keydown", onKey);
+      unbind();
       if (drag.current === current) drag.current = null;
     }
 
     drag.current = current;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    window.addEventListener("keydown", onKey);
+    unbind = bindDragListeners(onMove, onUp, onKey);
   }, []);
 
   async function download() {
@@ -370,7 +297,7 @@ function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: U
           className="pointer-events-none fixed top-0 left-0 z-50"
           style={{ width: ghost.width, translate: `${ghost.left}px ${ghost.top}px` }}
         >
-          <PageThumbnail pages={pages} index={ghost.page} rotation={ghost.rotation} />
+          <PageThumbnail pages={pages} index={ghost.page} rotation={plan.find((item) => item.index === ghost.page)?.rotation} />
         </div>
       )}
     </div>

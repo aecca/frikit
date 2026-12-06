@@ -11,8 +11,7 @@ export async function videoThumbnail(file: File, info: MediaInfo, signal?: Abort
     if (!frame || signal?.aborted) return null;
     const canvas = new OffscreenCanvas(frame.width, frame.height);
     canvas.getContext("2d")?.drawImage(frame, 0, 0);
-    const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
-    return signal?.aborted ? null : URL.createObjectURL(blob);
+    return await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
   } finally {
     frames.forEach((bitmap) => bitmap.close());
   }

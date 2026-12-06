@@ -7,7 +7,6 @@ import {
   numberWords,
   readAmount,
   stylesFor,
-  upper,
 } from "./logic";
 
 const amount = (units: number, cents = 0): Amount => ({ units, cents });
@@ -229,13 +228,6 @@ describe("amounts in English", () => {
     expect(amountInWords(amount(120, 50), "BRL", "en", "text")).toBe("one hundred twenty reais and fifty centavos");
     expect(amountInWords(amount(120, 50), "none", "en", "invoice")).toBe("one hundred twenty and 50/100");
     expect(amountInWords(amount(0, 50), "none", "en", "text")).toBe("fifty hundredths");
-  });
-});
-
-describe("capitals", () => {
-  it("keeps accents in capitals", () => {
-    expect(upper("dieciséis con 00/100 dólares", "es")).toBe("DIECISÉIS CON 00/100 DÓLARES");
-    expect(upper("um milhão de reais", "pt")).toBe("UM MILHÃO DE REAIS");
   });
 });
 

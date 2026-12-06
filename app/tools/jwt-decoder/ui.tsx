@@ -2,72 +2,10 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { StatusMark } from "~/components/status-mark";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { claims, claimTime, type Decoded, decodeJwt, type JwtProblem, relative, type Section, validity } from "./logic";
-
-const texts = {
-  es: {
-    label: "Token JWT",
-    placeholder: "Pega el token (eyJ…)",
-    unverified: "La firma no se verifica: aquí ves lo que dice el token, no si es auténtico.",
-    unsigned: "Este token no tiene firma: cualquiera pudo haberlo escrito.",
-    valid: (when: string) => `Vigente: vence ${when}`,
-    expired: (when: string) => `Venció ${when}`,
-    early: (when: string) => `Todavía no es válido: empieza ${when}`,
-    open: "No tiene fecha de vencimiento",
-    claims: { iss: "Emisor", sub: "Sujeto", aud: "Audiencia", iat: "Emitido", nbf: "Válido desde", exp: "Vence" },
-    sections: { payload: "Contenido", header: "Encabezado" },
-    unreadable: "No se pudo leer",
-    parts: "Esto no parece un JWT: un token tiene tres partes separadas por puntos.",
-    encrypted: "Este token está cifrado (JWE): no se puede leer sin su clave.",
-    base64: {
-      header: "El encabezado está dañado. Revisa que hayas copiado el token completo.",
-      payload: "El contenido está dañado. Revisa que hayas copiado el token completo.",
-    },
-    json: { header: "El encabezado no es un objeto JSON.", payload: "El contenido no es un objeto JSON." },
-  },
-  pt: {
-    label: "Token JWT",
-    placeholder: "Cole o token (eyJ…)",
-    unverified: "A assinatura não é verificada: aqui você vê o que o token diz, não se ele é autêntico.",
-    unsigned: "Este token não tem assinatura: qualquer pessoa pode tê-lo escrito.",
-    valid: (when: string) => `Válido: expira ${when}`,
-    expired: (when: string) => `Expirou ${when}`,
-    early: (when: string) => `Ainda não é válido: começa ${when}`,
-    open: "Não tem data de expiração",
-    claims: { iss: "Emissor", sub: "Sujeito", aud: "Audiência", iat: "Emitido em", nbf: "Válido a partir de", exp: "Expira em" },
-    sections: { payload: "Conteúdo", header: "Cabeçalho" },
-    unreadable: "Não foi possível ler",
-    parts: "Isto não parece um JWT: um token tem três partes separadas por pontos.",
-    encrypted: "Este token está criptografado (JWE): não dá para ler sem a chave.",
-    base64: {
-      header: "O cabeçalho está danificado. Confira se você copiou o token inteiro.",
-      payload: "O conteúdo está danificado. Confira se você copiou o token inteiro.",
-    },
-    json: { header: "O cabeçalho não é um objeto JSON.", payload: "O conteúdo não é um objeto JSON." },
-  },
-  en: {
-    label: "JWT",
-    placeholder: "Paste the token (eyJ…)",
-    unverified: "The signature isn't verified: this shows what the token says, not whether it's genuine.",
-    unsigned: "This token has no signature: anyone could have written it.",
-    valid: (when: string) => `Valid: expires ${when}`,
-    expired: (when: string) => `Expired ${when}`,
-    early: (when: string) => `Not valid yet: starts ${when}`,
-    open: "It has no expiry date",
-    claims: { iss: "Issuer", sub: "Subject", aud: "Audience", iat: "Issued", nbf: "Not before", exp: "Expires" },
-    sections: { payload: "Payload", header: "Header" },
-    unreadable: "Couldn't read it",
-    parts: "This doesn't look like a JWT: a token has three parts separated by dots.",
-    encrypted: "This token is encrypted (JWE): it can't be read without its key.",
-    base64: {
-      header: "The header is damaged. Check that you copied the whole token.",
-      payload: "The payload is damaged. Check that you copied the whole token.",
-    },
-    json: { header: "The header isn't a JSON object.", payload: "The payload isn't a JSON object." },
-  },
-};
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -86,7 +24,7 @@ function claimText(value: unknown) {
   return JSON.stringify(value);
 }
 
-function Block({ lang, title, decoded }: { lang: Lang; title: string; decoded: Decoded }) {
+function Block({ title, decoded }: { title: string; decoded: Decoded }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="grid gap-2">
@@ -94,7 +32,7 @@ function Block({ lang, title, decoded }: { lang: Lang; title: string; decoded: D
         <h2 id={id} className="font-medium">
           {title}
         </h2>
-        <CopyButton lang={lang} size="sm" value={decoded.text} />
+        <CopyButton size="sm" value={decoded.text} />
       </div>
       <pre className="overflow-x-auto rounded-lg border bg-card p-4 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all">
         {decoded.text}
@@ -104,7 +42,7 @@ function Block({ lang, title, decoded }: { lang: Lang; title: string; decoded: D
 }
 
 export default function JwtDecoder({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["jwt-decoder"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [token, setToken] = useState("");
@@ -202,8 +140,8 @@ export default function JwtDecoder({ lang }: { lang: Lang }) {
               })}
             </dl>
           )}
-          <Block lang={lang} title={t.sections.payload} decoded={jwt.payload} />
-          <Block lang={lang} title={t.sections.header} decoded={jwt.header} />
+          <Block title={t.sections.payload} decoded={jwt.payload} />
+          <Block title={t.sections.header} decoded={jwt.header} />
         </>
       )}
     </div>

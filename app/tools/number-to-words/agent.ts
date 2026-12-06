@@ -1,7 +1,7 @@
 import type { AgentTool } from "~/lib/agent";
 import { numberLocale } from "~/lib/numbers";
 import { type Lang, langs } from "~/lib/paths";
-import { amountInWords, amountValue, maxUnits, moneys, type Problem, readAmount, upper } from "./logic";
+import { amountInWords, amountValue, maxUnits, moneys, type Problem, readAmount } from "./logic";
 
 const problems: Record<Problem | "empty", string> = {
   empty: "amount is empty. Send the amount to write, like 120.5.",
@@ -62,8 +62,8 @@ export function agentTools(lang: Lang): AgentTool[] {
           amount: amountValue(reading.amount),
           currency: money,
           language,
-          text: caps === true ? upper(text, language) : text,
-          ...(line === null ? {} : { invoice: caps === false ? line : upper(line, language) }),
+          text: caps === true ? text.toLocaleUpperCase(language) : text,
+          ...(line === null ? {} : { invoice: caps === false ? line : line.toLocaleUpperCase(language) }),
         };
       },
     },

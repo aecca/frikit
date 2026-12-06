@@ -1,5 +1,5 @@
 import { DownloadIcon, ImageIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -10,6 +10,7 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { useMessages } from "~/i18n/context";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
@@ -27,117 +28,6 @@ type Logo = { id: string; file: File; url: string; image: CanvasImageSource; wid
 type Sample = { id: string; bitmap: ImageBitmap; size: Size };
 
 const previewSide = 1600;
-
-const texts = {
-  es: {
-    mark: "Marca",
-    kinds: { text: "Texto", logo: "Logo" },
-    text: "Texto de la marca",
-    placeholder: "© Mi tienda",
-    ink: "Color",
-    inks: { white: "Blanco", black: "Negro" },
-    chooseLogo: "Elegir logo",
-    changeLogo: "Cambiar logo",
-    logoHint: "Mejor un PNG con fondo transparente.",
-    logoWrong: "No se pudo abrir ese logo. Usa un PNG, WebP, JPG o SVG.",
-    position: "Posición",
-    positions: {
-      "top-left": "Arriba a la izquierda",
-      "top-center": "Arriba al centro",
-      "top-right": "Arriba a la derecha",
-      "middle-left": "Al centro a la izquierda",
-      "middle-center": "En el centro",
-      "middle-right": "Al centro a la derecha",
-      "bottom-left": "Abajo a la izquierda",
-      "bottom-center": "Abajo al centro",
-      "bottom-right": "Abajo a la derecha",
-    },
-    tiled: "Repetir en toda la imagen",
-    size: "Tamaño",
-    opacity: "Opacidad",
-    empty: "Escribe un texto o elige un logo para ver la marca.",
-    preview: (name: string) => `Vista previa de ${name}`,
-    working: "Preparando…",
-    unreadable: "No se pudo abrir esta imagen.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    suffix: "marca",
-    zipName: "imagenes-con-marca.zip",
-  },
-  pt: {
-    mark: "Marca",
-    kinds: { text: "Texto", logo: "Logo" },
-    text: "Texto da marca",
-    placeholder: "© Minha loja",
-    ink: "Cor",
-    inks: { white: "Branco", black: "Preto" },
-    chooseLogo: "Escolher logo",
-    changeLogo: "Trocar logo",
-    logoHint: "De preferência um PNG com fundo transparente.",
-    logoWrong: "Não foi possível abrir esse logo. Use um PNG, WebP, JPG ou SVG.",
-    position: "Posição",
-    positions: {
-      "top-left": "No alto à esquerda",
-      "top-center": "No alto ao centro",
-      "top-right": "No alto à direita",
-      "middle-left": "No meio à esquerda",
-      "middle-center": "No centro",
-      "middle-right": "No meio à direita",
-      "bottom-left": "Embaixo à esquerda",
-      "bottom-center": "Embaixo ao centro",
-      "bottom-right": "Embaixo à direita",
-    },
-    tiled: "Repetir em toda a imagem",
-    size: "Tamanho",
-    opacity: "Opacidade",
-    empty: "Digite um texto ou escolha um logo para ver a marca.",
-    preview: (name: string) => `Prévia de ${name}`,
-    working: "Preparando…",
-    unreadable: "Não foi possível abrir esta imagem.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    suffix: "marca",
-    zipName: "imagens-com-marca.zip",
-  },
-  en: {
-    mark: "Watermark",
-    kinds: { text: "Text", logo: "Logo" },
-    text: "Watermark text",
-    placeholder: "© My shop",
-    ink: "Color",
-    inks: { white: "White", black: "Black" },
-    chooseLogo: "Choose logo",
-    changeLogo: "Change logo",
-    logoHint: "A PNG with a transparent background works best.",
-    logoWrong: "That logo couldn't be opened. Use a PNG, WebP, JPG or SVG.",
-    position: "Position",
-    positions: {
-      "top-left": "Top left",
-      "top-center": "Top center",
-      "top-right": "Top right",
-      "middle-left": "Middle left",
-      "middle-center": "Center",
-      "middle-right": "Middle right",
-      "bottom-left": "Bottom left",
-      "bottom-center": "Bottom center",
-      "bottom-right": "Bottom right",
-    },
-    tiled: "Repeat across the image",
-    size: "Size",
-    opacity: "Opacity",
-    empty: "Type a text or choose a logo to see the watermark.",
-    preview: (name: string) => `Preview of ${name}`,
-    working: "Preparing…",
-    unreadable: "This image couldn't be opened.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    suffix: "watermarked",
-    zipName: "watermarked-images.zip",
-  },
-};
 
 function release(source: CanvasImageSource) {
   if (source instanceof ImageBitmap) source.close();
@@ -181,8 +71,92 @@ function SliderField({
   );
 }
 
+function LogoPicker({ logo, wrong, onChoose }: { logo?: Logo; wrong: boolean; onChoose: (file: File) => void }) {
+  const t = useMessages().tools["image-watermark"].ui;
+  const input = useRef<HTMLInputElement>(null);
+
+  return (
+    <div className="grid gap-2">
+      {logo && (
+        <div className="flex min-w-0 items-center gap-3">
+          <img src={logo.url} alt="" className="size-10 shrink-0 rounded-md bg-muted object-contain p-1" />
+          <span className="min-w-0 truncate text-sm" title={logo.file.name}>
+            {logo.file.name}
+          </span>
+        </div>
+      )}
+      <div>
+        <Button variant="outline" onClick={() => input.current?.click()}>
+          {logo ? t.changeLogo : t.chooseLogo}
+        </Button>
+      </div>
+      <p className={wrong ? "text-sm text-destructive" : "text-sm text-muted-foreground"} role={wrong ? "alert" : undefined}>
+        {wrong ? t.logoWrong : t.logoHint}
+      </p>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) onChoose(file);
+          event.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
+function PositionPicker({
+  id,
+  position,
+  tiled,
+  onPosition,
+  onTiled,
+}: {
+  id: string;
+  position: Position;
+  tiled: boolean;
+  onPosition: (position: Position) => void;
+  onTiled: (tiled: boolean) => void;
+}) {
+  const t = useMessages().tools["image-watermark"].ui;
+
+  return (
+    <div className="grid gap-3">
+      <span id={id} className="text-sm font-medium">
+        {t.position}
+      </span>
+      <ToggleGroup
+        aria-labelledby={id}
+        value={[position]}
+        onValueChange={(value) => {
+          const [next] = value;
+          if (isPosition(next)) onPosition(next);
+        }}
+        deselectable={false}
+        disabled={tiled}
+        variant="outline"
+        spacing={1}
+        className="grid grid-cols-3"
+      >
+        {positions.map((value) => (
+          <ToggleGroupItem key={value} value={value} aria-label={t.positions[value]} className="size-8 min-w-0 p-0">
+            <span className="size-2.5 rounded-[3px] bg-foreground/15 group-aria-pressed/toggle:bg-foreground" />
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <Label className="flex w-fit items-center gap-2 font-normal">
+        <Checkbox checked={tiled} onCheckedChange={(checked) => onTiled(checked === true)} />
+        {t.tiled}
+      </Label>
+    </div>
+  );
+}
+
 export default function ImageWatermark({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["image-watermark"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
@@ -197,10 +171,8 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
   const [opacity, setOpacity] = useState(60);
   const [fontReady, setFontReady] = useState(false);
   const [sample, setSample] = useState<Sample>();
-  const latest = useRef(items);
   const previews = usePreviews();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const logoInput = useRef<HTMLInputElement>(null);
 
   const mark = useMemo<Mark | undefined>(() => {
     if (kind === "logo") return logo && { kind: "logo", image: logo.image, width: logo.width, height: logo.height };
@@ -215,18 +187,8 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
     : "";
   const readable = items.filter((item) => !item.unreadable);
   const first = readable.at(0);
-
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
-
-  useEffect(() => {
-    let current = true;
-    loadFont().then(() => current && setFontReady(true));
-    return () => {
-      current = false;
-    };
-  }, []);
+  const firstId = first?.id;
+  const firstFile = first?.file;
 
   useEffect(() => {
     if (!logo) return;
@@ -236,66 +198,71 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
     };
   }, [logo]);
 
+  const showSample = useEffectEvent((next: Sample) => {
+    sample?.bitmap.close();
+    setSample(next);
+  });
+
   useEffect(() => {
-    if (!first || sample?.id === first.id) return;
+    if (!firstId || !firstFile) return;
     let current = true;
-    decodeImage(first.file).then(
+    decodeImage(firstFile).then(
       async (bitmap) => {
         const size = fitWithin(bitmap.width, bitmap.height, previewSide, previewSide);
         const small = await createImageBitmap(bitmap, { resizeWidth: size.width, resizeHeight: size.height, resizeQuality: "high" });
         bitmap.close();
-        if (!current) {
-          small.close();
-          return;
-        }
-        setSample((previous) => {
-          previous?.bitmap.close();
-          return { id: first.id, bitmap: small, size };
-        });
+        if (current) showSample({ id: firstId, bitmap: small, size });
+        else small.close();
       },
-      () => current && update(first.id, { unreadable: true }),
+      () => {
+        if (current) update(firstId, { unreadable: true });
+      },
     );
     return () => {
       current = false;
     };
-  }, [first?.id]);
+  }, [firstId, firstFile]);
 
   useEffect(() => {
     if (!sample || !canvas.current) return;
     drawPicture(canvas.current, sample.bitmap, sample.size, mark, look);
   }, [sample, mark, look]);
 
-  useEffect(() => {
+  const stamp = useEffectEvent(async (signal: AbortSignal) => {
     if (!mark) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      for (const item of latest.current) {
-        if (cancelled) return;
-        if (item.unreadable || item.result?.key === key) continue;
-        try {
-          const made = await watermark(item.file, mark, look, outputFormat(item.file.type, item.file.name));
-          if (cancelled) return;
-          update(item.id, {
-            result: { key, blob: made.blob, name: outputName(item.file.name, made.format, t.suffix) },
-            ...(item.preview ? {} : { preview: previews.track(made.blob) }),
-          });
-        } catch {
-          if (cancelled) return;
-          update(item.id, { unreadable: true });
-        }
+    for (const item of items) {
+      if (signal.aborted) return;
+      if (item.unreadable || item.result?.key === key) continue;
+      try {
+        const made = await watermark(item.file, mark, look, outputFormat(item.file.type, item.file.name));
+        if (signal.aborted) return;
+        update(item.id, {
+          result: { key, blob: made.blob, name: outputName(item.file.name, made.format, t.suffix) },
+          preview: item.preview ?? previews.track(made.blob),
+        });
+      } catch {
+        if (signal.aborted) return;
+        update(item.id, { unreadable: true });
       }
-    }, 300);
+    }
+  });
+
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => stamp(controller.signal), 300);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [key, items.length, t.suffix]);
+  }, [key, items.length]);
 
   function update(itemId: string, patch: Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
   }
 
   function add(files: File[]) {
+    if (!fontReady) void loadFont().then(() => setFontReady(true));
     const added = files.map((file) => ({ id: crypto.randomUUID(), file, preview: previews.direct(file) }));
     setItems((current) => [...current, ...added]);
   }
@@ -305,8 +272,7 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
     setItems((current) => current.filter((other) => other.id !== item.id));
   }
 
-  async function chooseLogo(file: File | undefined) {
-    if (!file) return;
+  async function chooseLogo(file: File) {
     const url = URL.createObjectURL(file);
     try {
       const loaded = await loadLogo(file, url);
@@ -388,64 +354,16 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
                 </div>
               </div>
             ) : (
-              <div className="grid gap-2">
-                {logo && (
-                  <div className="flex min-w-0 items-center gap-3">
-                    <img src={logo.url} alt="" className="size-10 shrink-0 rounded-md bg-muted object-contain p-1" />
-                    <span className="min-w-0 truncate text-sm" title={logo.file.name}>
-                      {logo.file.name}
-                    </span>
-                  </div>
-                )}
-                <div>
-                  <Button variant="outline" onClick={() => logoInput.current?.click()}>
-                    {logo ? t.changeLogo : t.chooseLogo}
-                  </Button>
-                </div>
-                <p className={logoWrong ? "text-sm text-destructive" : "text-sm text-muted-foreground"} role={logoWrong ? "alert" : undefined}>
-                  {logoWrong ? t.logoWrong : t.logoHint}
-                </p>
-                <input
-                  ref={logoInput}
-                  type="file"
-                  accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
-                  className="hidden"
-                  onChange={(event) => {
-                    void chooseLogo(event.target.files?.[0]);
-                    event.target.value = "";
-                  }}
-                />
-              </div>
+              <LogoPicker logo={logo} wrong={logoWrong} onChoose={chooseLogo} />
             )}
           </div>
-          <div className="grid gap-3">
-            <span id={`${id}-position`} className="text-sm font-medium">
-              {t.position}
-            </span>
-            <ToggleGroup
-              aria-labelledby={`${id}-position`}
-              value={[position]}
-              onValueChange={(value) => {
-                const [next] = value;
-                if (isPosition(next)) setPosition(next);
-              }}
-              deselectable={false}
-              disabled={tiled}
-              variant="outline"
-              spacing={1}
-              className="grid grid-cols-3"
-            >
-              {positions.map((value) => (
-                <ToggleGroupItem key={value} value={value} aria-label={t.positions[value]} className="size-8 min-w-0 p-0">
-                  <span className="size-2.5 rounded-[3px] bg-foreground/15 group-aria-pressed/toggle:bg-foreground" />
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <Label className="flex w-fit items-center gap-2 font-normal">
-              <Checkbox checked={tiled} onCheckedChange={(checked) => setTiled(checked === true)} />
-              {t.tiled}
-            </Label>
-          </div>
+          <PositionPicker
+            id={`${id}-position`}
+            position={position}
+            tiled={tiled}
+            onPosition={setPosition}
+            onTiled={setTiled}
+          />
           <SliderField id={`${id}-size`} label={t.size} value={scale} min={5} max={60} onChange={setScale} />
           <SliderField
             id={`${id}-opacity`}

@@ -37,7 +37,7 @@ async function resolve(pathname) {
   if (await isFile(path)) return { path, status: 200 };
   if (await isFile(join(path, "index.html"))) return { path: join(path, "index.html"), status: 200 };
   if (extname(pathname)) return null;
-  return { path: join(root, "__spa-fallback.html"), status: 404 };
+  return { path: join(root, "404.html"), status: 404 };
 }
 
 createServer(async (request, response) => {

@@ -1,6 +1,6 @@
-import { tools } from "~/lib/catalog.server";
-import { ui } from "~/lib/i18n";
-import { homePath, langFromRequest, localPath, toolPath } from "~/lib/paths";
+import { allMessages } from "~/i18n/all.server";
+import { homePath, langFromRequest, localPath } from "~/lib/paths";
+import { toolHref, tools } from "~/lib/registry";
 import { categories } from "~/lib/types";
 import type { Route } from "./+types/manifest";
 
@@ -21,16 +21,16 @@ const opens = {
 
 export function loader({ request }: Route.LoaderArgs) {
   const lang = langFromRequest(request);
-  const t = ui[lang];
+  const messages = allMessages[lang];
   const shortcuts = categories
     .slice(0, 4)
     .flatMap((category) => tools.find((tool) => tool.category === category) ?? [])
-    .map((tool) => ({ name: tool.name[lang], url: toolPath(lang, tool.slug[lang]) }));
+    .map((tool) => ({ name: messages.tools[tool.id].name, url: toolHref(tool, lang) }));
   const manifest = {
     id: "/",
     name: "frikit",
     short_name: "frikit",
-    description: t.homeDescription,
+    description: messages.app.homeDescription,
     lang,
     start_url: homePath(lang),
     scope: "/",

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useBrowserValue } from "./browser";
 import { VendorDownloadError } from "./vendor";
 
 type ModelProblem = "offline" | "download" | "load";
@@ -37,9 +38,11 @@ export function useModel<Engine extends { close: () => void }>({
 }) {
   const [model, setModel] = useState<ModelState>({ state: "idle" });
   const [bytes, setBytes] = useState<number>();
-  const [early, setEarly] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const freely = useBrowserValue(downloadsFreely, false);
   const engine = useRef<Engine | undefined>(undefined);
   const loading = useRef<AbortController | undefined>(undefined);
+  const wanted = (needed || (freely && !stopped)) && model.state === "idle";
 
   useEffect(() => {
     let active = true;
@@ -49,7 +52,6 @@ export function useModel<Engine extends { close: () => void }>({
       },
       () => undefined,
     );
-    setEarly(downloadsFreely());
     return () => {
       active = false;
     };
@@ -65,11 +67,7 @@ export function useModel<Engine extends { close: () => void }>({
     [],
   );
 
-  useEffect(() => {
-    if ((needed || early) && model.state === "idle") void prepare();
-  }, [needed, early, model.state]);
-
-  async function prepare() {
+  const prepare = useEffectEvent(async () => {
     const controller = new AbortController();
     loading.current = controller;
     setModel({ state: "downloading", loaded: 0, total: 0 });
@@ -101,14 +99,18 @@ export function useModel<Engine extends { close: () => void }>({
     } finally {
       if (loading.current === controller) loading.current = undefined;
     }
-  }
+  });
+
+  useEffect(() => {
+    if (wanted) void prepare();
+  }, [wanted]);
 
   function stop() {
     loading.current?.abort();
     loading.current = undefined;
     engine.current?.close();
     engine.current = undefined;
-    setEarly(false);
+    setStopped(true);
     setModel({ state: "idle" });
   }
 

@@ -1,8 +1,6 @@
 import { degrees } from "pdf-lib";
-import { baseName } from "~/lib/files";
 import type { Box, Point, Size } from "~/lib/geometry";
 import { clamp } from "~/lib/math";
-import type { Lang } from "~/lib/paths";
 import { loadPdf, normalizeRotation, pageFrame, shownSize } from "~/lib/pdf-edit";
 
 export type Placement = { x: number; y: number; width: number };
@@ -14,12 +12,6 @@ const sideMargin = 0.08;
 const bottomMargin = 0.1;
 const lowestContrast = 40;
 const busiestInk = 0.35;
-
-const suffixes: Record<Lang, string> = { es: "-firmado", pt: "-assinado", en: "-signed" };
-
-export function signedName(fileName: string, lang: Lang) {
-  return `${baseName(fileName)}${suffixes[lang]}.pdf`;
-}
 
 export function heightRatio(signature: Size, page: Size) {
   return (signature.height / signature.width) * (page.width / page.height);
@@ -204,4 +196,38 @@ export function smoothPath(points: Point[]) {
   }
   const last = points[points.length - 1];
   return `${path}L${last.x} ${last.y}`;
+}
+
+export type Stroke = Point[];
+
+const strokeColor = "#16181d";
+const lineWidth = 0.008;
+const exportWidth = 1200;
+
+export function paint(context: CanvasRenderingContext2D, strokes: Stroke[], scale: number, offset: Point = { x: 0, y: 0 }) {
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.lineWidth = lineWidth * scale;
+  context.strokeStyle = strokeColor;
+  for (const stroke of strokes) {
+    const points = stroke.map((point) => ({ x: (point.x - offset.x) * scale, y: (point.y - offset.y) * scale }));
+    context.stroke(new Path2D(smoothPath(points)));
+  }
+}
+
+export async function signatureImage(strokes: Stroke[]) {
+  const points = strokes.flat();
+  const margin = lineWidth;
+  const left = Math.min(...points.map((point) => point.x)) - margin;
+  const top = Math.min(...points.map((point) => point.y)) - margin;
+  const right = Math.max(...points.map((point) => point.x)) + margin;
+  const bottom = Math.max(...points.map((point) => point.y)) + margin;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round((right - left) * exportWidth));
+  canvas.height = Math.max(1, Math.round((bottom - top) * exportWidth));
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  paint(context, strokes, exportWidth, { x: left, y: top });
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  return blob && { blob, width: canvas.width, height: canvas.height };
 }

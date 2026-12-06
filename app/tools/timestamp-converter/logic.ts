@@ -52,12 +52,20 @@ const namedZones: Record<string, number> = {
 
 type Fields = { year: number; month: number; day: number; hour: number; minute: number; second: number; millisecond: number };
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
+function cached<Value>(make: (key: string) => Value) {
+  const made = new Map<string, Value>();
+  return (key: string) => {
+    const found = made.get(key);
+    if (found !== undefined) return found;
+    const value = make(key);
+    made.set(key, value);
+    return value;
+  };
+}
 
-function partsFormatter(timeZone: string) {
-  let formatter = formatters.get(timeZone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
+const partsFormatter = cached(
+  (timeZone) =>
+    new Intl.DateTimeFormat("en-US", {
       timeZone,
       hourCycle: "h23",
       era: "short",
@@ -68,11 +76,34 @@ function partsFormatter(timeZone: string) {
       hour: "numeric",
       minute: "numeric",
       second: "numeric",
-    });
-    formatters.set(timeZone, formatter);
-  }
-  return formatter;
-}
+    }),
+);
+
+const offsetFormatter = cached((timeZone) => new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" }));
+
+const relativeFormatter = cached((locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
+
+const dateFormatter = cached((key) => {
+  const [locale, timeZone, fraction] = key.split("|");
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    fractionalSecondDigits: fraction === "ms" ? 3 : undefined,
+  });
+});
+
+export const dayFirstIn = cached((locale) => {
+  const parts = new Intl.DateTimeFormat(locale).formatToParts(Date.UTC(2026, 11, 5, 12));
+  return parts.findIndex((part) => part.type === "day") < parts.findIndex((part) => part.type === "month");
+});
+
+const systemFormatter = new Intl.DateTimeFormat();
 
 function wallClock(ms: number, timeZone: string) {
   const parts = partsFormatter(timeZone).formatToParts(ms);
@@ -103,7 +134,7 @@ function daysIn(year: number, month: number) {
 }
 
 export function localTimeZone() {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return systemFormatter.resolvedOptions().timeZone;
 }
 
 export function isTimeZone(timeZone: string) {
@@ -254,11 +285,6 @@ export function readTime(text: string, { timeZone, dayFirst, unit }: ReadOptions
   return readTimestamp(trimmed, unit) ?? readDate(trimmed.replace(/\s+/g, " "), timeZone, dayFirst);
 }
 
-export function dayFirstIn(locale: string) {
-  const parts = new Intl.DateTimeFormat(locale).formatToParts(Date.UTC(2026, 11, 5, 12));
-  return parts.findIndex((part) => part.type === "day") < parts.findIndex((part) => part.type === "month");
-}
-
 function pad(value: number, length = 2) {
   return String(Math.abs(value)).padStart(length, "0");
 }
@@ -285,7 +311,7 @@ const relativeSteps: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 export function relativeTime(ms: number, now: number, locale: string) {
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const format = relativeFormatter(locale);
   let value = (ms - now) / 1000;
   for (const [unit, size] of relativeSteps) {
     if (Math.abs(Math.round(value)) < size) return format.format(Math.round(value), unit);
@@ -295,21 +321,11 @@ export function relativeTime(ms: number, now: number, locale: string) {
 }
 
 function dateText(ms: number, locale: string, timeZone: string) {
-  return new Intl.DateTimeFormat(locale, {
-    timeZone,
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    fractionalSecondDigits: ms % 1000 === 0 ? undefined : 3,
-  }).format(ms);
+  return dateFormatter(`${locale}|${timeZone}|${ms % 1000 === 0 ? "s" : "ms"}`).format(ms);
 }
 
 function offsetText(ms: number, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" }).formatToParts(ms);
+  const parts = offsetFormatter(timeZone).formatToParts(ms);
   return parts.find((part) => part.type === "timeZoneName")?.value ?? "";
 }
 

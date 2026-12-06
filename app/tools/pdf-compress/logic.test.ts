@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compressedName, savedPercent, totals } from "./logic";
-
-describe("compressedName", () => {
-  it("keeps the name and adds a suffix in each language", () => {
-    expect(compressedName("Informe final.pdf", "es")).toBe("Informe final-comprimido.pdf");
-    expect(compressedName("relatório.PDF", "pt")).toBe("relatório-comprimido.pdf");
-    expect(compressedName("report", "en")).toBe("report-compressed.pdf");
-  });
-});
+import { savedPercent, totals } from "./logic";
 
 describe("savedPercent", () => {
   it("rounds down so a big saving never reads as 100 %", () => {

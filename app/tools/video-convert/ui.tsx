@@ -1,18 +1,21 @@
 import { DownloadIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { VideoIcon } from "~/components/video-icon";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
 import { canProcessVideo, convertMedia, inspectMedia, keepMedia, MediaError, problemOf, releaseMedia } from "~/lib/media/client";
-import { audioDroppedNote, mediaProblem } from "~/lib/media/problems";
+import { enabledButton, useRefocus } from "~/lib/media/job";
+import { mediaProblem } from "~/lib/media/problems";
 import { videoThumbnail } from "~/lib/media/thumbnail";
 import { codecLabel, extensionLabel, type MediaInfo, type MediaProblem } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { fitsInZip, zipBlobs } from "~/lib/zip";
 import { convertPlan, type Target, targets, type VideoStep } from "./logic";
@@ -22,172 +25,137 @@ type Item = {
   id: string;
   file: File;
   info?: MediaInfo;
-  thumbnail?: string | null;
+  thumbnail?: Blob | null;
   state: "waiting" | "working" | "done" | "failed";
   progress: number | null;
   result?: Result;
   problem?: MediaProblem;
 };
+type Done = Item & { result: Result };
 
-const texts = {
-  es: {
-    format: "Formato",
-    waiting: "En espera",
-    working: "Convirtiendo…",
-    copied: "Sin recomprimir: misma calidad.",
-    kept: (codec: string) => `Sigue en ${codec}: tu navegador no puede convertirlo.`,
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    done: (count: number, size: string) => (count === 1 ? `Listo: 1 video, ${size}.` : `Listo: ${count} videos, ${size}.`),
-    suffix: "-convertido",
-    zipName: "videos-convertidos.zip",
-  },
-  pt: {
-    format: "Formato",
-    waiting: "Na fila",
-    working: "Convertendo…",
-    copied: "Sem recompressão: mesma qualidade.",
-    kept: (codec: string) => `Continua em ${codec}: seu navegador não consegue convertê-lo.`,
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    done: (count: number, size: string) => (count === 1 ? `Pronto: 1 vídeo, ${size}.` : `Pronto: ${count} vídeos, ${size}.`),
-    suffix: "-convertido",
-    zipName: "videos-convertidos.zip",
-  },
-  en: {
-    format: "Format",
-    waiting: "Waiting",
-    working: "Converting…",
-    copied: "No re-encoding: same quality.",
-    kept: (codec: string) => `Still ${codec}: your browser cannot convert it.`,
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    done: (count: number, size: string) => (count === 1 ? `Done: 1 video, ${size}.` : `Done: ${count} videos, ${size}.`),
-    suffix: "-converted",
-    zipName: "converted-videos.zip",
-  },
-} satisfies Record<Lang, unknown>;
+function VideoRow({ item, meta, children }: { item: Item; meta: ReactNode; children: ReactNode }) {
+  const preview = useObjectUrl(item.thumbnail ?? null);
+  return (
+    <FileRow preview={preview ?? undefined} icon={<VideoIcon />} name={item.file.name} meta={meta}>
+      {children}
+    </FileRow>
+  );
+}
 
 export default function VideoConvert({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["video-convert"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
   const [target, setTarget] = useState<Target>("mp4");
+  const store = useRef<Item[]>([]);
+  const chosen = useRef(target);
   const job = useRef<{ id: string; abort: AbortController } | null>(null);
-  const latest = useRef(items);
-  const thumbnails = useRef(new Set<string>());
+  const alive = useRef(true);
   const empty = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const refocus = useRef<number | null>(null);
+  const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }), [locale]);
+  useRefocus(items.length, () => enabledButton(more));
 
   useEffect(() => {
-    latest.current = items;
-  }, [items]);
-
-  useEffect(() => {
-    const urls = thumbnails.current;
+    alive.current = true;
     return () => {
+      alive.current = false;
       job.current?.abort.abort();
-      latest.current.forEach((item) => releaseMedia(item.result?.file));
-      urls.forEach((url) => URL.revokeObjectURL(url));
+      store.current.forEach((item) => releaseMedia(item.result?.file));
     };
   }, []);
 
-  useEffect(() => {
-    const index = refocus.current;
-    refocus.current = null;
-    if (index === null) {
-      if (document.activeElement === document.body) more.current?.querySelector("button")?.focus();
-      return;
-    }
-    const rows = list.current?.querySelectorAll("li") ?? [];
-    const buttons = rows[Math.min(index, rows.length - 1)]?.querySelectorAll("button");
-    (buttons?.[buttons.length - 1] ?? empty.current?.querySelector("button"))?.focus();
-  }, [items.length]);
-
-  useEffect(() => {
-    if (job.current) return;
-    const next = items.find((item) => item.state === "waiting");
-    if (next) void convert(next, target);
-  }, [items, target]);
-
-  function update(itemId: string, patch: Partial<Item>) {
-    setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
+  function commit(next: Item[]) {
+    store.current = next;
+    setItems(next);
   }
 
-  async function convert(item: Item, goal: Target) {
-    const abort = new AbortController();
-    job.current = { id: item.id, abort };
-    const settle = (patch: Partial<Item>) => {
-      if (job.current?.abort === abort) job.current = null;
-      update(item.id, patch);
-    };
+  function update(itemId: string, patch: Partial<Item>) {
+    commit(store.current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
+  }
+
+  async function convert(item: Item, goal: Target, signal: AbortSignal) {
     update(item.id, { state: "working", progress: null, problem: undefined });
     try {
-      const info = item.info ?? (await inspectMedia(item.file, { signal: abort.signal }));
+      const info = item.info ?? (await inspectMedia(item.file, { signal }));
       if (item.thumbnail === undefined) {
-        const thumbnail = await videoThumbnail(item.file, info, abort.signal).catch(() => null);
-        if (abort.signal.aborted) return;
-        if (thumbnail) thumbnails.current.add(thumbnail);
+        const thumbnail = await videoThumbnail(item.file, info, signal).catch(() => null);
+        if (signal.aborted) return;
         update(item.id, { info, thumbnail });
       }
       const plan = convertPlan(info, goal, canProcessVideo());
       if ("problem" in plan) throw new MediaError(plan.problem);
       const output = await convertMedia(item.file, plan.recipe, {
-        signal: abort.signal,
+        signal,
         onProgress: (progress) => {
-          if (!abort.signal.aborted) update(item.id, { progress });
+          if (!signal.aborted) update(item.id, { progress });
         },
       });
-      if (abort.signal.aborted) {
+      if (signal.aborted) {
         releaseMedia(output.file);
         return;
       }
-      settle({ info, state: "done", result: { target: goal, file: output.file, step: plan.video, audioDropped: output.audioDropped } });
+      update(item.id, { info, state: "done", result: { target: goal, file: output.file, step: plan.video, audioDropped: output.audioDropped } });
     } catch (error) {
-      if (abort.signal.aborted) return;
-      settle({ state: "failed", problem: problemOf(error) });
+      if (!signal.aborted) update(item.id, { state: "failed", problem: problemOf(error) });
     }
   }
 
-  function stop() {
-    job.current?.abort.abort();
-    job.current = null;
+  async function drain() {
+    while (alive.current) {
+      let item: Item | undefined;
+      for (const candidate of store.current) {
+        if (candidate.state === "waiting") {
+          item = candidate;
+          break;
+        }
+      }
+      if (!item) break;
+      const abort = new AbortController();
+      job.current = { id: item.id, abort };
+      await convert(item, chosen.current, abort.signal);
+      job.current = null;
+    }
+  }
+
+  function kick() {
+    if (!job.current) void drain();
   }
 
   function add(files: File[]) {
     const added = files.map((file): Item => ({ id: crypto.randomUUID(), file, state: "waiting", progress: null }));
-    setItems((current) => [...current, ...added]);
+    commit([...store.current, ...added]);
+    kick();
   }
 
   function remove(item: Item) {
-    if (job.current?.id === item.id) stop();
+    if (job.current?.id === item.id) job.current.abort.abort();
     releaseMedia(item.result?.file);
-    if (item.thumbnail) {
-      URL.revokeObjectURL(item.thumbnail);
-      thumbnails.current.delete(item.thumbnail);
-    }
-    refocus.current = items.findIndex((other) => other.id === item.id);
-    setItems((current) => current.filter((other) => other.id !== item.id));
+    const index = items.findIndex((other) => other.id === item.id);
+    commit(store.current.filter((other) => other.id !== item.id));
+    requestAnimationFrame(() => {
+      const rows = list.current?.querySelectorAll("li") ?? [];
+      const buttons = rows[Math.min(index, rows.length - 1)]?.querySelectorAll("button");
+      (buttons?.[buttons.length - 1] ?? empty.current?.querySelector("button"))?.focus();
+    });
   }
 
   function changeTarget(next: Target) {
     if (next === target) return;
-    stop();
-    items.forEach((item) => releaseMedia(item.result?.file));
-    setItems((current) => current.map((item) => ({ ...item, state: "waiting", progress: null, result: undefined, problem: undefined })));
+    job.current?.abort.abort();
+    store.current.forEach((item) => releaseMedia(item.result?.file));
+    commit(store.current.map((item) => ({ ...item, state: "waiting", progress: null, result: undefined, problem: undefined })));
+    chosen.current = next;
     setTarget(next);
+    kick();
   }
 
-  const done = items.filter((item): item is Item & { result: Result } => item.state === "done" && item.result !== undefined);
+  const done = items.filter((item): item is Done => item.state === "done" && item.result !== undefined);
   const busy = items.some((item) => item.state === "waiting" || item.state === "working");
-  const nameOf = (item: Item & { result: Result }) => outputName(item.file.name, item.result.target, t.suffix);
-  const percent = (value: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(value);
+  const nameOf = (item: Done) => outputName(item.file.name, item.result.target, t.suffix);
   const bytes = (value: number) => formatBytes(value, locale);
 
   async function downloadAll() {
@@ -200,16 +168,18 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
 
   function meta(item: Item) {
     const size = bytes(item.file.size);
-    if (item.state === "failed") return <span className="text-destructive">{mediaProblem(lang, item.problem ?? "failed", "video")}</span>;
+    if (item.state === "failed") {
+      return <span className="text-destructive">{mediaProblem(messages.mediaProblems, item.problem ?? "failed", "video")}</span>;
+    }
     if (item.state === "waiting") return `${size} · ${t.waiting}`;
     if (item.state === "working" || !item.result) {
-      return `${size} · ${t.working}${item.progress === null ? "" : ` ${percent(item.progress)}`}`;
+      return `${size} · ${t.working}${item.progress === null ? "" : ` ${percent.format(item.progress)}`}`;
     }
     const { result } = item;
     const codec = codecLabel(item.info?.video?.codec ?? null) ?? "";
     const notes = [
       result.step === "copy" ? t.copied : result.step === "keep" ? t.kept(codec) : null,
-      result.audioDropped ? audioDroppedNote(lang) : null,
+      result.audioDropped ? messages.mediaProblems.audioDropped : null,
     ].filter((note) => note !== null);
     return (
       <>
@@ -257,13 +227,7 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
           {items.map((item) => {
             const result = item.state === "done" ? item.result : undefined;
             return (
-              <FileRow
-                key={item.id}
-                preview={item.thumbnail ?? undefined}
-                icon={<VideoIcon />}
-                name={item.file.name}
-                meta={meta(item)}
-              >
+              <VideoRow key={item.id} item={item} meta={meta(item)}>
                 {result && (
                   <Button
                     variant="ghost"
@@ -277,7 +241,7 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
                 <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.file.name}`} onClick={() => remove(item)}>
                   <XIcon />
                 </Button>
-              </FileRow>
+              </VideoRow>
             );
           })}
         </FileList>
@@ -291,11 +255,7 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
           {!busy && done.length > 0 ? t.done(done.length, bytes(total)) : ""}
         </p>
       </div>
-      {!busy && done.length > 0 && (
-        <ContinueWith
-          files={() => done.map((item) => keepMedia(item.result.file, nameOf(item)))}
-        />
-      )}
+      {!busy && done.length > 0 && <ContinueWith files={() => done.map((item) => keepMedia(item.result.file, nameOf(item)))} />}
     </div>
   );
 }

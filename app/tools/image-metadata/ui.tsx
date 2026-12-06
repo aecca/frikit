@@ -1,10 +1,11 @@
 import { DownloadIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
 import { decodePreview, thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { inspectImage, isClean, type Report } from "~/lib/metadata";
@@ -14,71 +15,7 @@ import { cleanedName, cleanFile, placeText, readReport } from "./logic";
 
 type Cleaned = { blob: Blob; name: string };
 type Item = { id: string; file: File; preview?: string; report?: Report; cleaned?: Cleaned; failed?: boolean };
-
-const texts = {
-  es: {
-    summary: (files: number, located: number) =>
-      `${files} ${files === 1 ? "archivo" : "archivos"}${located > 0 ? ` · ${located} con ubicación` : ""}`,
-    reading: "Leyendo…",
-    located: "Guarda dónde se tomó",
-    clean: "Sin datos personales",
-    taken: (date: string) => `Tomada el ${date}`,
-    camera: (name: string) => `Cámara: ${name}`,
-    software: (name: string) => `Programa: ${name}`,
-    other: "Guarda otros datos",
-    asJpg: "Se descargará como JPG",
-    unsupported: "Este formato no se puede limpiar aquí. Usa JPG, PNG, WebP o HEIC.",
-    broken: "No se pudo abrir esta imagen.",
-    failed: "No se pudo limpiar esta imagen.",
-    download: "Descargar",
-    remove: "Quitar",
-    action: "Quitar datos y descargar",
-    done: (files: number) =>
-      files === 1 ? "Listo: se quitaron los datos." : `Listo: se quitaron los datos de ${files} archivos.`,
-    zipName: "fotos-sin-datos.zip",
-  },
-  pt: {
-    summary: (files: number, located: number) =>
-      `${files} ${files === 1 ? "arquivo" : "arquivos"}${located > 0 ? ` · ${located} com localização` : ""}`,
-    reading: "Lendo…",
-    located: "Guarda onde foi tirada",
-    clean: "Sem dados pessoais",
-    taken: (date: string) => `Tirada em ${date}`,
-    camera: (name: string) => `Câmera: ${name}`,
-    software: (name: string) => `Programa: ${name}`,
-    other: "Guarda outros dados",
-    asJpg: "Será baixada como JPG",
-    unsupported: "Este formato não pode ser limpo aqui. Use JPG, PNG, WebP ou HEIC.",
-    broken: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível limpar esta imagem.",
-    download: "Baixar",
-    remove: "Remover",
-    action: "Remover dados e baixar",
-    done: (files: number) =>
-      files === 1 ? "Pronto: os dados foram removidos." : `Pronto: os dados de ${files} arquivos foram removidos.`,
-    zipName: "fotos-sem-dados.zip",
-  },
-  en: {
-    summary: (files: number, located: number) =>
-      `${files} ${files === 1 ? "file" : "files"}${located > 0 ? ` · ${located} with location` : ""}`,
-    reading: "Reading…",
-    located: "Saves where it was taken",
-    clean: "No personal data",
-    taken: (date: string) => `Taken on ${date}`,
-    camera: (name: string) => `Camera: ${name}`,
-    software: (name: string) => `Software: ${name}`,
-    other: "Saves other data",
-    asJpg: "Downloads as a JPG",
-    unsupported: "This format can't be cleaned here. Use JPG, PNG, WebP or HEIC.",
-    broken: "This image could not be opened.",
-    failed: "This image could not be cleaned.",
-    download: "Download",
-    remove: "Remove",
-    action: "Remove data and download",
-    done: (files: number) => (files === 1 ? "Done: the data was removed." : `Done: removed the data from ${files} files.`),
-    zipName: "photos-without-data.zip",
-  },
-};
+type Ready = Item & { report: Extract<Report, { status: "ready" }> };
 
 async function reportOf(file: File): Promise<Report> {
   try {
@@ -86,10 +23,6 @@ async function reportOf(file: File): Promise<Report> {
   } catch {
     return { status: "broken" };
   }
-}
-
-function takenDate(time: number, locale: string) {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(time);
 }
 
 function Status({ ok, label }: { ok: boolean; label: string }) {
@@ -104,8 +37,13 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
 }
 
 export default function ImageMetadata({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const texts = useMessages().tools["image-metadata"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
+  const dates = useMemo(
+    () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }),
+    [locale],
+  );
   const [items, setItems] = useState<Item[]>([]);
   const [done, setDone] = useState<File[]>();
   const [cleaning, setCleaning] = useState(false);
@@ -136,9 +74,9 @@ export default function ImageMetadata({ lang }: { lang: Lang }) {
     setDone(undefined);
   }
 
-  const ready = items.filter((item) => item.report?.status === "ready");
+  const ready = items.filter((item): item is Ready => item.report?.status === "ready");
   const reading = items.some((item) => !item.report);
-  const located = ready.filter((item) => item.report?.status === "ready" && item.report.location).length;
+  const located = ready.filter((item) => item.report.location).length;
 
   async function clean() {
     setDone(undefined);
@@ -146,7 +84,6 @@ export default function ImageMetadata({ lang }: { lang: Lang }) {
     try {
       const results: Cleaned[] = [];
       for (const item of ready) {
-        if (item.report?.status !== "ready") continue;
         if (item.cleaned) {
           results.push(item.cleaned);
           continue;
@@ -177,8 +114,8 @@ export default function ImageMetadata({ lang }: { lang: Lang }) {
     const asJpg = report.kind === "heif" && !item.cleaned;
     if (isClean(report) && !asJpg) return <Status ok label={t.clean} />;
     const details: string[] = [];
-    if (report.location) details.push(placeText(report.location, lang, locale));
-    if (report.takenAt !== undefined) details.push(t.taken(takenDate(report.takenAt, locale)));
+    if (report.location) details.push(placeText(report.location, texts.directions, locale));
+    if (report.takenAt !== undefined) details.push(t.taken(dates.format(report.takenAt)));
     if (report.camera) details.push(t.camera(report.camera));
     if (report.software) details.push(t.software(report.software));
     if (report.other) details.push(t.other);

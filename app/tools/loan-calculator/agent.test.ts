@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import es from "~/i18n/es";
 import { agentTools } from "./agent";
 
-const [calculate] = agentTools("es");
+const [calculate] = agentTools("es", es);
 const signal = new AbortController().signal;
 
 describe("calculate_loan", () => {
   it("is one read-only tool", () => {
-    expect(agentTools("es").map((tool) => tool.name)).toEqual(["calculate_loan"]);
+    expect(agentTools("es", es).map((tool) => tool.name)).toEqual(["calculate_loan"]);
     expect(calculate.readOnly).toBe(true);
     expect(calculate.input).toMatchObject({ required: ["amount", "rate", "rate_type", "months"] });
   });

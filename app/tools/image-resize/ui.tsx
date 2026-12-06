@@ -1,5 +1,5 @@
 import { DownloadIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -9,6 +9,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { useMessages } from "~/i18n/context";
 import { CodecError } from "~/lib/codecs/client";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob, saveFiles } from "~/lib/download";
@@ -24,72 +25,6 @@ type Resized = { blob: Blob; name: string; from: Size; to: Size; capped: boolean
 type Output = { key: string; resized?: Resized };
 type Item = { id: string; file: File; preview?: string; source?: Size; unreadable?: boolean; output?: Output };
 type Done = Item & { output: { key: string; resized: Resized } };
-
-const texts = {
-  es: {
-    size: "Tamaño",
-    byPercent: "Por porcentaje",
-    bySize: "Por medidas",
-    percent: "Porcentaje",
-    width: "Ancho",
-    height: "Alto",
-    automatic: "Automático",
-    keepRatio: "Mantener proporción",
-    working: "Cambiando el tamaño…",
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo cambiar el tamaño de esta imagen.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    needSize: "Escribe el ancho, el alto o los dos.",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "Peso" : "Peso total"}: ${before} → ${after}.`,
-    capped: `Lo máximo son ${maxSide} px por lado.`,
-    zipName: "imagenes-redimensionadas.zip",
-  },
-  pt: {
-    size: "Tamanho",
-    byPercent: "Por porcentagem",
-    bySize: "Por medidas",
-    percent: "Porcentagem",
-    width: "Largura",
-    height: "Altura",
-    automatic: "Automático",
-    keepRatio: "Manter proporção",
-    working: "Redimensionando…",
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível redimensionar esta imagem.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    needSize: "Digite a largura, a altura ou as duas.",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "Peso" : "Peso total"}: ${before} → ${after}.`,
-    capped: `O máximo é ${maxSide} px por lado.`,
-    zipName: "imagens-redimensionadas.zip",
-  },
-  en: {
-    size: "Size",
-    byPercent: "By percentage",
-    bySize: "By dimensions",
-    percent: "Percentage",
-    width: "Width",
-    height: "Height",
-    automatic: "Auto",
-    keepRatio: "Keep aspect ratio",
-    working: "Resizing…",
-    unreadable: "This image could not be opened.",
-    failed: "This image could not be resized.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    needSize: "Type a width, a height or both.",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "File size" : "Total file size"}: ${before} → ${after}.`,
-    capped: `The maximum is ${maxSide} px per side.`,
-    zipName: "resized-images.zip",
-  },
-};
 
 function dimensions(size: Size) {
   return `${size.width} × ${size.height}`;
@@ -132,7 +67,7 @@ function PixelField({
 }
 
 export default function ImageResize({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["image-resize"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [items, setItems] = useState<Item[]>([]);
@@ -150,58 +85,48 @@ export default function ImageResize({ lang }: { lang: Lang }) {
         ? null
         : { mode, width: typedWidth.value, height: typedHeight.value, keepRatio };
   const key = target && targetKey(target);
-  const latest = useRef(items);
+  const delay = mode === "size" ? 400 : 150;
   const previews = usePreviews();
 
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
+  const resize = useEffectEvent(async (signal: AbortSignal) => {
+    for (const item of items) {
+      if (signal.aborted) return;
+      if (item.unreadable || (target ? item.output?.key === key : item.source)) continue;
+      if (!target) {
+        const bitmap = await decodeImage(item.file).catch(() => null);
+        const source = bitmap && { width: bitmap.width, height: bitmap.height };
+        bitmap?.close();
+        if (signal.aborted) return;
+        update(item.id, source ? { source } : { unreadable: true });
+        continue;
+      }
+      try {
+        const resized = await resizeImage(item.file, target, signal);
+        if (signal.aborted) return;
+        update(item.id, {
+          source: resized.from,
+          output: { key: targetKey(target), resized },
+          preview: item.preview ?? previews.track(resized.blob),
+        });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof CodecError && error.problem === "unreadable") update(item.id, { unreadable: true });
+        else update(item.id, { output: { key: targetKey(target) } });
+      }
+    }
+  });
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(
-      async () => {
-        for (const item of latest.current) {
-          if (controller.signal.aborted) return;
-          if (item.unreadable || (target ? item.output?.key === key : item.source)) continue;
-          if (!target) {
-            const bitmap = await decodeImage(item.file).catch(() => null);
-            if (controller.signal.aborted) {
-              bitmap?.close();
-              return;
-            }
-            update(item.id, bitmap ? { source: { width: bitmap.width, height: bitmap.height } } : { unreadable: true });
-            bitmap?.close();
-            continue;
-          }
-          try {
-            const resized = await resizeImage(item.file, target, controller.signal);
-            if (controller.signal.aborted) return;
-            update(item.id, { source: resized.from, output: { key: targetKey(target), resized } });
-          } catch (error) {
-            if (controller.signal.aborted) return;
-            if (error instanceof CodecError && error.problem === "unreadable") update(item.id, { unreadable: true });
-            else update(item.id, { output: { key: targetKey(target) } });
-          }
-        }
-      },
-      mode === "size" ? 400 : 150,
-    );
+    const timer = setTimeout(() => resize(controller.signal), delay);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, items.length]);
+  }, [key, delay, items.length]);
 
   function update(itemId: string, patch: Partial<Item>) {
-    setItems((current) =>
-      current.map((item) => {
-        if (item.id !== itemId) return item;
-        const made = patch.output?.resized?.blob;
-        if (!made || item.preview) return { ...item, ...patch };
-        return { ...item, ...patch, preview: previews.track(made) };
-      }),
-    );
+    setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
   }
 
   function add(files: File[]) {
@@ -332,7 +257,7 @@ export default function ImageResize({ lang }: { lang: Lang }) {
           {key === null
             ? t.needSize
             : !busy && done.length > 0
-              ? `${t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}${capped ? ` ${t.capped}` : ""}`
+              ? `${t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}${capped ? ` ${t.capped(maxSide)}` : ""}`
               : null}
         </p>
       </div>

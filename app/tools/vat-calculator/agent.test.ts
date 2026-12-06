@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import es from "~/i18n/es";
 import { agentTools } from "./agent";
 
-const [calculate, list] = agentTools("es");
+const [calculate, list] = agentTools("es", es);
 const signal = new AbortController().signal;
 
 describe("VAT tools", () => {

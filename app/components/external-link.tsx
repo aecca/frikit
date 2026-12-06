@@ -1,9 +1,9 @@
 import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { ui } from "~/lib/i18n";
-import type { Lang } from "~/lib/paths";
+import { useMessages } from "~/i18n/context";
 
-export function ExternalLink({ lang, href, children }: { lang: Lang; href: string; children: ReactNode }) {
+export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  const t = useMessages().app;
   return (
     <a
       href={href}
@@ -13,7 +13,7 @@ export function ExternalLink({ lang, href, children }: { lang: Lang; href: strin
     >
       {children}
       <ArrowUpRightIcon aria-hidden className="size-3.5" />
-      <span className="sr-only">{ui[lang].newTab}</span>
+      <span className="sr-only">{t.newTab}</span>
     </a>
   );
 }

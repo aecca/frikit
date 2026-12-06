@@ -30,7 +30,9 @@ function upsample(samples: Int16Array<ArrayBuffer>) {
 async function clean(audio: Blob, rate: number) {
   const layout = readWavLayout(new Uint8Array(await audio.slice(0, 65536).arrayBuffer()), audio.size);
   if (!layout || layout.sampleRate !== sourceRate || layout.channels !== 1) throw new Error("Unexpected audio layout");
-  const module = await loadGtcrnModule({ wasmBinary: await (await fetch(wasmUrl)).arrayBuffer() });
+  const response = await fetch(wasmUrl);
+  if (!response.ok) throw new Error("The model could not be downloaded");
+  const module = await loadGtcrnModule({ wasmBinary: await response.arrayBuffer() });
   const processor = new GtcrnProcessor(module);
   const total = Math.floor(layout.frames / factor);
   const output = new Int16Array(total);

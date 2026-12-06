@@ -1,88 +1,44 @@
 import { EraserIcon, Undo2Icon } from "lucide-react";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "~/components/ui/button";
-import type { Point } from "~/lib/geometry";
-import type { Lang } from "~/lib/paths";
-import { smoothPath } from "./logic";
+import { useMessages } from "~/i18n/context";
+import { paint, type Stroke } from "./logic";
 
-export type Stroke = Point[];
-
-const ink = "#16181d";
-const lineWidth = 0.008;
-const exportWidth = 1200;
-
-const texts = {
-  es: { pad: "Espacio para dibujar tu firma", hint: "Firma aquí", undo: "Deshacer", clear: "Borrar" },
-  pt: { pad: "Espaço para desenhar sua assinatura", hint: "Assine aqui", undo: "Desfazer", clear: "Apagar" },
-  en: { pad: "Space to draw your signature", hint: "Sign here", undo: "Undo", clear: "Clear" },
-} satisfies Record<Lang, Record<string, string>>;
-
-function paint(context: CanvasRenderingContext2D, strokes: Stroke[], scale: number, offset: Point = { x: 0, y: 0 }) {
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  context.lineWidth = lineWidth * scale;
-  context.strokeStyle = ink;
-  for (const stroke of strokes) {
-    const points = stroke.map((point) => ({ x: (point.x - offset.x) * scale, y: (point.y - offset.y) * scale }));
-    context.stroke(new Path2D(smoothPath(points)));
-  }
+function repaint(element: HTMLCanvasElement, strokes: Stroke[]) {
+  const context = element.getContext("2d");
+  if (!context) return;
+  context.clearRect(0, 0, element.width, element.height);
+  paint(context, strokes, element.width);
 }
 
-export async function signatureImage(strokes: Stroke[]) {
-  const points = strokes.flat();
-  const margin = lineWidth;
-  const left = Math.min(...points.map((point) => point.x)) - margin;
-  const top = Math.min(...points.map((point) => point.y)) - margin;
-  const right = Math.max(...points.map((point) => point.x)) + margin;
-  const bottom = Math.max(...points.map((point) => point.y)) + margin;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round((right - left) * exportWidth));
-  canvas.height = Math.max(1, Math.round((bottom - top) * exportWidth));
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  paint(context, strokes, exportWidth, { x: left, y: top });
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return blob && { blob, width: canvas.width, height: canvas.height };
-}
-
-export function SignaturePad({
-  lang,
-  strokes,
-  onStrokesChange,
-}: {
-  lang: Lang;
-  strokes: Stroke[];
-  onStrokesChange: (strokes: Stroke[]) => void;
-}) {
-  const t = texts[lang];
+export function SignaturePad({ strokes, onStrokesChange }: { strokes: Stroke[]; onStrokesChange: (strokes: Stroke[]) => void }) {
+  const t = useMessages().tools["pdf-sign"].signaturePad;
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<{ pointer: number; stroke: Stroke } | null>(null);
-  const latest = useRef(strokes);
 
   function redraw() {
     const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (!element || !context) return;
-    context.clearRect(0, 0, element.width, element.height);
-    paint(context, drawing.current ? [...latest.current, drawing.current.stroke] : latest.current, element.width);
+    if (element) repaint(element, drawing.current ? [...strokes, drawing.current.stroke] : strokes);
   }
+
+  const fit = useEffectEvent((element: HTMLCanvasElement) => {
+    const ratio = window.devicePixelRatio || 1;
+    element.width = Math.round(element.clientWidth * ratio);
+    element.height = Math.round(element.clientHeight * ratio);
+    redraw();
+  });
 
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => {
-      const ratio = window.devicePixelRatio || 1;
-      element.width = Math.round(element.clientWidth * ratio);
-      element.height = Math.round(element.clientHeight * ratio);
-      redraw();
-    });
+    const observer = new ResizeObserver(() => fit(element));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
-    latest.current = strokes;
-    redraw();
+    const element = canvas.current;
+    if (element) repaint(element, strokes);
   }, [strokes]);
 
   function pointOf(event: PointerEvent) {
@@ -116,7 +72,7 @@ export function SignaturePad({
     const current = drawing.current;
     if (!current || current.pointer !== event.pointerId) return;
     drawing.current = null;
-    onStrokesChange([...latest.current, current.stroke]);
+    onStrokesChange([...strokes, current.stroke]);
   }
 
   return (

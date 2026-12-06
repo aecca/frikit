@@ -1,19 +1,20 @@
 import { DownloadIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import {
   calculateLoan,
-  csvHeaders,
-  csvNames,
+  type CsvHeaders,
   type Field,
+  type Loan,
   maxMonths,
   maxRate,
   problemOf,
@@ -23,7 +24,7 @@ import {
   scheduleCsv,
 } from "./logic";
 
-type Texts = {
+export type Texts = {
   amount: string;
   rate: string;
   kind: string;
@@ -44,93 +45,44 @@ type Texts = {
   problems: Record<Field, (max: string) => string>;
 };
 
-const texts: Record<Lang, Texts> = {
-  es: {
-    amount: "Monto del préstamo",
-    rate: "Tasa de interés",
-    kind: "Tipo de tasa",
-    kinds: { effective: "TEA (efectiva anual)", nominal: "TNA (nominal anual)", monthly: "TEM (mensual)" },
-    months: "Plazo",
-    monthsUnit: "meses",
-    fees: "Seguros y comisiones al mes",
-    optional: "Opcional",
-    payment: "Cuota mensual",
-    includesFees: (fees) => `Incluye ${fees} de seguros y comisiones.`,
-    interest: "Intereses",
-    feesTotal: "Seguros y comisiones",
-    total: "Total a pagar",
-    rates: (monthly, effective) => `Tasa mensual ${monthly} %, TEA ${effective} %.`,
-    last: (amount) => `La última cuota es de ${amount}.`,
-    schedule: "Tabla de pagos",
-    download: "Descargar CSV",
-    problems: {
-      amount: () => "Escribe un monto mayor que 0.",
-      rate: (max) => `Escribe una tasa de 0 a ${max} %.`,
-      months: (max) => `Escribe un plazo de 1 a ${max} meses, sin decimales.`,
-      fees: () => "Escribe un monto de 0 o más, o déjalo vacío.",
-    },
-  },
-  pt: {
-    amount: "Valor do empréstimo",
-    rate: "Taxa de juros",
-    kind: "Tipo de taxa",
-    kinds: { effective: "Efetiva ao ano", nominal: "Nominal ao ano", monthly: "Ao mês" },
-    months: "Prazo",
-    monthsUnit: "meses",
-    fees: "Seguros e tarifas por mês",
-    optional: "Opcional",
-    payment: "Parcela mensal",
-    includesFees: (fees) => `Inclui ${fees} de seguros e tarifas.`,
-    interest: "Juros",
-    feesTotal: "Seguros e tarifas",
-    total: "Total a pagar",
-    rates: (monthly, effective) => `Taxa mensal ${monthly} %, taxa anual efetiva ${effective} %.`,
-    last: (amount) => `A última parcela é de ${amount}.`,
-    schedule: "Tabela de pagamentos",
-    download: "Baixar CSV",
-    problems: {
-      amount: () => "Digite um valor maior que 0.",
-      rate: (max) => `Digite uma taxa de 0 a ${max} %.`,
-      months: (max) => `Digite um prazo de 1 a ${max} meses, sem casas decimais.`,
-      fees: () => "Digite um valor de 0 ou mais, ou deixe em branco.",
-    },
-  },
-  en: {
-    amount: "Loan amount",
-    rate: "Interest rate",
-    kind: "Rate type",
-    kinds: { effective: "Effective annual (EAR)", nominal: "Nominal annual (APR)", monthly: "Monthly" },
-    months: "Term",
-    monthsUnit: "months",
-    fees: "Monthly insurance and fees",
-    optional: "Optional",
-    payment: "Monthly payment",
-    includesFees: (fees) => `Includes ${fees} of insurance and fees.`,
-    interest: "Interest",
-    feesTotal: "Insurance and fees",
-    total: "Total paid",
-    rates: (monthly, effective) => `Monthly rate ${monthly} %, effective annual rate ${effective} %.`,
-    last: (amount) => `The last payment is ${amount}.`,
-    schedule: "Payment schedule",
-    download: "Download CSV",
-    problems: {
-      amount: () => "Type an amount greater than 0.",
-      rate: (max) => `Type a rate from 0 to ${max} %.`,
-      months: (max) => `Type a term from 1 to ${max} whole months.`,
-      fees: () => "Type an amount of 0 or more, or leave it empty.",
-    },
-  },
-};
-
 const defaultRates: Record<RateKind, number> = { effective: 15, nominal: 15, monthly: 1.5 };
 
-function decimalOf(locale: string) {
-  return new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+function ScheduleTable({ loan, headers, money }: { loan: Loan; headers: CsvHeaders; money: (cents: number) => string }) {
+  const withFees = loan.fees > 0;
+  return (
+    <div className="max-h-[30rem] overflow-auto rounded-xl border">
+      <table className="w-full text-sm tabular-nums">
+        <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
+          <tr>
+            <th scope="col" className="px-3 py-2.5 sm:px-4 text-left font-medium">
+              {headers.month}
+            </th>
+            {[headers.payment, headers.interest, headers.principal, ...(withFees ? [headers.fees] : []), headers.balance].map((name) => (
+              <th key={name} scope="col" className="px-3 py-2.5 sm:px-4 text-right font-medium whitespace-nowrap">
+                {name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {loan.rows.map((row) => (
+            <tr key={row.month}>
+              <td className="px-3 py-2 sm:px-4 text-muted-foreground">{row.month}</td>
+              <td className="px-3 py-2 sm:px-4 text-right">{money(row.payment)}</td>
+              <td className="px-3 py-2 sm:px-4 text-right">{money(row.interest)}</td>
+              <td className="px-3 py-2 sm:px-4 text-right">{money(row.principal)}</td>
+              {withFees && <td className="px-3 py-2 sm:px-4 text-right">{money(row.fees)}</td>}
+              <td className="px-3 py-2 sm:px-4 text-right">{money(row.balance)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export default function LoanCalculator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
-  const headers = csvHeaders[lang];
+  const { ui: t, csvHeaders: headers, csvName } = useMessages().tools["loan-calculator"];
   const id = useId();
   const locale = useNumberLocale(lang);
   const detected = useLanguagesValue((languages) => rateKindFromLanguages(languages, lang), rateKindFromLanguages([], lang));
@@ -141,9 +93,9 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
   const [feesText, setFeesText] = useState("");
 
   const kind = chosenKind ?? detected;
+  const amounts = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
   const show = (value: number, digits = 2) => formatNumber(value, locale, digits);
-  const money = (cents: number) =>
-    (cents / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (cents: number) => amounts.format(cents / 100);
   const amountShown = amountText ?? show(10_000);
   const rateShown = rateText ?? show(defaultRates[kind]);
   const read = (text: string) => parseNumber(text.replace(/%\s*$/, ""), locale) ?? Number.NaN;
@@ -166,7 +118,8 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
 
   function download() {
     if (!loan) return;
-    saveBlob(new Blob([scheduleCsv(loan, lang, decimalOf(locale))], { type: "text/csv;charset=utf-8" }), csvNames[lang]);
+    const decimal = amounts.formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+    saveBlob(new Blob([scheduleCsv(loan, headers, decimal)], { type: "text/csv;charset=utf-8" }), csvName);
   }
 
   return (
@@ -244,7 +197,7 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
                   {loan ? money(loan.payment) : <span className="text-muted-foreground/60">—</span>}
                 </output>
               </div>
-              <CopyButton lang={lang} value={loan ? money(loan.payment) : ""} />
+              <CopyButton value={loan ? money(loan.payment) : ""} />
             </div>
             {problemText && (
               <p id={`${id}-problem`} className="mt-1 text-pretty text-destructive">
@@ -286,36 +239,7 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
               {t.download}
             </Button>
           </div>
-          <div className="max-h-[30rem] overflow-auto rounded-xl border">
-            <table className="w-full text-sm tabular-nums">
-              <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
-                <tr>
-                  <th scope="col" className="px-3 py-2.5 sm:px-4 text-left font-medium">
-                    {headers.month}
-                  </th>
-                  {[headers.payment, headers.interest, headers.principal, ...(withFees ? [headers.fees] : []), headers.balance].map(
-                    (name) => (
-                      <th key={name} scope="col" className="px-3 py-2.5 sm:px-4 text-right font-medium whitespace-nowrap">
-                        {name}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {loan.rows.map((row) => (
-                  <tr key={row.month}>
-                    <td className="px-3 py-2 sm:px-4 text-muted-foreground">{row.month}</td>
-                    <td className="px-3 py-2 sm:px-4 text-right">{money(row.payment)}</td>
-                    <td className="px-3 py-2 sm:px-4 text-right">{money(row.interest)}</td>
-                    <td className="px-3 py-2 sm:px-4 text-right">{money(row.principal)}</td>
-                    {withFees && <td className="px-3 py-2 sm:px-4 text-right">{money(row.fees)}</td>}
-                    <td className="px-3 py-2 sm:px-4 text-right">{money(row.balance)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ScheduleTable loan={loan} headers={headers} money={money} />
         </section>
       )}
     </div>

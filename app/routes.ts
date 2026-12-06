@@ -1,15 +1,20 @@
-import { index, route, type RouteConfig } from "@react-router/dev/routes";
-import { creditsPath, langs, localPath } from "./lib/paths";
+import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
+import { creditsPath, homePath, langs, localPath, type Lang } from "./lib/paths";
+
+function pages(lang: Lang) {
+  return [
+    index("routes/home.tsx", { id: `home-${lang}` }),
+    route(creditsPath(lang).slice(homePath(lang).length).replace(/^\//, ""), "routes/credits.tsx", { id: `credits-${lang}` }),
+    route(":slug", "routes/tool.tsx", { id: `tool-${lang}` }),
+    route("*", "routes/not-found.tsx", { id: `not-found-${lang}` }),
+  ];
+}
 
 export default [
-  index("routes/home.tsx", { id: "home-es" }),
-  route("pt", "routes/home.tsx", { id: "home-pt" }),
-  route("en", "routes/home.tsx", { id: "home-en" }),
+  layout("routes/es.tsx", pages("es")),
+  route("pt", "routes/pt.tsx", pages("pt")),
+  route("en", "routes/en.tsx", pages("en")),
   route("tools.json", "routes/tools-index.ts"),
   ...langs.map((lang) => route(localPath(lang, "manifest.webmanifest").slice(1), "routes/manifest.ts", { id: `manifest-${lang}` })),
-  ...langs.map((lang) => route(creditsPath(lang).slice(1), "routes/credits.tsx", { id: `credits-${lang}` })),
   route("llms.txt", "routes/llms.ts"),
-  route(":slug", "routes/tool.tsx", { id: "tool-es" }),
-  route("pt/:slug", "routes/tool.tsx", { id: "tool-pt" }),
-  route("en/:slug", "routes/tool.tsx", { id: "tool-en" }),
 ] satisfies RouteConfig;

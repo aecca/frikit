@@ -9,81 +9,16 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes, zipFiles } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { loadPdf, pdfBlob, PdfLoadError, problemOf } from "~/lib/pdf-edit";
-import { type PdfProblem, pdfProblems } from "~/lib/pdf-problems";
+import type { PdfProblem } from "~/lib/pdf-problems";
 import { pagesIn, parseRanges, partName, type RangeProblem, splitPdf, splitPlan, type SplitMode } from "./logic";
 
 type Source = { id: string; file: File; bytes?: Uint8Array; pages?: number; problem?: PdfProblem };
-
-const texts = {
-  es: {
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Leyendo…",
-    mode: "Cómo dividir",
-    modes: { ranges: "Elegir páginas", each: "Cada página" },
-    range: "Páginas",
-    separate: "Un PDF por cada rango",
-    split: "Dividir y descargar",
-    empty: "Escribe las páginas que quieres.",
-    unreadable: (text: string) => `“${text}” no es una página ni un rango. Escribe algo como 1-3, 5.`,
-    missing: (page: number, total: number) =>
-      page === 0
-        ? "La página 0 no existe: la primera es la 1."
-        : `La página ${page} no existe: este PDF tiene ${total === 1 ? "una sola página" : total}.`,
-    reversed: (from: number, to: number) => `El rango ${from}-${to} está al revés: escribe ${to}-${from}.`,
-    one: (pages: number) => `Saldrá 1 PDF con ${pages === 1 ? "1 página" : `${pages} páginas`}.`,
-    many: (count: number) => `Saldrán ${count} PDF en un archivo ZIP.`,
-    doneOne: (pages: number, size: string) => `Listo: ${pages === 1 ? "1 página" : `${pages} páginas`}, ${size}.`,
-    doneMany: (count: number, size: string) => `Listo: ${count} PDF, ${size}.`,
-    names: { page: "página", pages: "páginas", chosen: "páginas elegidas" },
-  },
-  pt: {
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Lendo…",
-    mode: "Como dividir",
-    modes: { ranges: "Escolher páginas", each: "Cada página" },
-    range: "Páginas",
-    separate: "Um PDF para cada intervalo",
-    split: "Dividir e baixar",
-    empty: "Escreva as páginas que você quer.",
-    unreadable: (text: string) => `“${text}” não é uma página nem um intervalo. Escreva algo como 1-3, 5.`,
-    missing: (page: number, total: number) =>
-      page === 0
-        ? "A página 0 não existe: a primeira é a 1."
-        : `A página ${page} não existe: este PDF tem ${total === 1 ? "uma página só" : total}.`,
-    reversed: (from: number, to: number) => `O intervalo ${from}-${to} está invertido: escreva ${to}-${from}.`,
-    one: (pages: number) => `Você vai receber 1 PDF com ${pages === 1 ? "1 página" : `${pages} páginas`}.`,
-    many: (count: number) => `Você vai receber ${count} PDFs em um arquivo ZIP.`,
-    doneOne: (pages: number, size: string) => `Pronto: ${pages === 1 ? "1 página" : `${pages} páginas`}, ${size}.`,
-    doneMany: (count: number, size: string) => `Pronto: ${count} PDFs, ${size}.`,
-    names: { page: "página", pages: "páginas", chosen: "páginas escolhidas" },
-  },
-  en: {
-    pages: (pages: number) => (pages === 1 ? "1 page" : `${pages} pages`),
-    reading: "Reading…",
-    mode: "How to split",
-    modes: { ranges: "Choose pages", each: "Every page" },
-    range: "Pages",
-    separate: "One PDF per range",
-    split: "Split and download",
-    empty: "Type the pages you want.",
-    unreadable: (text: string) => `“${text}” isn't a page or a range. Write something like 1-3, 5.`,
-    missing: (page: number, total: number) =>
-      page === 0
-        ? "There's no page 0: the first one is 1."
-        : `Page ${page} doesn't exist: this PDF has ${total === 1 ? "only one page" : total}.`,
-    reversed: (from: number, to: number) => `The range ${from}-${to} is backwards: write ${to}-${from}.`,
-    one: (pages: number) => `You'll get 1 PDF with ${pages === 1 ? "1 page" : `${pages} pages`}.`,
-    many: (count: number) => `You'll get ${count} PDFs in a ZIP file.`,
-    doneOne: (pages: number, size: string) => `Done: ${pages === 1 ? "1 page" : `${pages} pages`}, ${size}.`,
-    doneMany: (count: number, size: string) => `Done: ${count} PDFs, ${size}.`,
-    names: { page: "page", pages: "pages", chosen: "selected pages" },
-  },
-};
 
 async function readPdf(file: File) {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -93,7 +28,8 @@ async function readPdf(file: File) {
 }
 
 export default function PdfSplit({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-split"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [source, setSource] = useState<Source | null>(null);
@@ -167,7 +103,7 @@ export default function PdfSplit({ lang }: { lang: Lang }) {
         onFiles={choose}
         meta={
           source.problem ? (
-            <span className="text-destructive">{pdfProblems[lang][source.problem]}</span>
+            <span className="text-destructive">{messages.pdfProblems[source.problem]}</span>
           ) : pageCount === undefined ? (
             t.reading
           ) : (

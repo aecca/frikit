@@ -350,10 +350,6 @@ export function amountInWords(amount: Amount, money: Money, lang: Lang, style: S
   return style === "invoice" && lang !== "pt" ? invoice(amount, money, lang) : written(amount, money, lang);
 }
 
-export function upper(text: string, lang: Lang) {
-  return text.toLocaleUpperCase(lang);
-}
-
 function withoutSymbols(text: string) {
   return text
     .trim()

@@ -595,15 +595,25 @@ export function codeName(code: Code | undefined) {
   return code.name ? `${code.name} (${code.code})` : code.code;
 }
 
-const formatters = new Map<string, Intl.NumberFormat>();
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+const currencyNames = new Map<string, Intl.DisplayNames>();
 
-function formatter(key: string, make: () => Intl.NumberFormat) {
-  let found = formatters.get(key);
+function cached<Format>(formats: Map<string, Format>, key: string, make: () => Format) {
+  let found = formats.get(key);
   if (!found) {
     found = make();
-    formatters.set(key, found);
+    formats.set(key, found);
   }
   return found;
+}
+
+function numberFormat(locale: string, options: Intl.NumberFormatOptions) {
+  return cached(numberFormats, `${locale}|${JSON.stringify(options)}`, () => new Intl.NumberFormat(locale, options));
+}
+
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  return cached(dateFormats, `${locale}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
 }
 
 function decimalsOf(value: number) {
@@ -614,38 +624,28 @@ function decimalsOf(value: number) {
 }
 
 export function isCurrencyCode(currency: string) {
-  if (!/^[A-Z]{3}$/.test(currency) || currency === "XXX") return false;
-  try {
-    new Intl.NumberFormat("en", { style: "currency", currency });
-    return true;
-  } catch {
-    return false;
-  }
+  return /^[A-Z]{3}$/.test(currency) && currency !== "XXX";
 }
 
 export function quantity(value: number, locale: string) {
-  return formatter(`${locale}|plain`, () => new Intl.NumberFormat(locale, { maximumFractionDigits: 6 })).format(value);
+  return numberFormat(locale, { maximumFractionDigits: 6 }).format(value);
 }
 
 export function money(value: number, currency: string, locale: string, printable?: (text: string) => boolean): string {
   if (!isCurrencyCode(currency)) return quantity(value, locale);
-  const base = formatter(`${locale}|${currency}|base`, () => new Intl.NumberFormat(locale, { style: "currency", currency }));
+  const base = numberFormat(locale, { style: "currency", currency });
   const decimals = decimalsOf(value);
   const standard = base.resolvedOptions().minimumFractionDigits ?? 2;
   const minimum = decimals > 0 ? Math.max(standard, 2) : standard;
   const maximum = Math.max(minimum, decimals);
   const make = (display: "symbol" | "code") =>
-    formatter(
-      `${locale}|${currency}|${display}|${maximum}`,
-      () =>
-        new Intl.NumberFormat(locale, {
-          style: "currency",
-          currency,
-          currencyDisplay: display,
-          minimumFractionDigits: minimum,
-          maximumFractionDigits: maximum,
-        }),
-    ).format(value);
+    numberFormat(locale, {
+      style: "currency",
+      currency,
+      currencyDisplay: display,
+      minimumFractionDigits: minimum,
+      maximumFractionDigits: maximum,
+    }).format(value);
   const text = make("symbol");
   return printable && !printable(text) ? make("code") : text;
 }
@@ -666,16 +666,14 @@ function dateParts(value: string) {
 export function formatDate(value: string, locale: string, style: "long" | "medium" = "long") {
   const time = dateParts(value);
   if (time === undefined) return value;
-  return new Intl.DateTimeFormat(locale, { dateStyle: style, timeZone: "UTC" }).format(time);
+  return dateFormat(locale, { dateStyle: style, timeZone: "UTC" }).format(time);
 }
 
 export function formatTime(value: string, locale: string) {
   const match = /^(\d{2}):(\d{2})/.exec(value);
   if (!match) return value;
   const time = Date.UTC(1970, 0, 1, Number(match[1]), Number(match[2]));
-  return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" })
-    .format(time)
-    .replace(/\s/g, "\u00A0");
+  return dateFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(time).replace(/\s/g, "\u00A0");
 }
 
 export function formatMoment(date: string | undefined, time: string | undefined, locale: string) {
@@ -694,7 +692,7 @@ export function currencyName(currency: string, lang: Lang, locale: string) {
   if (currency === "XXX") return `${vocabulary[lang].noCurrency} (XXX)`;
   if (!isCurrencyCode(currency)) return currency;
   try {
-    const name = new Intl.DisplayNames(locale, { type: "currency" }).of(currency);
+    const name = cached(currencyNames, locale, () => new Intl.DisplayNames(locale, { type: "currency" })).of(currency);
     if (!name || name === currency) return currency;
     return `${name.charAt(0).toLocaleUpperCase(locale)}${name.slice(1)} (${currency})`;
   } catch {

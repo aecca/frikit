@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agentTools } from "./agent";
 
-const [check] = agentTools("es");
+const [check] = agentTools();
 const signal = new AbortController().signal;
 
 describe("check_colombia_nit", () => {

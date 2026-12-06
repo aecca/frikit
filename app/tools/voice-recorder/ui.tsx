@@ -8,10 +8,12 @@ import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { convertMedia, isAbortError, keepMedia, releaseMedia } from "~/lib/media/client";
+import { enabledButton, useRefocus } from "~/lib/media/job";
 import { extensionOfType, pickType, Recording, recordingName, stopStream } from "~/lib/media/recording";
 import { extensionLabel } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
@@ -31,87 +33,6 @@ import {
   voiceTypes,
 } from "./logic";
 
-const texts = {
-  es: {
-    microphone: "Micrófono",
-    fallbackMic: (index: number) => `Micrófono ${index}`,
-    record: "Grabar",
-    ask: "Te pediremos permiso para usar el micrófono.",
-    recording: "Grabando",
-    paused: "En pausa",
-    pause: "Pausar",
-    resume: "Continuar",
-    stop: "Detener",
-    saving: "Preparando el audio…",
-    format: "Formato",
-    preview: "Escuchar la grabación",
-    download: "Descargar",
-    again: "Grabar otra vez",
-    kept: (target: string, kept: string) => `Tu navegador no pudo crear el ${target}, así que se guarda en ${kept}.`,
-    prefix: "grabacion",
-    problems: {
-      unsupported: "Tu navegador no puede grabar audio. Usa Chrome, Edge, Firefox o Safari actualizados.",
-      denied: "No diste permiso para usar el micrófono. Permítelo en los ajustes del sitio, junto a la dirección de la página, y vuelve a intentarlo.",
-      system: "Tu equipo no deja que el navegador use el micrófono. Actívalo en la configuración de privacidad del sistema y vuelve a intentarlo.",
-      missing: "No encontramos ningún micrófono. Conecta uno y vuelve a intentarlo.",
-      busy: "No se pudo usar el micrófono. Cierra las aplicaciones que lo estén usando y vuelve a intentarlo.",
-      failed: "No se pudo empezar a grabar. Vuelve a intentarlo.",
-    },
-  },
-  pt: {
-    microphone: "Microfone",
-    fallbackMic: (index: number) => `Microfone ${index}`,
-    record: "Gravar",
-    ask: "Vamos pedir permissão para usar o microfone.",
-    recording: "Gravando",
-    paused: "Em pausa",
-    pause: "Pausar",
-    resume: "Continuar",
-    stop: "Parar",
-    saving: "Preparando o áudio…",
-    format: "Formato",
-    preview: "Ouvir a gravação",
-    download: "Baixar",
-    again: "Gravar de novo",
-    kept: (target: string, kept: string) => `Seu navegador não conseguiu criar o ${target}, então ele fica em ${kept}.`,
-    prefix: "gravacao",
-    problems: {
-      unsupported: "Seu navegador não consegue gravar áudio. Use o Chrome, o Edge, o Firefox ou o Safari atualizados.",
-      denied: "Você não deu permissão para usar o microfone. Permita nas configurações do site, ao lado do endereço da página, e tente de novo.",
-      system: "Seu computador não deixa o navegador usar o microfone. Ative nas configurações de privacidade do sistema e tente de novo.",
-      missing: "Não encontramos nenhum microfone. Conecte um e tente de novo.",
-      busy: "Não foi possível usar o microfone. Feche os aplicativos que estiverem usando e tente de novo.",
-      failed: "Não foi possível começar a gravar. Tente de novo.",
-    },
-  },
-  en: {
-    microphone: "Microphone",
-    fallbackMic: (index: number) => `Microphone ${index}`,
-    record: "Record",
-    ask: "We will ask for permission to use the microphone.",
-    recording: "Recording",
-    paused: "Paused",
-    pause: "Pause",
-    resume: "Resume",
-    stop: "Stop",
-    saving: "Preparing the audio…",
-    format: "Format",
-    preview: "Listen to the recording",
-    download: "Download",
-    again: "Record again",
-    kept: (target: string, kept: string) => `Your browser could not make the ${target}, so it is saved as ${kept}.`,
-    prefix: "recording",
-    problems: {
-      unsupported: "Your browser cannot record audio. Use an up-to-date Chrome, Edge, Firefox or Safari.",
-      denied: "You did not allow the microphone. Allow it in the site settings, next to the page address, and try again.",
-      system: "Your computer does not let the browser use the microphone. Turn it on in the system privacy settings and try again.",
-      missing: "We could not find a microphone. Connect one and try again.",
-      busy: "The microphone could not be used. Close the apps that may be using it and try again.",
-      failed: "Recording could not start. Try again.",
-    },
-  },
-} satisfies Record<Lang, unknown>;
-
 type Saved = { target: VoiceTarget; file: Blob; name: string; kept: boolean };
 type Phase =
   | { name: "idle"; problem?: MicProblem }
@@ -124,7 +45,7 @@ const supported = () =>
   typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
 
 export default function VoiceRecorder({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["voice-recorder"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const capable = useBrowserValue(supported, true);
@@ -140,13 +61,15 @@ export default function VoiceRecorder({ lang }: { lang: Lang }) {
   const kept = useRef<Blob | null>(null);
   const converting = useRef<AbortController | null>(null);
   const actions = useRef<HTMLDivElement>(null);
-  const shown = useRef(phase.name);
   const url = useObjectUrl(phase.name === "done" ? phase.saved.file : null);
+  useRefocus(phase.name, () => enabledButton(actions));
 
   useEffect(() => {
     if (!capable) return;
+    let active = true;
     async function list() {
       const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      if (!active) return;
       const choices = micChoices(devices, t.fallbackMic);
       setAllowed(devices.some((device) => device.kind === "audioinput" && device.label !== ""));
       setMics(choices);
@@ -154,7 +77,10 @@ export default function VoiceRecorder({ lang }: { lang: Lang }) {
     }
     void list();
     navigator.mediaDevices.addEventListener("devicechange", list);
-    return () => navigator.mediaDevices.removeEventListener("devicechange", list);
+    return () => {
+      active = false;
+      navigator.mediaDevices.removeEventListener("devicechange", list);
+    };
   }, [capable, t.fallbackMic, scan]);
 
   useEffect(() => {
@@ -173,13 +99,6 @@ export default function VoiceRecorder({ lang }: { lang: Lang }) {
     const timer = window.setInterval(() => setElapsed(phase.recording.elapsed()), 200);
     return () => window.clearInterval(timer);
   }, [phase]);
-
-  useEffect(() => {
-    if (shown.current === phase.name) return;
-    shown.current = phase.name;
-    if (document.activeElement !== document.body) return;
-    actions.current?.querySelector<HTMLElement>("button:enabled")?.focus();
-  }, [phase.name]);
 
   async function save(raw: File, length: number, started: Date, chosen: VoiceTarget) {
     converting.current?.abort();
@@ -339,7 +258,7 @@ export default function VoiceRecorder({ lang }: { lang: Lang }) {
               <ContinueWith files={() => [keepMedia(saved.file, saved.name)]} />
             </>
           ) : (
-            <JobProgress lang={lang} label={t.saving} value={phase.name === "saving" ? phase.progress : null} />
+            <JobProgress label={t.saving} value={phase.name === "saving" ? phase.progress : null} />
           )}
         </div>
         {saved && (

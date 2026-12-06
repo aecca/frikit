@@ -1,11 +1,12 @@
 import { DownloadIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { useMessages } from "~/i18n/context";
 import { CodecError } from "~/lib/codecs/client";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { type Encoding, encodings, formatLabel } from "~/lib/codecs/types";
@@ -20,71 +21,8 @@ type Output = { key: string; converted?: Converted };
 type Item = { id: string; file: File; preview?: string; unreadable?: boolean; output?: Output };
 type Done = Item & { output: { key: string; converted: Converted } };
 
-const texts = {
-  es: {
-    convertTo: "Convertir a",
-    quality: "Calidad",
-    working: "Convirtiendo…",
-    already: (format: string) => `Ya estaba en ${format}`,
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo convertir esta imagen.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "Peso" : "Peso total"}: ${before} → ${after}.`,
-    flattened: (count: number, total: number) =>
-      total === 1
-        ? "JPG no admite transparencia: el fondo quedó blanco."
-        : count === 1
-          ? "JPG no admite transparencia: el fondo de una imagen quedó blanco."
-          : `JPG no admite transparencia: el fondo de ${count} imágenes quedó blanco.`,
-    zipName: "imagenes-convertidas.zip",
-  },
-  pt: {
-    convertTo: "Converter para",
-    quality: "Qualidade",
-    working: "Convertendo…",
-    already: (format: string) => `Já estava em ${format}`,
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível converter esta imagem.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "Peso" : "Peso total"}: ${before} → ${after}.`,
-    flattened: (count: number, total: number) =>
-      total === 1
-        ? "JPG não aceita transparência: o fundo ficou branco."
-        : count === 1
-          ? "JPG não aceita transparência: o fundo de uma imagem ficou branco."
-          : `JPG não aceita transparência: o fundo de ${count} imagens ficou branco.`,
-    zipName: "imagens-convertidas.zip",
-  },
-  en: {
-    convertTo: "Convert to",
-    quality: "Quality",
-    working: "Converting…",
-    already: (format: string) => `Already ${format}`,
-    unreadable: "This image could not be opened.",
-    failed: "This image could not be converted.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "File size" : "Total file size"}: ${before} → ${after}.`,
-    flattened: (count: number, total: number) =>
-      total === 1
-        ? "JPG has no transparency, so the background is now white."
-        : count === 1
-          ? "JPG has no transparency, so one image now has a white background."
-          : `JPG has no transparency, so ${count} images now have a white background.`,
-    zipName: "converted-images.zip",
-  },
-};
-
 export default function ImageConvert({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["image-convert"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
@@ -92,35 +30,32 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
   const [quality, setQuality] = useState(90);
   const lossy = encodings[target].lossy;
   const key = lossy ? `${target}:${quality}` : target;
-  const latest = useRef(items);
   const previews = usePreviews();
 
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
+  const convert = useEffectEvent(async (signal: AbortSignal) => {
+    for (const item of items) {
+      if (signal.aborted) return;
+      if (item.unreadable || item.output?.key === key) continue;
+      try {
+        const converted = await convertImage(item.file, target, quality, signal);
+        if (signal.aborted) return;
+        update(item.id, { output: { key, converted }, preview: item.preview ?? previews.track(converted.blob) });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (error instanceof CodecError && error.problem === "unreadable") update(item.id, { unreadable: true });
+        else update(item.id, { output: { key } });
+      }
+    }
+  });
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      for (const item of latest.current) {
-        if (controller.signal.aborted) return;
-        if (item.unreadable || item.output?.key === key) continue;
-        try {
-          const converted = await convertImage(item.file, target, quality, controller.signal);
-          if (controller.signal.aborted) return;
-          update(item.id, { output: { key, converted }, preview: item.preview ?? previews.track(converted.blob) });
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (error instanceof CodecError && error.problem === "unreadable") update(item.id, { unreadable: true });
-          else update(item.id, { output: { key } });
-        }
-      }
-    }, 150);
+    const timer = setTimeout(() => convert(controller.signal), 150);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, target, quality, items.length]);
+  }, [key, items.length]);
 
   function update(itemId: string, patch: Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));

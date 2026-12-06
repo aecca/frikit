@@ -21,7 +21,7 @@ function vendorIndex() {
 }
 
 export function vendorUrl(path: string) {
-  return `/vendor/${path}`;
+  return `/vendor/${path.replaceAll("@", "%40")}`;
 }
 
 export async function vendorSize(paths: string[]) {

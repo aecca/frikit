@@ -1,0 +1,149 @@
+import { FileInputTrigger } from "@ui-sdk/react/file-input";
+import {
+  FileCodeIcon,
+  FileIcon,
+  FileMusicIcon,
+  FileTextIcon,
+  FileVideoCameraIcon,
+  ImageIcon,
+  SparklesIcon,
+  UploadIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { Link } from "react-router";
+import { ToolIcon } from "~/components/tool-icon";
+import { ToolList } from "~/components/tool-list";
+import { useLang, useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { type FileKind, isKind, kindsOf } from "~/lib/file-kinds";
+import { extensionOf, formatBytes } from "~/lib/files";
+import { handOff } from "~/lib/handoff";
+import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
+import { toolById, toolHref, toolsTaking } from "~/lib/registry";
+import type { ToolId, ToolInfo } from "~/lib/types";
+
+const kindIcons: Record<FileKind, LucideIcon> = {
+  pdf: FileTextIcon,
+  image: ImageIcon,
+  video: FileVideoCameraIcon,
+  audio: FileMusicIcon,
+  xml: FileCodeIcon,
+};
+
+const megabyte = 1024 * 1024;
+
+function suggestionFor(file: File, size: string, texts: Messages["home"]["suggest"]): { id: ToolId; text: string } | null {
+  if (isKind(file, "pdf")) return file.size > 2 * megabyte ? { id: "pdf-compress", text: texts.pdf(size) } : null;
+  if (isKind(file, "image")) {
+    if (["heic", "heif"].includes(extensionOf(file.name))) return { id: "heic-to-jpg", text: texts.heic };
+    return file.size > megabyte ? { id: "image-compress", text: texts.image(size) } : null;
+  }
+  if (isKind(file, "video")) return file.size > 16 * megabyte ? { id: "video-compress", text: texts.video(size) } : null;
+  if (isKind(file, "audio")) return { id: "audio-transcribe", text: texts.audio };
+  return null;
+}
+
+function sectionsFor(files: File[]) {
+  const shown = new Set<ToolId>();
+  return kindsOf(files)
+    .map((kind) => {
+      const tools = toolsTaking(kind).filter((tool) => !shown.has(tool.id));
+      for (const tool of tools) shown.add(tool.id);
+      return { kind, count: files.filter((file) => isKind(file, kind)).length, tools };
+    })
+    .filter((section) => section.tools.length > 0);
+}
+
+export function FileView({ files, onClear }: { files: File[]; onClear: () => void }) {
+  const lang = useLang();
+  const messages = useMessages();
+  const t = messages.home;
+  const locale = useNumberLocale(lang);
+  const [first] = files;
+  const size = formatBytes(
+    files.reduce((total, file) => total + file.size, 0),
+    locale,
+  );
+  const suggestion = files.length === 1 ? suggestionFor(first, size, t.suggest) : null;
+  const sections = sectionsFor(files);
+  const open = () => handOff(files);
+
+  return (
+    <div className="animate-in duration-300 fade-in-0 slide-in-from-bottom-2">
+      <div className="grid items-center gap-6 rounded-2xl border bg-card p-5 transition-shadow group-data-dragging/drop:shadow-[inset_0_0_0_2px_var(--foreground)] sm:grid-cols-[auto_minmax(0,1fr)] sm:p-6 @5xl/main:grid-cols-[auto_minmax(0,1fr)_22rem]">
+        <Thumb file={first} />
+        <div className="min-w-0">
+          <h1 className="truncate text-[1.375rem] font-semibold tracking-[-0.03em] sm:text-[1.75rem]">
+            {first.name}
+            {files.length > 1 && <span className="text-muted-foreground">{t.more(files.length - 1)}</span>}
+          </h1>
+          <p className="mt-1 text-muted-foreground tabular-nums">{size}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <FileInputTrigger className="inline-flex h-9 items-center gap-2 rounded-full border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent">
+              <UploadIcon aria-hidden className="size-4" />
+              {t.change}
+            </FileInputTrigger>
+            <button
+              type="button"
+              onClick={onClear}
+              className="inline-flex h-9 items-center gap-2 rounded-full border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent"
+            >
+              <XIcon aria-hidden className="size-4" />
+              {t.remove}
+            </button>
+          </div>
+        </div>
+        {suggestion && <Suggestion id={suggestion.id} text={suggestion.text} onOpen={open} />}
+      </div>
+      {sections.length === 0 ? (
+        <p className="mt-10 px-2 text-muted-foreground">{t.unknown}</p>
+      ) : (
+        sections.map((section) => (
+          <section key={section.kind} className="px-2 pt-8 sm:px-4">
+            <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
+              {t.forKind[section.kind][section.count === 1 ? 0 : 1]}
+              <span className="text-sm font-normal text-muted-foreground tabular-nums">{section.tools.length}</span>
+            </h2>
+            <ToolList tools={section.tools} onOpen={open} />
+          </section>
+        ))
+      )}
+    </div>
+  );
+}
+
+function Thumb({ file }: { file: File }) {
+  const showable = isKind(file, "image") && !["heic", "heif"].includes(extensionOf(file.name));
+  const url = useObjectUrl(showable ? file : null);
+  const Icon = kindsOf([file]).map((kind) => kindIcons[kind])[0] ?? FileIcon;
+  return (
+    <span className="grid h-24 w-20 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background shadow-[0_10px_24px_-12px_oklch(0_0_0/30%)] max-sm:hidden">
+      {url ? <img src={url} alt="" className="size-full object-cover" /> : <Icon aria-hidden className="size-8 text-muted-foreground" />}
+    </span>
+  );
+}
+
+function Suggestion({ id, text, onOpen }: { id: ToolId; text: string; onOpen: () => void }) {
+  const lang = useLang();
+  const messages = useMessages();
+  const tool: ToolInfo = toolById(id);
+  return (
+    <div className="glow flex flex-col items-start gap-3 self-stretch rounded-[14px] p-5 sm:col-span-full @5xl/main:col-span-1">
+      <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-foreground/65">
+        <SparklesIcon aria-hidden className="size-3.5" />
+        {messages.home.suggestion}
+      </p>
+      <p className="text-pretty">{text}</p>
+      <Link
+        to={toolHref(tool, lang)}
+        onClick={onOpen}
+        className="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-4.5 font-medium text-background transition-opacity hover:opacity-90"
+      >
+        <ToolIcon node={tool.icon} className="size-4" />
+        {messages.tools[id].name}
+      </Link>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { DownloadIcon, FileMusicIcon, PlayIcon, ScissorsIcon, SquareIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -9,6 +9,7 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
 import {
@@ -22,7 +23,9 @@ import {
   readWaveform,
   releaseMedia,
 } from "~/lib/media/client";
+import { enabledButton, useMediaJob, useRefocus } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
+import { useAudioSource } from "~/lib/media/source";
 import { limitSpan, type Span } from "~/lib/media/timeline";
 import type { MediaInfo, MediaProblem } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
@@ -44,78 +47,7 @@ import { cutMp3, frameDuration, indexMp3, type Mp3Index } from "./mp3";
 import { usePlayer } from "./player";
 import { Waveform } from "./waveform";
 
-const texts = {
-  es: {
-    reading: "Leyendo…",
-    selection: "Parte elegida",
-    start: "Inicio",
-    end: "Fin",
-    length: "Duración",
-    play: "Escuchar",
-    stop: "Detener",
-    format: "Formato",
-    ringtone: "Tono de iPhone",
-    ringtoneNote: "Los tonos de iPhone duran hasta 40 segundos.",
-    fadeIn: "Inicio suave",
-    fadeOut: "Final suave",
-    cut: "Cortar",
-    working: "Cortando…",
-    download: "Descargar",
-    again: "Cortar de nuevo",
-    suffix: "-recortado",
-    limited:
-      "Tu navegador no puede leer el audio de este archivo. Puedes cortarlo, pero sin ver la onda, sin inicio ni final suave y sin cambiarle el formato.",
-    unplayable: "Tu navegador no puede reproducir este archivo, pero puedes cortarlo.",
-  },
-  pt: {
-    reading: "Lendo…",
-    selection: "Trecho escolhido",
-    start: "Início",
-    end: "Fim",
-    length: "Duração",
-    play: "Ouvir",
-    stop: "Parar",
-    format: "Formato",
-    ringtone: "Toque de iPhone",
-    ringtoneNote: "Os toques de iPhone duram até 40 segundos.",
-    fadeIn: "Início suave",
-    fadeOut: "Final suave",
-    cut: "Cortar",
-    working: "Cortando…",
-    download: "Baixar",
-    again: "Cortar de novo",
-    suffix: "-cortado",
-    limited:
-      "Seu navegador não consegue ler o áudio deste arquivo. Você pode cortá-lo, mas sem ver a onda, sem início nem final suave e sem mudar o formato.",
-    unplayable: "Seu navegador não consegue reproduzir este arquivo, mas você pode cortá-lo.",
-  },
-  en: {
-    reading: "Reading…",
-    selection: "Selected part",
-    start: "Start",
-    end: "End",
-    length: "Length",
-    play: "Play",
-    stop: "Stop",
-    format: "Format",
-    ringtone: "iPhone ringtone",
-    ringtoneNote: "iPhone ringtones can be up to 40 seconds long.",
-    fadeIn: "Fade in",
-    fadeOut: "Fade out",
-    cut: "Trim",
-    working: "Trimming…",
-    download: "Download",
-    again: "Trim again",
-    suffix: "-trimmed",
-    limited:
-      "Your browser can't read the audio in this file. You can still trim it, but without the waveform, without fades and without changing the format.",
-    unplayable: "Your browser can't play this file, but you can still trim it.",
-  },
-};
-
-type Texts = (typeof texts)[Lang];
 type Source = { id: string; file: File };
-type Inspection = { status: "loading" } | { status: "ready"; info: MediaInfo } | { status: "problem"; problem: MediaProblem };
 type Result = { blob: Blob; name: string; duration: number };
 type Job =
   | { status: "idle" }
@@ -126,6 +58,8 @@ type Job =
 const waveformBuckets = 2000;
 const quietDelay = 300;
 const noFades: Fades = { start: false, end: false };
+const controls =
+  'input:not([type="range"]), textarea, select, button, a, [role="button"], [role="checkbox"], [role="radio"], [role="option"], [role="combobox"], [contenteditable="true"]';
 
 async function complete({ blob, name, duration }: Result, signal: AbortSignal) {
   const check = await inspectMedia(new File([blob], name), { signal });
@@ -154,28 +88,9 @@ function Header({ lang, file, meta, onFiles }: { lang: Lang; file: File; meta: R
   );
 }
 
-function useInspection(file: File) {
-  const [state, setState] = useState<Inspection>({ status: "loading" });
-  useEffect(() => {
-    const controller = new AbortController();
-    inspectMedia(file, { signal: controller.signal }).then(
-      (info) => {
-        if (!info.audio) setState({ status: "problem", problem: "no-audio" });
-        else if (!(info.duration > 0)) setState({ status: "problem", problem: "unreadable" });
-        else setState({ status: "ready", info });
-      },
-      (error: unknown) => {
-        if (!isAbortError(error)) setState({ status: "problem", problem: problemOf(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [file]);
-  return state;
-}
-
 function Opened({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const t = texts[lang];
-  const inspection = useInspection(file);
+  const t = useMessages().tools["audio-trim"].ui;
+  const inspection = useAudioSource(file);
 
   if (inspection.status === "ready") {
     const decodable = canProcessAudio() && Boolean(inspection.info.audio?.canDecode);
@@ -192,11 +107,12 @@ function Opened({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
           ? "audio-codec"
           : "browser"
         : null;
-  return <Header lang={lang} file={file} onFiles={onFiles} meta={problem ? <Problem lang={lang} problem={problem} /> : t.reading} />;
+  return <Header lang={lang} file={file} onFiles={onFiles} meta={problem ? <Problem problem={problem} /> : t.reading} />;
 }
 
-function Problem({ lang, problem }: { lang: Lang; problem: MediaProblem }) {
-  return <span className="text-destructive">{mediaProblem(lang, problem, "audio")}</span>;
+function Problem({ problem }: { problem: MediaProblem }) {
+  const messages = useMessages();
+  return <span className="text-destructive">{mediaProblem(messages.mediaProblems, problem, "audio")}</span>;
 }
 
 function useWaveform(file: File, enabled: boolean) {
@@ -206,7 +122,9 @@ function useWaveform(file: File, enabled: boolean) {
     if (!enabled) return;
     const controller = new AbortController();
     readWaveform(file, waveformBuckets, { signal: controller.signal, onPeaks: (next) => setPeaks(next) }).then(
-      setPeaks,
+      (next) => {
+        if (!controller.signal.aborted) setPeaks(next);
+      },
       (error: unknown) => {
         if (isAbortError(error) || controller.signal.aborted) return;
         setPeaks(null);
@@ -221,10 +139,12 @@ function useWaveform(file: File, enabled: boolean) {
 function useQuiet(active: boolean) {
   const [quiet, setQuiet] = useState(true);
   useEffect(() => {
-    setQuiet(true);
     if (!active) return;
     const timer = setTimeout(() => setQuiet(false), quietDelay);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setQuiet(true);
+    };
   }, [active]);
   return active && quiet;
 }
@@ -242,7 +162,7 @@ function Editor({
   canDecode: boolean;
   onFiles: (files: File[]) => void;
 }) {
-  const t = texts[lang];
+  const t = useMessages().tools["audio-trim"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const duration = info.duration;
@@ -258,47 +178,32 @@ function Editor({
   const [job, setJob] = useState<Job>({ status: "idle" });
   const root = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLSpanElement>(null);
-  const controller = useRef<AbortController | null>(null);
-  const result = useRef<Blob | null>(null);
   const mp3 = useRef<Promise<Mp3Index | null> | null>(null);
+  const media = useMediaJob();
   const maxLength = output === "ringtone" ? ringtoneLength : undefined;
   const fade = fadeLength(span);
   const take = { span, fadeIn: fades.start ? fade : 0, fadeOut: fades.end ? fade : 0 };
   const player = usePlayer(file, take, duration, playhead);
-  const toggle = useRef(player.toggle);
   const quiet = useQuiet(job.status === "working");
 
-  useEffect(() => {
-    toggle.current = player.toggle;
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== " " || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (!target || (target !== document.body && !root.current?.contains(target))) return;
+    if (target.closest(controls)) return;
+    event.preventDefault();
+    player.toggle();
   });
 
   useEffect(() => {
-    return () => {
-      controller.current?.abort();
-      releaseMedia(result.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== " " || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (!target || (target !== document.body && !root.current?.contains(target))) return;
-      const control =
-        'input:not([type="range"]), textarea, select, button, a, [role="button"], [role="checkbox"], [role="radio"], [role="option"], [role="combobox"], [contenteditable="true"]';
-      if (target.closest(control)) return;
-      event.preventDefault();
-      toggle.current();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const listener = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
   }, []);
 
   function reset() {
-    controller.current?.abort();
-    controller.current = null;
-    releaseMedia(result.current);
-    result.current = null;
+    media.cancel();
+    media.keep(null);
     setJob({ status: "idle" });
   }
 
@@ -339,10 +244,9 @@ function Editor({
   }
 
   async function cut() {
-    reset();
+    media.keep(null);
     player.stop();
-    const own = new AbortController();
-    controller.current = own;
+    const signal = media.start();
     setJob({ status: "working", progress: null });
     try {
       let plan = planFor(output, info, file.name, span, fades);
@@ -355,37 +259,35 @@ function Editor({
       if (!done && plan?.kind === "convert") {
         const trim = plan.recipe.trim ?? { start: 0, end: duration };
         const converted = await convertMedia(file, plan.recipe, {
-          signal: own.signal,
+          signal,
           onProgress: (progress) => {
-            if (controller.current === own) setJob({ status: "working", progress });
+            if (!signal.aborted) setJob({ status: "working", progress });
           },
         });
         done = { blob: converted.file, name: outputName(file.name, plan.extension, t.suffix), duration: trim.end - trim.start };
-        if (plan.copy && !(await complete(done, own.signal).catch(() => false))) {
+        if (plan.copy && !(await complete(done, signal).catch(() => false))) {
           releaseMedia(done.blob);
           throw new MediaError("audio-codec");
         }
       }
-      if (controller.current !== own) {
+      if (signal.aborted) {
         releaseMedia(done?.blob);
         return;
       }
-      controller.current = null;
       if (!done) {
         setJob({ status: "failed", problem: "failed" });
         return;
       }
-      result.current = done.blob;
+      media.keep(done.blob);
       setJob({ status: "done", result: done });
     } catch (error) {
-      if (controller.current !== own || isAbortError(error)) return;
-      controller.current = null;
+      if (signal.aborted || isAbortError(error)) return;
       setJob({ status: "failed", problem: problemOf(error) });
     }
   }
 
   if (outputs.length === 0) {
-    return <Header lang={lang} file={file} onFiles={onFiles} meta={<Problem lang={lang} problem="audio-codec" />} />;
+    return <Header lang={lang} file={file} onFiles={onFiles} meta={<Problem problem="audio-codec" />} />;
   }
 
   const options = outputs.map((value) => ({
@@ -460,54 +362,33 @@ function Editor({
           {output === "ringtone" && <p className="text-sm text-muted-foreground">{t.ringtoneNote}</p>}
         </div>
       )}
-      <Action
-        lang={lang}
-        t={t}
-        job={job}
-        quiet={quiet}
-        locale={locale}
-        onCut={cut}
-        onCancel={reset}
-        onAgain={reset}
-      />
+      <Action job={job} quiet={quiet} locale={locale} onCut={cut} onReset={reset} />
     </div>
   );
 }
 
 function Action({
-  lang,
-  t,
   job,
   quiet,
   locale,
   onCut,
-  onCancel,
-  onAgain,
+  onReset,
 }: {
-  lang: Lang;
-  t: Texts;
   job: Job;
   quiet: boolean;
   locale: string;
   onCut: () => void;
-  onCancel: () => void;
-  onAgain: () => void;
+  onReset: () => void;
 }) {
+  const messages = useMessages();
+  const t = messages.tools["audio-trim"].ui;
   const area = useRef<HTMLDivElement>(null);
-  const shown = job.status === "working" && quiet ? "starting" : job.status;
-  const last = useRef(shown);
-
-  useEffect(() => {
-    if (last.current === shown) return;
-    last.current = shown;
-    if (document.activeElement && document.activeElement !== document.body) return;
-    area.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-  }, [shown]);
+  useRefocus(job.status === "working" && quiet ? "starting" : job.status, () => enabledButton(area));
 
   return (
     <div ref={area}>
       {job.status === "working" && !quiet ? (
-        <JobProgress lang={lang} label={t.working} value={job.progress} onCancel={onCancel} />
+        <JobProgress label={t.working} value={job.progress} onCancel={onReset} />
       ) : job.status === "done" ? (
         <div aria-live="polite" className="grid justify-items-start gap-3">
           <div className="w-full">
@@ -524,7 +405,7 @@ function Action({
               </FileRow>
             </FileList>
           </div>
-          <Button variant="outline" onClick={onAgain}>
+          <Button variant="outline" onClick={onReset}>
             <ScissorsIcon />
             {t.again}
           </Button>
@@ -538,7 +419,7 @@ function Action({
           </Button>
           {job.status === "failed" && (
             <p role="alert" className="text-sm text-destructive">
-              {mediaProblem(lang, job.problem, "audio")}
+              {mediaProblem(messages.mediaProblems, job.problem, "audio")}
             </p>
           )}
         </div>

@@ -4,61 +4,21 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, moveItem } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { loadPdf, pdfBlob, problemOf } from "~/lib/pdf-edit";
-import { type PdfProblem, pdfProblems } from "~/lib/pdf-problems";
+import type { PdfProblem } from "~/lib/pdf-problems";
 import { mergePdfs } from "./logic";
 
 type Item = { id: string; file: File; bytes?: Uint8Array; pages?: number; problem?: PdfProblem };
 type ReadyItem = Item & { bytes: Uint8Array; pages: number };
 
-const texts = {
-  es: {
-    summary: (files: number, pages: number) =>
-      `${files} ${files === 1 ? "archivo" : "archivos"} · ${pages} ${pages === 1 ? "página" : "páginas"}`,
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Leyendo…",
-    up: "Subir",
-    down: "Bajar",
-    remove: "Quitar",
-    merge: "Unir y descargar",
-    needTwo: "Agrega al menos dos PDF.",
-    done: (pages: number, size: string) => `Listo: ${pages} páginas, ${size}.`,
-    filename: "pdf-unido.pdf",
-  },
-  pt: {
-    summary: (files: number, pages: number) =>
-      `${files} ${files === 1 ? "arquivo" : "arquivos"} · ${pages} ${pages === 1 ? "página" : "páginas"}`,
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Lendo…",
-    up: "Subir",
-    down: "Descer",
-    remove: "Remover",
-    merge: "Juntar e baixar",
-    needTwo: "Adicione pelo menos dois PDFs.",
-    done: (pages: number, size: string) => `Pronto: ${pages} páginas, ${size}.`,
-    filename: "pdf-juntado.pdf",
-  },
-  en: {
-    summary: (files: number, pages: number) =>
-      `${files} ${files === 1 ? "file" : "files"} · ${pages} ${pages === 1 ? "page" : "pages"}`,
-    pages: (pages: number) => (pages === 1 ? "1 page" : `${pages} pages`),
-    reading: "Reading…",
-    up: "Move up",
-    down: "Move down",
-    remove: "Remove",
-    merge: "Merge and download",
-    needTwo: "Add at least two PDFs.",
-    done: (pages: number, size: string) => `Done: ${pages} pages, ${size}.`,
-    filename: "merged.pdf",
-  },
-};
-
 export default function PdfMerge({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-merge"].ui;
   const locale = useNumberLocale(lang);
   const [items, setItems] = useState<Item[]>([]);
   const [done, setDone] = useState<{ pages: number; size: number; file: File } | null>(null);
@@ -114,7 +74,7 @@ export default function PdfMerge({ lang }: { lang: Lang }) {
             name={item.file.name}
             meta={
               item.problem ? (
-                <span className="text-destructive">{pdfProblems[lang][item.problem]}</span>
+                <span className="text-destructive">{messages.pdfProblems[item.problem]}</span>
               ) : item.pages === undefined ? (
                 t.reading
               ) : (

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import en from "~/i18n/en";
+import es from "~/i18n/es";
 import { agentTools } from "./agent";
 
-const tools = agentTools("es");
+const tools = agentTools("es", es);
 const tool = (name: string) => {
   const found = tools.find((candidate) => candidate.name === name);
   if (!found) throw new Error(`Missing ${name}`);
@@ -38,7 +40,7 @@ describe("json-formatter agent tools", () => {
       problem: "missingComma",
       message: "Línea 3, columna 3. Falta una coma antes de esto.",
     });
-    expect(agentTools("en")[1].run({ json: "{'a': 1}" }, new AbortController().signal)).toMatchObject({
+    expect(agentTools("en", en)[1].run({ json: "{'a': 1}" }, new AbortController().signal)).toMatchObject({
       message: "Line 1, column 2. JSON uses double quotes (\"), not single quotes (').",
     });
   });

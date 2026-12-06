@@ -9,10 +9,10 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { type JsonError, type JsonResult, type Spacing, spacings } from "~/lib/json";
-import { jsonProblems } from "~/lib/json-problems";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { preview, utf8Length } from "~/lib/text";
@@ -26,63 +26,6 @@ const editableSize = 1_000_000;
 function createWorker() {
   return new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 }
-
-const texts = {
-  es: {
-    label: "JSON",
-    placeholder: "Pega tu JSON aquí",
-    notJson: "Elige un archivo .json.",
-    unreadable: "No se pudo abrir ese archivo.",
-    layout: "Formato",
-    spacings: { two: "2 espacios", four: "4 espacios", tab: "Tab", none: "Minificado" },
-    sortKeys: "Ordenar claves",
-    valid: "JSON válido",
-    invalid: "JSON con errores",
-    checking: "Revisando…",
-    result: "JSON formateado",
-    download: "Descargar .json",
-    show: "Ver en el texto",
-    remove: "Quitar",
-    cut: "Aquí se ve solo el comienzo. Copia o descarga el resultado completo.",
-    names: { file: "datos", formatted: "formateado", minified: "minificado" },
-  },
-  pt: {
-    label: "JSON",
-    placeholder: "Cole seu JSON aqui",
-    notJson: "Escolha um arquivo .json.",
-    unreadable: "Não foi possível abrir esse arquivo.",
-    layout: "Formato",
-    spacings: { two: "2 espaços", four: "4 espaços", tab: "Tab", none: "Minificado" },
-    sortKeys: "Ordenar chaves",
-    valid: "JSON válido",
-    invalid: "JSON com erros",
-    checking: "Verificando…",
-    result: "JSON formatado",
-    download: "Baixar .json",
-    show: "Ver no texto",
-    remove: "Remover",
-    cut: "Aqui aparece só o começo. Copie ou baixe o resultado completo.",
-    names: { file: "dados", formatted: "formatado", minified: "minificado" },
-  },
-  en: {
-    label: "JSON",
-    placeholder: "Paste your JSON here",
-    notJson: "Choose a .json file.",
-    unreadable: "That file couldn't be opened.",
-    layout: "Format",
-    spacings: { two: "2 spaces", four: "4 spaces", tab: "Tab", none: "Minified" },
-    sortKeys: "Sort keys",
-    valid: "Valid JSON",
-    invalid: "Invalid JSON",
-    checking: "Checking…",
-    result: "Formatted JSON",
-    download: "Download .json",
-    show: "Show in the text",
-    remove: "Remove",
-    cut: "Only the beginning is shown here. Copy or download the full result.",
-    names: { file: "data", formatted: "formatted", minified: "minified" },
-  },
-};
 
 function Excerpt({ text, error }: { text: string; error: JsonError }) {
   const lines = errorExcerpt(text, error);
@@ -111,8 +54,8 @@ function Excerpt({ text, error }: { text: string; error: JsonError }) {
 }
 
 export default function JsonFormatter({ lang }: { lang: Lang }) {
-  const t = texts[lang];
-  const m = jsonProblems[lang];
+  const { tools, jsonProblems: m } = useMessages();
+  const t = tools["json-formatter"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -172,7 +115,7 @@ export default function JsonFormatter({ lang }: { lang: Lang }) {
           <Checkbox checked={sortKeys} onCheckedChange={(checked) => setSortKeys(checked === true)} />
           {t.sortKeys}
         </Label>
-        <OpenFile lang={lang} accept={accept} onFile={open} onReject={() => setFileProblem("notJson")} className="ml-auto" />
+        <OpenFile accept={accept} onFile={open} onReject={() => setFileProblem("notJson")} className="ml-auto" />
       </div>
       {fileProblem && (
         <p role="alert" className="text-sm text-destructive">
@@ -236,7 +179,7 @@ export default function JsonFormatter({ lang }: { lang: Lang }) {
             </p>
             {result.valid ? (
               <div className="flex gap-2">
-                <CopyButton lang={lang} value={current ? result.text : ""} />
+                <CopyButton value={current ? result.text : ""} />
                 <Button
                   variant="outline"
                   disabled={!current}

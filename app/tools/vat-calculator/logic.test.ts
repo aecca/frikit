@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { langs } from "~/lib/paths";
 import {
   calculateVat,
   countries,
   countryFromLanguages,
-  countryNames,
   rateOnSubtotal,
   readAmount,
   readRate,
@@ -39,12 +37,6 @@ describe("standard rates", () => {
 
   it("charges only Bolivia's IVA inside the price", () => {
     expect(countries.filter((country) => vat[country].inPrice)).toEqual(["bo"]);
-  });
-
-  it("names every country in every language", () => {
-    for (const lang of langs) {
-      for (const country of countries) expect(countryNames[lang][country]).toBeTruthy();
-    }
   });
 });
 

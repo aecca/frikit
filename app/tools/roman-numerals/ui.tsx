@@ -1,45 +1,10 @@
 import { useId, useState } from "react";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { useMessages } from "~/i18n/context";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { type Part, type Problem, readRoman } from "./logic";
-
-const texts: Record<
-  Lang,
-  { label: string; problems: Record<Problem, string>; fix: (written: string, roman: string) => string }
-> = {
-  es: {
-    label: "Número o número romano",
-    problems: {
-      range: "Los números romanos van del 1 al 3999.",
-      decimals: "Los números romanos no tienen decimales.",
-      letters: "Los números romanos solo usan I, V, X, L, C, D y M.",
-      invalid: "No es un número romano válido.",
-    },
-    fix: (written, roman) => `${written} se escribe ${roman}.`,
-  },
-  pt: {
-    label: "Número ou número romano",
-    problems: {
-      range: "Os números romanos vão de 1 a 3999.",
-      decimals: "Os números romanos não têm casas decimais.",
-      letters: "Os números romanos só usam I, V, X, L, C, D e M.",
-      invalid: "Não é um número romano válido.",
-    },
-    fix: (written, roman) => `${written} se escreve ${roman}.`,
-  },
-  en: {
-    label: "Number or Roman numeral",
-    problems: {
-      range: "Roman numerals go from 1 to 3999.",
-      decimals: "Roman numerals have no decimals.",
-      letters: "Roman numerals only use I, V, X, L, C, D and M.",
-      invalid: "That's not a valid Roman numeral.",
-    },
-    fix: (written, roman) => `${written} is written ${roman}.`,
-  },
-};
+import { type Part, readRoman } from "./logic";
 
 function breakdown(roman: string, parts: Part[]) {
   if (parts.length < 2) return null;
@@ -47,7 +12,7 @@ function breakdown(roman: string, parts: Part[]) {
 }
 
 export default function RomanNumerals({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["roman-numerals"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [text, setText] = useState("1994");

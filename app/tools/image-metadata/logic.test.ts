@@ -12,18 +12,21 @@ const frame = segment(0xc0, [8, 0, 2, 0, 2, 1, 1, 0x11, 0]);
 describe("placeText", () => {
   const lima = { latitude: -12.0464, longitude: -77.0428 };
   const madrid = { latitude: 40.4168, longitude: 3.7038 };
+  const spanish = { north: "N", south: "S", east: "E", west: "O" };
+  const portuguese = { north: "N", south: "S", east: "L", west: "O" };
+  const english = { north: "N", south: "S", east: "E", west: "W" };
 
-  it("writes the coordinates with the letters each language uses", () => {
-    expect(placeText(lima, "es", "es-419")).toBe("12.0464° S, 77.0428° O");
-    expect(placeText(lima, "pt", "pt-BR")).toBe("12,0464° S, 77,0428° O");
-    expect(placeText(lima, "en", "en-US")).toBe("12.0464° S, 77.0428° W");
-    expect(placeText(madrid, "es", "es-419")).toBe("40.4168° N, 3.7038° E");
-    expect(placeText(madrid, "pt", "pt-BR")).toBe("40,4168° N, 3,7038° L");
-    expect(placeText(madrid, "en", "en-US")).toBe("40.4168° N, 3.7038° E");
+  it("writes the coordinates with the given letters", () => {
+    expect(placeText(lima, spanish, "es-419")).toBe("12.0464° S, 77.0428° O");
+    expect(placeText(lima, portuguese, "pt-BR")).toBe("12,0464° S, 77,0428° O");
+    expect(placeText(lima, english, "en-US")).toBe("12.0464° S, 77.0428° W");
+    expect(placeText(madrid, spanish, "es-419")).toBe("40.4168° N, 3.7038° E");
+    expect(placeText(madrid, portuguese, "pt-BR")).toBe("40,4168° N, 3,7038° L");
+    expect(placeText(madrid, english, "en-US")).toBe("40.4168° N, 3.7038° E");
   });
 
   it("rounds to four decimals, about ten meters", () => {
-    expect(placeText({ latitude: -12.046219444, longitude: -77.028666667 }, "en", "en-US")).toBe("12.0462° S, 77.0287° W");
+    expect(placeText({ latitude: -12.046219444, longitude: -77.028666667 }, english, "en-US")).toBe("12.0462° S, 77.0287° W");
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Config } from "@react-router/dev/config";
-import { tools } from "./app/lib/catalog.server.ts";
+import { tools } from "./app/lib/registry.ts";
 import { creditsPath, homePath, langs, localPath, toolPath } from "./app/lib/paths.ts";
 
 export default {

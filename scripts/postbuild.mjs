@@ -3,6 +3,7 @@ import { cp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homePath, langs, localPath } from "../app/lib/paths.ts";
+import { vendorUrl } from "../app/lib/vendor.ts";
 
 const root = fileURLToPath(new URL("../build/client/", import.meta.url));
 const pdfjs = fileURLToPath(new URL("../node_modules/pdfjs-dist/", import.meta.url));
@@ -44,7 +45,7 @@ function pageLinks(html) {
   };
 }
 
-const files = (await walk(root)).filter((file) => !["/sw.js", "/sitemap.xml"].includes(urlOf(file)));
+const files = (await walk(root)).filter((file) => !["/sw.js", "/sitemap.xml", "/404.html"].includes(urlOf(file)));
 
 const entries = [];
 for (const file of files.filter((file) => file.endsWith("index.html"))) {
@@ -88,7 +89,7 @@ const shell = new Set([
 const shareTargets = Object.fromEntries(langs.map((lang) => [localPath(lang, "_share"), homePath(lang)]));
 const vendorIndex = JSON.parse(await readFile(join(root, "vendor", "index.json"), "utf8").catch(() => '{"files":{}}'));
 const vendorFiles = Object.entries(vendorIndex.files).flatMap(([path, { parts }]) =>
-  parts === 1 ? [`/vendor/${path}`] : Array.from({ length: parts }, (_, part) => `/vendor/${path}.${part}`),
+  parts === 1 ? [vendorUrl(path)] : Array.from({ length: parts }, (_, part) => `${vendorUrl(path)}.${part}`),
 );
 
 const fileLimit = 25 * 1024 * 1024;
@@ -230,6 +231,7 @@ async function cacheFirst(request) {
 }
 `;
 await writeFile(join(root, "sw.js"), serviceWorker);
+await cp(join(root, "__spa-fallback.html"), join(root, "404.html"));
 
 const precachedKb = Math.round(precachedBytes.reduce((sum, size) => sum + size, 0) / 1024);
 console.log(`sitemap.xml: ${entries.length} pages · sw.js ${version}: ${precache.length} files (${precachedKb} KB) kept offline up front`);

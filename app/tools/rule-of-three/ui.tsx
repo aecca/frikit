@@ -1,39 +1,10 @@
 import { useState } from "react";
 import { NumberField } from "~/components/number-field";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { type Mode, resultDigits, ruleOfThree, showNumber, working } from "./logic";
-
-const texts = {
-  es: {
-    mode: "Tipo de proporción",
-    direct: "Directa",
-    inverse: "Inversa",
-    hints: { direct: "Si uno sube, el otro también.", inverse: "Si uno sube, el otro baja." },
-    a: "Valor conocido",
-    b: "Valor que le corresponde",
-    c: "Valor nuevo",
-  },
-  pt: {
-    mode: "Tipo de proporção",
-    direct: "Direta",
-    inverse: "Inversa",
-    hints: { direct: "Se um sobe, o outro também sobe.", inverse: "Se um sobe, o outro desce." },
-    a: "Valor conhecido",
-    b: "Valor correspondente",
-    c: "Valor novo",
-  },
-  en: {
-    mode: "Kind of proportion",
-    direct: "Direct",
-    inverse: "Inverse",
-    hints: { direct: "If one goes up, so does the other.", inverse: "If one goes up, the other goes down." },
-    a: "Known value",
-    b: "Matching value",
-    c: "New value",
-  },
-};
 
 function Arrow() {
   return (
@@ -44,7 +15,7 @@ function Arrow() {
 }
 
 export default function RuleOfThree({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["rule-of-three"].ui;
   const locale = useNumberLocale(lang);
   const [mode, setMode] = useState<Mode>("direct");
   const [values, setValues] = useState({ a: "3", b: "12", c: "5" });

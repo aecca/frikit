@@ -1,27 +1,25 @@
 import { baseName, extensionOf } from "~/lib/files";
 import { fitWithin } from "~/lib/image";
-import type { Lang } from "~/lib/paths";
 
 export type Scale = 2 | 4;
 export type Provider = "webgpu" | "wasm";
 export type Tile = { x: number; y: number; width: number; height: number };
 export type Plan = { scale: Scale; input: { width: number; height: number }; output: { width: number; height: number }; reduced: boolean };
 
-export const scales: Scale[] = [2, 4];
+const scales: Scale[] = [2, 4];
 export const largestOutput = 4096;
-export const tileSide = 192;
+const tileSide = 192;
 export const overlap = 24;
 
 const unit = 8;
 const runtime = "onnxruntime-web@1.31.1";
-const suffixes: Record<Lang, string> = { es: "ampliada", pt: "ampliada", en: "upscaled" };
 
 export const runtimeFiles: Record<Provider, { glue: string; binary: string }> = {
   webgpu: { glue: `${runtime}/ort-wasm-simd-threaded.asyncify.mjs`, binary: `${runtime}/ort-wasm-simd-threaded.asyncify.wasm` },
   wasm: { glue: `${runtime}/ort-wasm-simd-threaded.mjs`, binary: `${runtime}/ort-wasm-simd-threaded.wasm` },
 };
 
-export const modelFiles: Record<Scale, string> = {
+const modelFiles: Record<Scale, string> = {
   2: "swin2sr-lightweight-x2-64@92a21ac/model.onnx",
   4: "swin2sr-compressed-sr-x4-48@7d3f224/model.onnx",
 };
@@ -136,7 +134,7 @@ export function outputType(type: string) {
   return type === "image/png" ? "image/png" : "image/jpeg";
 }
 
-export function outputName(name: string, type: string, lang: Lang) {
+export function outputName(name: string, type: string, suffix: string) {
   const extension = outputType(type) === "image/png" ? "png" : extensionOf(name) === "jpeg" ? "jpeg" : "jpg";
-  return `${baseName(name)}-${suffixes[lang]}.${extension}`;
+  return `${baseName(name)}-${suffix}.${extension}`;
 }

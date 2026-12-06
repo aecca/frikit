@@ -160,9 +160,9 @@ describe("output", () => {
   });
 
   it("adds a suffix to the original name", () => {
-    expect(outputName("logo.png", "image/png", "es")).toBe("logo-ampliada.png");
-    expect(outputName("foto.jpeg", "image/jpeg", "pt")).toBe("foto-ampliada.jpeg");
-    expect(outputName("IMG_1.HEIC", "image/heic", "en")).toBe("IMG_1-upscaled.jpg");
-    expect(outputName("captura.webp", "image/webp", "es")).toBe("captura-ampliada.jpg");
+    expect(outputName("logo.png", "image/png", "ampliada")).toBe("logo-ampliada.png");
+    expect(outputName("foto.jpeg", "image/jpeg", "ampliada")).toBe("foto-ampliada.jpeg");
+    expect(outputName("IMG_1.HEIC", "image/heic", "upscaled")).toBe("IMG_1-upscaled.jpg");
+    expect(outputName("captura.webp", "image/webp", "ampliada")).toBe("captura-ampliada.jpg");
   });
 });

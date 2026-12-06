@@ -6,6 +6,8 @@ import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
+import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { isKind } from "~/lib/file-kinds";
@@ -22,88 +24,51 @@ type Icons = { id: string; ico: Uint8Array<ArrayBuffer>; pngs: Record<number, Ui
 type Apple = { key: string; id: string; png: Uint8Array<ArrayBuffer> };
 type Output = { name: string; data: Uint8Array<ArrayBuffer>; type: string; meta: string; icon: "image" | "code" };
 
-const texts = {
-  es: {
-    hint: "PNG, JPG, WebP o SVG. Mejor si es cuadrada y de 512 px o más.",
-    notImage: "Ese archivo no es una imagen. Usa un PNG, JPG, WebP o SVG.",
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudieron crear los íconos. Vuelve a intentarlo.",
-    working: "Creando los íconos…",
-    vector: "Vectorial",
-    small: (size: string) => `Tu imagen mide ${size} px. Con 512 px o más, los íconos grandes se verán más nítidos.`,
-    notSquare: "Tu imagen no es cuadrada: la centramos sobre un fondo transparente.",
-    preview: "Así se verá, a tamaño real",
-    iphone: "iPhone",
-    apple: "Ícono para iPhone y iPad",
-    background: "Fondo",
-    padding: "Margen",
-    download: "Descargar todo",
-    downloadOne: "Descargar",
-    uses: {
-      ico: "Pestañas del navegador",
-      svg: "Navegadores modernos",
-      apple: "iPhone y iPad",
-      app: "Android y apps instaladas",
-      manifest: "Lista de íconos para Android",
-    },
-    icoSizes: "16, 32 y 48 px",
-    paste: "Pega estas líneas en el <head> de tu sitio y sube los archivos a la raíz:",
-  },
-  pt: {
-    hint: "PNG, JPG, WebP ou SVG. De preferência quadrada e com 512 px ou mais.",
-    notImage: "Esse arquivo não é uma imagem. Use um PNG, JPG, WebP ou SVG.",
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível criar os ícones. Tente de novo.",
-    working: "Criando os ícones…",
-    vector: "Vetorial",
-    small: (size: string) => `Sua imagem tem ${size} px. Com 512 px ou mais, os ícones grandes ficam mais nítidos.`,
-    notSquare: "Sua imagem não é quadrada: ela foi centralizada sobre um fundo transparente.",
-    preview: "Assim vai ficar, em tamanho real",
-    iphone: "iPhone",
-    apple: "Ícone para iPhone e iPad",
-    background: "Fundo",
-    padding: "Margem",
-    download: "Baixar tudo",
-    downloadOne: "Baixar",
-    uses: {
-      ico: "Abas do navegador",
-      svg: "Navegadores modernos",
-      apple: "iPhone e iPad",
-      app: "Android e apps instalados",
-      manifest: "Lista de ícones para Android",
-    },
-    icoSizes: "16, 32 e 48 px",
-    paste: "Cole estas linhas no <head> do seu site e envie os arquivos para a raiz:",
-  },
-  en: {
-    hint: "PNG, JPG, WebP or SVG. Best if it's square and 512 px or larger.",
-    notImage: "That file is not an image. Use a PNG, JPG, WebP or SVG.",
-    unreadable: "This image couldn't be opened.",
-    failed: "The icons couldn't be made. Try again.",
-    working: "Making the icons…",
-    vector: "Vector",
-    small: (size: string) => `Your image is ${size} px. At 512 px or larger, the big icons will look sharper.`,
-    notSquare: "Your image isn't square, so it's centered on a transparent background.",
-    preview: "How it will look, at real size",
-    iphone: "iPhone",
-    apple: "Icon for iPhone and iPad",
-    background: "Background",
-    padding: "Padding",
-    download: "Download all",
-    downloadOne: "Download",
-    uses: {
-      ico: "Browser tabs",
-      svg: "Modern browsers",
-      apple: "iPhone and iPad",
-      app: "Android and installed apps",
-      manifest: "Icon list for Android",
-    },
-    icoSizes: "16, 32 and 48 px",
-    paste: "Paste these lines into your site's <head> and put the files at its root:",
-  },
-};
+type Texts = Messages["tools"]["favicon-generator"]["ui"];
 
 const encoder = new TextEncoder();
+
+function appleKeyOf(id: string, padding: number, background: string) {
+  return `${id}:${padding}:${background}`;
+}
+
+function outputsOf(t: Texts, svg: string | undefined, icons: Icons, apple: Apple): Output[] {
+  return [
+    { name: "favicon.ico", data: icons.ico, type: "image/x-icon", meta: `${t.uses.ico} · ${t.icoSizes}`, icon: "image" },
+    ...(svg
+      ? [
+          {
+            name: "icon.svg",
+            data: encoder.encode(svg),
+            type: "image/svg+xml",
+            meta: `${t.uses.svg} · ${t.vector}`,
+            icon: "code" as const,
+          },
+        ]
+      : []),
+    {
+      name: "apple-touch-icon.png",
+      data: apple.png,
+      type: "image/png",
+      meta: `${t.uses.apple} · ${appleSize} px`,
+      icon: "image",
+    },
+    ...appSizes.map((size) => ({
+      name: `icon-${size}.png`,
+      data: icons.pngs[size],
+      type: "image/png",
+      meta: `${t.uses.app} · ${size} px`,
+      icon: "image" as const,
+    })),
+    {
+      name: "manifest.webmanifest",
+      data: encoder.encode(manifest),
+      type: "application/manifest+json",
+      meta: t.uses.manifest,
+      icon: "code",
+    },
+  ];
+}
 
 function lazyMaker() {
   let maker: Maker | undefined;
@@ -155,7 +120,7 @@ function Preview({ src, size, label }: { src?: string; size: number; label: stri
 }
 
 export default function FaviconGenerator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["favicon-generator"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [maker] = useState(lazyMaker);
@@ -167,32 +132,30 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
   const [padding, setPadding] = useState(10);
   const latest = useRef<string>(undefined);
   const previews = usePreviews();
-  const ready = loaded?.size && !loaded.problem ? loaded : undefined;
-  const appleKey = ready ? `${ready.id}:${padding}:${background}` : undefined;
+  const readyId = loaded?.size && !loaded.problem ? loaded.id : undefined;
+  const appleKey = readyId ? appleKeyOf(readyId, padding, background) : undefined;
 
   useEffect(() => () => maker.close(), [maker]);
 
   useEffect(() => {
-    if (!ready || !appleKey) return;
+    if (!readyId) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       maker
         .get()
         .render(appleSize, padding / 100, background)
-        .then(
-          (png) => {
-            if (!cancelled) setApple({ key: appleKey, id: ready.id, png });
-          },
-          () => {
-            if (!cancelled) fail(ready.id, "failed");
-          },
-        );
+        .then((png) => {
+          if (!cancelled) setApple({ key: appleKeyOf(readyId, padding, background), id: readyId, png });
+        })
+        .catch(() => {
+          if (!cancelled) setLoaded((current) => (current?.id === readyId ? { ...current, problem: "failed" } : current));
+        });
     }, 120);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [appleKey]);
+  }, [maker, readyId, padding, background]);
 
   function fail(itemId: string, problem: MakeProblem) {
     setLoaded((current) => (current?.id === itemId ? { ...current, problem } : current));
@@ -238,50 +201,7 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
   const url192 = usePngUrl(loaded && !loaded.preview ? current?.pngs[192] : undefined);
   const source = loaded?.problem ? undefined : (loaded?.preview ?? url192);
 
-  const outputs: Output[] =
-    loaded && current && freshApple
-      ? [
-          {
-            name: "favicon.ico",
-            data: current.ico,
-            type: "image/x-icon",
-            meta: `${t.uses.ico} · ${t.icoSizes}`,
-            icon: "image",
-          },
-          ...(loaded.svg
-            ? [
-                {
-                  name: "icon.svg",
-                  data: encoder.encode(loaded.svg),
-                  type: "image/svg+xml",
-                  meta: `${t.uses.svg} · ${t.vector}`,
-                  icon: "code" as const,
-                },
-              ]
-            : []),
-          {
-            name: "apple-touch-icon.png",
-            data: freshApple.png,
-            type: "image/png",
-            meta: `${t.uses.apple} · ${appleSize} px`,
-            icon: "image",
-          },
-          ...appSizes.map((size) => ({
-            name: `icon-${size}.png`,
-            data: current.pngs[size],
-            type: "image/png",
-            meta: `${t.uses.app} · ${size} px`,
-            icon: "image" as const,
-          })),
-          {
-            name: "manifest.webmanifest",
-            data: encoder.encode(manifest),
-            type: "application/manifest+json",
-            meta: t.uses.manifest,
-            icon: "code",
-          },
-        ]
-      : [];
+  const outputs = loaded && current && freshApple ? outputsOf(t, loaded.svg, current, freshApple) : [];
 
   const wrongNote = wrong && (
     <p role="alert" className="text-sm text-destructive">
@@ -417,7 +337,7 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
               {linkTags(Boolean(loaded.svg))}
             </pre>
             <div>
-              <CopyButton lang={lang} value={linkTags(Boolean(loaded.svg))} />
+              <CopyButton value={linkTags(Boolean(loaded.svg))} />
             </div>
           </div>
         </>

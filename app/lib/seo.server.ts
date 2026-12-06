@@ -1,5 +1,5 @@
 import type { MetaDescriptor } from "react-router";
-import { ui } from "./i18n";
+import { allMessages } from "~/i18n/all.server";
 import { langs, type Lang, type Localized } from "./paths";
 
 export const siteUrl = "https://frikit.app";
@@ -33,7 +33,7 @@ export function pageMeta({
     { property: "og:image", content: `${siteUrl}/og/${lang}.png` },
     { property: "og:image:width", content: "1200" },
     { property: "og:image:height", content: "630" },
-    { property: "og:image:alt", content: `frikit: ${ui[lang].homeTitle.toLowerCase()}` },
+    { property: "og:image:alt", content: `frikit: ${allMessages[lang].app.homeTitle.toLowerCase()}` },
     { name: "twitter:card", content: "summary_large_image" },
   ];
 }

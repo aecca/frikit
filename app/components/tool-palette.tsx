@@ -10,56 +10,45 @@ import {
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { SearchIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
-import { ui } from "~/lib/i18n";
-import type { Lang } from "~/lib/paths";
-import { matchesAll, queryWords } from "~/lib/search";
-import { loadToolEntries, searchText, type ToolEntry } from "~/lib/tool-entries";
-import { categories } from "~/lib/types";
+import { useLang, useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { groups, toolHref, toolById } from "~/lib/registry";
+import { matchesAll, normalize, queryWords } from "~/lib/search";
+import type { ToolId } from "~/lib/types";
 
-export default function ToolPalette({
-  lang,
-  open,
-  onOpenChange,
-}: {
-  lang: Lang;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const t = ui[lang];
+const indexes = new WeakMap<Messages, Map<ToolId, string>>();
+
+function searchIndex(messages: Messages) {
+  let index = indexes.get(messages);
+  if (!index) {
+    index = new Map(
+      groups.flatMap((group) =>
+        group.tools.map((tool) => {
+          const texts = messages.tools[tool.id];
+          return [tool.id, normalize([texts.name, texts.description, ...texts.keywords].join(" "))] as const;
+        }),
+      ),
+    );
+    indexes.set(messages, index);
+  }
+  return index;
+}
+
+export default function ToolPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const lang = useLang();
+  const messages = useMessages();
+  const t = messages.app;
   const navigate = useNavigate();
-  const [entries, setEntries] = useState<ToolEntry[]>();
-  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
-    if (!open || entries) return;
-    let active = true;
-    setFailed(false);
-    loadToolEntries().then(
-      (loaded) => {
-        if (active) setEntries(loaded);
-      },
-      () => {
-        if (active) setFailed(true);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [open, entries]);
-
   const words = queryWords(query);
-  const groups = categories
-    .map((category) => ({
-      category,
-      entries: (entries ?? []).filter(
-        (entry) => entry.category === category && matchesAll(searchText(entry, lang), words),
-      ),
-    }))
-    .filter((group) => group.entries.length > 0);
+  const index = searchIndex(messages);
+  const matches = groups
+    .map((group) => ({ ...group, tools: group.tools.filter((tool) => matchesAll(index.get(tool.id) ?? "", words)) }))
+    .filter((group) => group.tools.length > 0);
 
   return (
     <Dialog
@@ -79,10 +68,8 @@ export default function ToolPalette({
           onQueryChange={setQuery}
           pendingAnnouncement={t.working}
           onAction={(value) => {
-            const entry = entries?.find((candidate) => candidate.id === value);
-            if (!entry) return;
             onOpenChange(false);
-            navigate(entry.path[lang]);
+            navigate(toolHref(toolById(value as ToolId), lang));
           }}
           className="flex min-h-0 flex-col"
         >
@@ -94,33 +81,32 @@ export default function ToolPalette({
               className="h-13 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
           </div>
-          {(entries || failed) && (
-            <CommandEmpty className="text-center text-sm text-pretty text-muted-foreground data-empty:px-4 data-empty:py-10">
-              {failed ? t.toolFailed : t.noResults}
-            </CommandEmpty>
-          )}
+          <CommandEmpty className="text-center text-sm text-pretty text-muted-foreground data-empty:px-4 data-empty:py-10">
+            {t.noResults}
+          </CommandEmpty>
           <CommandList className="min-h-0 overflow-y-auto overscroll-contain p-2 empty:hidden">
-            {groups.map((group) => (
+            {matches.map((group) => (
               <CommandGroup key={group.category} className="pb-1">
                 <CommandGroupLabel className="px-2 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground">
                   {t.categories[group.category]}
                 </CommandGroupLabel>
-                {group.entries.map((entry) => (
-                  <CommandItem
-                    key={entry.id}
-                    value={entry.id}
-                    label={entry.name[lang]}
-                    className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-[15px] data-highlighted:bg-accent"
-                  >
-                    <CommandItemIcon className="flex shrink-0">
-                      <ToolIcon node={entry.icon} className="size-[18px] text-muted-foreground" />
-                    </CommandItemIcon>
-                    <span className="shrink-0">{entry.name[lang]}</span>
-                    <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">
-                      {entry.description[lang]}
-                    </span>
-                  </CommandItem>
-                ))}
+                {group.tools.map((tool) => {
+                  const texts = messages.tools[tool.id];
+                  return (
+                    <CommandItem
+                      key={tool.id}
+                      value={tool.id}
+                      label={texts.name}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-[15px] data-highlighted:bg-accent"
+                    >
+                      <CommandItemIcon className="flex shrink-0">
+                        <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
+                      </CommandItemIcon>
+                      <span className="shrink-0">{texts.name}</span>
+                      <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">{texts.description}</span>
+                    </CommandItem>
+                  );
+                })}
               </CommandGroup>
             ))}
           </CommandList>

@@ -5,6 +5,7 @@ import { encoderFrameRate, motionRate, sourceBitrates } from "~/lib/media/video-
 
 export type Preset = "small" | "balanced" | "high";
 export type Resolution = "original" | number;
+export type Left = { value: number; unit: "s" | "min" };
 
 export const presetIds: readonly Preset[] = ["small", "balanced", "high"];
 
@@ -87,7 +88,7 @@ export function secondsLeft(elapsed: number, progress: number | null) {
   return (elapsed * (1 - progress)) / progress;
 }
 
-export function roundedLeft(seconds: number): { value: number; unit: "s" | "min" } {
+export function roundedLeft(seconds: number): Left {
   if (seconds < 55) return { value: Math.max(5, Math.ceil(seconds / 5) * 5), unit: "s" };
   return { value: Math.max(1, Math.round(seconds / 60)), unit: "min" };
 }

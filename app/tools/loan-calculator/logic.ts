@@ -8,6 +8,8 @@ export type Field = "amount" | "rate" | "months" | "fees";
 
 export type LoanInput = { amount: number; rate: number; kind: RateKind; months: number; fees: number };
 
+export type CsvHeaders = Record<"month" | "payment" | "interest" | "principal" | "fees" | "balance" | "total", string>;
+
 export type Row = { month: number; payment: number; interest: number; principal: number; fees: number; balance: number };
 
 export type Loan = {
@@ -80,38 +82,7 @@ export function calculateLoan({ amount, rate, kind, months, fees }: LoanInput): 
   };
 }
 
-export const csvHeaders: Record<Lang, { month: string; payment: string; interest: string; principal: string; fees: string; balance: string; total: string }> = {
-  es: {
-    month: "Mes",
-    payment: "Cuota",
-    interest: "Interés",
-    principal: "Capital",
-    fees: "Seguros y comisiones",
-    balance: "Saldo",
-    total: "Total",
-  },
-  pt: {
-    month: "Mês",
-    payment: "Parcela",
-    interest: "Juros",
-    principal: "Amortização",
-    fees: "Seguros e tarifas",
-    balance: "Saldo devedor",
-    total: "Total",
-  },
-  en: {
-    month: "Month",
-    payment: "Payment",
-    interest: "Interest",
-    principal: "Principal",
-    fees: "Insurance and fees",
-    balance: "Balance",
-    total: "Total",
-  },
-};
-
-export function scheduleCsv(loan: Loan, lang: Lang, decimal: string) {
-  const names = csvHeaders[lang];
+export function scheduleCsv(loan: Loan, names: CsvHeaders, decimal: string) {
   const separator = decimal === "," ? ";" : ",";
   const withFees = loan.fees > 0;
   const amount = (cents: number) => (cents / 100).toFixed(2).replace(".", decimal);
@@ -130,12 +101,6 @@ export function scheduleCsv(loan: Loan, lang: Lang, decimal: string) {
     row(names.total, sum("payment"), sum("interest"), sum("principal"), sum("fees"), ""),
   ].join("\r\n")}\r\n`;
 }
-
-export const csvNames: Record<Lang, string> = {
-  es: "tabla-de-pagos.csv",
-  pt: "tabela-de-pagamentos.csv",
-  en: "payment-schedule.csv",
-};
 
 const regionKinds: Record<string, RateKind> = {
   AR: "nominal",

@@ -51,7 +51,7 @@ export function pagesIn(ranges: PageRange[]) {
   return ranges.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, index) => from + index));
 }
 
-export function rangeText(ranges: PageRange[]) {
+function rangeText(ranges: PageRange[]) {
   return ranges.map(({ from, to }) => (from === to ? `${from}` : `${from}-${to}`)).join(", ");
 }
 

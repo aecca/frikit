@@ -14,67 +14,15 @@ import {
 import { Button } from "~/components/ui/button";
 import { Progress, ProgressLabel } from "~/components/ui/progress";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, zipFiles } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { pdfProblems } from "~/lib/pdf-problems";
 import { imageName, type PageFormat, pageImage, type PageQuality, zipName } from "./logic";
 
-const texts = {
-  es: {
-    pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-    reading: "Leyendo…",
-    list: "Páginas",
-    page: (number: number) => `página ${number}`,
-    format: "Formato",
-    quality: "Calidad",
-    normal: "Normal",
-    high: "Alta",
-    download: "Descargar",
-    downloadAll: "Descargar todas",
-    downloadOne: "Descargar imagen",
-    progress: (page: number, total: number) => `Página ${page} de ${total}`,
-    done: (count: number, size: string) =>
-      count === 1 ? `Listo: 1 imagen, ${size}.` : `Listo: ${count} imágenes, ${size}.`,
-    failed: "No se pudo convertir. Vuelve a intentarlo.",
-  },
-  pt: {
-    pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-    reading: "Lendo…",
-    list: "Páginas",
-    page: (number: number) => `página ${number}`,
-    format: "Formato",
-    quality: "Qualidade",
-    normal: "Normal",
-    high: "Alta",
-    download: "Baixar",
-    downloadAll: "Baixar todas",
-    downloadOne: "Baixar imagem",
-    progress: (page: number, total: number) => `Página ${page} de ${total}`,
-    done: (count: number, size: string) =>
-      count === 1 ? `Pronto: 1 imagem, ${size}.` : `Pronto: ${count} imagens, ${size}.`,
-    failed: "Não foi possível converter. Tente de novo.",
-  },
-  en: {
-    pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
-    reading: "Reading…",
-    list: "Pages",
-    page: (number: number) => `page ${number}`,
-    format: "Format",
-    quality: "Quality",
-    normal: "Normal",
-    high: "High",
-    download: "Download",
-    downloadAll: "Download all",
-    downloadOne: "Download image",
-    progress: (page: number, total: number) => `Page ${page} of ${total}`,
-    done: (count: number, size: string) => (count === 1 ? `Done: 1 image, ${size}.` : `Done: ${count} images, ${size}.`),
-    failed: "The conversion failed. Try again.",
-  },
-};
-
-type Texts = (typeof texts)[Lang];
+type Texts = Messages["tools"]["pdf-to-images"]["ui"];
 type Source = { id: string; file: File };
 type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
 
@@ -91,7 +39,8 @@ export default function PdfToImages({ lang }: { lang: Lang }) {
 }
 
 function Editor({ lang, file, onFiles }: EditorProps) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-to-images"].ui;
   const state = usePdfPages(file);
 
   if (state.status === "ready") return <Converter lang={lang} file={file} onFiles={onFiles} pages={state.pages} />;
@@ -101,14 +50,14 @@ function Editor({ lang, file, onFiles }: EditorProps) {
       file={file}
       onFiles={onFiles}
       meta={
-        state.status === "loading" ? t.reading : <span className="text-destructive">{pdfProblems[lang][state.problem]}</span>
+        state.status === "loading" ? t.reading : <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
       }
     />
   );
 }
 
 function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPages }) {
-  const t = texts[lang];
+  const t = useMessages().tools["pdf-to-images"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [format, setFormat] = useState<PageFormat>("jpeg");
@@ -240,7 +189,7 @@ function Converter({ lang, file, onFiles, pages }: EditorProps & { pages: PdfPag
       {done && <ContinueWith files={() => done.files} />}
       <PageGrid aria-label={t.list}>
         {pages.sizes.map((_, index) => (
-          <ImageCell key={index} t={t} pages={pages} index={index} onDownload={downloadPage} />
+          <ImageCell key={`page-${index + 1}`} t={t} pages={pages} index={index} onDownload={downloadPage} />
         ))}
       </PageGrid>
     </div>

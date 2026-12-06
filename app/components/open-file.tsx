@@ -2,28 +2,20 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { cn } from "cn";
 import { FileUpIcon } from "lucide-react";
 import { buttonVariants } from "~/components/ui/button";
-import type { Lang } from "~/lib/paths";
-
-const texts = {
-  es: { open: "Abrir archivo", drop: "Suelta el archivo para abrirlo", opened: (name: string) => `Se abrió ${name}.` },
-  pt: { open: "Abrir arquivo", drop: "Solte o arquivo para abrir", opened: (name: string) => `${name} foi aberto.` },
-  en: { open: "Open file", drop: "Drop the file to open it", opened: (name: string) => `${name} is open.` },
-};
+import { useMessages } from "~/i18n/context";
 
 export function OpenFile({
-  lang,
   accept,
   onFile,
   onReject,
   className,
 }: {
-  lang: Lang;
   accept?: string;
   onFile: (file: File) => void;
   onReject?: () => void;
   className?: string;
 }) {
-  const t = texts[lang];
+  const t = useMessages().components.openFile;
   return (
     <FileInput
       className={className}

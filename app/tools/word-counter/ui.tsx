@@ -1,48 +1,16 @@
 import { useId, useMemo, useState } from "react";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { countText } from "./logic";
-
-const texts = {
-  es: {
-    label: "Texto",
-    placeholder: "Escribe o pega tu texto",
-    words: "Palabras",
-    characters: "Caracteres",
-    withoutSpaces: "Sin espacios",
-    sentences: "Oraciones",
-    paragraphs: "Párrafos",
-    reading: "Lectura",
-  },
-  pt: {
-    label: "Texto",
-    placeholder: "Digite ou cole seu texto",
-    words: "Palavras",
-    characters: "Caracteres",
-    withoutSpaces: "Sem espaços",
-    sentences: "Frases",
-    paragraphs: "Parágrafos",
-    reading: "Leitura",
-  },
-  en: {
-    label: "Text",
-    placeholder: "Type or paste your text",
-    words: "Words",
-    characters: "Characters",
-    withoutSpaces: "Without spaces",
-    sentences: "Sentences",
-    paragraphs: "Paragraphs",
-    reading: "Reading",
-  },
-};
 
 function duration(seconds: number) {
   return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 }
 
 export default function WordCounter({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["word-counter"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [text, setText] = useState("");

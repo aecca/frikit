@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { catalog, findTool, nextTools, toolOrder, tools } from "./catalog.server";
+import { allMessages } from "~/i18n/all.server";
 import { langs } from "./paths";
+import { findTool, groups, nextTools, toolOrder, tools } from "./registry";
 import { inputsOf, type ToolInfo } from "./types";
 
 const toolModules = import.meta.glob<{ tool: ToolInfo }>("../tools/*/tool.ts", { eager: true });
 const uiModules = Object.keys(import.meta.glob("../tools/*/ui.tsx"));
 
-describe("catalog", () => {
+describe("registry", () => {
   it("keeps each tool in a folder named after its id, with a UI", () => {
     for (const [path, module] of Object.entries(toolModules)) {
       expect(path).toBe(`../tools/${module.tool.id}/tool.ts`);
@@ -25,15 +26,20 @@ describe("catalog", () => {
     }
   });
 
-  it("has every text in every language", () => {
+  it("has every tool's texts in every language", () => {
     for (const tool of tools) {
       for (const lang of langs) {
-        expect(tool.name[lang].trim()).not.toBe("");
-        expect(tool.description[lang].trim()).not.toBe("");
-        expect(tool.description[lang].length).toBeLessThanOrEqual(80);
-        expect(tool.keywords[lang].length).toBeGreaterThan(0);
+        const texts = allMessages[lang].tools[tool.id];
+        expect(texts.name.trim()).not.toBe("");
+        expect(texts.description.trim()).not.toBe("");
+        expect(texts.description.length).toBeLessThanOrEqual(80);
+        expect(texts.keywords.length).toBeGreaterThan(0);
       }
     }
+  });
+
+  it("has no texts for tools that do not exist", () => {
+    for (const lang of langs) expect(Object.keys(allMessages[lang].tools).sort()).toEqual(tools.map((tool) => tool.id).sort());
   });
 
   it("finds tools by their slug in each language", () => {
@@ -47,25 +53,22 @@ describe("catalog", () => {
     for (const tool of tools) expect(toolOrder).toContain(tool.id);
   });
 
-  it("lists every tool once on each home", () => {
-    for (const lang of langs) {
-      const ids = catalog(lang).flatMap((group) => group.tools.map((tool) => tool.id));
-      expect(ids.sort()).toEqual(tools.map((tool) => tool.id).sort());
-    }
+  it("groups every tool once", () => {
+    const ids = groups.flatMap((group) => group.tools.map((tool) => tool.id));
+    expect(ids.sort()).toEqual(tools.map((tool) => tool.id).sort());
   });
 
   it("offers only tools that open the file a tool gives", () => {
     for (const tool of tools) {
-      const next = nextTools(tool, "es");
+      const next = nextTools(tool);
       if (!tool.output) {
         expect(next).toEqual([]);
         continue;
       }
       expect(next.length).toBeLessThanOrEqual(6);
-      for (const card of next) {
-        const other = tools.find((candidate) => candidate.id === card.id);
-        expect(other?.id).not.toBe(tool.id);
-        expect(inputsOf(other?.input)).toContain(tool.output);
+      for (const other of next) {
+        expect(other.id).not.toBe(tool.id);
+        expect(inputsOf(other.input)).toContain(tool.output);
       }
     }
   });

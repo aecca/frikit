@@ -9,14 +9,16 @@ import {
   RotateCwIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
 import { previewOf, thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import type { Size } from "~/lib/geometry";
 import { decodeImage } from "~/lib/image";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -29,7 +31,6 @@ import {
   outputFormat,
   outputName,
   rotateBitmap,
-  type Size,
   type Step,
   turn,
   upright,
@@ -57,81 +58,6 @@ const icons: Record<Step, LucideIcon> = {
   right: RotateCwIcon,
   horizontal: CaretsToAxisDashedVerticalIcon,
   vertical: CaretsToAxisDashedHorizontalIcon,
-};
-
-const texts = {
-  es: {
-    rotate: "Girar",
-    rotateAll: "Girar todas",
-    flip: "Voltear",
-    flipAll: "Voltear todas",
-    buttons: { left: "Izquierda", right: "Derecha", horizontal: "Horizontal", vertical: "Vertical" },
-    steps: {
-      left: "Girar a la izquierda",
-      right: "Girar a la derecha",
-      horizontal: "Voltear en horizontal",
-      vertical: "Voltear en vertical",
-    },
-    working: "Preparando…",
-    unreadable: "Tu navegador no puede abrir esta imagen.",
-    failed: "No se pudo girar esta imagen.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    hint: (count: number) =>
-      count === 1 ? "Gira o voltea la imagen para descargarla." : "Gira o voltea alguna imagen para descargarla.",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "Peso" : "Peso total"}: ${before} → ${after}.`,
-    zipName: "imagenes-giradas.zip",
-  },
-  pt: {
-    rotate: "Girar",
-    rotateAll: "Girar todas",
-    flip: "Espelhar",
-    flipAll: "Espelhar todas",
-    buttons: { left: "Esquerda", right: "Direita", horizontal: "Horizontal", vertical: "Vertical" },
-    steps: {
-      left: "Girar para a esquerda",
-      right: "Girar para a direita",
-      horizontal: "Espelhar na horizontal",
-      vertical: "Espelhar na vertical",
-    },
-    working: "Preparando…",
-    unreadable: "Seu navegador não consegue abrir esta imagem.",
-    failed: "Não foi possível girar esta imagem.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    hint: (count: number) =>
-      count === 1 ? "Gire ou espelhe a imagem para baixá-la." : "Gire ou espelhe alguma imagem para baixá-la.",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "Peso" : "Peso total"}: ${before} → ${after}.`,
-    zipName: "imagens-giradas.zip",
-  },
-  en: {
-    rotate: "Rotate",
-    rotateAll: "Rotate all",
-    flip: "Flip",
-    flipAll: "Flip all",
-    buttons: { left: "Left", right: "Right", horizontal: "Horizontal", vertical: "Vertical" },
-    steps: {
-      left: "Rotate left",
-      right: "Rotate right",
-      horizontal: "Flip horizontally",
-      vertical: "Flip vertically",
-    },
-    working: "Preparing…",
-    unreadable: "Your browser cannot open this image.",
-    failed: "This image could not be rotated.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    hint: (count: number) =>
-      count === 1 ? "Rotate or flip the image to download it." : "Rotate or flip an image to download it.",
-    weight: (count: number, before: string, after: string) =>
-      `${count === 1 ? "File size" : "Total file size"}: ${before} → ${after}.`,
-    zipName: "rotated-images.zip",
-  },
 };
 
 function dimensions(size: Size) {
@@ -208,51 +134,48 @@ function Preview({ item }: { item: Item }) {
 }
 
 export default function ImageRotate({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["image-rotate"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
   const work = items.map((item) => `${item.id}:${orientationKey(item.orientation)}`).join(" ");
-  const latest = useRef(items);
   const previews = usePreviews();
 
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
+  const rotate = useEffectEvent(async (signal: AbortSignal) => {
+    for (const item of items) {
+      if (signal.aborted) return;
+      const key = orientationKey(item.orientation);
+      const changed = !isUpright(item.orientation);
+      if (item.unreadable || (item.source && (!changed || item.output?.key === key))) continue;
+      const bitmap = await decodeImage(item.file).catch(() => null);
+      if (!bitmap) {
+        update(item.id, { unreadable: true });
+        continue;
+      }
+      const source = { width: bitmap.width, height: bitmap.height };
+      const preview = item.preview ?? (await previewOf(bitmap).then(previews.track, () => undefined));
+      if (!changed || signal.aborted) {
+        bitmap.close();
+        update(item.id, { source, preview });
+        continue;
+      }
+      const result = await rotateBitmap(bitmap, item.orientation, outputFormat(item.file.type, item.file.name)).catch(
+        () => null,
+      );
+      bitmap.close();
+      update(item.id, {
+        source,
+        preview,
+        output: { key, rotated: result ? { blob: result.blob, name: outputName(item.file.name, result.format) } : undefined },
+      });
+    }
+  });
 
   useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      for (const item of latest.current) {
-        if (cancelled) return;
-        const key = orientationKey(item.orientation);
-        const changed = !isUpright(item.orientation);
-        if (item.unreadable || (item.source && (!changed || item.output?.key === key))) continue;
-        const bitmap = await decodeImage(item.file).catch(() => null);
-        if (!bitmap) {
-          update(item.id, { unreadable: true });
-          continue;
-        }
-        const source = { width: bitmap.width, height: bitmap.height };
-        const preview = item.preview ?? (await previewOf(bitmap).then(previews.track, () => undefined));
-        if (!changed || cancelled) {
-          bitmap.close();
-          update(item.id, { source, preview });
-          continue;
-        }
-        const result = await rotateBitmap(bitmap, item.orientation, outputFormat(item.file.type, item.file.name)).catch(
-          () => null,
-        );
-        bitmap.close();
-        update(item.id, {
-          source,
-          preview,
-          output: { key, rotated: result ? { blob: result.blob, name: outputName(item.file.name, result.format) } : undefined },
-        });
-      }
-    }, 150);
+    const controller = new AbortController();
+    const timer = setTimeout(() => rotate(controller.signal), 150);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [work]);

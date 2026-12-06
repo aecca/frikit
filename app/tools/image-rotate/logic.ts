@@ -1,10 +1,10 @@
 import { extensionOf, withExtension } from "~/lib/files";
+import type { Size } from "~/lib/geometry";
 import { encodeCanvas, formatOfType, type ImageFormat, imageFormats, UnsupportedFormatError } from "~/lib/image";
 
-export type Angle = 0 | 90 | 180 | 270;
+type Angle = 0 | 90 | 180 | 270;
 export type Orientation = { angle: Angle; mirrored: boolean };
 export type Step = "left" | "right" | "horizontal" | "vertical";
-export type Size = { width: number; height: number };
 
 export const upright: Orientation = { angle: 0, mirrored: false };
 

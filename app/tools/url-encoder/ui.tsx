@@ -7,64 +7,15 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
-import type { Lang } from "~/lib/paths";
+import { useMessages } from "~/i18n/context";
 import { decodeUrl, encodeUrl, joinUrl, type Param, readQuery, splitUrl, type UrlParts, writeQuery } from "./logic";
 
 type Mode = "encode" | "decode" | "parts";
 
+type Row = Param & { id: string };
+
 const modes: Mode[] = ["encode", "decode", "parts"];
 const mono = "font-mono text-[13px] leading-relaxed break-all md:text-[13px]";
-
-const texts = {
-  es: {
-    mode: "Acción",
-    modes: { encode: "Codificar", decode: "Decodificar", parts: "Ver partes" },
-    label: { encode: "Texto", decode: "Texto codificado", parts: "URL" },
-    placeholder: { encode: "Escribe o pega el texto", decode: "Pega la URL o el texto con %", parts: "Pega una URL" },
-    full: "Es una URL completa",
-    plus: "Leer + como espacio",
-    result: "Resultado",
-    parts: { scheme: "Protocolo", user: "Usuario", host: "Servidor", port: "Puerto", path: "Ruta", fragment: "Fragmento" },
-    params: "Parámetros",
-    name: "Nombre",
-    value: "Valor",
-    add: "Agregar parámetro",
-    remove: (name: string) => (name ? `Quitar ${name}` : "Quitar parámetro"),
-    copyUrl: "Copiar URL",
-  },
-  pt: {
-    mode: "Ação",
-    modes: { encode: "Codificar", decode: "Decodificar", parts: "Ver partes" },
-    label: { encode: "Texto", decode: "Texto codificado", parts: "URL" },
-    placeholder: { encode: "Digite ou cole o texto", decode: "Cole a URL ou o texto com %", parts: "Cole uma URL" },
-    full: "É uma URL completa",
-    plus: "Ler + como espaço",
-    result: "Resultado",
-    parts: { scheme: "Protocolo", user: "Usuário", host: "Servidor", port: "Porta", path: "Caminho", fragment: "Fragmento" },
-    params: "Parâmetros",
-    name: "Nome",
-    value: "Valor",
-    add: "Adicionar parâmetro",
-    remove: (name: string) => (name ? `Remover ${name}` : "Remover parâmetro"),
-    copyUrl: "Copiar URL",
-  },
-  en: {
-    mode: "Action",
-    modes: { encode: "Encode", decode: "Decode", parts: "Parse" },
-    label: { encode: "Text", decode: "Encoded text", parts: "URL" },
-    placeholder: { encode: "Type or paste the text", decode: "Paste the URL or the text with %", parts: "Paste a URL" },
-    full: "It's a full URL",
-    plus: "Read + as a space",
-    result: "Result",
-    parts: { scheme: "Scheme", user: "User", host: "Host", port: "Port", path: "Path", fragment: "Fragment" },
-    params: "Parameters",
-    name: "Name",
-    value: "Value",
-    add: "Add parameter",
-    remove: (name: string) => (name ? `Remove ${name}` : "Remove parameter"),
-    copyUrl: "Copy URL",
-  },
-};
 
 function partList(parts: UrlParts) {
   return [
@@ -77,29 +28,24 @@ function partList(parts: UrlParts) {
   ] as const;
 }
 
-function Parts({
-  lang,
-  text,
-  onChange,
-}: {
-  lang: Lang;
-  text: string;
-  onChange: (text: string) => void;
-}) {
-  const t = texts[lang];
+function Parts({ text, onChange }: { text: string; onChange: (text: string) => void }) {
+  const t = useMessages().tools["url-encoder"].ui;
   const id = useId();
   const parts = useMemo(() => splitUrl(text), [text]);
-  const [edited, setEdited] = useState<{ text: string; params: Param[] } | null>(null);
-  const params = edited && edited.text === text ? edited.params : readQuery(parts.query ?? "");
+  const [edited, setEdited] = useState<{ text: string; params: Row[] } | null>(null);
+  const params =
+    edited && edited.text === text
+      ? edited.params
+      : readQuery(parts.query ?? "").map((param, index) => ({ ...param, id: String(index) }));
 
-  function edit(next: Param[]) {
+  function edit(next: Row[]) {
     const rebuilt = joinUrl(parts, writeQuery(next));
     setEdited({ text: rebuilt, params: next });
     onChange(rebuilt);
   }
 
-  function update(index: number, change: Partial<Param>) {
-    edit(params.map((param, at) => (at === index ? { name: param.name, value: param.value, ...change } : param)));
+  function update(id: string, change: Partial<Param>) {
+    edit(params.map((param) => (param.id === id ? { id, name: param.name, value: param.value, ...change } : param)));
   }
 
   const shown = partList(parts).filter(([, value]) => value);
@@ -122,13 +68,13 @@ function Parts({
         </h2>
         {params.length > 0 && (
           <ul aria-labelledby={`${id}-params`} className="grid gap-2">
-            {params.map((param, index) => (
-              <li key={index} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2">
+            {params.map((param) => (
+              <li key={param.id} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2">
                 <Input
                   aria-label={t.name}
                   placeholder={t.name}
                   value={param.name}
-                  onChange={(event) => update(index, { name: event.target.value })}
+                  onChange={(event) => update(param.id, { name: event.target.value })}
                   spellCheck={false}
                   autoComplete="off"
                   className={mono}
@@ -137,7 +83,7 @@ function Parts({
                   aria-label={param.name ? `${t.value}: ${param.name}` : t.value}
                   placeholder={t.value}
                   value={param.value}
-                  onChange={(event) => update(index, { value: event.target.value })}
+                  onChange={(event) => update(param.id, { value: event.target.value })}
                   spellCheck={false}
                   autoComplete="off"
                   className={mono}
@@ -146,7 +92,7 @@ function Parts({
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t.remove(param.name)}
-                  onClick={() => edit(params.filter((_, at) => at !== index))}
+                  onClick={() => edit(params.filter((other) => other.id !== param.id))}
                 >
                   <XIcon />
                 </Button>
@@ -155,19 +101,19 @@ function Parts({
           </ul>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="outline" onClick={() => edit([...params, { name: "", value: "" }])}>
+          <Button variant="outline" onClick={() => edit([...params, { id: crypto.randomUUID(), name: "", value: "" }])}>
             <PlusIcon />
             {t.add}
           </Button>
-          <CopyButton lang={lang} value={text.trim()} label={t.copyUrl} />
+          <CopyButton value={text.trim()} label={t.copyUrl} />
         </div>
       </div>
     </div>
   );
 }
 
-export default function UrlEncoder({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+export default function UrlEncoder() {
+  const t = useMessages().tools["url-encoder"].ui;
   const id = useId();
   const [mode, setMode] = useState<Mode>("encode");
   const [text, setText] = useState("");
@@ -218,11 +164,11 @@ export default function UrlEncoder({ lang }: { lang: Lang }) {
         />
       </div>
       {mode === "parts"
-        ? text.trim() && <Parts lang={lang} text={text} onChange={setText} />
+        ? text.trim() && <Parts text={text} onChange={setText} />
         : text && (
             <div className="grid gap-3">
               <div className="flex justify-end">
-                <CopyButton lang={lang} value={result} />
+                <CopyButton value={result} />
               </div>
               <Textarea readOnly aria-label={t.result} value={result} spellCheck={false} className={`max-h-80 min-h-16 p-4 ${mono}`} />
             </div>

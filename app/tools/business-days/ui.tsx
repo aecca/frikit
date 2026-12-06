@@ -7,6 +7,7 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { useMessages } from "~/i18n/context";
 import { useBrowserValue, useLanguagesValue } from "~/lib/browser";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -57,9 +58,9 @@ type Tally = { total: number; business: number; weekend: number; holidays: numbe
 
 type OptionalCopy = { label: string; hint: string };
 
-type Texts = {
+export type Texts = {
   country: string;
-  nationalOnly: (country: Country) => string;
+  nationalOnly: (country: Country, name: string) => string;
   mode: string;
   modes: Record<Mode, string>;
   from: string;
@@ -94,210 +95,6 @@ type Texts = {
   verified: (years: string) => string;
   unverified: (years: string) => string;
   source: string;
-};
-
-const countryNames: Record<Lang, Record<Country, string>> = {
-  es: { ar: "Argentina", br: "Brasil", cl: "Chile", co: "Colombia", ec: "Ecuador", mx: "México", pe: "Perú" },
-  pt: { ar: "Argentina", br: "Brasil", cl: "Chile", co: "Colômbia", ec: "Equador", mx: "México", pe: "Peru" },
-  en: { ar: "Argentina", br: "Brazil", cl: "Chile", co: "Colombia", ec: "Ecuador", mx: "Mexico", pe: "Peru" },
-};
-
-const ofCountry: Record<Country, string> = {
-  ar: "da Argentina",
-  br: "do Brasil",
-  cl: "do Chile",
-  co: "da Colômbia",
-  ec: "do Equador",
-  mx: "do México",
-  pe: "do Peru",
-};
-
-const texts: Record<Lang, Texts> = {
-  es: {
-    country: "País",
-    nationalOnly: (country) =>
-      `Solo incluye los feriados nacionales de ${countryNames.es[country]}, no los regionales ni los locales.`,
-    mode: "Qué calcular",
-    modes: { between: "Entre dos fechas", add: "Sumar días hábiles" },
-    from: "Desde",
-    to: "Hasta",
-    start: "Contar desde",
-    count: "Días hábiles",
-    direction: "Antes o después de la fecha",
-    directions: { after: "Después", before: "Antes" },
-    saturdays: "Contar los sábados como días hábiles",
-    optional: {
-      pe: {
-        label: "Saltar también los días no laborables",
-        hint: "Son días libres del sector público. En el sector privado, decide cada empleador.",
-      },
-      ar: {
-        label: "Saltar también los días no laborables",
-        hint: "Jueves Santo y los días con fines turísticos. En el sector privado, decide cada empleador.",
-      },
-      br: {
-        label: "Saltar también Carnaval y Corpus Christi",
-        hint: "Son días libres del Gobierno federal, pero no feriados nacionales.",
-      },
-    },
-    unit: (n) => (n === 1 ? "día hábil" : "días hábiles"),
-    range: (from, to) => `Del ${from} al ${to}, contando ambas fechas.`,
-    sameDay: (day) => `Solo el ${day}.`,
-    added: (count, n, direction, start) =>
-      `${count} ${n === 1 ? "día hábil" : "días hábiles"} ${direction === "after" ? "después" : "antes"} del ${start}, sin contar ese día.`,
-    tally: {
-      total: (total, parts) => `${total} días en total: ${parts}.`,
-      all: (total) => `${total} días en total, todos hábiles.`,
-      business: (n, shown) => `${shown} ${n === 1 ? "hábil" : "hábiles"}`,
-      weekend: (_, shown) => `${shown} de fin de semana`,
-      sundays: (n, shown) => `${shown} ${n === 1 ? "domingo" : "domingos"}`,
-      holidays: (n, shown) => `${shown} ${n === 1 ? "feriado" : "feriados"}`,
-      optional: (n, shown) => `${shown} ${n === 1 ? "día no laborable" : "días no laborables"}`,
-    },
-    single: {
-      weekend: "Ese día cae en fin de semana.",
-      sunday: "Ese día es domingo.",
-      holiday: "Ese día es feriado.",
-      optional: "Ese día es no laborable.",
-    },
-    skipped: (withOptional) => (withOptional ? "Feriados y días no laborables descontados" : "Feriados descontados"),
-    moved: (from) => `Trasladado del ${from}`,
-    more: (count) => `Y ${count} más.`,
-    problems: {
-      dates: "Elige las dos fechas.",
-      date: "Elige una fecha.",
-      years: (min, max) => `Usa fechas entre ${min} y ${max}.`,
-      count: "Escribe cuántos días hábiles quieres contar.",
-      wholeCount: (max) => `Escribe un número entero entre 1 y ${max}.`,
-    },
-    verified: (years) => `Feriados revisados con fuentes oficiales para ${years}.`,
-    unverified: (years) =>
-      `Solo revisamos ${years} con fuentes oficiales. Para otros años se aplican las reglas de la ley, y puede faltar algún feriado fijado por decreto.`,
-    source: "Ver la fuente oficial",
-  },
-  pt: {
-    country: "País",
-    nationalOnly: (country) => `Inclui só os feriados nacionais ${ofCountry[country]}, não os regionais nem os locais.`,
-    mode: "O que calcular",
-    modes: { between: "Entre duas datas", add: "Somar dias úteis" },
-    from: "De",
-    to: "Até",
-    start: "Contar a partir de",
-    count: "Dias úteis",
-    direction: "Antes ou depois da data",
-    directions: { after: "Depois", before: "Antes" },
-    saturdays: "Contar os sábados como dias úteis",
-    optional: {
-      pe: {
-        label: "Pular também os pontos facultativos",
-        hint: "São folgas do setor público. No setor privado, cada empregador decide.",
-      },
-      ar: {
-        label: "Pular também os pontos facultativos",
-        hint: "Quinta-feira Santa e os dias com fins turísticos. No setor privado, cada empregador decide.",
-      },
-      br: {
-        label: "Pular também o Carnaval e o Corpus Christi",
-        hint: "São pontos facultativos do governo federal, não feriados nacionais.",
-      },
-    },
-    unit: (n) => (n === 1 ? "dia útil" : "dias úteis"),
-    range: (from, to) => `De ${from} a ${to}, contando as duas datas.`,
-    sameDay: (day) => `Só o dia ${day}.`,
-    added: (count, n, direction, start) =>
-      `${count} ${n === 1 ? "dia útil" : "dias úteis"} ${direction === "after" ? "depois" : "antes"} de ${start}, sem contar esse dia.`,
-    tally: {
-      total: (total, parts) => `${total} dias no total: ${parts}.`,
-      all: (total) => `${total} dias no total, todos úteis.`,
-      business: (n, shown) => `${shown} ${n === 1 ? "útil" : "úteis"}`,
-      weekend: (_, shown) => `${shown} de fim de semana`,
-      sundays: (n, shown) => `${shown} ${n === 1 ? "domingo" : "domingos"}`,
-      holidays: (n, shown) => `${shown} ${n === 1 ? "feriado" : "feriados"}`,
-      optional: (n, shown) => `${shown} ${n === 1 ? "ponto facultativo" : "pontos facultativos"}`,
-    },
-    single: {
-      weekend: "Esse dia cai no fim de semana.",
-      sunday: "Esse dia é domingo.",
-      holiday: "Esse dia é feriado.",
-      optional: "Esse dia é ponto facultativo.",
-    },
-    skipped: (withOptional) => (withOptional ? "Feriados e pontos facultativos descontados" : "Feriados descontados"),
-    moved: (from) => `Transferido de ${from}`,
-    more: (count) => `E mais ${count}.`,
-    problems: {
-      dates: "Escolha as duas datas.",
-      date: "Escolha uma data.",
-      years: (min, max) => `Use datas entre ${min} e ${max}.`,
-      count: "Digite quantos dias úteis você quer contar.",
-      wholeCount: (max) => `Digite um número inteiro entre 1 e ${max}.`,
-    },
-    verified: (years) => `Feriados conferidos com fontes oficiais para ${years}.`,
-    unverified: (years) =>
-      `Só conferimos ${years} com fontes oficiais. Para outros anos, valem as regras da lei, e pode faltar algum feriado definido por decreto.`,
-    source: "Ver a fonte oficial",
-  },
-  en: {
-    country: "Country",
-    nationalOnly: (country) =>
-      `Only national holidays in ${countryNames.en[country]} are included, not regional or local ones.`,
-    mode: "What to calculate",
-    modes: { between: "Between two dates", add: "Add business days" },
-    from: "From",
-    to: "To",
-    start: "Count from",
-    count: "Business days",
-    direction: "Before or after the date",
-    directions: { after: "After", before: "Before" },
-    saturdays: "Count Saturdays as business days",
-    optional: {
-      pe: {
-        label: "Also skip optional days off",
-        hint: "Days off for the public sector. Private employers decide for their staff.",
-      },
-      ar: {
-        label: "Also skip optional days off",
-        hint: "Holy Thursday and the tourism days. Private employers decide for their staff.",
-      },
-      br: {
-        label: "Also skip Carnival and Corpus Christi",
-        hint: "Days off for federal staff, not national holidays.",
-      },
-    },
-    unit: (n) => (n === 1 ? "business day" : "business days"),
-    range: (from, to) => `From ${from} to ${to}, counting both dates.`,
-    sameDay: (day) => `Only ${day}.`,
-    added: (count, n, direction, start) =>
-      `${count} ${n === 1 ? "business day" : "business days"} ${direction === "after" ? "after" : "before"} ${start}, not counting that day.`,
-    tally: {
-      total: (total, parts) => `${total} days in total: ${parts}.`,
-      all: (total) => `${total} days in total, all business days.`,
-      business: (n, shown) => `${shown} ${n === 1 ? "business day" : "business days"}`,
-      weekend: (n, shown) => `${shown} ${n === 1 ? "weekend day" : "weekend days"}`,
-      sundays: (n, shown) => `${shown} ${n === 1 ? "Sunday" : "Sundays"}`,
-      holidays: (n, shown) => `${shown} ${n === 1 ? "holiday" : "holidays"}`,
-      optional: (n, shown) => `${shown} ${n === 1 ? "optional day off" : "optional days off"}`,
-    },
-    single: {
-      weekend: "That day falls on a weekend.",
-      sunday: "That day is a Sunday.",
-      holiday: "That day is a holiday.",
-      optional: "That day is an optional day off.",
-    },
-    skipped: (withOptional) => (withOptional ? "Skipped holidays and optional days off" : "Skipped holidays"),
-    moved: (from) => `Moved from ${from}`,
-    more: (count) => `And ${count} more.`,
-    problems: {
-      dates: "Pick both dates.",
-      date: "Pick a date.",
-      years: (min, max) => `Use dates between ${min} and ${max}.`,
-      count: "Enter how many business days to count.",
-      wholeCount: (max) => `Enter a whole number between 1 and ${max}.`,
-    },
-    verified: (years) => `Holidays checked against official sources for ${years}.`,
-    unverified: (years) =>
-      `We only checked ${years} against official sources. Other years follow the rules in the law and may miss holidays set by decree.`,
-    source: "See the official source",
-  },
 };
 
 function localToday() {
@@ -405,7 +202,7 @@ function DateField({
 }
 
 export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const { ui: t, countries: names } = useMessages().tools["business-days"];
   const id = useId();
   const locale = useNumberLocale(lang);
   const today = useBrowserValue<string | null>(localToday, null);
@@ -460,9 +257,9 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
   const countryItems = useMemo(
     () =>
       countries
-        .map((value) => ({ value, label: countryNames[lang][value] }))
+        .map((value) => ({ value, label: names[value] }))
         .sort((a, b) => a.label.localeCompare(b.label, lang)),
-    [lang],
+    [lang, names],
   );
 
   const show = (value: number) => formatNumber(value, locale);
@@ -656,8 +453,8 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
                   <li key={entry.day} className="col-span-full grid grid-cols-subgrid">
                     <span className="text-muted-foreground tabular-nums">{listedDate(entry.day)}</span>
                     <span className="grid gap-1">
-                      {entry.holidays.map((holiday, index) => (
-                        <span key={index}>
+                      {entry.holidays.map((holiday) => (
+                        <span key={holiday.name[lang]}>
                           {holiday.name[lang]}
                           {holiday.movedFrom !== undefined && (
                             <span className="block text-muted-foreground">
@@ -675,12 +472,12 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
           )}
         </div>
         <div className="grid gap-1.5 text-sm text-pretty text-muted-foreground">
-          <p>{t.nationalOnly(country)}</p>
+          <p>{t.nationalOnly(country, names[country])}</p>
           <p aria-live="polite" className={verified ? undefined : "text-foreground"}>
             {verified ? t.verified(years) : t.unverified(years)}
           </p>
           <p>
-            <ExternalLink lang={lang} href={calendars[country].source}>
+            <ExternalLink href={calendars[country].source}>
               {t.source}
             </ExternalLink>
           </p>

@@ -24,11 +24,16 @@ export function alphabet(set: CharacterSet, avoidLookAlikes: boolean) {
   return avoidLookAlikes ? Array.from(characters).filter((character) => !lookAlikes.has(character)).join("") : characters;
 }
 
+function groupsOf(sets: readonly CharacterSet[], avoidLookAlikes: boolean) {
+  const chosen = new Set(sets);
+  return characterSets.filter((set) => chosen.has(set)).map((set) => alphabet(set, avoidLookAlikes));
+}
+
 export function generatePassword(
   { length, sets, avoidLookAlikes }: PasswordOptions,
   randomInt: RandomInt = secureRandomInt,
 ) {
-  const groups = characterSets.filter((set) => sets.includes(set)).map((set) => alphabet(set, avoidLookAlikes));
+  const groups = groupsOf(sets, avoidLookAlikes);
   if (groups.length === 0) return "";
   const pool = groups.join("");
   const characters = groups.map((group) => group[randomInt(group.length)]);
@@ -37,9 +42,7 @@ export function generatePassword(
 }
 
 export function entropyBits({ length, sets, avoidLookAlikes }: PasswordOptions) {
-  const size = characterSets
-    .filter((set) => sets.includes(set))
-    .reduce((total, set) => total + alphabet(set, avoidLookAlikes).length, 0);
+  const size = groupsOf(sets, avoidLookAlikes).reduce((total, group) => total + group.length, 0);
   return size > 1 ? length * Math.log2(size) : 0;
 }
 

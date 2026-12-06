@@ -310,8 +310,8 @@ describe("files", () => {
   });
 
   it("names files by size and sheet in each language", () => {
-    expect(outputName("single", presetSize("35x45"), "es")).toBe("foto-35x45mm.jpg");
-    expect(outputName("sheet", presetSize("30x40"), "pt")).toBe("fotos-30x40mm-10x15.jpg");
-    expect(outputName("a4", presetSize("2x2in"), "en")).toBe("photos-51x51mm-a4.pdf");
+    expect(outputName("single", presetSize("35x45"), { one: "foto", many: "fotos" })).toBe("foto-35x45mm.jpg");
+    expect(outputName("sheet", presetSize("30x40"), { one: "foto", many: "fotos" })).toBe("fotos-30x40mm-10x15.jpg");
+    expect(outputName("a4", presetSize("2x2in"), { one: "photo", many: "photos" })).toBe("photos-51x51mm-a4.pdf");
   });
 });

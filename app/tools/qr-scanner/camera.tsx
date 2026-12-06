@@ -1,9 +1,8 @@
 import { cn } from "cn";
 import { CameraIcon, CameraOffIcon, ScanLineIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
-import { ui } from "~/lib/i18n";
-import type { Lang } from "~/lib/paths";
+import { useMessages } from "~/i18n/context";
 import { type Code, isConfirmed, nativeCode } from "./logic";
 import { ReadError, type Reader } from "./reader";
 
@@ -22,54 +21,6 @@ const problems: Problem[] = ["denied", "missing", "busy", "unsupported", "failed
 const constraints: MediaStreamConstraints = {
   audio: false,
   video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-};
-
-const texts = {
-  es: {
-    start: "Activar la cámara",
-    starting: "Encendiendo la cámara…",
-    stop: "Detener",
-    again: "Escanear otro",
-    aim: "Apunta la cámara al código.",
-    useImage: "Usar una imagen",
-    problems: {
-      denied: "Tu navegador bloqueó la cámara. Permite el acceso y vuelve a intentarlo.",
-      missing: "No encontramos una cámara en este equipo.",
-      busy: "Otra aplicación está usando la cámara. Ciérrala y vuelve a intentarlo.",
-      unsupported: "Tu navegador no deja usar la cámara en esta página.",
-      failed: "No se pudo usar la cámara. Vuelve a intentarlo.",
-    },
-  },
-  pt: {
-    start: "Ativar a câmera",
-    starting: "Ligando a câmera…",
-    stop: "Parar",
-    again: "Escanear outro",
-    aim: "Aponte a câmera para o código.",
-    useImage: "Usar uma imagem",
-    problems: {
-      denied: "Seu navegador bloqueou a câmera. Permita o acesso e tente de novo.",
-      missing: "Não encontramos uma câmera neste aparelho.",
-      busy: "Outro aplicativo está usando a câmera. Feche-o e tente de novo.",
-      unsupported: "Seu navegador não permite usar a câmera nesta página.",
-      failed: "Não foi possível usar a câmera. Tente de novo.",
-    },
-  },
-  en: {
-    start: "Turn on camera",
-    starting: "Turning on the camera…",
-    stop: "Stop",
-    again: "Scan another",
-    aim: "Point the camera at the code.",
-    useImage: "Use an image",
-    problems: {
-      denied: "Your browser blocked the camera. Allow access and try again.",
-      missing: "We couldn't find a camera on this device.",
-      busy: "Another app is using the camera. Close it and try again.",
-      unsupported: "Your browser doesn't allow the camera on this page.",
-      failed: "The camera couldn't be used. Try again.",
-    },
-  },
 };
 
 function problemOf(error: unknown): Problem {
@@ -93,28 +44,39 @@ async function chooseDetector(reader: () => Reader): Promise<Detector> {
   return { detect: async (video) => reader().readFrame(await createImageBitmap(video)), pause: 150 };
 }
 
+function wait(milliseconds: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, milliseconds);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
 export function Camera({
-  lang,
   reader,
   onFound,
   onImage,
 }: {
-  lang: Lang;
   reader: () => Reader;
   onFound: (code: Code) => void;
   onImage: () => void;
 }) {
-  const t = texts[lang];
+  const { app, tools } = useMessages();
+  const t = tools["qr-scanner"].camera;
   const video = useRef<HTMLVideoElement>(null);
   const still = useRef<HTMLCanvasElement>(null);
   const stream = useRef<MediaStream>(undefined);
   const generation = useRef(0);
   const detector = useRef<Promise<Detector>>(undefined);
   const resume = useRef(false);
-  const found = useRef(onFound);
   const [status, setStatus] = useState<Status>("idle");
   const [mirrored, setMirrored] = useState(false);
-  found.current = onFound;
 
   function release() {
     generation.current += 1;
@@ -170,58 +132,60 @@ export function Camera({
     canvas.getContext("2d")?.drawImage(element, 0, 0);
   }
 
-  useEffect(() => {
-    if (status !== "live") return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+  const found = useEffectEvent(onFound);
+
+  const scan = useEffectEvent(async (signal: AbortSignal) => {
+    const { detect, pause } = await (detector.current ??= chooseDetector(reader));
     let previous: Code | undefined;
-    const chosen = (detector.current ??= chooseDetector(reader));
-    const tick = async () => {
-      const { detect, pause } = await chosen;
+    while (!signal.aborted) {
       const element = video.current;
-      if (!active || !element) return;
+      if (!element) return;
       try {
         const [code] = element.readyState >= 2 ? await detect(element) : [];
-        if (!active) return;
+        if (signal.aborted) return;
         if (code && isConfirmed(code, previous)) {
           freeze(element);
           release();
           setStatus("found");
-          found.current(code);
+          found(code);
           return;
         }
         previous = code;
       } catch (error) {
-        if (!active) return;
+        if (signal.aborted) return;
         if (error instanceof ReadError) {
           release();
           setStatus("failed");
           return;
         }
       }
-      timer = setTimeout(tick, pause);
-    };
-    void tick();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [status, reader]);
+      await wait(pause, signal);
+    }
+  });
+
+  const onVisibility = useEffectEvent(() => {
+    if (document.hidden) {
+      if (!stream.current) return;
+      resume.current = true;
+      stop();
+    } else if (resume.current) {
+      resume.current = false;
+      void start();
+    }
+  });
 
   useEffect(() => {
-    function onVisibility() {
-      if (document.hidden) {
-        if (!stream.current) return;
-        resume.current = true;
-        stop();
-      } else if (resume.current) {
-        resume.current = false;
-        void start();
-      }
-    }
-    document.addEventListener("visibilitychange", onVisibility);
+    if (status !== "live") return;
+    const controller = new AbortController();
+    void scan(controller.signal);
+    return () => controller.abort();
+  }, [status]);
+
+  useEffect(() => {
+    const listener = () => onVisibility();
+    document.addEventListener("visibilitychange", listener);
     return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", listener);
       release();
     };
   }, []);
@@ -270,7 +234,7 @@ export function Camera({
             <div className="flex flex-wrap justify-center gap-2">
               {problem !== "unsupported" && (
                 <Button variant="outline" onClick={start}>
-                  {ui[lang].retry}
+                  {app.retry}
                 </Button>
               )}
               <Button variant="outline" onClick={onImage}>

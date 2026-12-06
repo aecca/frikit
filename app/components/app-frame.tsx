@@ -1,0 +1,175 @@
+import { MenuIcon, SearchIcon } from "lucide-react";
+import { createContext, lazy, Suspense, use, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { Logo } from "~/components/logo";
+import { Sidebar } from "~/components/sidebar";
+import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
+import { byLang, creditsPath, homePath, type Lang } from "~/lib/paths";
+import { findTool, toolAlternates } from "~/lib/registry";
+
+const ToolPalette = lazy(() => import("~/components/tool-palette"));
+
+type OpenFiles = { files: File[]; setFiles: (files: File[]) => void };
+
+const OpenFilesContext = createContext<OpenFiles>({ files: [], setFiles: () => undefined });
+
+export function useOpenFiles() {
+  return use(OpenFilesContext);
+}
+
+export function AppFrame({ lang, messages, children }: { lang: Lang; messages: Messages; children?: ReactNode }) {
+  return (
+    <MessagesProvider lang={lang} messages={messages}>
+      <Frame>{children ?? <Outlet />}</Frame>
+    </MessagesProvider>
+  );
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  const lang = useLang();
+  const t = useMessages().app;
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const current = findTool(lang, useParams().slug);
+  const atHome = pathname === homePath(lang);
+  const alternates = current ? toolAlternates(current) : pathname === creditsPath(lang) ? byLang(creditsPath) : byLang(homePath);
+  const [files, setFiles] = useState<File[]>([]);
+  const [menu, setMenu] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [paletteWanted, setPaletteWanted] = useState(false);
+
+  function openPalette() {
+    setPaletteWanted(true);
+    setPalette(true);
+  }
+
+  function openFiles(opened: File[]) {
+    setFiles(opened);
+    navigate(homePath(lang));
+  }
+
+  useEffect(() => {
+    function toggle(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      setPaletteWanted(true);
+      setPalette((open) => !open);
+    }
+    window.addEventListener("keydown", toggle);
+    return () => window.removeEventListener("keydown", toggle);
+  }, []);
+
+  useEffect(() => {
+    receiveLaunchedFiles(setFiles);
+    if (!new URLSearchParams(window.location.search).has("shared")) return;
+    navigate(homePath(lang), { replace: true });
+    void takeSharedFiles().then((shared) => {
+      if (shared.length > 0) setFiles(shared);
+    });
+  }, [lang, navigate]);
+
+  const openFilesValue = useMemo(() => ({ files, setFiles }), [files]);
+
+  return (
+    <OpenFilesContext value={openFilesValue}>
+      <div className="min-h-dvh bg-desk md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:gap-2 md:p-2 lg:grid-cols-[17.25rem_minmax(0,1fr)]">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-background/90 pr-2 pl-4 backdrop-blur md:hidden">
+          <Link to={homePath(lang)} aria-label="frikit" className="mr-auto rounded-md">
+            <Logo />
+          </Link>
+          <button type="button" aria-label={t.search} aria-haspopup="dialog" onClick={openPalette} className="grid size-10 place-items-center rounded-lg text-muted-foreground">
+            <SearchIcon className="size-5" />
+          </button>
+          <button type="button" aria-label={t.nav.menu} aria-expanded={menu} onClick={() => setMenu(true)} className="grid size-10 place-items-center rounded-lg text-muted-foreground">
+            <MenuIcon className="size-5" />
+          </button>
+        </header>
+        <Sidebar
+          current={current}
+          atHome={atHome}
+          alternates={alternates}
+          open={menu}
+          onClose={() => setMenu(false)}
+          onSearch={openPalette}
+        />
+        <div className="@container/main flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col bg-background md:min-h-[calc(100dvh-1rem)] md:rounded-2xl">
+          <main className="flex-1">{children}</main>
+          <footer className="flex flex-wrap gap-x-5 gap-y-1 px-5 py-6 text-[13px] text-muted-foreground sm:px-8">
+            <span>{t.footer}</span>
+            <Link to={creditsPath(lang)} className="transition-colors hover:text-foreground">
+              {t.credits}
+            </Link>
+          </footer>
+        </div>
+      </div>
+      {!atHome && <DropGuard onDrop={openFiles} />}
+      {paletteWanted && (
+        <Suspense>
+          <ToolPalette open={palette} onOpenChange={setPalette} />
+        </Suspense>
+      )}
+    </OpenFilesContext>
+  );
+}
+
+function DropGuard({ onDrop }: { onDrop: (files: File[]) => void }) {
+  const t = useMessages().app;
+  const [dragging, setDragging] = useState(false);
+  const deliver = useEffectEvent(onDrop);
+
+  useEffect(() => {
+    let fromPage = false;
+    let leaving: ReturnType<typeof setTimeout> | undefined;
+    const carriesFiles = (event: DragEvent) => !fromPage && (event.dataTransfer?.types.includes("Files") ?? false);
+    const onDragStart = () => {
+      fromPage = true;
+    };
+    const onDragEnd = () => {
+      fromPage = false;
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
+      clearTimeout(leaving);
+      leaving = setTimeout(() => setDragging(false), 150);
+      if (event.defaultPrevented) {
+        setDragging(false);
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      setDragging(true);
+    };
+    const onDropEvent = (event: DragEvent) => {
+      if (!carriesFiles(event)) return;
+      clearTimeout(leaving);
+      setDragging(false);
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length > 0) deliver(files);
+    };
+    window.addEventListener("dragstart", onDragStart);
+    window.addEventListener("dragend", onDragEnd);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", onDropEvent);
+    return () => {
+      clearTimeout(leaving);
+      window.removeEventListener("dragstart", onDragStart);
+      window.removeEventListener("dragend", onDragEnd);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", onDropEvent);
+    };
+  }, []);
+
+  if (!dragging) return null;
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed inset-3 z-50 grid animate-in place-items-center rounded-2xl border-2 border-dashed border-foreground/20 bg-background/90 px-6 text-center text-lg font-medium duration-200 fade-in-0"
+    >
+      {t.dropToSee}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import type { Messages } from "~/i18n/es";
 import type { AgentTool } from "~/lib/agent";
 import { formatJson, type Spacing } from "~/lib/json";
 import { describeJsonError } from "~/lib/json-problems";
@@ -8,13 +9,13 @@ const indents: Record<string, Spacing> = { "2": "two", "4": "four", tab: "tab" }
 const resultShape =
   "Returns { valid: true, json } with the new text, or { valid: false, line, column, problem, message } for the first error, where message explains it in the page's language.";
 
-export function agentTools(lang: Lang): AgentTool[] {
+export function agentTools(_lang: Lang, messages: Messages): AgentTool[] {
   function run(input: Record<string, unknown>, spacing: Spacing) {
     if (typeof input.json !== "string") return { error: "Pass the JSON text in json, as a string." };
     const result = formatJson(input.json, spacing, input.sort_keys === true);
     if (result.valid) return { valid: true, json: result.text };
     const { line, column, problem } = result.error;
-    return { valid: false, line, column, problem, message: describeJsonError(lang, result.error) };
+    return { valid: false, line, column, problem, message: describeJsonError(messages.jsonProblems, result.error) };
   }
 
   return [

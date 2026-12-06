@@ -1,18 +1,8 @@
+import type { Messages } from "~/i18n/es";
 import type { AgentTool } from "~/lib/agent";
 import { formatNumber, numberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import {
-  calculateVat,
-  countries,
-  countryNames,
-  genericTax,
-  maxAmount,
-  type Mode,
-  rateOnSubtotal,
-  toCents,
-  validRate,
-  vat,
-} from "./logic";
+import { calculateVat, countries, maxAmount, type Mode, rateOnSubtotal, toCents, validRate, vat } from "./logic";
 
 const modes: Mode[] = ["add", "remove"];
 
@@ -20,10 +10,22 @@ function tidy(value: number) {
   return Number(value.toPrecision(12));
 }
 
-export function agentTools(lang: Lang): AgentTool[] {
+const amountFormats = new Map<string, Intl.NumberFormat>();
+
+function amountFormat(locale: string) {
+  let format = amountFormats.get(locale);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    amountFormats.set(locale, format);
+  }
+  return format;
+}
+
+export function agentTools(lang: Lang, messages: Messages): AgentTool[] {
+  const { countries: names, genericTax } = messages.tools["vat-calculator"];
   const locale = numberLocale(lang);
-  const money = (cents: number) =>
-    (cents / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const amounts = amountFormat(locale);
+  const money = (cents: number) => amounts.format(cents / 100);
 
   return [
     {
@@ -64,7 +66,7 @@ export function agentTools(lang: Lang): AgentTool[] {
           return { error: "Send rate as a number from 0 to under 100, like 18 for 18 %." };
         const rate = typeof input.rate === "number" ? input.rate : country ? vat[country].rate : null;
         if (rate === null) return { error: "Send country, like pe, or rate, like 18, so the tool knows which rate to use." };
-        const taxName = country ? vat[country].tax : genericTax[lang];
+        const taxName = country ? vat[country].tax : genericTax;
         const inPrice = country ? vat[country].inPrice : false;
         const result = calculateVat(toCents(amount), rate, mode, inPrice);
         return {
@@ -74,7 +76,7 @@ export function agentTools(lang: Lang): AgentTool[] {
           rate,
           tax_name: taxName,
           tax_in_price: inPrice,
-          ...(country ? { country, country_name: countryNames[lang][country] } : {}),
+          ...(country ? { country, country_name: names[country] } : {}),
           summary: `Subtotal ${money(result.subtotal)} + ${taxName} ${formatNumber(rate, locale)} % ${money(result.tax)} = total ${money(result.total)}`,
         };
       },
@@ -88,7 +90,7 @@ export function agentTools(lang: Lang): AgentTool[] {
       run: () =>
         countries.map((country) => ({
           country,
-          country_name: countryNames[lang][country],
+          country_name: names[country],
           tax_name: vat[country].tax,
           rate: vat[country].rate,
           tax_in_price: vat[country].inPrice,

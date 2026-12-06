@@ -3,9 +3,9 @@ import { fetchVendorFiles, vendorSize, vendorUrl } from "~/lib/vendor";
 import { downloads, runtimeFiles } from "./logic";
 import type { Command, Problem, Reply } from "./worker";
 
-export type Result = { text: string } | { problem: Problem };
+type Result = { text: string } | { problem: Problem };
 
-export type Reader = {
+type Reader = {
   read: (file: Blob, turns: number, onProgress: (done: number, total: number) => void) => Promise<Result>;
   close: () => void;
 };

@@ -3,13 +3,9 @@ import { type Crop, drawCrop, shownSize } from "~/lib/crop";
 import type { Box, Point, Size } from "~/lib/geometry";
 import { decodeImage, encodeCanvas, formatOfType, type ImageFormat, imageFormats, UnsupportedFormatError } from "~/lib/image";
 import { clamp } from "~/lib/math";
-import type { Lang } from "~/lib/paths";
 
 export const presets = ["free", "1:1", "4:5", "3:4", "16:9", "9:16"] as const;
 export type Preset = (typeof presets)[number];
-
-const suffixes: Record<Lang, string> = { es: "recortada", pt: "recortada", en: "cropped" };
-const fallbackNames: Record<Lang, string> = { es: "imagen", pt: "imagem", en: "image" };
 
 export function presetRatio(preset: Preset) {
   if (preset === "free") return undefined;
@@ -72,9 +68,9 @@ export function cropFormat(type: string): ImageFormat {
   return formatOfType(type) ?? "png";
 }
 
-export function croppedName(filename: string, format: ImageFormat, lang: Lang) {
-  const base = baseName(filename).trim() || fallbackNames[lang];
-  return `${base}-${suffixes[lang]}.${imageFormats[format].extension}`;
+export function croppedName(filename: string, format: ImageFormat, words: { fallbackName: string; suffix: string }) {
+  const base = baseName(filename).trim() || words.fallbackName;
+  return `${base}-${words.suffix}.${imageFormats[format].extension}`;
 }
 
 async function encodeCrop(canvas: HTMLCanvasElement, format: ImageFormat): Promise<{ blob: Blob; format: ImageFormat }> {

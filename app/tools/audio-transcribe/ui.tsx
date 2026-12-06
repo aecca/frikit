@@ -1,5 +1,5 @@
 import { DownloadIcon, FileMusicIcon, FileVideoCameraIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -8,11 +8,12 @@ import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { isKind } from "~/lib/file-kinds";
 import { withExtension } from "~/lib/files";
-import { ui } from "~/lib/i18n";
 import { isAbortError, problemOf, releaseMedia } from "~/lib/media/client";
+import { useMediaJob } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
 import type { MediaProblem } from "~/lib/media/types";
 import { useModel } from "~/lib/model";
@@ -25,83 +26,28 @@ import { downloadSize, openTranscriber, readAudio } from "./transcriber";
 type Audio = { state: "reading"; progress: number | null } | { state: "ready"; audio: Blob; duration: number } | { state: "problem"; problem: MediaProblem };
 type Run = { state: "waiting" | "running" | "stopped" | "done" | "failed"; segments: Segment[]; reached: number; detected?: string };
 
-const texts = {
-  es: {
-    language: "Idioma del audio",
-    choices: { auto: "Detectar automáticamente", es: "Español", pt: "Português", en: "English" },
-    detected: (name: string) => `Detectado: ${name}`,
-    reading: "Leyendo el audio…",
-    transcribing: (done: string, total: string) => `Transcribiendo… ${done} de ${total}`,
-    stopped: (at: string) => `Transcripción detenida en ${at}.`,
-    resume: "Continuar",
-    failed: "No se pudo transcribir el audio.",
-    silent: "No se escuchó ninguna voz en este audio.",
-    finished: "Transcripción lista.",
-    transcript: "Transcripción",
-    download: (format: string) => `Descargar ${format}`,
-    subtitles: "SRT y VTT son subtítulos con tiempos.",
-  },
-  pt: {
-    language: "Idioma do áudio",
-    choices: { auto: "Detectar automaticamente", es: "Español", pt: "Português", en: "English" },
-    detected: (name: string) => `Detectado: ${name}`,
-    reading: "Lendo o áudio…",
-    transcribing: (done: string, total: string) => `Transcrevendo… ${done} de ${total}`,
-    stopped: (at: string) => `Transcrição interrompida em ${at}.`,
-    resume: "Continuar",
-    failed: "Não foi possível transcrever o áudio.",
-    silent: "Nenhuma voz foi ouvida neste áudio.",
-    finished: "Transcrição pronta.",
-    transcript: "Transcrição",
-    download: (format: string) => `Baixar ${format}`,
-    subtitles: "SRT e VTT são legendas com tempos.",
-  },
-  en: {
-    language: "Audio language",
-    choices: { auto: "Detect automatically", es: "Español", pt: "Português", en: "English" },
-    detected: (name: string) => `Detected: ${name}`,
-    reading: "Reading the audio…",
-    transcribing: (done: string, total: string) => `Transcribing… ${done} of ${total}`,
-    stopped: (at: string) => `Transcription stopped at ${at}.`,
-    resume: "Continue",
-    failed: "The audio could not be transcribed.",
-    silent: "No speech was heard in this audio.",
-    finished: "Transcript ready.",
-    transcript: "Transcript",
-    download: (format: string) => `Download ${format}`,
-    subtitles: "SRT and VTT are subtitles with timings.",
-  },
-} satisfies Record<Lang, unknown>;
-
 const fresh: Run = { state: "waiting", segments: [], reached: 0 };
 
 export default function AudioTranscribe({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["audio-transcribe"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [file, setFile] = useState<File>();
   const [audio, setAudio] = useState<Audio>({ state: "reading", progress: 0 });
-  const [choice, setChoice] = useState<Choice>(lang);
+  const [chosen, setChoice] = useState<Choice>();
   const [run, setRun] = useState<Run>(fresh);
-  const reading = useRef<AbortController | undefined>(undefined);
-  const stored = useRef<Blob | undefined>(undefined);
+  const reading = useMediaJob();
   const job = useRef<{ ticket: number; stop: () => void } | undefined>(undefined);
   const tickets = useRef(0);
   const transcriber = useModel({ open: openTranscriber, size: downloadSize, needed: file !== undefined });
   const { model } = transcriber;
-
-  useEffect(
-    () => () => {
-      reading.current?.abort();
-      job.current?.stop();
-      releaseMedia(stored.current);
-    },
-    [],
-  );
+  const choice = chosen ?? lang;
+  const begin = useEffectEvent((source: Blob) => start(source, run, choice));
 
   useEffect(() => {
-    if (model.state === "ready" && audio.state === "ready" && run.state === "waiting") start(audio.audio, run, choice);
-  }, [model.state, audio, run, choice]);
+    if (model.state === "ready" && audio.state === "ready" && run.state === "waiting") begin(audio.audio);
+  }, [model.state, audio, run.state]);
 
   function halt() {
     job.current?.stop();
@@ -138,32 +84,30 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     });
   }
 
-  async function read(next: File, controller: AbortController) {
+  async function read(next: File, signal: AbortSignal) {
     try {
       const result = await readAudio(next, {
-        signal: controller.signal,
+        signal,
         onProgress: (progress) => {
-          if (!controller.signal.aborted) setAudio({ state: "reading", progress });
+          if (!signal.aborted) setAudio({ state: "reading", progress });
         },
       });
-      if (controller.signal.aborted) {
+      if (signal.aborted) {
         releaseMedia(result.audio);
         return;
       }
-      stored.current = result.audio;
+      reading.keep(result.audio);
       setAudio({ state: "ready", ...result });
     } catch (error) {
-      if (controller.signal.aborted || isAbortError(error)) return;
+      if (signal.aborted || isAbortError(error)) return;
       setAudio({ state: "problem", problem: problemOf(error) });
     }
   }
 
   function clear() {
     halt();
-    reading.current?.abort();
-    reading.current = undefined;
-    releaseMedia(stored.current);
-    stored.current = undefined;
+    reading.cancel();
+    reading.keep(null);
     setRun(fresh);
   }
 
@@ -171,11 +115,9 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     const next = files[0];
     if (!next) return;
     clear();
-    const controller = new AbortController();
-    reading.current = controller;
     setFile(next);
     setAudio({ state: "reading", progress: 0 });
-    void read(next, controller);
+    void read(next, reading.start());
   }
 
   function cancel() {
@@ -224,20 +166,20 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     if (audio.state === "problem") {
       return (
         <p role="alert" className="text-sm text-destructive">
-          {mediaProblem(lang, audio.problem, video ? "video" : "audio")}
+          {mediaProblem(messages.mediaProblems, audio.problem, video ? "video" : "audio")}
         </p>
       );
     }
     if (model.state !== "ready") {
       return <ModelStatus lang={lang} model={model} size={transcriber.size} onRetry={transcriber.retry} onCancel={cancel} />;
     }
-    if (audio.state === "reading") return <JobProgress lang={lang} label={t.reading} value={audio.progress} onCancel={cancel} />;
+    if (audio.state === "reading") return <JobProgress label={t.reading} value={audio.progress} onCancel={cancel} />;
     if (run.state === "failed") {
       return (
         <div role="alert" className="grid justify-items-start gap-3">
           <p className="text-sm text-destructive">{t.failed}</p>
           <Button variant="outline" onClick={resume}>
-            {ui[lang].retry}
+            {messages.app.retry}
           </Button>
         </div>
       );
@@ -256,7 +198,6 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     const total = duration ?? 0;
     return (
       <JobProgress
-        lang={lang}
         label={t.transcribing(formatTime(Math.min(run.reached, total), locale), formatTime(total, locale))}
         value={total > 0 ? Math.min(1, run.reached / total) : null}
         onCancel={stop}
@@ -294,7 +235,7 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
       {finished && run.segments.length > 0 && (
         <div className="grid gap-2">
           <div className="flex flex-wrap gap-2">
-            <CopyButton lang={lang} value={text} />
+            <CopyButton value={text} />
             {formats.map((format) => (
               <Button
                 key={format}

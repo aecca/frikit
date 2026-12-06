@@ -143,13 +143,22 @@ describe("changePlan", () => {
   });
 
   it("follows a drag and announces where the page landed", () => {
-    let state = startPlan(4);
+    let state = changePlan(startPlan(4), { type: "lift", page: 0 });
     state = changePlan(state, { type: "hover", page: 0, over: 2 });
     state = changePlan(state, { type: "hover", page: 0, over: 3 });
     expect(order(state)).toEqual([1, 2, 3, 0]);
-    expect(changePlan(state, { type: "drop", page: 0, from: 0 }).notice).toEqual({ kind: "moved", page: 0, position: 3, total: 4 });
+    const dropped = changePlan(state, { type: "drop" });
+    expect(dropped.notice).toEqual({ kind: "moved", page: 0, position: 3, total: 4 });
+    expect(dropped.lifted).toBeNull();
     const back = changePlan(state, { type: "hover", page: 0, over: 1 });
-    expect(order(changePlan(back, { type: "restore", plan: originalPlan(4) }))).toEqual([0, 1, 2, 3]);
+    expect(order(changePlan(back, { type: "cancel" }))).toEqual([0, 1, 2, 3]);
+  });
+
+  it("says nothing when a page is dropped where it started", () => {
+    const lifted = changePlan(startPlan(3), { type: "lift", page: 1 });
+    const dropped = changePlan(changePlan(lifted, { type: "hover", page: 1, over: 1 }), { type: "drop" });
+    expect(dropped.notice).toBeNull();
+    expect(order(dropped)).toEqual([0, 1, 2]);
   });
 
   it("goes back to the original", () => {

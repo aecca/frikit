@@ -3,32 +3,12 @@ import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import type { Lang } from "~/lib/paths";
 import { type CaseMode, caseModes, convertCase } from "./logic";
 
-const texts: Record<Lang, { label: string; placeholder: string; undo: string; modes: Record<CaseMode, string> }> = {
-  es: {
-    label: "Texto",
-    placeholder: "Escribe o pega tu texto",
-    undo: "Deshacer",
-    modes: { upper: "MAYÚSCULAS", lower: "minúsculas", sentence: "Tipo oración", words: "Cada Palabra" },
-  },
-  pt: {
-    label: "Texto",
-    placeholder: "Digite ou cole seu texto",
-    undo: "Desfazer",
-    modes: { upper: "MAIÚSCULAS", lower: "minúsculas", sentence: "Tipo frase", words: "Cada Palavra" },
-  },
-  en: {
-    label: "Text",
-    placeholder: "Type or paste your text",
-    undo: "Undo",
-    modes: { upper: "UPPERCASE", lower: "lowercase", sentence: "Sentence case", words: "Each Word" },
-  },
-};
-
 export default function CaseConverter({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["case-converter"].ui;
   const id = useId();
   const [text, setText] = useState("");
   const [previous, setPrevious] = useState<string | null>(null);
@@ -74,7 +54,7 @@ export default function CaseConverter({ lang }: { lang: Lang }) {
               {t.undo}
             </Button>
           )}
-          <CopyButton lang={lang} value={text} />
+          <CopyButton value={text} />
         </div>
       </div>
     </div>

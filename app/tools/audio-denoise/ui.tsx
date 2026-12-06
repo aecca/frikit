@@ -1,108 +1,63 @@
 import { DownloadIcon, FileMusicIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { isAbortError, keepMedia, problemOf, releaseMedia } from "~/lib/media/client";
+import { useMediaJob } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
 import { containers, type MediaProblem } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { denoise } from "./denoiser";
-import { outputName, type Target, targetOf } from "./logic";
+import { denoisedName, type Target, targetOf } from "./logic";
 
 type Side = "before" | "after";
-type Source = { file: File; url: string; target: Target };
+type Source = { file: File; target: Target };
 type Job =
   | { state: "working"; progress: number | null }
-  | { state: "done"; blob: Blob; url: string }
+  | { state: "done"; blob: Blob }
   | { state: "problem"; problem: MediaProblem };
-
-const texts = {
-  es: {
-    hint: "Hecho para voz: notas de voz, llamadas y clases. La música de fondo también se quita.",
-    working: "Quitando el ruido…",
-    listen: "Escuchar",
-    sides: { before: "Original", after: "Sin ruido" },
-    download: "Descargar",
-    failed: "No se pudo quitar el ruido de este audio.",
-  },
-  pt: {
-    hint: "Feito para voz: áudios, chamadas e aulas. A música de fundo também é removida.",
-    working: "Removendo o ruído…",
-    listen: "Ouvir",
-    sides: { before: "Original", after: "Sem ruído" },
-    download: "Baixar",
-    failed: "Não foi possível remover o ruído deste áudio.",
-  },
-  en: {
-    hint: "Made for voice: voice notes, calls and lectures. Background music is removed too.",
-    working: "Removing the noise…",
-    listen: "Listen",
-    sides: { before: "Original", after: "Denoised" },
-    download: "Download",
-    failed: "The noise could not be removed from this audio.",
-  },
-} satisfies Record<Lang, unknown>;
 
 const sides: Side[] = ["before", "after"];
 
 export default function AudioDenoise({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const { ui: t, suffix } = messages.tools["audio-denoise"];
   const locale = useNumberLocale(lang);
   const id = useId();
   const [source, setSource] = useState<Source>();
   const [job, setJob] = useState<Job>({ state: "working", progress: 0 });
   const [side, setSide] = useState<Side>("after");
-  const running = useRef<AbortController | undefined>(undefined);
-  const latest = useRef<{ source?: Source; job?: Job }>({});
+  const media = useMediaJob();
+  const sourceUrl = useObjectUrl(source?.file ?? null);
+  const resultUrl = useObjectUrl(job.state === "done" ? job.blob : null);
   const player = useRef<HTMLAudioElement>(null);
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
 
-  useEffect(() => {
-    latest.current = { source, job };
-  });
-
-  useEffect(
-    () => () => {
-      running.current?.abort();
-      discard(latest.current.source, latest.current.job);
-    },
-    [],
-  );
-
-  function discard(previous?: Source, result?: Job) {
-    const element = player.current;
-    if (element) {
-      element.removeAttribute("src");
-      element.load();
-    }
-    if (previous) URL.revokeObjectURL(previous.url);
-    if (result?.state !== "done") return;
-    URL.revokeObjectURL(result.url);
-    releaseMedia(result.blob);
-  }
-
-  async function run(next: Source, controller: AbortController) {
+  async function run(next: Source, signal: AbortSignal) {
     try {
       const blob = await denoise(next.file, next.target, {
-        signal: controller.signal,
+        signal,
         onProgress: (progress) => {
-          if (!controller.signal.aborted) setJob({ state: "working", progress });
+          if (!signal.aborted) setJob({ state: "working", progress });
         },
       });
-      if (controller.signal.aborted) {
+      if (signal.aborted) {
         releaseMedia(blob);
         return;
       }
-      setJob({ state: "done", blob, url: URL.createObjectURL(blob) });
+      media.keep(blob);
+      setJob({ state: "done", blob });
     } catch (error) {
-      if (controller.signal.aborted || isAbortError(error)) return;
+      if (signal.aborted || isAbortError(error)) return;
       setJob({ state: "problem", problem: problemOf(error) });
     }
   }
@@ -110,21 +65,18 @@ export default function AudioDenoise({ lang }: { lang: Lang }) {
   function choose(files: File[]) {
     const file = files[0];
     if (!file) return;
-    running.current?.abort();
-    discard(source, job);
-    const next = { file, url: URL.createObjectURL(file), target: targetOf(file.name) };
-    const controller = new AbortController();
-    running.current = controller;
+    media.keep(null);
+    const next = { file, target: targetOf(file.name) };
+    const signal = media.start();
     setSource(next);
     setSide("after");
     setJob({ state: "working", progress: 0 });
-    void run(next, controller);
+    void run(next, signal);
   }
 
   function cancel() {
-    running.current?.abort();
-    running.current = undefined;
-    discard(source, job);
+    media.cancel();
+    media.keep(null);
     setSource(undefined);
   }
 
@@ -152,7 +104,7 @@ export default function AudioDenoise({ lang }: { lang: Lang }) {
     );
   }
 
-  const name = outputName(source.file.name, source.target, lang);
+  const name = denoisedName(source.file.name, source.target, suffix);
 
   return (
     <div className="grid gap-6">
@@ -161,10 +113,10 @@ export default function AudioDenoise({ lang }: { lang: Lang }) {
           <FileDrop lang={lang} kind="audio" compact onFiles={choose} />
         </FileRow>
       </FileList>
-      {job.state === "working" && <JobProgress lang={lang} label={t.working} value={job.progress} onCancel={cancel} />}
+      {job.state === "working" && <JobProgress label={t.working} value={job.progress} onCancel={cancel} />}
       {job.state === "problem" && (
         <p role="alert" className="text-sm text-destructive">
-          {job.problem === "failed" ? t.failed : mediaProblem(lang, job.problem, "audio")}
+          {job.problem === "failed" ? t.failed : mediaProblem(messages.mediaProblems, job.problem, "audio")}
         </p>
       )}
       {job.state === "done" && (
@@ -181,7 +133,7 @@ export default function AudioDenoise({ lang }: { lang: Lang }) {
             />
             <audio
               ref={player}
-              src={side === "after" ? job.url : source.url}
+              src={(side === "after" ? resultUrl : sourceUrl) ?? undefined}
               controls
               preload="metadata"
               onLoadedMetadata={restore}

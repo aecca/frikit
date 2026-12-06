@@ -9,8 +9,9 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
-import { ui } from "~/lib/i18n";
 import { encodeCanvas } from "~/lib/image";
 import type { Lang } from "~/lib/paths";
 import {
@@ -40,119 +41,7 @@ const placeholders: Record<Format, string | null> = {
   pdf417: null,
 };
 
-const texts = {
-  es: {
-    format: "Formato",
-    uses: {
-      code128: "Uso general",
-      ean13: "Productos en tiendas",
-      ean8: "Productos pequeños",
-      upca: "Productos en EE. UU.",
-      code39: "Industria e inventario",
-      itf14: "Cajas para envíos",
-      datamatrix: "Mucho texto en poco espacio",
-      pdf417: "Documentos y credenciales",
-    },
-    content: "Contenido",
-    write: "Escribe un texto o un enlace",
-    length: (digits: number) => `Lleva ${digits - 1} dígitos, o ${digits} con el dígito verificador.`,
-    digits: "Solo puede llevar números.",
-    checkDigit: (expected: string) => `El dígito verificador no coincide: debería ser ${expected}.`,
-    code39: "Code 39 solo acepta letras sin tilde, números, espacios y - . $ / + %.",
-    characters: (label: string, characters: string) =>
-      characters
-        ? `${label} no puede guardar ${characters}. Data Matrix acepta cualquier texto.`
-        : `${label} no puede guardar algunos de estos caracteres.`,
-    tooLong: "Es demasiado contenido para este formato.",
-    tooLongLinear: "Es demasiado contenido para este formato. Data Matrix guarda mucho más.",
-    failed: "No se pudo crear el código. Revisa el contenido.",
-    added: "Con dígito verificador:",
-    correct: "El dígito verificador es correcto.",
-    capitals: "Code 39 se escribe en mayúsculas.",
-    empty: "Tu código aparecerá aquí",
-    unavailable: "No se pudo preparar el generador. Revisa tu conexión.",
-    alt: (label: string, value: string) => `Código ${label}: ${value}`,
-    size: "Tamaño del PNG",
-    sizes: { 300: "Pequeño", 600: "Mediano", 1200: "Grande" },
-    download: "Descargar PNG",
-    copy: "Copiar SVG",
-    name: "codigo-de-barras",
-  },
-  pt: {
-    format: "Formato",
-    uses: {
-      code128: "Uso geral",
-      ean13: "Produtos no varejo",
-      ean8: "Produtos pequenos",
-      upca: "Produtos nos EUA",
-      code39: "Indústria e estoque",
-      itf14: "Caixas para envio",
-      datamatrix: "Muito texto em pouco espaço",
-      pdf417: "Documentos e credenciais",
-    },
-    content: "Conteúdo",
-    write: "Digite um texto ou um link",
-    length: (digits: number) => `Tem ${digits - 1} dígitos, ou ${digits} com o dígito verificador.`,
-    digits: "Só pode ter números.",
-    checkDigit: (expected: string) => `O dígito verificador não confere: deveria ser ${expected}.`,
-    code39: "O Code 39 só aceita letras sem acento, números, espaços e - . $ / + %.",
-    characters: (label: string, characters: string) =>
-      characters
-        ? `O ${label} não consegue guardar ${characters}. O Data Matrix aceita qualquer texto.`
-        : `O ${label} não consegue guardar alguns desses caracteres.`,
-    tooLong: "É conteúdo demais para este formato.",
-    tooLongLinear: "É conteúdo demais para este formato. O Data Matrix guarda muito mais.",
-    failed: "Não foi possível criar o código. Confira o conteúdo.",
-    added: "Com dígito verificador:",
-    correct: "O dígito verificador está correto.",
-    capitals: "O Code 39 é escrito em maiúsculas.",
-    empty: "Seu código aparece aqui",
-    unavailable: "Não foi possível preparar o gerador. Verifique sua conexão.",
-    alt: (label: string, value: string) => `Código ${label}: ${value}`,
-    size: "Tamanho do PNG",
-    sizes: { 300: "Pequeno", 600: "Médio", 1200: "Grande" },
-    download: "Baixar PNG",
-    copy: "Copiar SVG",
-    name: "codigo-de-barras",
-  },
-  en: {
-    format: "Format",
-    uses: {
-      code128: "General use",
-      ean13: "Retail products",
-      ean8: "Small products",
-      upca: "US retail products",
-      code39: "Industry and inventory",
-      itf14: "Shipping boxes",
-      datamatrix: "Lots of text in little space",
-      pdf417: "Documents and IDs",
-    },
-    content: "Content",
-    write: "Type some text or a link",
-    length: (digits: number) => `It takes ${digits - 1} digits, or ${digits} with the check digit.`,
-    digits: "It can only have numbers.",
-    checkDigit: (expected: string) => `The check digit doesn't match: it should be ${expected}.`,
-    code39: "Code 39 only takes unaccented letters, numbers, spaces and - . $ / + %.",
-    characters: (label: string, characters: string) =>
-      characters ? `${label} can't hold ${characters}. Data Matrix takes any text.` : `${label} can't hold some of these characters.`,
-    tooLong: "That's too much content for this format.",
-    tooLongLinear: "That's too much content for this format. Data Matrix holds much more.",
-    failed: "The code couldn't be made. Check the content.",
-    added: "With check digit:",
-    correct: "The check digit is right.",
-    capitals: "Code 39 is written in capital letters.",
-    empty: "Your code will show up here",
-    unavailable: "The generator couldn't be prepared. Check your connection.",
-    alt: (label: string, value: string) => `${label} code: ${value}`,
-    size: "PNG size",
-    sizes: { 300: "Small", 600: "Medium", 1200: "Large" },
-    download: "Download PNG",
-    copy: "Copy SVG",
-    name: "barcode",
-  },
-};
-
-type Texts = (typeof texts)[Lang];
+type Texts = Messages["tools"]["barcode-generator"]["ui"];
 type Made = { key: string; barcode: Barcode } | { key: string; unavailable: true };
 type Png = { key: string; blob: Blob };
 
@@ -176,12 +65,19 @@ function problemText(t: Texts, format: Format, problem: Problem) {
   }
 }
 
+function svgUrl(svg: string) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function keyOf(format: Format, text: string) {
+  return `${format}\n${text}`;
+}
+
 async function renderPng(svg: string, width: number, height: number) {
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   const canvas = document.createElement("canvas");
   try {
     const image = new Image();
-    image.src = url;
+    image.src = svgUrl(svg);
     await image.decode();
     canvas.width = width;
     canvas.height = height;
@@ -190,17 +86,45 @@ async function renderPng(svg: string, width: number, height: number) {
     context.drawImage(image, 0, 0, width, height);
     return await encodeCanvas(canvas, "png");
   } finally {
-    URL.revokeObjectURL(url);
     canvas.width = 0;
   }
 }
 
-function svgUrl(svg: string) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+function Note({
+  t,
+  format,
+  text,
+  problem,
+  barcode,
+}: {
+  t: Texts;
+  format: Format;
+  text: string;
+  problem?: Problem;
+  barcode?: Extract<Barcode, { ok: true }>;
+}) {
+  if (problem) {
+    const message = problemText(t, format, problem);
+    if (!message) return null;
+    return <p className={cn("text-sm", problem.kind === "length" ? "text-muted-foreground" : "text-destructive")}>{message}</p>;
+  }
+  if (!barcode) return null;
+  if (barcode.added) {
+    return (
+      <p className="text-sm text-muted-foreground tabular-nums">
+        {t.added} <span className="text-foreground">{barcode.value.slice(0, -1)}</span>
+        <span className="font-semibold text-foreground">{barcode.value.slice(-1)}</span>
+      </p>
+    );
+  }
+  if (specs[format].digits) return <p className="text-sm text-muted-foreground">{t.correct}</p>;
+  if (format === "code39" && text !== text.toUpperCase()) return <p className="text-sm text-muted-foreground">{t.capitals}</p>;
+  return null;
 }
 
 export default function BarcodeGenerator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const { app, tools } = useMessages();
+  const t = tools["barcode-generator"].ui;
   const id = useId();
   const [format, setFormat] = useState<Format>("code128");
   const [text, setText] = useState("");
@@ -208,7 +132,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
   const [made, setMade] = useState<Made>();
   const [png, setPng] = useState<Png>();
   const [attempt, setAttempt] = useState(0);
-  const key = `${format}\n${text}`;
+  const key = keyOf(format, text);
   const prepared = prepareValue(format, text);
 
   useEffect(() => {
@@ -216,20 +140,20 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
   }, []);
 
   useEffect(() => {
-    if (!prepared.ok) return;
+    if (!prepareValue(format, text).ok) return;
     let current = true;
-    createBarcode(write, format, text).then(
-      (barcode) => {
-        if (current) setMade({ key, barcode });
-      },
-      () => {
-        if (current) setMade({ key, unavailable: true });
-      },
-    );
+    const requested = keyOf(format, text);
+    createBarcode(write, format, text)
+      .then((barcode) => {
+        if (current) setMade({ key: requested, barcode });
+      })
+      .catch(() => {
+        if (current) setMade({ key: requested, unavailable: true });
+      });
     return () => {
       current = false;
     };
-  }, [key, prepared.ok, attempt]);
+  }, [format, text, attempt]);
 
   const fresh = made?.key === key;
   const last = made && "barcode" in made ? made.barcode : undefined;
@@ -248,38 +172,19 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
     if (!barcode) return;
     let current = true;
     const { drawing: shown } = barcode;
-    renderPng(svgMarkup(shown, scale), shown.width * scale, shown.height * scale).then(
-      (blob) => {
+    async function build() {
+      try {
+        const blob = await renderPng(svgMarkup(shown, scale), shown.width * scale, shown.height * scale);
         if (current) setPng({ key: pngKey, blob });
-      },
-      () => undefined,
-    );
+      } catch {
+        // Preview PNG is optional; keep the SVG visible.
+      }
+    }
+    void build();
     return () => {
       current = false;
     };
-  }, [barcode, pngKey]);
-
-  function note() {
-    if (problem) {
-      const message = problemText(t, format, problem);
-      if (!message) return null;
-      return (
-        <p className={cn("text-sm", problem.kind === "length" ? "text-muted-foreground" : "text-destructive")}>{message}</p>
-      );
-    }
-    if (!barcode) return null;
-    if (barcode.added) {
-      return (
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {t.added} <span className="text-foreground">{barcode.value.slice(0, -1)}</span>
-          <span className="font-semibold text-foreground">{barcode.value.slice(-1)}</span>
-        </p>
-      );
-    }
-    if (digits) return <p className="text-sm text-muted-foreground">{t.correct}</p>;
-    if (format === "code39" && text !== text.toUpperCase()) return <p className="text-sm text-muted-foreground">{t.capitals}</p>;
-    return null;
-  }
+  }, [barcode, scale, pngKey]);
 
   const field = {
     id: `${id}-content`,
@@ -331,7 +236,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
             />
           )}
           <div id={`${id}-note`} aria-live="polite" className="min-h-5">
-            {note()}
+            <Note t={t} format={format} text={text} problem={problem} barcode={barcode} />
           </div>
         </div>
       </div>
@@ -347,7 +252,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
           <div role="alert" className="grid justify-items-center gap-3 text-center text-sm">
             <p className="text-destructive">{t.unavailable}</p>
             <Button variant="outline" onClick={() => setAttempt((count) => count + 1)}>
-              {ui[lang].retry}
+              {app.retry}
             </Button>
           </div>
         ) : (
@@ -388,7 +293,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
           >
             SVG
           </Button>
-          <CopyButton lang={lang} value={svg} label={t.copy} />
+          <CopyButton value={svg} label={t.copy} />
         </div>
       </div>
       {pngReady && <ContinueWith files={() => [new File([pngReady], `${name}.png`, { type: "image/png" })]} />}

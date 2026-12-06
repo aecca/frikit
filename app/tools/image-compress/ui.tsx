@@ -1,11 +1,12 @@
 import { DownloadIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { useMessages } from "~/i18n/context";
 import { CodecError } from "~/lib/codecs/client";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
 import type { Encoding } from "~/lib/codecs/types";
@@ -20,99 +21,43 @@ type Result = { key: string; blob: Blob; format: Encoding; kept: boolean };
 type Item = { id: string; file: File; preview?: string; result?: Result; problem?: Problem };
 type Done = Item & { result: Result };
 
-const texts = {
-  es: {
-    format: "Formato",
-    original: "Original",
-    quality: "Calidad",
-    working: "Comprimiendo…",
-    optimized: "Ya estaba optimizada",
-    unreadable: "No se pudo abrir esta imagen.",
-    failed: "No se pudo comprimir esta imagen.",
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    saved: (size: string, percent: number) => `Ahorras ${size} (${percent} %).`,
-    nothingSaved: "No se pudo reducir más.",
-    zipName: "imagenes-comprimidas.zip",
-  },
-  pt: {
-    format: "Formato",
-    original: "Original",
-    quality: "Qualidade",
-    working: "Comprimindo…",
-    optimized: "Já estava otimizada",
-    unreadable: "Não foi possível abrir esta imagem.",
-    failed: "Não foi possível comprimir esta imagem.",
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    saved: (size: string, percent: number) => `Você economiza ${size} (${percent}%).`,
-    nothingSaved: "Não foi possível reduzir mais.",
-    zipName: "imagens-comprimidas.zip",
-  },
-  en: {
-    format: "Format",
-    original: "Original",
-    quality: "Quality",
-    working: "Compressing…",
-    optimized: "Already optimized",
-    unreadable: "This image could not be opened.",
-    failed: "This image could not be compressed.",
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    saved: (size: string, percent: number) => `You save ${size} (${percent}%).`,
-    nothingSaved: "It could not be made any smaller.",
-    zipName: "compressed-images.zip",
-  },
-};
-
 export default function ImageCompress({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const texts = useMessages().tools["image-compress"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
   const [output, setOutput] = useState<Output>("original");
   const [quality, setQuality] = useState(75);
   const key = `${output}:${quality}`;
-  const latest = useRef(items);
   const previews = usePreviews();
 
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
+  const compress = useEffectEvent(async (signal: AbortSignal) => {
+    for (const item of items) {
+      if (signal.aborted) return;
+      if (item.problem === "unreadable" || item.result?.key === key) continue;
+      try {
+        const result = await compressImage(item.file, output, quality, signal);
+        if (signal.aborted) return;
+        update(item.id, { result: { key, ...result }, problem: undefined, preview: item.preview ?? previews.track(result.blob) });
+      } catch (error) {
+        if (signal.aborted) return;
+        update(item.id, { problem: error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed" });
+      }
+    }
+  });
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      for (const item of latest.current) {
-        if (controller.signal.aborted) return;
-        if (item.problem === "unreadable" || item.result?.key === key) continue;
-        try {
-          const result = await compressImage(item.file, output, quality, controller.signal);
-          if (controller.signal.aborted) return;
-          update(item.id, { result: { key, ...result }, problem: undefined });
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          update(item.id, { problem: error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed" });
-        }
-      }
-    }, 150);
+    const timer = setTimeout(() => compress(controller.signal), 150);
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, output, quality, items.length]);
+  }, [key, items.length]);
 
   function update(itemId: string, patch: Partial<Item>) {
-    setItems((current) =>
-      current.map((item) => {
-        if (item.id !== itemId) return item;
-        if (!patch.result || item.preview) return { ...item, ...patch };
-        return { ...item, ...patch, preview: previews.track(patch.result.blob) };
-      }),
-    );
+    setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
   }
 
   function add(files: File[]) {
@@ -126,7 +71,7 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
   }
 
   function name(item: Done) {
-    return compressedName(item.file.name, item.result.format, lang);
+    return compressedName(item.file.name, item.result.format, texts.suffix);
   }
 
   const done = items.filter((item): item is Done => item.result?.key === key && !item.problem);

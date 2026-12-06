@@ -1,15 +1,7 @@
 import * as mupdf from "mupdf";
 import { degrees, PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { addWatermark, cleanText, fitWatermark, placeText, unsupportedCharacters, watermarkFont, watermarkName } from "./logic";
-
-describe("watermarkName", () => {
-  it("adds a suffix in each language", () => {
-    expect(watermarkName("Propuesta.pdf", "es")).toBe("Propuesta-marca-de-agua.pdf");
-    expect(watermarkName("proposta.pdf", "pt")).toBe("proposta-marca-dagua.pdf");
-    expect(watermarkName("proposal.pdf", "en")).toBe("proposal-watermarked.pdf");
-  });
-});
+import { addWatermark, cleanText, fitWatermark, placeText, unsupportedCharacters, watermarkFont } from "./logic";
 
 describe("cleanText", () => {
   it("keeps one line with single spaces", () => {

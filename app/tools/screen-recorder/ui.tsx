@@ -6,10 +6,12 @@ import { JobProgress } from "~/components/job-progress";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
+import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { convertMedia, inspectMedia, isAbortError, keepMedia, releaseMedia } from "~/lib/media/client";
+import { enabledButton, useRefocus } from "~/lib/media/job";
 import { extensionOfType, pickType, Recording, recordingName, stopStream } from "~/lib/media/recording";
 import { extensionLabel } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
@@ -17,78 +19,6 @@ import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import { captureSupport, type DisplayProblem, displayProblem, screenBitrate, screenRecipe, screenTypes } from "./logic";
-
-const texts = {
-  es: {
-    withMic: "Grabar también mi voz con el micrófono",
-    record: "Grabar pantalla",
-    hint: "Podrás elegir la pantalla, una ventana o una pestaña. Para grabar su sonido, actívalo al elegir.",
-    recording: "Grabando",
-    paused: "En pausa",
-    pause: "Pausar",
-    resume: "Continuar",
-    stop: "Detener",
-    noMic: "No se pudo usar el micrófono, así que se graba sin tu voz.",
-    saving: "Preparando el video…",
-    preview: "Ver la grabación",
-    download: "Descargar",
-    again: "Grabar otra vez",
-    kept: (target: string, kept: string) => `Tu navegador no pudo crear el ${target}, así que se guarda en ${kept}.`,
-    prefix: "grabacion-de-pantalla",
-    phone: "En el celular no se puede grabar la pantalla desde el navegador. Usa la grabación de pantalla de tu teléfono.",
-    browser: "Tu navegador no puede grabar la pantalla. Usa Chrome, Edge, Firefox o Safari en una computadora.",
-    problems: {
-      system: "Tu equipo no deja que el navegador grabe la pantalla. Actívalo en la configuración de privacidad del sistema y vuelve a intentarlo.",
-      failed: "No se pudo empezar a grabar. Vuelve a intentarlo.",
-    },
-  },
-  pt: {
-    withMic: "Gravar também a minha voz com o microfone",
-    record: "Gravar tela",
-    hint: "Você vai poder escolher a tela, uma janela ou uma aba. Para gravar o som, ative ao escolher.",
-    recording: "Gravando",
-    paused: "Em pausa",
-    pause: "Pausar",
-    resume: "Continuar",
-    stop: "Parar",
-    noMic: "Não foi possível usar o microfone, então a gravação fica sem a sua voz.",
-    saving: "Preparando o vídeo…",
-    preview: "Ver a gravação",
-    download: "Baixar",
-    again: "Gravar de novo",
-    kept: (target: string, kept: string) => `Seu navegador não conseguiu criar o ${target}, então ele fica em ${kept}.`,
-    prefix: "gravacao-de-tela",
-    phone: "No celular não é possível gravar a tela pelo navegador. Use a gravação de tela do seu telefone.",
-    browser: "Seu navegador não consegue gravar a tela. Use o Chrome, o Edge, o Firefox ou o Safari em um computador.",
-    problems: {
-      system: "Seu computador não deixa o navegador gravar a tela. Ative nas configurações de privacidade do sistema e tente de novo.",
-      failed: "Não foi possível começar a gravar. Tente de novo.",
-    },
-  },
-  en: {
-    withMic: "Also record my voice with the microphone",
-    record: "Record screen",
-    hint: "You will choose the screen, a window or a tab. To record its sound, turn it on when choosing.",
-    recording: "Recording",
-    paused: "Paused",
-    pause: "Pause",
-    resume: "Resume",
-    stop: "Stop",
-    noMic: "The microphone could not be used, so the recording has no voice.",
-    saving: "Preparing the video…",
-    preview: "Watch the recording",
-    download: "Download",
-    again: "Record again",
-    kept: (target: string, kept: string) => `Your browser could not make the ${target}, so it is saved as ${kept}.`,
-    prefix: "screen-recording",
-    phone: "Phones cannot record the screen from the browser. Use your phone's own screen recording.",
-    browser: "Your browser cannot record the screen. Use Chrome, Edge, Firefox or Safari on a computer.",
-    problems: {
-      system: "Your computer does not let the browser record the screen. Turn it on in the system privacy settings and try again.",
-      failed: "Recording could not start. Try again.",
-    },
-  },
-} satisfies Record<Lang, unknown>;
 
 type Live = { recording: Recording; streams: MediaStream[]; mixer: AudioContext | null; started: Date };
 type Saved = { file: Blob; name: string; kept: boolean };
@@ -123,7 +53,7 @@ function soundOf(streams: MediaStream[]) {
 }
 
 export default function ScreenRecorder({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["screen-recorder"].ui;
   const locale = useNumberLocale(lang);
   const supported = useBrowserValue(support, "ok");
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
@@ -134,8 +64,8 @@ export default function ScreenRecorder({ lang }: { lang: Lang }) {
   const kept = useRef<Blob | null>(null);
   const converting = useRef<AbortController | null>(null);
   const actions = useRef<HTMLDivElement>(null);
-  const shown = useRef(phase.name);
   const url = useObjectUrl(phase.name === "done" ? phase.saved.file : null);
+  useRefocus(phase.name, () => enabledButton(actions));
 
   useEffect(() => {
     return () => {
@@ -154,13 +84,6 @@ export default function ScreenRecorder({ lang }: { lang: Lang }) {
     const timer = window.setInterval(() => setElapsed(phase.recording.elapsed()), 200);
     return () => window.clearInterval(timer);
   }, [phase]);
-
-  useEffect(() => {
-    if (shown.current === phase.name) return;
-    shown.current = phase.name;
-    if (document.activeElement !== document.body) return;
-    actions.current?.querySelector<HTMLElement>("button:enabled")?.focus();
-  }, [phase.name]);
 
   async function start() {
     setPhase({ name: "starting" });
@@ -284,7 +207,7 @@ export default function ScreenRecorder({ lang }: { lang: Lang }) {
     );
   }
 
-  if (phase.name === "saving") return <JobProgress lang={lang} label={t.saving} value={phase.progress} />;
+  if (phase.name === "saving") return <JobProgress label={t.saving} value={phase.progress} />;
 
   if (phase.name === "done") {
     const { saved } = phase;

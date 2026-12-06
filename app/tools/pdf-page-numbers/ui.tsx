@@ -10,92 +10,18 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
-import { baseName, formatBytes } from "~/lib/files";
+import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { editProblem, pdfBlob } from "~/lib/pdf-edit";
-import { pdfProblems } from "~/lib/pdf-problems";
+import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { addPageNumbers, type Align, numberGray, numbering, numberMargin, numberSize, type Place } from "./logic";
 
 type Format = "number" | "of" | "page";
 
 const formats: Format[] = ["number", "of", "page"];
-
-const texts = {
-  es: {
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Leyendo…",
-    place: "Lugar",
-    places: { bottom: "Abajo", top: "Arriba" },
-    align: "Alineación",
-    aligns: { left: "Izquierda", center: "Centro", right: "Derecha" },
-    format: "Formato",
-    labels: {
-      number: (number: number) => `${number}`,
-      of: (number: number, total: number) => `${number} de ${total}`,
-      page: (number: number, total: number) => `Página ${number} de ${total}`,
-    },
-    start: "Empezar en",
-    skipFirst: "Sin número en la primera página",
-    preview: (page: number) => `Vista previa de la página ${page}`,
-    apply: "Numerar y descargar",
-    badStart: "“Empezar en” debe ser un número entero desde 1.",
-    will: (count: number, from: number, to: number) =>
-      count === 1 ? "Se numerará 1 página." : `Se numerarán ${count} páginas, del ${from} al ${to}.`,
-    done: (count: number, size: string) =>
-      `Listo: ${count === 1 ? "1 página numerada" : `${count} páginas numeradas`}, ${size}.`,
-    suffix: "-numerado",
-  },
-  pt: {
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Lendo…",
-    place: "Posição",
-    places: { bottom: "Embaixo", top: "Em cima" },
-    align: "Alinhamento",
-    aligns: { left: "Esquerda", center: "Centro", right: "Direita" },
-    format: "Formato",
-    labels: {
-      number: (number: number) => `${number}`,
-      of: (number: number, total: number) => `${number} de ${total}`,
-      page: (number: number, total: number) => `Página ${number} de ${total}`,
-    },
-    start: "Começar em",
-    skipFirst: "Sem número na primeira página",
-    preview: (page: number) => `Prévia da página ${page}`,
-    apply: "Numerar e baixar",
-    badStart: "“Começar em” precisa ser um número inteiro a partir de 1.",
-    will: (count: number, from: number, to: number) =>
-      count === 1 ? "Será numerada 1 página." : `Serão numeradas ${count} páginas, de ${from} a ${to}.`,
-    done: (count: number, size: string) =>
-      `Pronto: ${count === 1 ? "1 página numerada" : `${count} páginas numeradas`}, ${size}.`,
-    suffix: "-numerado",
-  },
-  en: {
-    pages: (pages: number) => (pages === 1 ? "1 page" : `${pages} pages`),
-    reading: "Reading…",
-    place: "Position",
-    places: { bottom: "Bottom", top: "Top" },
-    align: "Alignment",
-    aligns: { left: "Left", center: "Center", right: "Right" },
-    format: "Format",
-    labels: {
-      number: (number: number) => `${number}`,
-      of: (number: number, total: number) => `${number} of ${total}`,
-      page: (number: number, total: number) => `Page ${number} of ${total}`,
-    },
-    start: "Start at",
-    skipFirst: "No number on the first page",
-    preview: (page: number) => `Preview of page ${page}`,
-    apply: "Add numbers and download",
-    badStart: "“Start at” must be a whole number from 1.",
-    will: (count: number, from: number, to: number) =>
-      count === 1 ? "1 page will be numbered." : `${count} pages will be numbered, ${from} to ${to}.`,
-    done: (count: number, size: string) => `Done: ${count === 1 ? "1 page numbered" : `${count} pages numbered`}, ${size}.`,
-    suffix: "-numbered",
-  },
-};
 
 function parseStart(text: string, locale: string) {
   const value = parseNumber(text, locale);
@@ -112,7 +38,8 @@ function percent(part: number, whole: number) {
 }
 
 function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-page-numbers"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const state = usePdfPages(file, editProblem);
@@ -161,7 +88,7 @@ function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
   async function apply() {
     if (state.status !== "ready" || start === null) return;
     const bytes = await addPageNumbers(state.data, { place, align, start, skipFirst: skip, label: t.labels[format] });
-    const output = new File([pdfBlob(bytes)], `${baseName(file.name)}${t.suffix}.pdf`, { type: "application/pdf" });
+    const output = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
     saveBlob(output, output.name);
     setDone({ count: plan.count, size: bytes.length, file: output });
   }
@@ -172,7 +99,7 @@ function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
     state.status === "loading" ? (
       t.reading
     ) : state.status === "problem" ? (
-      <span className="text-destructive">{pdfProblems[lang][state.problem]}</span>
+      <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
     ) : (
       `${t.pages(pageCount)} · ${formatBytes(file.size, locale)}`
     );

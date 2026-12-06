@@ -98,10 +98,12 @@ describe("output", () => {
   });
 
   it("names the file after the original", () => {
-    expect(croppedName("foto.jpeg", "jpeg", "es")).toBe("foto-recortada.jpg");
-    expect(croppedName("IMG_2041.PNG", "png", "pt")).toBe("IMG_2041-recortada.png");
-    expect(croppedName("my.holiday.webp", "webp", "en")).toBe("my.holiday-cropped.webp");
-    expect(croppedName("anim.gif", cropFormat("image/gif"), "en")).toBe("anim-cropped.png");
-    expect(croppedName("", "png", "es")).toBe("imagen-recortada.png");
+    const spanish = { fallbackName: "imagen", suffix: "recortada" };
+    const english = { fallbackName: "image", suffix: "cropped" };
+    expect(croppedName("foto.jpeg", "jpeg", spanish)).toBe("foto-recortada.jpg");
+    expect(croppedName("IMG_2041.PNG", "png", spanish)).toBe("IMG_2041-recortada.png");
+    expect(croppedName("my.holiday.webp", "webp", english)).toBe("my.holiday-cropped.webp");
+    expect(croppedName("anim.gif", cropFormat("image/gif"), english)).toBe("anim-cropped.png");
+    expect(croppedName("", "png", spanish)).toBe("imagen-recortada.png");
   });
 });

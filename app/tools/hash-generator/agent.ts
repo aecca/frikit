@@ -1,14 +1,10 @@
+import type { Messages } from "~/i18n/es";
 import type { AgentTool } from "~/lib/agent";
 import type { Lang } from "~/lib/paths";
 import { type Algorithm, algorithmNames, algorithms, compareDigest, hashText, isAlgorithm, readExpected } from "./logic";
 
-const verdicts = {
-  es: { match: "Coincide con el", mismatch: "No coincide con el" },
-  pt: { match: "Confere com o", mismatch: "Não confere com o" },
-  en: { match: "It matches the", mismatch: "It doesn't match the" },
-};
-
-export function agentTools(lang: Lang): AgentTool[] {
+export function agentTools(_lang: Lang, messages: Messages): AgentTool[] {
+  const words = messages.tools["hash-generator"].verdicts;
   return [
     {
       name: "hash_text",
@@ -46,14 +42,14 @@ export function agentTools(lang: Lang): AgentTool[] {
             error: "expected is not a hash: use the hexadecimal digits of an MD5 (32), SHA-1 (40), SHA-256 (64) or SHA-512 (128).",
           };
         }
+        const wanted = new Set<unknown>(asked);
         const chosen: Algorithm[] = algorithms.filter(
-          (algorithm) => asked.includes(algorithm) || (expected.kind === "hash" && expected.algorithm === algorithm),
+          (algorithm) => wanted.has(algorithm) || (expected.kind === "hash" && expected.algorithm === algorithm),
         );
         const digests = await hashText(input.text, chosen);
         const verdict = compareDigest(expected, digests);
         if (!verdict) return digests;
         const matches = verdict.state === "match";
-        const words = verdicts[lang];
         return {
           ...digests,
           comparison: {

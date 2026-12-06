@@ -1,7 +1,5 @@
 import { degrees, PDFDocument, type PDFFont, rgb, StandardFonts } from "pdf-lib";
-import { baseName } from "~/lib/files";
 import type { Box, Size } from "~/lib/geometry";
-import type { Lang } from "~/lib/paths";
 import { loadPdf, normalizeRotation, pageFrame, shownSize } from "~/lib/pdf-edit";
 
 export type Layout = "diagonal" | "horizontal";
@@ -9,12 +7,6 @@ export type WatermarkOptions = { text: string; layout: Layout; size: number; opa
 
 export const watermarkGray = 0.5;
 const tallest = 0.3;
-
-const suffixes: Record<Lang, string> = { es: "-marca-de-agua", pt: "-marca-dagua", en: "-watermarked" };
-
-export function watermarkName(fileName: string, lang: Lang) {
-  return `${baseName(fileName)}${suffixes[lang]}.pdf`;
-}
 
 export function cleanText(text: string) {
   return text.replace(/\s+/g, " ").trim();

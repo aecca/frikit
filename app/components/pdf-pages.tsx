@@ -6,6 +6,7 @@ import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import type { Size } from "~/lib/geometry";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { isPasswordError, openPdf, renderPage } from "~/lib/pdf";
 import type { PdfProblem } from "~/lib/pdf-problems";
@@ -181,27 +182,24 @@ export function usePdfPages(file: File, check?: (data: Uint8Array) => Promise<Pd
 }
 
 export function usePagePreview(pages: PdfPages | undefined, index: number, width: number | undefined) {
-  const [preview, setPreview] = useState<{ pages: PdfPages; index: number; width: number; url: string } | null>(null);
+  const [preview, setPreview] = useState<{ pages: PdfPages; index: number; width: number; blob: Blob } | null>(null);
 
   useEffect(() => {
     if (!pages || !width) return;
     let cancelled = false;
-    let url: string | undefined;
     renderPage(pages.document, index + 1, { width: width * 2 })
       .then((canvas) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85)))
       .then((blob) => {
-        if (cancelled || !blob) return;
-        url = URL.createObjectURL(blob);
-        setPreview({ pages, index, width, url });
+        if (!cancelled && blob) setPreview({ pages, index, width, blob });
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
-      if (url) URL.revokeObjectURL(url);
     };
   }, [pages, index, width]);
 
-  return preview && preview.pages === pages && preview.index === index && preview.width === width ? preview.url : null;
+  const current = preview && preview.pages === pages && preview.index === index && preview.width === width;
+  return useObjectUrl(current ? preview.blob : null);
 }
 
 export function PdfHeader({
@@ -280,7 +278,8 @@ export function PageThumbnail({
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    return pages.watch(element, index, setUrl);
+    const unwatch = pages.watch(element, index, setUrl);
+    return () => unwatch();
   }, [pages, index]);
 
   const box = pageBox(pages.sizes[index], pages.aspect, rotation);

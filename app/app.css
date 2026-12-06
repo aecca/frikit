@@ -27,6 +27,8 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-brand: var(--brand);
+  --color-desk: var(--desk);
+  --color-side: var(--side);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -62,6 +64,11 @@
   --border: oklch(0.91 0.005 85);
   --input: oklch(0.87 0.006 80);
   --ring: oklch(0.5 0.008 70);
+  --desk: oklch(1 0 0);
+  --side: oklch(0.962 0.005 90);
+  --glow-a: oklch(0.83 0.075 290);
+  --glow-b: oklch(0.77 0.12 45);
+  --glow-base: linear-gradient(120deg, oklch(0.91 0.035 290) 0%, oklch(0.9 0.04 350) 52%, oklch(0.88 0.07 55) 100%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -85,6 +92,11 @@
     --border: oklch(1 0 0 / 9%);
     --input: oklch(1 0 0 / 16%);
     --ring: oklch(0.72 0.006 80);
+    --desk: oklch(0.16 0.004 60);
+    --side: oklch(0.215 0.004 60);
+    --glow-a: oklch(0.36 0.07 290);
+    --glow-b: oklch(0.42 0.1 45);
+    --glow-base: linear-gradient(120deg, oklch(0.27 0.03 290) 0%, oklch(0.27 0.03 350) 52%, oklch(0.3 0.05 55) 100%);
   }
 }
 
@@ -98,5 +110,26 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@utility glow {
+  background:
+    radial-gradient(90% 120% at 100% 100%, var(--glow-b) 0%, transparent 62%),
+    radial-gradient(80% 110% at 0% 0%, var(--glow-a) 0%, transparent 68%),
+    var(--glow-base);
+}
+
+@keyframes deal {
+  0%,
+  33.4%,
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  3%,
+  30% {
+    opacity: 1;
+    transform: none;
   }
 }

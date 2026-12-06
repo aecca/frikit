@@ -4,6 +4,7 @@ import { NumberField } from "~/components/number-field";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -11,8 +12,6 @@ import {
   calculateVat,
   countries,
   countryFromLanguages,
-  countryNames,
-  genericTax,
   type Mode,
   rateOnSubtotal,
   readAmount,
@@ -23,7 +22,7 @@ import {
 
 const modes: Mode[] = ["add", "remove"];
 
-type Texts = {
+export type Texts = {
   mode: string;
   modes: Record<Mode, (tax: string) => string>;
   amount: Record<Mode, (tax: string) => string>;
@@ -37,53 +36,8 @@ type Texts = {
   inPrice: (tax: string, rate: string, onSubtotal: string) => string;
 };
 
-const texts: Record<Lang, Texts> = {
-  es: {
-    mode: "Cálculo",
-    modes: { add: (tax) => `Agregar ${tax}`, remove: (tax) => `Quitar ${tax}` },
-    amount: { add: (tax) => `Monto sin ${tax}`, remove: (tax) => `Monto con ${tax}` },
-    country: "País",
-    other: "Otro país",
-    rate: "Tasa",
-    subtotal: "Subtotal",
-    total: "Total",
-    invalidAmount: (example) => `Escribe el monto en números, por ejemplo ${example}.`,
-    invalidRate: "Escribe una tasa de 0 a 99 %.",
-    inPrice: (tax, rate, onSubtotal) =>
-      `En Bolivia el ${tax} va dentro del precio: es el ${rate} % del total, o sea el ${onSubtotal} % del subtotal.`,
-  },
-  pt: {
-    mode: "Cálculo",
-    modes: { add: (tax) => `Adicionar ${tax}`, remove: (tax) => `Retirar ${tax}` },
-    amount: { add: (tax) => `Valor sem ${tax}`, remove: (tax) => `Valor com ${tax}` },
-    country: "País",
-    other: "Outro país",
-    rate: "Taxa",
-    subtotal: "Subtotal",
-    total: "Total",
-    invalidAmount: (example) => `Digite o valor em números, por exemplo ${example}.`,
-    invalidRate: "Digite uma taxa de 0 a 99 %.",
-    inPrice: (tax, rate, onSubtotal) =>
-      `Na Bolívia o ${tax} faz parte do preço: é ${rate} % do total, ou seja ${onSubtotal} % do subtotal.`,
-  },
-  en: {
-    mode: "Calculation",
-    modes: { add: (tax) => `Add ${tax}`, remove: (tax) => `Remove ${tax}` },
-    amount: { add: (tax) => `Amount before ${tax}`, remove: (tax) => `Amount with ${tax}` },
-    country: "Country",
-    other: "Other country",
-    rate: "Rate",
-    subtotal: "Subtotal",
-    total: "Total",
-    invalidAmount: (example) => `Type the amount in numbers, like ${example}.`,
-    invalidRate: "Type a rate from 0 to 99 %.",
-    inPrice: (tax, rate, onSubtotal) =>
-      `In Bolivia ${tax} is part of the price: it is ${rate} % of the total, or ${onSubtotal} % of the subtotal.`,
-  },
-};
-
 export default function VatCalculator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const { ui: t, countries: names, genericTax } = useMessages().tools["vat-calculator"];
   const id = useId();
   const locale = useNumberLocale(lang);
   const detected = useLanguagesValue((languages) => countryFromLanguages(languages, lang), countryFromLanguages([], lang));
@@ -94,10 +48,10 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
 
   const region = chosen ?? detected;
   const preset = region === "other" ? null : vat[region];
-  const tax = preset?.tax ?? genericTax[lang];
+  const tax = preset?.tax ?? genericTax;
+  const amounts = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
   const show = (value: number) => formatNumber(value, locale);
-  const money = (cents: number) =>
-    (cents / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (cents: number) => amounts.format(cents / 100);
   const amountShown = amountText ?? show(1000);
   const rateShown = rateText ?? (preset ? show(preset.rate) : "");
   const amount = readAmount(amountShown, locale);
@@ -114,11 +68,11 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
     const named = countries
       .map((country) => ({
         value: country,
-        label: `${countryNames[lang][country]} (${vat[country].tax} ${formatNumber(vat[country].rate, locale)} %)`,
+        label: `${names[country]} (${vat[country].tax} ${formatNumber(vat[country].rate, locale)} %)`,
       }))
       .sort((a, b) => a.label.localeCompare(b.label, lang));
     return [...named, { value: "other", label: t.other }];
-  }, [lang, locale, t]);
+  }, [lang, locale, names, t]);
 
   function choose(next: Region) {
     setChosen(next);
@@ -204,7 +158,7 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
                 {main === null ? <span className="text-muted-foreground/60">—</span> : money(main)}
               </output>
             </div>
-            <CopyButton lang={lang} value={main === null ? "" : money(main)} />
+            <CopyButton value={main === null ? "" : money(main)} />
           </div>
           {problem && (
             <p id={`${id}-problem`} className="mt-1 text-pretty text-destructive">

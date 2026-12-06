@@ -4,9 +4,9 @@ import { fetchVendorFiles, vendorSize, vendorUrl } from "~/lib/vendor";
 import { downloads, type Provider, runtimeFiles } from "./logic";
 import type { Command, Cutout, Problem, Reply } from "./worker";
 
-export type Result = { cutout: Cutout } | { problem: Problem };
+type Result = { cutout: Cutout } | { problem: Problem };
 
-export type Remover = { provider: Provider; cut: (file: Blob) => Promise<Result>; close: () => void };
+type Remover = { provider: Provider; cut: (file: Blob) => Promise<Result>; close: () => void };
 
 let detected: Promise<Provider> | undefined;
 
@@ -20,7 +20,7 @@ async function detect(): Promise<Provider> {
   }
 }
 
-export function chooseProvider() {
+function chooseProvider() {
   detected ??= detect();
   return detected;
 }

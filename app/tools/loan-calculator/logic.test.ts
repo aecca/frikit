@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import es from "~/i18n/es";
+import pt from "~/i18n/pt";
 import {
   calculateLoan,
   effectiveAnnual,
@@ -112,13 +114,15 @@ describe("checking the input", () => {
 });
 
 describe("CSV", () => {
+  const headers = { es: es.tools["loan-calculator"].csvHeaders, pt: pt.tools["loan-calculator"].csvHeaders };
+
   it("starts with a BOM and uses commas where the decimal mark is a period", () => {
-    const csv = scheduleCsv(calculateLoan(loan({ amount: 1000, rate: 0, months: 2 })), "es", ".");
+    const csv = scheduleCsv(calculateLoan(loan({ amount: 1000, rate: 0, months: 2 })), headers.es, ".");
     expect(csv).toBe("﻿Mes,Cuota,Interés,Capital,Saldo\r\n1,500.00,0.00,500.00,500.00\r\n2,500.00,0.00,500.00,0.00\r\nTotal,1000.00,0.00,1000.00,\r\n");
   });
 
   it("uses semicolons where the decimal mark is a comma, and adds fees when there are any", () => {
-    const csv = scheduleCsv(calculateLoan(loan({ amount: 1000, rate: 0, months: 1, fees: 5 })), "pt", ",");
+    const csv = scheduleCsv(calculateLoan(loan({ amount: 1000, rate: 0, months: 1, fees: 5 })), headers.pt, ",");
     expect(csv).toBe(
       "﻿Mês;Parcela;Juros;Amortização;Seguros e tarifas;Saldo devedor\r\n1;1005,00;0,00;1000,00;5,00;0,00\r\nTotal;1005,00;0,00;1000,00;5,00;\r\n",
     );

@@ -6,7 +6,6 @@ import {
   heightRatio,
   inkFromPhoto,
   resizePlacement,
-  signedName,
   signPdf,
   smoothPath,
   startPlacement,
@@ -15,14 +14,6 @@ import {
 
 const a4 = { width: 595, height: 842 };
 const wide = { width: 300, height: 100 };
-
-describe("signedName", () => {
-  it("adds a suffix in each language", () => {
-    expect(signedName("Contrato.pdf", "es")).toBe("Contrato-firmado.pdf");
-    expect(signedName("contrato.pdf", "pt")).toBe("contrato-assinado.pdf");
-    expect(signedName("lease.pdf", "en")).toBe("lease-signed.pdf");
-  });
-});
 
 describe("placement", () => {
   it("starts at the lower right, a third of the page wide", () => {

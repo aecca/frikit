@@ -85,7 +85,20 @@ function details(country: Country, skipped: Skipped[], first: number, last: numb
   };
 }
 
+const longDates = new Map<string, Intl.DateTimeFormat>();
+
+function longDateFormat(locale: string) {
+  let format = longDates.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    longDates.set(locale, format);
+  }
+  return format;
+}
+
 export function agentTools(lang: Lang): AgentTool[] {
+  const locale = numberLocale(lang);
+  const longDate = longDateFormat(locale);
   return [
     {
       name: "count_business_days",
@@ -150,14 +163,7 @@ export function agentTools(lang: Lang): AgentTool[] {
         const direction = input.direction ?? "after";
         if (direction !== "after" && direction !== "before") return { error: "Set direction to after or before." };
         const added = addBusinessDays(options.country, start, count, direction, options);
-        const locale = numberLocale(lang);
-        const written = new Intl.DateTimeFormat(locale, {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-          timeZone: "UTC",
-        }).format(utcDate(added.day));
+        const written = longDate.format(utcDate(added.day));
         return {
           country: options.country,
           date: isoDate(added.day),

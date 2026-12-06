@@ -1,5 +1,5 @@
 import { DownloadIcon, FileIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
@@ -10,10 +10,12 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { decodeBase64, encodeBytes, encodeText, type Variant, variants } from "~/lib/base64";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { preview, readText, utf8Length } from "~/lib/text";
 import { type Content, describeContent, sniff } from "./logic";
@@ -24,78 +26,6 @@ const modes: Mode[] = ["encode", "decode"];
 const editableSize = 1_000_000;
 const mono = "p-4 font-mono text-[13px] leading-relaxed break-all md:text-[13px]";
 
-const texts = {
-  es: {
-    mode: "Acción",
-    modes: { encode: "Codificar", decode: "Decodificar" },
-    variant: "Formato",
-    variants: { standard: "Estándar", url: "Para URL", dataUrl: "URL de datos" },
-    text: "Texto",
-    textPlaceholder: "Escribe o pega el texto",
-    base64: "Base64",
-    base64Placeholder: "Pega el Base64 o una URL de datos (data:…)",
-    result: "Resultado",
-    unreadable: "No se pudo abrir ese archivo.",
-    remove: "Quitar",
-    download: "Descargar",
-    downloadText: "Descargar .txt",
-    cut: "Aquí se ve solo el comienzo. Copia o descarga el resultado completo.",
-    invalid: "No es Base64",
-    character: (found: string, position: string) => `Esto no es Base64: tiene «${found}» en la posición ${position}.`,
-    length: "Le falta o le sobra un carácter. Revisa que lo hayas copiado completo.",
-    plainText: "Texto",
-    unknown: "Tipo desconocido",
-    file: "archivo",
-    preview: "Vista previa de la imagen",
-  },
-  pt: {
-    mode: "Ação",
-    modes: { encode: "Codificar", decode: "Decodificar" },
-    variant: "Formato",
-    variants: { standard: "Padrão", url: "Para URL", dataUrl: "URL de dados" },
-    text: "Texto",
-    textPlaceholder: "Digite ou cole o texto",
-    base64: "Base64",
-    base64Placeholder: "Cole o Base64 ou uma URL de dados (data:…)",
-    result: "Resultado",
-    unreadable: "Não foi possível abrir esse arquivo.",
-    remove: "Remover",
-    download: "Baixar",
-    downloadText: "Baixar .txt",
-    cut: "Aqui aparece só o começo. Copie ou baixe o resultado completo.",
-    invalid: "Não é Base64",
-    character: (found: string, position: string) => `Isto não é Base64: tem «${found}» na posição ${position}.`,
-    length: "Falta ou sobra um caractere. Confira se você copiou tudo.",
-    plainText: "Texto",
-    unknown: "Tipo desconhecido",
-    file: "arquivo",
-    preview: "Prévia da imagem",
-  },
-  en: {
-    mode: "Action",
-    modes: { encode: "Encode", decode: "Decode" },
-    variant: "Format",
-    variants: { standard: "Standard", url: "URL-safe", dataUrl: "Data URL" },
-    text: "Text",
-    textPlaceholder: "Type or paste the text",
-    base64: "Base64",
-    base64Placeholder: "Paste the Base64 or a data URL (data:…)",
-    result: "Result",
-    unreadable: "That file couldn't be opened.",
-    remove: "Remove",
-    download: "Download",
-    downloadText: "Download .txt",
-    cut: "Only the beginning is shown here. Copy or download the full result.",
-    invalid: "Not Base64",
-    character: (found: string, position: string) => `This isn't Base64: it has “${found}” at position ${position}.`,
-    length: "A character is missing or extra. Check that you copied all of it.",
-    plainText: "Text",
-    unknown: "Unknown type",
-    file: "file",
-    preview: "Image preview",
-  },
-};
-
 type Source = { name: string; size: number; type: string; bytes: Uint8Array };
 
 function ResultText({ label, value }: { label: string; value: string }) {
@@ -104,23 +34,70 @@ function ResultText({ label, value }: { label: string; value: string }) {
   );
 }
 
-function DecodedFile({ lang, bytes, content }: { lang: Lang; bytes: Uint8Array<ArrayBuffer>; content: Content }) {
-  const t = texts[lang];
+function EncodedResult({ lang, encoded, size, source }: { lang: Lang; encoded: string; size: number; source: Source | null }) {
+  const t = useMessages().tools.base64.ui;
   const locale = useNumberLocale(lang);
-  const [url, setUrl] = useState<string | null>(null);
+  const shown = useMemo(() => preview(encoded), [encoded]);
+  return (
+    <div className="grid gap-3">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-muted-foreground tabular-nums">
+          {formatBytes(size, locale)} → {formatBytes(encoded.length, locale)}
+        </p>
+        <div className="flex gap-2">
+          <CopyButton value={encoded} />
+          {source && (
+            <Button
+              variant="outline"
+              onClick={() => saveBlob(new Blob([encoded], { type: "text/plain" }), `${baseName(source.name)}-base64.txt`)}
+            >
+              <DownloadIcon />
+              {t.downloadText}
+            </Button>
+          )}
+        </div>
+      </div>
+      <ResultText label={t.result} value={shown.text} />
+      {shown.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
+    </div>
+  );
+}
+
+function DecodedText({ lang, bytes, content, text }: { lang: Lang; bytes: Uint8Array<ArrayBuffer>; content: Content; text: string }) {
+  const t = useMessages().tools.base64.ui;
+  const locale = useNumberLocale(lang);
+  const shown = useMemo(() => preview(text), [text]);
+  return (
+    <div className="grid gap-3">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="text-muted-foreground tabular-nums">
+          {content.extension === "txt" ? t.plainText : content.extension.toUpperCase()} · {formatBytes(bytes.length, locale)}
+        </p>
+        <div className="flex gap-2">
+          <CopyButton value={text} />
+          <Button
+            variant="outline"
+            onClick={() => saveBlob(new Blob([bytes], { type: content.mime }), `${t.file}.${content.extension}`)}
+          >
+            <DownloadIcon />
+            {t.download}
+          </Button>
+        </div>
+      </div>
+      <ResultText label={t.result} value={shown.text} />
+      {shown.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
+    </div>
+  );
+}
+
+function DecodedFile({ lang, bytes, content }: { lang: Lang; bytes: Uint8Array<ArrayBuffer>; content: Content }) {
+  const t = useMessages().tools.base64.ui;
+  const locale = useNumberLocale(lang);
   const [dimensions, setDimensions] = useState<{ url: string; width: number; height: number } | null>(null);
   const name = `${t.file}.${content.extension}`;
   const image = content.mime.startsWith("image/");
   const blob = useMemo(() => new Blob([bytes], { type: content.mime }), [bytes, content.mime]);
-
-  useEffect(() => {
-    if (!image) return;
-    const created = URL.createObjectURL(blob);
-    setUrl(created);
-    return () => URL.revokeObjectURL(created);
-  }, [blob, image]);
-
-  const shownUrl = image ? url : null;
+  const shownUrl = useObjectUrl(image ? blob : null);
   const meta = [
     content.extension === "bin" ? t.unknown : content.extension.toUpperCase(),
     dimensions && dimensions.url === shownUrl ? `${dimensions.width} × ${dimensions.height}` : null,
@@ -153,7 +130,7 @@ function DecodedFile({ lang, bytes, content }: { lang: Lang; bytes: Uint8Array<A
 }
 
 export default function Base64({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools.base64.ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [mode, setMode] = useState<Mode>("encode");
@@ -168,13 +145,11 @@ export default function Base64({ lang }: { lang: Lang }) {
     if (source) return encodeBytes(source.bytes, variant, source.type);
     return text ? encodeText(text, variant) : "";
   }, [source, text, variant]);
-  const encodedPreview = useMemo(() => preview(encoded), [encoded]);
   const decoded = useMemo(() => (input.trim() ? decodeBase64(input) : null), [input]);
   const content = useMemo(
     () => (decoded?.ok && decoded.bytes.length > 0 ? describeContent(decoded.bytes, decoded.declared) : null),
     [decoded],
   );
-  const decodedPreview = useMemo(() => (content?.text ? preview(content.text) : null), [content]);
   const view = content === null ? null : content.text === null || content.mime.startsWith("image/") ? "file" : "text";
 
   async function open(file: File) {
@@ -243,7 +218,7 @@ export default function Base64({ lang }: { lang: Lang }) {
             </Select>
           </div>
         )}
-        <OpenFile lang={lang} onFile={open} className="ml-auto" />
+        <OpenFile onFile={open} className="ml-auto" />
       </div>
       {unreadable && (
         <p role="alert" className="text-sm text-destructive">
@@ -269,28 +244,7 @@ export default function Base64({ lang }: { lang: Lang }) {
             </div>
           )}
           {encoded && (
-            <div className="grid gap-3">
-              <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <p className="text-muted-foreground tabular-nums">
-                  {formatBytes(source ? source.size : utf8Length(text), locale)} →{" "}
-                  {formatBytes(encoded.length, locale)}
-                </p>
-                <div className="flex gap-2">
-                  <CopyButton lang={lang} value={encoded} />
-                  {source && (
-                    <Button
-                      variant="outline"
-                      onClick={() => saveBlob(new Blob([encoded], { type: "text/plain" }), `${baseName(source.name)}-base64.txt`)}
-                    >
-                      <DownloadIcon />
-                      {t.downloadText}
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <ResultText label={t.result} value={encodedPreview.text} />
-              {encodedPreview.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
-            </div>
+            <EncodedResult lang={lang} encoded={encoded} size={source ? source.size : utf8Length(text)} source={source} />
           )}
         </>
       ) : (
@@ -330,32 +284,8 @@ export default function Base64({ lang }: { lang: Lang }) {
           {decoded?.ok && content && view === "file" && (
             <DecodedFile lang={lang} bytes={decoded.bytes} content={content} />
           )}
-          {decoded?.ok && content?.text && decodedPreview && view === "text" && (
-            <div className="grid gap-3">
-              <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <p className="text-muted-foreground tabular-nums">
-                  {content.extension === "txt" ? t.plainText : content.extension.toUpperCase()} ·{" "}
-                  {formatBytes(decoded.bytes.length, locale)}
-                </p>
-                <div className="flex gap-2">
-                  <CopyButton lang={lang} value={content.text} />
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      saveBlob(
-                        new Blob([decoded.bytes], { type: content.mime }),
-                        `${t.file}.${content.extension}`,
-                      )
-                    }
-                  >
-                    <DownloadIcon />
-                    {t.download}
-                  </Button>
-                </div>
-              </div>
-              <ResultText label={t.result} value={decodedPreview.text} />
-              {decodedPreview.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
-            </div>
+          {decoded?.ok && content?.text && view === "text" && (
+            <DecodedText lang={lang} bytes={decoded.bytes} content={content} text={content.text} />
           )}
         </>
       )}

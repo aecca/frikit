@@ -9,13 +9,13 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { editProblem, pdfBlob } from "~/lib/pdf-edit";
-import { pdfProblems } from "~/lib/pdf-problems";
+import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import {
   addWatermark,
   cleanText,
@@ -26,62 +26,7 @@ import {
   unsupportedCharacters,
   watermarkFont,
   watermarkGray,
-  watermarkName,
 } from "./logic";
-
-const texts = {
-  es: {
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Leyendo…",
-    defaultText: "CONFIDENCIAL",
-    text: "Texto",
-    layout: "Dirección",
-    layouts: { diagonal: "Diagonal", horizontal: "Horizontal" },
-    size: "Tamaño",
-    opacity: "Opacidad",
-    preview: "Vista previa de la primera página",
-    apply: "Aplicar y descargar",
-    empty: "Escribe el texto de la marca de agua.",
-    unsupported: (characters: string) => `No se pueden usar estos caracteres: ${characters}`,
-    will: (pages: number) => (pages === 1 ? "Se agregará en la página." : `Se agregará en las ${pages} páginas.`),
-    done: (pages: number, size: string) => `Listo: ${pages === 1 ? "1 página marcada" : `${pages} páginas marcadas`}, ${size}.`,
-    percent: (value: string) => `${value} %`,
-  },
-  pt: {
-    pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
-    reading: "Lendo…",
-    defaultText: "CONFIDENCIAL",
-    text: "Texto",
-    layout: "Direção",
-    layouts: { diagonal: "Diagonal", horizontal: "Horizontal" },
-    size: "Tamanho",
-    opacity: "Opacidade",
-    preview: "Prévia da primeira página",
-    apply: "Aplicar e baixar",
-    empty: "Escreva o texto da marca d’água.",
-    unsupported: (characters: string) => `Não é possível usar estes caracteres: ${characters}`,
-    will: (pages: number) => (pages === 1 ? "Será adicionada à página." : `Será adicionada às ${pages} páginas.`),
-    done: (pages: number, size: string) => `Pronto: ${pages === 1 ? "1 página marcada" : `${pages} páginas marcadas`}, ${size}.`,
-    percent: (value: string) => `${value}%`,
-  },
-  en: {
-    pages: (pages: number) => (pages === 1 ? "1 page" : `${pages} pages`),
-    reading: "Reading…",
-    defaultText: "CONFIDENTIAL",
-    text: "Text",
-    layout: "Direction",
-    layouts: { diagonal: "Diagonal", horizontal: "Horizontal" },
-    size: "Size",
-    opacity: "Opacity",
-    preview: "Preview of the first page",
-    apply: "Apply and download",
-    empty: "Type the watermark text.",
-    unsupported: (characters: string) => `These characters can’t be used: ${characters}`,
-    will: (pages: number) => (pages === 1 ? "It will be added to the page." : `It will be added to all ${pages} pages.`),
-    done: (pages: number, size: string) => `Done: ${pages === 1 ? "1 page marked" : `${pages} pages marked`}, ${size}.`,
-    percent: (value: string) => `${value}%`,
-  },
-} satisfies Record<Lang, unknown>;
 
 function previewSize(page: Size) {
   const width = Math.round(Math.min(320, (420 * page.width) / page.height));
@@ -89,7 +34,8 @@ function previewSize(page: Size) {
 }
 
 function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const t = texts[lang];
+  const messages = useMessages();
+  const t = messages.tools["pdf-watermark"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const state = usePdfPages(file, editProblem);
@@ -132,7 +78,7 @@ function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
     setWorking(true);
     try {
       const bytes = await addWatermark(state.data, { text: clean, layout, size: size / 100, opacity: opacity / 100 });
-      const output = new File([pdfBlob(bytes)], watermarkName(file.name, lang), { type: "application/pdf" });
+      const output = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
       saveBlob(output, output.name);
       setDone(output);
     } finally {
@@ -144,7 +90,7 @@ function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
     state.status === "loading" ? (
       t.reading
     ) : state.status === "problem" ? (
-      <span className="text-destructive">{pdfProblems[lang][state.problem]}</span>
+      <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
     ) : (
       `${t.pages(state.pages.sizes.length)} · ${formatBytes(file.size, locale)}`
     );

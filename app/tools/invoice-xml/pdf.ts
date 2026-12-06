@@ -78,7 +78,7 @@ class Layout {
   constructor(
     private readonly document: PDFDocument,
     private readonly regular: PDFFont,
-    private readonly bold: PDFFont,
+    bold: PDFFont,
     private readonly charset: ReadonlySet<number>,
   ) {
     this.body = { font: regular, size: 9.5, color: ink, lead: 13 };
@@ -312,10 +312,12 @@ function items(layout: Layout, view: InvoiceView, lang: Lang) {
   const descriptionWidth = contentWidth - fixed.reduce((sum, column) => sum + column.width, 0);
   const columns: Column[] = [{ key: "description", label: vocab.description, width: descriptionWidth, align: "left" }, ...fixed];
   const padding = 8;
-  const positions = columns.reduce<number[]>((list, column, index) => {
-    list.push(index === 0 ? margin : list[index - 1] + columns[index - 1].width);
-    return list;
-  }, []);
+  let left = margin;
+  const positions = columns.map((column) => {
+    const position = left;
+    left += column.width;
+    return position;
+  });
 
   const labels = columns.map((column) => layout.wrap(column.label, layout.label, column.width - padding));
   const headerHeight = Math.max(...labels.map((lines) => lines.length)) * layout.label.lead + 6;
@@ -465,8 +467,10 @@ function notes(layout: Layout, view: InvoiceView, lang: Lang) {
 
 export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
   const document = await newPdf();
-  const regular = await document.embedFont(StandardFonts.Helvetica);
-  const bold = await document.embedFont(StandardFonts.HelveticaBold);
+  const [regular, bold] = await Promise.all([
+    document.embedFont(StandardFonts.Helvetica),
+    document.embedFont(StandardFonts.HelveticaBold),
+  ]);
   const charset = new Set(regular.getCharacterSet());
   const printable = (text: string) =>
     [...text.normalize("NFC")].every((character) => charset.has(character.codePointAt(0) ?? 0) || character in replacements);

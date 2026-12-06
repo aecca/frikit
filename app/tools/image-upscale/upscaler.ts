@@ -3,11 +3,11 @@ import { fetchVendorFiles, vendorSize, vendorUrl } from "~/lib/vendor";
 import { downloads, type Plan, type Provider, runtimeFiles } from "./logic";
 import type { Command, Reply, Upscaled } from "./worker";
 
-export type Outcome = { upscaled: Upscaled } | { failed: true } | { cancelled: true };
+type Outcome = { upscaled: Upscaled } | { failed: true } | { cancelled: true };
 
-export type Job = { done: Promise<Outcome>; cancel: () => void };
+type Job = { done: Promise<Outcome>; cancel: () => void };
 
-export type Upscaler = {
+type Upscaler = {
   provider: Provider;
   upscale: (bitmap: ImageBitmap, plan: Plan, mime: string, onProgress: (done: number, total: number) => void) => Job;
   close: () => void;

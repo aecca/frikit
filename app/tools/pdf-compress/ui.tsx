@@ -1,10 +1,11 @@
 import { DownloadIcon, FileTextIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { faultOf } from "~/lib/mupdf/client";
@@ -12,9 +13,9 @@ import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
 import type { CompressLevel, PdfFault } from "~/lib/mupdf/types";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { pdfBlob } from "~/lib/pdf-edit";
+import { pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { zipBlobs } from "~/lib/zip";
-import { compressedName, savedPercent, totals } from "./logic";
+import { savedPercent, totals } from "./logic";
 
 type Item = {
   id: string;
@@ -26,114 +27,36 @@ type Item = {
 
 type Done = Item & { result: Uint8Array | null };
 
-const texts = {
-  es: {
-    level: "Compresión",
-    levels: { recommended: "Recomendada", strong: "Máxima" },
-    hints: {
-      recommended: "Buena calidad para leer e imprimir.",
-      strong: "El menor tamaño; las fotos pierden detalle.",
-    },
-    waiting: "En espera",
-    working: (percent: number) => `Comprimiendo… ${percent} %`,
-    kept: (size: string) => `Ya estaba optimizado · ${size}`,
-    problems: {
-      password: "Tiene contraseña. Quítala primero con «Desbloquear PDF».",
-      broken: "No se pudo abrir: el archivo está dañado.",
-      failed: "No se pudo comprimir este archivo.",
-    },
-    download: "Descargar",
-    downloadAll: "Descargar todo",
-    remove: "Quitar",
-    saved: (size: string, percent: number) => `Ahorras ${size} (${percent} %).`,
-    nothingSaved: "No se pudo reducir más.",
-    zipName: "pdf-comprimidos.zip",
-  },
-  pt: {
-    level: "Compressão",
-    levels: { recommended: "Recomendada", strong: "Máxima" },
-    hints: {
-      recommended: "Boa qualidade para ler e imprimir.",
-      strong: "O menor tamanho; as fotos perdem detalhes.",
-    },
-    waiting: "Na fila",
-    working: (percent: number) => `Comprimindo… ${percent}%`,
-    kept: (size: string) => `Já estava otimizado · ${size}`,
-    problems: {
-      password: "Tem senha. Remova-a antes com “Desbloquear PDF”.",
-      broken: "Não foi possível abrir: o arquivo está danificado.",
-      failed: "Não foi possível comprimir este arquivo.",
-    },
-    download: "Baixar",
-    downloadAll: "Baixar tudo",
-    remove: "Remover",
-    saved: (size: string, percent: number) => `Você economiza ${size} (${percent}%).`,
-    nothingSaved: "Não foi possível reduzir mais.",
-    zipName: "pdfs-comprimidos.zip",
-  },
-  en: {
-    level: "Compression",
-    levels: { recommended: "Recommended", strong: "Maximum" },
-    hints: {
-      recommended: "Good quality for reading and printing.",
-      strong: "The smallest size; photos lose detail.",
-    },
-    waiting: "Waiting",
-    working: (percent: number) => `Compressing… ${percent}%`,
-    kept: (size: string) => `Already optimized · ${size}`,
-    problems: {
-      password: "It has a password. Remove it first with “Unlock PDF”.",
-      broken: "It could not be opened: the file is damaged.",
-      failed: "This file could not be compressed.",
-    },
-    download: "Download",
-    downloadAll: "Download all",
-    remove: "Remove",
-    saved: (size: string, percent: number) => `You save ${size} (${percent}%).`,
-    nothingSaved: "It could not be made any smaller.",
-    zipName: "compressed-pdfs.zip",
-  },
-} satisfies Record<Lang, unknown>;
-
-function problemText(lang: Lang, fault: PdfFault) {
-  const problems = texts[lang].problems;
-  return fault === "wrong-password" ? problems.password : problems[fault];
-}
-
 export default function PdfCompress({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["pdf-compress"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
   const [level, setLevel] = useState<CompressLevel>("recommended");
-  const latest = useRef({ items, level });
   const running = useRef(false);
   const engine = usePdfEngine(items.length > 0);
   const ready = engine.model.state === "ready";
   const pending = items.filter((item) => !item.problem && !(level in item.results)).length;
 
-  useEffect(() => {
-    latest.current = { items, level };
-  }, [items, level]);
-
-  useEffect(() => {
-    if (ready && pending > 0) void work();
-  }, [ready, pending, level]);
-
   function update(itemId: string, patch: (item: Item) => Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch(item) } : item)));
   }
 
-  async function work() {
+  const nextJob = useEffectEvent((started: ReadonlySet<string>) => {
+    const next = items.find((item) => !item.problem && !(level in item.results) && !started.has(`${item.id}:${level}`));
+    return next && { next, wanted: level };
+  });
+
+  const work = useEffectEvent(async () => {
     if (running.current) return;
     running.current = true;
     const started = new Set<string>();
     try {
       for (;;) {
         const pdf = engine.engine.current;
-        const { items: current, level: wanted } = latest.current;
-        const next = current.find((item) => !item.problem && !(wanted in item.results) && !started.has(`${item.id}:${wanted}`));
-        if (!pdf || !next) return;
+        const job = nextJob(started);
+        if (!pdf || !job) return;
+        const { next, wanted } = job;
         started.add(`${next.id}:${wanted}`);
         update(next.id, () => ({ progress: 0 }));
         try {
@@ -146,7 +69,11 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
     } finally {
       running.current = false;
     }
-  }
+  });
+
+  useEffect(() => {
+    if (ready && pending > 0) void work();
+  }, [ready, pending]);
 
   function add(files: File[]) {
     setItems((current) => [...current, ...files.map((file) => ({ id: crypto.randomUUID(), file, results: {} }))]);
@@ -162,15 +89,15 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
   const sum = totals(done.map((item) => ({ before: item.file.size, after: item.result?.length ?? null })));
 
   function outputFile(item: Done) {
-    return item.result ? new File([pdfBlob(item.result)], compressedName(item.file.name, lang), { type: "application/pdf" }) : item.file;
+    return item.result ? new File([pdfBlob(item.result)], pdfName(item.file.name, t.suffix), { type: "application/pdf" }) : item.file;
   }
 
   async function downloadAll() {
     if (compressed.length === 1) {
-      saveBlob(pdfBlob(compressed[0].result), compressedName(compressed[0].file.name, lang));
+      saveBlob(pdfBlob(compressed[0].result), pdfName(compressed[0].file.name, t.suffix));
       return;
     }
-    const files = compressed.map((item) => ({ name: compressedName(item.file.name, lang), blob: pdfBlob(item.result) }));
+    const files = compressed.map((item) => ({ name: pdfName(item.file.name, t.suffix), blob: pdfBlob(item.result) }));
     saveBlob(await zipBlobs(files), t.zipName);
   }
 
@@ -201,7 +128,7 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
           <FileDrop lang={lang} kind="pdf" multiple compact onFiles={add} />
         </div>
       </div>
-      <PdfEngineStatus lang={lang} engine={engine} />
+      <PdfEngineStatus engine={engine} />
       <FileList>
         {items.map((item) => {
           const result = item.results[level];
@@ -212,7 +139,7 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
               name={item.file.name}
               meta={
                 item.problem ? (
-                  <span className="text-destructive">{problemText(lang, item.problem)}</span>
+                  <span className="text-destructive">{t.problems[item.problem === "wrong-password" ? "password" : item.problem]}</span>
                 ) : item.progress !== undefined ? (
                   t.working(Math.round(item.progress * 100))
                 ) : result === undefined ? (
@@ -220,7 +147,7 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
                 ) : result === null ? (
                   t.kept(formatBytes(item.file.size, locale))
                 ) : (
-                  `${formatBytes(item.file.size, locale)} → ${formatBytes(result.length, locale)} · −${savedPercent(item.file.size, result.length)}${lang === "es" ? " %" : "%"}`
+                  t.reduced(formatBytes(item.file.size, locale), formatBytes(result.length, locale), savedPercent(item.file.size, result.length))
                 )
               }
             >
@@ -229,7 +156,7 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`${t.download}: ${item.file.name}`}
-                  onClick={() => saveBlob(pdfBlob(result), compressedName(item.file.name, lang))}
+                  onClick={() => saveBlob(pdfBlob(result), pdfName(item.file.name, t.suffix))}
                 >
                   <DownloadIcon />
                 </Button>

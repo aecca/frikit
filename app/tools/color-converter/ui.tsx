@@ -4,57 +4,13 @@ import { CopyButton } from "~/components/copy-button";
 import { StatusMark } from "~/components/status-mark";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { useMessages } from "~/i18n/context";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { useSettledProblem } from "~/lib/settled-problem";
 import { type Color, contrast, formatColor, formats, opaqueHex, parseColor } from "./logic";
 
 type Field = { text: string; color: Color };
-
-const texts = {
-  es: {
-    color: "Color",
-    background: "Contraste con el fondo",
-    pickColor: "Elegir color",
-    pickBackground: "Elegir el fondo",
-    placeholder: "#0f766e, rgb(…), hsl(…) u oklch(…)",
-    invalid: "No reconocemos ese color. Escribe un HEX como #0f766e, o rgb(), hsl() u oklch().",
-    outside: "Este OKLCH queda fuera de sRGB. HEX, RGB y HSL muestran el color más cercano.",
-    contrast: "Contraste",
-    normal: "Texto normal",
-    large: "Texto grande",
-    pass: "Cumple",
-    fail: "No cumple",
-  },
-  pt: {
-    color: "Cor",
-    background: "Contraste com o fundo",
-    pickColor: "Escolher cor",
-    pickBackground: "Escolher o fundo",
-    placeholder: "#0f766e, rgb(…), hsl(…) ou oklch(…)",
-    invalid: "Não reconhecemos essa cor. Digite um HEX como #0f766e, ou rgb(), hsl() ou oklch().",
-    outside: "Esse OKLCH fica fora do sRGB. HEX, RGB e HSL mostram a cor mais próxima.",
-    contrast: "Contraste",
-    normal: "Texto normal",
-    large: "Texto grande",
-    pass: "Atende",
-    fail: "Não atende",
-  },
-  en: {
-    color: "Color",
-    background: "Contrast with background",
-    pickColor: "Pick a color",
-    pickBackground: "Pick the background",
-    placeholder: "#0f766e, rgb(…), hsl(…) or oklch(…)",
-    invalid: "We can't read that color. Type a HEX like #0f766e, or rgb(), hsl() or oklch().",
-    outside: "This OKLCH is outside sRGB. HEX, RGB and HSL show the closest color.",
-    contrast: "Contrast",
-    normal: "Normal text",
-    large: "Large text",
-    pass: "Passes",
-    fail: "Fails",
-  },
-};
 
 const names = { hex: "HEX", rgb: "RGB", hsl: "HSL", oklch: "OKLCH" };
 
@@ -65,21 +21,19 @@ function start(text: string): Field {
 }
 
 function ColorField({
-  lang,
   label,
   pickLabel,
   field,
   invalid,
   onChange,
 }: {
-  lang: Lang;
   label: string;
   pickLabel: string;
   field: Field;
   invalid: boolean;
   onChange: (field: Field) => void;
 }) {
-  const t = texts[lang];
+  const t = useMessages().tools["color-converter"].ui;
   const id = useId();
   const swatch = formatColor(field.color).hex;
 
@@ -124,8 +78,8 @@ function ColorField({
   );
 }
 
-function Verdict({ ok, lang }: { ok: boolean; lang: Lang }) {
-  const t = texts[lang];
+function Verdict({ ok }: { ok: boolean }) {
+  const t = useMessages().tools["color-converter"].ui;
   return (
     <span className="flex items-center gap-2">
       <span aria-hidden="true">
@@ -137,7 +91,7 @@ function Verdict({ ok, lang }: { ok: boolean; lang: Lang }) {
 }
 
 export default function ColorConverter({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["color-converter"].ui;
   const locale = useNumberLocale(lang);
   const [main, setMain] = useState(() => start("#0f766e"));
   const [background, setBackground] = useState(() => start("#ffffff"));
@@ -150,14 +104,14 @@ export default function ColorConverter({ lang }: { lang: Lang }) {
   return (
     <div className="grid gap-12">
       <div className="grid gap-5">
-        <ColorField lang={lang} label={t.color} pickLabel={t.pickColor} field={main} invalid={mainInvalid} onChange={setMain} />
+        <ColorField label={t.color} pickLabel={t.pickColor} field={main} invalid={mainInvalid} onChange={setMain} />
         <dl className={cn("divide-y border-y transition-opacity duration-200", mainInvalid && "opacity-50")}>
           {formats.map((format) => (
             <div key={format} className="flex items-center gap-4 py-2.5">
               <dt className="w-16 shrink-0 text-sm text-muted-foreground">{names[format]}</dt>
               <dd className="min-w-0 flex-1 font-mono text-[14px] break-all">{shown[format]}</dd>
               <dd>
-                <CopyButton lang={lang} size="sm" value={shown[format]} />
+                <CopyButton size="sm" value={shown[format]} />
               </dd>
             </div>
           ))}
@@ -166,7 +120,6 @@ export default function ColorConverter({ lang }: { lang: Lang }) {
       </div>
       <section aria-label={t.contrast} className="grid gap-5">
         <ColorField
-          lang={lang}
           label={t.background}
           pickLabel={t.pickBackground}
           field={background}
@@ -206,10 +159,10 @@ export default function ColorConverter({ lang }: { lang: Lang }) {
                       {level.toUpperCase()}
                     </th>
                     <td className="py-1.5 pr-6">
-                      <Verdict lang={lang} ok={result[level].normal} />
+                      <Verdict ok={result[level].normal} />
                     </td>
                     <td className="py-1.5">
-                      <Verdict lang={lang} ok={result[level].large} />
+                      <Verdict ok={result[level].large} />
                     </td>
                   </tr>
                 ))}

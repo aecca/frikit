@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import en from "~/i18n/en";
+import es from "~/i18n/es";
 import { agentTools } from "./agent";
 
-const [hashTextTool] = agentTools("es");
+const [hashTextTool] = agentTools("es", es);
 
 function run(input: Record<string, unknown>) {
   return hashTextTool.run(input, new AbortController().signal);
@@ -9,7 +11,7 @@ function run(input: Record<string, unknown>) {
 
 describe("hash_text", () => {
   it("is one read-only tool with a schema", () => {
-    expect(agentTools("es").map((tool) => tool.name)).toEqual(["hash_text"]);
+    expect(agentTools("es", es).map((tool) => tool.name)).toEqual(["hash_text"]);
     expect(hashTextTool.readOnly).toBe(true);
     expect(hashTextTool.input).toMatchObject({ type: "object", required: ["text"] });
   });
@@ -34,7 +36,7 @@ describe("hash_text", () => {
       sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
       comparison: { algorithm: "sha256", matches: true, message: "Coincide con el SHA-256." },
     });
-    const [english] = agentTools("en");
+    const [english] = agentTools("en", en);
     expect(await english.run({ text: "abd", expected: "900150983cd24fb0d6963f7d28e17f72" }, new AbortController().signal)).toMatchObject({
       comparison: { algorithm: "md5", matches: false, message: "It doesn't match the MD5." },
     });

@@ -8,6 +8,7 @@ import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import type { Lang } from "~/lib/paths";
 import { pixelSize, qrSvg, whatsappLink, wifiText, type Wifi, type WifiSecurity } from "./logic";
@@ -15,63 +16,6 @@ import { pixelSize, qrSvg, whatsappLink, wifiText, type Wifi, type WifiSecurity 
 type Kind = "text" | "wifi" | "whatsapp";
 
 const kinds: Kind[] = ["text", "wifi", "whatsapp"];
-
-const texts = {
-  es: {
-    kinds: { text: "Enlace o texto", wifi: "Wifi", whatsapp: "WhatsApp" },
-    text: "Enlace o texto",
-    ssid: "Nombre de la red",
-    password: "Contraseña",
-    security: "Seguridad",
-    open: "Sin contraseña",
-    hidden: "Red oculta",
-    phone: "Número con código de país",
-    message: "Mensaje",
-    optional: "opcional",
-    color: "Color",
-    background: "Fondo",
-    empty: "Tu código aparecerá aquí",
-    tooLong: "Es demasiado texto para un código QR",
-    alt: "Código QR",
-    download: "Descargar PNG",
-  },
-  pt: {
-    kinds: { text: "Link ou texto", wifi: "Wi-Fi", whatsapp: "WhatsApp" },
-    text: "Link ou texto",
-    ssid: "Nome da rede",
-    password: "Senha",
-    security: "Segurança",
-    open: "Sem senha",
-    hidden: "Rede oculta",
-    phone: "Número com código do país",
-    message: "Mensagem",
-    optional: "opcional",
-    color: "Cor",
-    background: "Fundo",
-    empty: "Seu código aparece aqui",
-    tooLong: "É texto demais para um QR Code",
-    alt: "QR Code",
-    download: "Baixar PNG",
-  },
-  en: {
-    kinds: { text: "Link or text", wifi: "Wi-Fi", whatsapp: "WhatsApp" },
-    text: "Link or text",
-    ssid: "Network name",
-    password: "Password",
-    security: "Security",
-    open: "No password",
-    hidden: "Hidden network",
-    phone: "Number with country code",
-    message: "Message",
-    optional: "optional",
-    color: "Color",
-    background: "Background",
-    empty: "Your code will show up here",
-    tooLong: "That is too much text for a QR code",
-    alt: "QR code",
-    download: "Download PNG",
-  },
-};
 
 function contentFor(kind: Kind, text: string, wifi: Wifi, phone: string, message: string) {
   if (kind === "text") return text.trim();
@@ -112,7 +56,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 }
 
 export default function QrCodeGenerator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["qr-code"].ui;
   const id = useId();
   const [kind, setKind] = useState<Kind>("text");
   const [text, setText] = useState("");

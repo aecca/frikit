@@ -66,11 +66,10 @@ async function load(request: Extract<Command, { type: "load" }>) {
   wasm.wasmBinary = request.binary;
   wasm.wasmPaths = { mjs: request.glue };
   wasm.numThreads = request.threads;
-  const model = await library.WhisperForConditionalGeneration.from_pretrained(modelName, {
-    dtype: "q8",
-    device: "wasm",
-  });
-  const processor = await library.WhisperProcessor.from_pretrained(modelName);
+  const [model, processor] = await Promise.all([
+    library.WhisperForConditionalGeneration.from_pretrained(modelName, { dtype: "q8", device: "wasm" }),
+    library.WhisperProcessor.from_pretrained(modelName),
+  ]);
   files.clear();
   const tokenizer = processor.tokenizer;
   if (!(tokenizer instanceof library.WhisperTokenizer)) throw new Error("The tokenizer is missing");

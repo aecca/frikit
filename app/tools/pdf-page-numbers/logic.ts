@@ -26,7 +26,7 @@ export function numberMargin(size: Size) {
   return Math.min(36, size.width / 10, size.height / 10);
 }
 
-export function numberSpot(size: Size, label: Size, place: Place, align: Align) {
+function numberSpot(size: Size, label: Size, place: Place, align: Align) {
   const margin = numberMargin(size);
   const x =
     align === "left" ? margin : align === "right" ? size.width - margin - label.width : (size.width - label.width) / 2;

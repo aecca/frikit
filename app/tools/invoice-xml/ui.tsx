@@ -7,11 +7,13 @@ import {
   ReceiptTextIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
+import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, zipFiles } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
@@ -29,7 +31,7 @@ type Item = { id: string; name: string; container?: string; result?: ReadResult 
 
 type InvoiceItem = Item & { result: { kind: "invoice"; invoice: Invoice } };
 
-type Texts = {
+export type Texts = {
   summary: (count: string, total: number) => string;
   reading: string;
   view: string;
@@ -45,110 +47,6 @@ type Texts = {
   receipt: (receipt: Receipt) => string;
   zipName: string;
   excelName: string;
-};
-
-const texts: Record<Lang, Texts> = {
-  es: {
-    summary: (count, total) =>
-      total === 0 ? "Ningún comprobante para mostrar." : `${count} ${total === 1 ? "comprobante" : "comprobantes"}`,
-    reading: "Leyendo…",
-    view: "Ver",
-    remove: "Quitar",
-    duplicate: "Repetido",
-    pdf: "Descargar PDF",
-    allPdf: "Descargar todo en PDF",
-    excel: "Descargar en Excel",
-    preparing: "Preparando…",
-    done: (name) => `Listo: ${name}`,
-    failed: "No pudimos crear el archivo. Vuelve a intentarlo.",
-    problems: {
-      broken: "No pudimos leer este XML: está incompleto o dañado. Pide que te lo envíen de nuevo.",
-      unknown: "No lo reconocemos como factura de Perú, México o Colombia. Revisa que sea el XML de la factura.",
-      old: "Usa una versión antigua del formato que no podemos leer.",
-      brokenZip: "No pudimos abrir este ZIP: está dañado. Pide que te lo envíen de nuevo.",
-      emptyZip: "Este ZIP no tiene archivos XML. Revisa que traiga la factura en XML.",
-      tooBig: "Pesa demasiado para ser una factura. Revisa que sea el archivo correcto.",
-    },
-    receipt: (receipt) => {
-      const status =
-        receipt.authority === "DIAN"
-          ? { accepted: "validado", observed: "validado", rejected: "rechazado", other: "sin resultado claro" }
-          : { accepted: "aceptado", observed: "aceptado con observaciones", rejected: "rechazado", other: "sin resultado claro" };
-      const intro =
-        receipt.authority === "DIAN"
-          ? "Respuesta de la DIAN, no es la factura."
-          : "Constancia de recepción de SUNAT, no es la factura.";
-      return `${intro} ${receipt.reference ? `${receipt.reference}: ` : ""}${status[receipt.status]}.`;
-    },
-    zipName: "facturas-pdf.zip",
-    excelName: "facturas.xlsx",
-  },
-  pt: {
-    summary: (count, total) =>
-      total === 0 ? "Nenhum documento para mostrar." : `${count} ${total === 1 ? "documento" : "documentos"}`,
-    reading: "Lendo…",
-    view: "Ver",
-    remove: "Remover",
-    duplicate: "Repetido",
-    pdf: "Baixar PDF",
-    allPdf: "Baixar tudo em PDF",
-    excel: "Baixar em Excel",
-    preparing: "Preparando…",
-    done: (name) => `Pronto: ${name}`,
-    failed: "Não conseguimos criar o arquivo. Tente de novo.",
-    problems: {
-      broken: "Não conseguimos ler este XML: está incompleto ou danificado. Peça para enviarem de novo.",
-      unknown: "Não reconhecemos como fatura do Peru, do México ou da Colômbia. Verifique se é o XML da fatura.",
-      old: "Usa uma versão antiga do formato que não conseguimos ler.",
-      brokenZip: "Não conseguimos abrir este ZIP: está danificado. Peça para enviarem de novo.",
-      emptyZip: "Este ZIP não tem arquivos XML. Verifique se ele traz a fatura em XML.",
-      tooBig: "É grande demais para ser uma fatura. Verifique se é o arquivo certo.",
-    },
-    receipt: (receipt) => {
-      const status =
-        receipt.authority === "DIAN"
-          ? { accepted: "validado", observed: "validado", rejected: "rejeitado", other: "sem resultado claro" }
-          : { accepted: "aceito", observed: "aceito com observações", rejected: "rejeitado", other: "sem resultado claro" };
-      const intro =
-        receipt.authority === "DIAN"
-          ? "Resposta da DIAN, não é a fatura."
-          : "Comprovante de recebimento da SUNAT, não é a fatura.";
-      return `${intro} ${receipt.reference ? `${receipt.reference}: ` : ""}${status[receipt.status]}.`;
-    },
-    zipName: "faturas-pdf.zip",
-    excelName: "faturas.xlsx",
-  },
-  en: {
-    summary: (count, total) => (total === 0 ? "No documents to show." : `${count} ${total === 1 ? "document" : "documents"}`),
-    reading: "Reading…",
-    view: "View",
-    remove: "Remove",
-    duplicate: "Repeated",
-    pdf: "Download PDF",
-    allPdf: "Download all as PDF",
-    excel: "Download as Excel",
-    preparing: "Preparing…",
-    done: (name) => `Done: ${name}`,
-    failed: "We couldn't create the file. Please try again.",
-    problems: {
-      broken: "We couldn't read this XML: it's incomplete or damaged. Ask for it to be sent again.",
-      unknown: "We don't recognize it as an invoice from Peru, Mexico or Colombia. Check that it's the invoice's XML.",
-      old: "It uses an old version of the format that we can't read.",
-      brokenZip: "We couldn't open this ZIP: it's damaged. Ask for it to be sent again.",
-      emptyZip: "This ZIP has no XML files. Check that it includes the invoice's XML.",
-      tooBig: "It's too big to be an invoice. Check that it's the right file.",
-    },
-    receipt: (receipt) => {
-      const status =
-        receipt.authority === "DIAN"
-          ? { accepted: "validated", observed: "validated", rejected: "rejected", other: "no clear result" }
-          : { accepted: "accepted", observed: "accepted with observations", rejected: "rejected", other: "no clear result" };
-      const intro = receipt.authority === "DIAN" ? "DIAN's response, not the invoice." : "SUNAT's receipt, not the invoice.";
-      return `${intro} ${receipt.reference ? `${receipt.reference}: ` : ""}${status[receipt.status]}.`;
-    },
-    zipName: "invoices-pdf.zip",
-    excelName: "invoices.xlsx",
-  },
 };
 
 function isInvoice(item: Item): item is InvoiceItem {
@@ -348,7 +246,7 @@ function InvoiceDetails({
   busy: boolean;
   onPdf: () => void;
 }) {
-  const t = texts[lang];
+  const t = useMessages().tools["invoice-xml"].ui;
   const vocab = vocabulary[lang];
   const id = useId();
   return (
@@ -441,18 +339,13 @@ function InvoiceDetails({
 }
 
 export default function InvoiceXml({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["invoice-xml"].ui;
   const locale = useNumberLocale(lang);
   const [items, setItems] = useState<Item[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [focusRequest, setFocusRequest] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    if (focusRequest > 0) heading.current?.focus();
-  }, [focusRequest]);
 
   const { unique, repeated } = useMemo(() => {
     const all = items.filter(isInvoice);
@@ -491,8 +384,8 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   }
 
   function show(id: string) {
-    setSelectedId(id);
-    setFocusRequest((count) => count + 1);
+    flushSync(() => setSelectedId(id));
+    heading.current?.focus();
   }
 
   async function run(make: () => Promise<{ blob: Blob; name: string }>) {

@@ -21,10 +21,6 @@ const creators: Record<Algorithm, () => Promise<IHasher>> = {
 
 const hashOnce: Record<Algorithm, (data: Uint8Array) => Promise<string>> = { md5, sha1, sha256, sha512 };
 
-function createHasher(algorithm: Algorithm) {
-  return creators[algorithm]();
-}
-
 export function isAlgorithm(value: unknown): value is Algorithm {
   return algorithms.some((algorithm) => algorithm === value);
 }
@@ -41,7 +37,7 @@ export async function hashBlob(
   onProgress: (done: number) => void = () => undefined,
   size = chunkSize,
 ) {
-  const hashers = await Promise.all(chosen.map(createHasher));
+  const hashers = await Promise.all(chosen.map((algorithm) => creators[algorithm]()));
   for (const hasher of hashers) hasher.init();
   let next = file.size > 0 ? readChunk(file, 0, size) : undefined;
   for (let offset = 0; next; offset += size) {
@@ -59,8 +55,11 @@ export async function hashBlob(
 
 export async function hashText(text: string, chosen: readonly Algorithm[] = algorithms) {
   const data = new TextEncoder().encode(text);
+  const values = await Promise.all(chosen.map((algorithm) => hashOnce[algorithm](data)));
   const digests: Digests = {};
-  for (const algorithm of chosen) digests[algorithm] = await hashOnce[algorithm](data);
+  chosen.forEach((algorithm, index) => {
+    digests[algorithm] = values[index];
+  });
   return digests;
 }
 

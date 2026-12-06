@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latency, outputName, outputRate, outputRecipe, placeOutput, stageProgress, targetOf } from "./logic";
+import { denoisedName, latency, outputRate, outputRecipe, placeOutput, stageProgress, targetOf } from "./logic";
 
 describe("targetOf", () => {
   it("keeps the formats browsers can write and turns the rest into M4A", () => {
@@ -22,11 +22,11 @@ describe("outputRecipe", () => {
   });
 });
 
-describe("outputName", () => {
-  it("adds a suffix in each language", () => {
-    expect(outputName("nota de voz.ogg", "m4a", "es")).toBe("nota de voz-sin-ruido.m4a");
-    expect(outputName("aula.mp3", "mp3", "pt")).toBe("aula-sem-ruido.mp3");
-    expect(outputName("call.wav", "wav", "en")).toBe("call-denoised.wav");
+describe("denoisedName", () => {
+  it("adds the suffix before the extension", () => {
+    expect(denoisedName("nota de voz.ogg", "m4a", "sin-ruido")).toBe("nota de voz-sin-ruido.m4a");
+    expect(denoisedName("aula.mp3", "mp3", "sem-ruido")).toBe("aula-sem-ruido.mp3");
+    expect(denoisedName("call.wav", "wav", "denoised")).toBe("call-denoised.wav");
   });
 });
 

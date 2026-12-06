@@ -1,3 +1,4 @@
+import en from "~/i18n/en";
 import type { AgentTool } from "~/lib/agent";
 import { describeJsonError } from "~/lib/json-problems";
 import type { Lang } from "~/lib/paths";
@@ -20,7 +21,7 @@ function delimiterOf(value: unknown, fallback: Delimiter | undefined) {
 
 function csvResult(result: Conversion) {
   if ("problem" in result) {
-    return { error: result.error ? `${problems.json} ${describeJsonError("en", result.error)}` : problems[result.problem] };
+    return { error: result.error ? `${problems.json} ${describeJsonError(en.jsonProblems, result.error)}` : problems[result.problem] };
   }
   return { csv: result.text, rows: result.rows, columns: result.columns, ...(result.to === "csv" && result.list ? { list: result.list } : {}) };
 }

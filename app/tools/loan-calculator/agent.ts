@@ -1,3 +1,4 @@
+import type { Messages } from "~/i18n/es";
 import type { AgentTool } from "~/lib/agent";
 import { numberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -16,23 +17,14 @@ const problems: Record<Field, string> = {
   fees: "Send monthly_fees as a number of 0 or more, or leave it out.",
 };
 
-const summaries: Record<Lang, (months: number, payment: string, interest: string, total: string) => string> = {
-  es: (months, payment, interest, total) =>
-    `${months === 1 ? "1 cuota" : `${months} cuotas`} de ${payment}. Intereses: ${interest}. Total a pagar: ${total}.`,
-  pt: (months, payment, interest, total) =>
-    `${months === 1 ? "1 parcela" : `${months} parcelas`} de ${payment}. Juros: ${interest}. Total a pagar: ${total}.`,
-  en: (months, payment, interest, total) =>
-    `${months === 1 ? "1 payment" : `${months} payments`} of ${payment}. Interest: ${interest}. Total paid: ${total}.`,
-};
-
 function percent(fraction: number) {
   return Number((fraction * 100).toPrecision(10));
 }
 
-export function agentTools(lang: Lang): AgentTool[] {
-  const locale = numberLocale(lang);
-  const money = (cents: number) =>
-    (cents / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function agentTools(lang: Lang, messages: Messages): AgentTool[] {
+  const { summary } = messages.tools["loan-calculator"];
+  const amounts = new Intl.NumberFormat(numberLocale(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (cents: number) => amounts.format(cents / 100);
 
   return [
     {
@@ -78,7 +70,7 @@ export function agentTools(lang: Lang): AgentTool[] {
           total_interest: loan.interest / 100,
           total_fees: loan.fees / 100,
           total_paid: loan.total / 100,
-          summary: summaries[lang](loanInput.months, money(loan.payment), money(loan.interest), money(loan.total)),
+          summary: summary(loanInput.months, money(loan.payment), money(loan.interest), money(loan.total)),
           ...(input.schedule === true
             ? {
                 schedule: loan.rows.map((row) => ({

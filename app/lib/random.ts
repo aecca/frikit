@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useBrowserValue } from "./browser";
+
 export type RandomInt = (max: number) => number;
 
 export function randomIntFrom(fill: (values: Uint32Array<ArrayBuffer>) => void): RandomInt {
@@ -23,6 +26,14 @@ export function seededRandomInt(seed: number) {
       values[index] = (mixed ^ (mixed >>> 14)) >>> 0;
     }
   });
+}
+
+export function useRandomValue<Value>(make: () => Value, beforeHydration: Value) {
+  const [read] = useState(() => {
+    let made: { value: Value } | undefined;
+    return () => (made ??= { value: make() }).value;
+  });
+  return useBrowserValue(read, beforeHydration);
 }
 
 export function shuffle<T>(items: readonly T[], randomInt: RandomInt = secureRandomInt) {

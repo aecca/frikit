@@ -1,56 +1,45 @@
 import { cn } from "cn";
 import { RefreshCwIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { Slider } from "~/components/ui/slider";
+import { useMessages } from "~/i18n/context";
 import type { Lang } from "~/lib/paths";
-import { type CharacterSet, characterSets, entropyBits, generatePassword, lengthRange, strength } from "./logic";
+import { useRandomValue } from "~/lib/random";
+import {
+  type CharacterSet,
+  characterSets,
+  entropyBits,
+  generatePassword,
+  lengthRange,
+  type PasswordOptions,
+  strength,
+} from "./logic";
 
-const texts = {
-  es: {
-    length: "Largo",
-    characters: "Caracteres",
-    sets: { upper: "Mayúsculas", lower: "Minúsculas", digits: "Números", symbols: "Símbolos" },
-    lookAlikes: "Sin caracteres que se confunden",
-    another: "Generar otra",
-    strength: { weak: "Débil", strong: "Segura", veryStrong: "Muy segura" },
-  },
-  pt: {
-    length: "Tamanho",
-    characters: "Caracteres",
-    sets: { upper: "Maiúsculas", lower: "Minúsculas", digits: "Números", symbols: "Símbolos" },
-    lookAlikes: "Sem caracteres que se confundem",
-    another: "Gerar outra",
-    strength: { weak: "Fraca", strong: "Segura", veryStrong: "Muito segura" },
-  },
-  en: {
-    length: "Length",
-    characters: "Characters",
-    sets: { upper: "Uppercase", lower: "Lowercase", digits: "Numbers", symbols: "Symbols" },
-    lookAlikes: "Avoid look-alike characters",
-    another: "New password",
-    strength: { weak: "Weak", strong: "Strong", veryStrong: "Very strong" },
-  },
-};
+const defaultOptions: PasswordOptions = { length: 16, sets: characterSets, avoidLookAlikes: true };
 
 export default function PasswordGenerator({ lang }: { lang: Lang }) {
-  const t = texts[lang];
+  const t = useMessages().tools["password-generator"].ui;
   const id = useId();
-  const [length, setLength] = useState(16);
-  const [sets, setSets] = useState<CharacterSet[]>(characterSets);
-  const [avoidLookAlikes, setAvoidLookAlikes] = useState(true);
-  const [password, setPassword] = useState("");
-  const level = strength(entropyBits({ length, sets, avoidLookAlikes }));
+  const [options, setOptions] = useState<PasswordOptions>(defaultOptions);
+  const [password, setPassword] = useState<string | null>(null);
+  const first = useRandomValue(() => generatePassword(defaultOptions), "");
+  const { length, sets, avoidLookAlikes } = options;
+  const chosen = new Set(sets);
+  const shown = password ?? first;
+  const level = strength(entropyBits(options));
 
-  useEffect(() => {
-    setPassword(generatePassword({ length, sets, avoidLookAlikes }));
-  }, [length, sets, avoidLookAlikes]);
+  function change(next: Partial<PasswordOptions>) {
+    const changed = { ...options, ...next };
+    setOptions(changed);
+    setPassword(generatePassword(changed));
+  }
 
   function toggle(set: CharacterSet, on: boolean) {
-    setSets((current) => characterSets.filter((other) => (other === set ? on : current.includes(other))));
+    change({ sets: characterSets.filter((other) => (other === set ? on : chosen.has(other))) });
   }
 
   return (
@@ -69,7 +58,7 @@ export default function PasswordGenerator({ lang }: { lang: Lang }) {
             max={lengthRange.max}
             step={1}
             value={[length]}
-            onValueChange={(value) => setLength(Array.isArray(value) ? value[0] : value)}
+            onValueChange={(value) => change({ length: Array.isArray(value) ? value[0] : value })}
             className="py-1.5"
           />
         </div>
@@ -81,8 +70,8 @@ export default function PasswordGenerator({ lang }: { lang: Lang }) {
             {characterSets.map((set) => (
               <Label key={set} className="flex w-fit items-center gap-2 font-normal">
                 <Checkbox
-                  checked={sets.includes(set)}
-                  disabled={sets.length === 1 && sets.includes(set)}
+                  checked={chosen.has(set)}
+                  disabled={sets.length === 1 && chosen.has(set)}
                   onCheckedChange={(checked) => toggle(set, checked === true)}
                 />
                 {t.sets[set]}
@@ -90,7 +79,7 @@ export default function PasswordGenerator({ lang }: { lang: Lang }) {
             ))}
           </div>
           <Label className="flex w-fit items-center gap-2 font-normal">
-            <Checkbox checked={avoidLookAlikes} onCheckedChange={(checked) => setAvoidLookAlikes(checked === true)} />
+            <Checkbox checked={avoidLookAlikes} onCheckedChange={(checked) => change({ avoidLookAlikes: checked === true })} />
             {t.lookAlikes}
           </Label>
         </div>
@@ -102,7 +91,7 @@ export default function PasswordGenerator({ lang }: { lang: Lang }) {
             translate="no"
             className="block min-h-8 text-2xl leading-8 font-medium break-all"
           >
-            {password}
+            {shown}
           </output>
           <p
             className={cn("mt-2 text-sm font-medium", level === "weak" ? "text-destructive" : "text-success")}
@@ -111,11 +100,8 @@ export default function PasswordGenerator({ lang }: { lang: Lang }) {
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <CopyButton lang={lang} value={password} />
-          <Button
-            variant="outline"
-            onClick={() => setPassword(generatePassword({ length, sets, avoidLookAlikes }))}
-          >
+          <CopyButton value={shown} />
+          <Button variant="outline" onClick={() => setPassword(generatePassword(options))}>
             <RefreshCwIcon />
             {t.another}
           </Button>
