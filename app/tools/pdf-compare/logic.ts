@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { compareTexts, type Comparison } from "~/lib/diff";
+import { mapLimit } from "~/lib/limit";
 
 export type PdfTextItem = { str?: string; transform?: number[]; hasEOL?: boolean };
 
@@ -51,13 +52,12 @@ export function joinTextItems(items: PdfTextItem[]): string {
 }
 
 export async function extractDocumentPagesText(document: PDFDocumentProxy): Promise<string[]> {
-  const results: string[] = [];
-  for (let i = 1; i <= document.numPages; i += 1) {
-    const page = await document.getPage(i);
+  const numbers = Array.from({ length: document.numPages }, (_, index) => index + 1);
+  return mapLimit(numbers, 1, async (number) => {
+    const page = await document.getPage(number);
     const content = await page.getTextContent();
-    results.push(joinTextItems(content.items as PdfTextItem[]));
-  }
-  return results;
+    return joinTextItems(content.items as PdfTextItem[]);
+  });
 }
 
 export function comparePdfPages(leftPages: string[], rightPages: string[]): PdfComparison {

@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: ListMusic,
   slug: { es: "unir-audios", pt: "juntar-audios", en: "merge-audio" },
+  layout: "workspace",
   input: "audio",
   output: "audio",
 } satisfies ToolInfo;

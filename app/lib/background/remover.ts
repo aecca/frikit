@@ -1,7 +1,7 @@
 import { encodeCanvas, paint } from "~/lib/image";
 import { threadCount } from "~/lib/threads";
 import { fetchVendorFiles, vendorSize, vendorUrl } from "~/lib/vendor";
-import { downloads, type Provider, runtimeFiles } from "./logic";
+import { downloads, type Format, type Provider, runtimeFiles } from "./engine";
 import type { Command, Cutout, Problem, Reply } from "./worker";
 
 type Result = { cutout: Cutout } | { problem: Problem };
@@ -104,12 +104,12 @@ export async function openRemover({
   }
 }
 
-export async function flatten(cutout: Blob, color: string) {
+export async function flatten(cutout: Blob, color: string, format: Format) {
   const bitmap = await createImageBitmap(cutout);
   const canvas = paint(bitmap, bitmap.width, bitmap.height, color);
   bitmap.close();
   try {
-    return await encodeCanvas(canvas, "jpeg", 0.92);
+    return await encodeCanvas(canvas, format, format === "jpeg" ? 0.92 : undefined);
   } finally {
     canvas.width = 0;
     canvas.height = 0;

@@ -599,21 +599,19 @@ const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 const currencyNames = new Map<string, Intl.DisplayNames>();
 
-function cached<Format>(formats: Map<string, Format>, key: string, make: () => Format) {
-  let found = formats.get(key);
-  if (!found) {
-    found = make();
-    formats.set(key, found);
-  }
-  return found;
+function remember<Format>(formats: Map<string, Format>, key: string, format: Format) {
+  formats.set(key, format);
+  return format;
 }
 
 function numberFormat(locale: string, options: Intl.NumberFormatOptions) {
-  return cached(numberFormats, `${locale}|${JSON.stringify(options)}`, () => new Intl.NumberFormat(locale, options));
+  const key = `${locale}|${JSON.stringify(options)}`;
+  return numberFormats.get(key) ?? remember(numberFormats, key, new Intl.NumberFormat(locale, options));
 }
 
 function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
-  return cached(dateFormats, `${locale}|${JSON.stringify(options)}`, () => new Intl.DateTimeFormat(locale, options));
+  const key = `${locale}|${JSON.stringify(options)}`;
+  return dateFormats.get(key) ?? remember(dateFormats, key, new Intl.DateTimeFormat(locale, options));
 }
 
 function decimalsOf(value: number) {
@@ -692,7 +690,8 @@ export function currencyName(currency: string, lang: Lang, locale: string) {
   if (currency === "XXX") return `${vocabulary[lang].noCurrency} (XXX)`;
   if (!isCurrencyCode(currency)) return currency;
   try {
-    const name = cached(currencyNames, locale, () => new Intl.DisplayNames(locale, { type: "currency" })).of(currency);
+    const names = currencyNames.get(locale) ?? remember(currencyNames, locale, new Intl.DisplayNames(locale, { type: "currency" }));
+    const name = names.of(currency);
     if (!name || name === currency) return currency;
     return `${name.charAt(0).toLocaleUpperCase(locale)}${name.slice(1)} (${currency})`;
   } catch {

@@ -19,6 +19,7 @@ export type Kind = "text" | "logo";
 
 export const textHeight = 100;
 export const tileAngle = -Math.PI / 6;
+export const tiledRotation = -30;
 
 const textShare = 0.3;
 const marginShare = 0.04;
@@ -28,13 +29,30 @@ export function isPosition(value: unknown): value is Position {
   return typeof value === "string" && positions.some((position) => position === value);
 }
 
-export function markSize(image: Size, mark: Size, kind: Kind, scale: number): Size {
+export function radians(degrees: number) {
+  return (degrees * Math.PI) / 180;
+}
+
+export function turnedSize(size: Size, angle: number): Size {
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  return { width: size.width * cos + size.height * sin, height: size.width * sin + size.height * cos };
+}
+
+export function rotationWhenTiled(tiled: boolean, rotation: number) {
+  if (tiled && rotation === 0) return tiledRotation;
+  if (!tiled && rotation === tiledRotation) return 0;
+  return rotation;
+}
+
+export function markSize(image: Size, mark: Size, kind: Kind, scale: number, angle = 0): Size {
   const short = Math.min(image.width, image.height);
   const factor =
     kind === "text" ? (scale * short * textShare) / mark.height : (scale * short) / Math.max(mark.width, mark.height);
   const width = mark.width * factor;
   const height = mark.height * factor;
-  const fit = Math.min(1, (image.width * largest) / width, (image.height * largest) / height);
+  const turned = turnedSize({ width, height }, angle);
+  const fit = Math.min(1, (image.width * largest) / turned.width, (image.height * largest) / turned.height);
   return { width: width * fit, height: height * fit };
 }
 

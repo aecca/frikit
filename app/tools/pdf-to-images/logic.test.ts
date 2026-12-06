@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageName, qualityDpi, renderScale, zipName } from "./logic";
+import { imageName, imageSize, qualityDpi, renderScale, zipName } from "./logic";
 
 const a4 = { width: 595.28, height: 841.89 };
 
@@ -21,6 +21,18 @@ describe("renderScale", () => {
   it("keeps the longest side of a long strip within the canvas limit", () => {
     const receipt = { width: 200, height: 14_400 };
     expect(receipt.height * renderScale(receipt.width, receipt.height, 300)).toBeLessThanOrEqual(16_384);
+  });
+});
+
+describe("imageSize", () => {
+  it("gives the pixel size of the image the page turns into", () => {
+    expect(imageSize(a4, "normal")).toEqual({ width: 1241, height: 1754 });
+    expect(imageSize(a4, "high")).toEqual({ width: 2481, height: 3508 });
+  });
+
+  it("follows the canvas limit on huge pages", () => {
+    const { width, height } = imageSize({ width: 2384, height: 3370 }, "high");
+    expect(width * height).toBeLessThanOrEqual(16_777_216 * 1.001);
   });
 });
 

@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { CheckIcon, DownloadIcon, FileWarningIcon } from "lucide-react";
+import { CheckIcon, DownloadIcon } from "lucide-react";
 import { type MouseEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
+import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -16,20 +17,9 @@ import { baseName, formatBytes, zipFiles } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob } from "~/lib/pdf-edit";
+import { pagesIn, parseRanges, type Quick, quickPages, type RangeProblem, rangesOf, rangeText } from "~/lib/page-ranges";
 import { planStep } from "~/lib/plan";
-import {
-  pagesIn,
-  parseRanges,
-  partName,
-  type Quick,
-  quickPages,
-  type RangeProblem,
-  rangesOf,
-  rangeText,
-  splitPdf,
-  splitPlan,
-  type SplitMode,
-} from "./logic";
+import { partName, splitPdf, splitPlan, type SplitMode } from "./logic";
 
 type Source = { id: string; file: File };
 type Done = { count: number; pages: number; size: number; files: File[] };
@@ -56,33 +46,9 @@ export default function PdfSplit({ lang }: { lang: Lang }) {
 }
 
 function Splitter({ lang, file, onFiles }: SplitterProps) {
-  const messages = useMessages();
-  const t = messages.tools["pdf-split"].ui;
   const state = usePdfPages(file, editProblem);
-
   if (state.status === "ready") return <Pages lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
-
-  return (
-    <Workspace>
-      <Canvas className="@2xl/main:col-span-2">
-        <CanvasBar title={file.name} meta={state.status === "loading" ? t.reading : undefined}>
-          <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
-        </CanvasBar>
-        {state.status === "problem" ? (
-          <div className="grid flex-1 place-content-center justify-items-center gap-3 py-16 text-center">
-            <FileWarningIcon className="size-8 stroke-[1.5] text-muted-foreground" />
-            <p className="max-w-sm text-sm text-pretty text-destructive">{messages.pdfProblems[state.problem]}</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-4">
-            {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className="aspect-[3/4] animate-pulse rounded-sm bg-muted" />
-            ))}
-          </div>
-        )}
-      </Canvas>
-    </Workspace>
-  );
+  return <PdfLoading lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
 }
 
 function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uint8Array; pages: PdfPages }) {
@@ -91,6 +57,7 @@ function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uin
   const locale = useNumberLocale(lang);
   const id = useId();
   const count = pages.sizes.length;
+  const pageNumbers = Array.from({ length: count }, (_, index) => index + 1);
   const [mode, setMode] = useState<SplitMode>("ranges");
   const [text, setText] = useState(() => planStep("pdf-split")?.pages ?? "");
   const [separate, setSeparate] = useState(false);
@@ -169,9 +136,9 @@ function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uin
         <CanvasBar title={file.name} meta={`${t.pages(count)} · ${formatBytes(file.size, locale)}`}>
           <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
         </CanvasBar>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-4 gap-y-5 select-none @5xl/main:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
-          {pages.sizes.map((_, index) => {
-            const page = index + 1;
+        <CanvasPageGrid>
+          {pageNumbers.map((page) => {
+            const index = page - 1;
             const picked = mode === "ranges" && chosen.has(page);
             return (
               <li key={page}>
@@ -211,7 +178,7 @@ function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uin
               </li>
             );
           })}
-        </ul>
+        </CanvasPageGrid>
       </Canvas>
       <Panel aria-label={texts.name}>
         <PanelGroup label={t.mode} labelId={`${id}-mode`}>

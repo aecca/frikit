@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "recortar-imagen", pt: "recortar-imagem", en: "crop-image" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

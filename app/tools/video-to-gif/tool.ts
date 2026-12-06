@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: Clapperboard,
   slug: { es: "video-a-gif", pt: "video-para-gif", en: "video-to-gif" },
+  layout: "workspace",
   input: "video",
   output: "image",
 } satisfies ToolInfo;

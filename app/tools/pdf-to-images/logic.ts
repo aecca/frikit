@@ -15,6 +15,11 @@ export function renderScale(width: number, height: number, dpi: number) {
   return Math.min(dpi / 72, Math.sqrt(maxPixels / (width * height)), maxSide / Math.max(width, height));
 }
 
+export function imageSize(size: { width: number; height: number }, quality: PageQuality) {
+  const scale = renderScale(size.width, size.height, qualityDpi[quality]);
+  return { width: Math.ceil(size.width * scale), height: Math.ceil(size.height * scale) };
+}
+
 export function imageName(fileName: string, page: number, pages: number, format: PageFormat) {
   const { extension } = imageFormats[format];
   return pages === 1 ? `${baseName(fileName)}.${extension}` : `${baseName(fileName)}-${page}.${extension}`;

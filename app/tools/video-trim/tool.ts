@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: Film,
   slug: { es: "cortar-video", pt: "cortar-video", en: "trim-video" },
+  layout: "workspace",
   input: "video",
   output: "video",
 } satisfies ToolInfo;

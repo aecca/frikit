@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "quitar-fondo", pt: "remover-fundo", en: "remove-background" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

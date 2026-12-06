@@ -8,6 +8,7 @@ import { useMessages } from "~/i18n/context";
 import { allMessages } from "~/i18n/all.server";
 import { byLang, categoryPath, homePath, langFromRequest } from "~/lib/paths";
 import { groups, tools } from "~/lib/registry";
+import { cheer } from "~/lib/pet";
 import { pageMeta, websiteJsonLd } from "~/lib/seo.server";
 import type { Route } from "./+types/home";
 
@@ -45,7 +46,9 @@ export default function Home() {
       multiple
       value={[]}
       onValueChange={(added) => {
-        if (added.length > 0) setFiles([...added]);
+        if (added.length === 0) return;
+        cheer();
+        setFiles([...added]);
       }}
       announcement={(change) => (change.added.length > 0 ? t.added(change.added.length) : null)}
     >

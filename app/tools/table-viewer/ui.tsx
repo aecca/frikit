@@ -2,7 +2,8 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, DownloadIcon, FileSpreadsheetIcon, SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { FileList, FileRow } from "~/components/file-list";
-import { Button, buttonVariants } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
+import { buttonVariants } from "~/components/ui/button-variants";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -10,6 +11,7 @@ import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
+import { keyed } from "~/lib/keys";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import {
@@ -148,9 +150,9 @@ export default function TableViewer({ lang }: { lang: Lang }) {
 
       {source.data.sheets.length > 1 && (
         <div role="tablist" aria-label={t.sheets} className="flex flex-wrap gap-1.5">
-          {source.data.sheets.map((item, index) => (
+          {keyed(source.data.sheets, (sheet) => sheet.name).map(({ key, item: sheet }, index) => (
             <Button
-              key={`${item.name}-${index}`}
+              key={key}
               variant={index === sheetIndex ? "default" : "outline"}
               size="sm"
               role="tab"
@@ -160,7 +162,7 @@ export default function TableViewer({ lang }: { lang: Lang }) {
                 setSort(null);
               }}
             >
-              {item.name}
+              {sheet.name}
             </Button>
           ))}
         </div>
@@ -227,10 +229,10 @@ export default function TableViewer({ lang }: { lang: Lang }) {
           <thead className="sticky top-0 z-10 border-b bg-side">
             <tr>
               <th className="w-12 border-r px-2.5 py-2 text-right text-xs font-medium text-muted-foreground tabular-nums">#</th>
-              {headers.map((header, index) => {
+              {keyed(headers, (header) => header).map(({ key, item: header }, index) => {
                 const sorted = sort?.column === index ? sort.direction : null;
                 return (
-                  <th key={`${header}-${index}`} className="border-r px-3 py-2 font-medium last:border-r-0">
+                  <th key={key} className="border-r px-3 py-2 font-medium last:border-r-0">
                     <button
                       type="button"
                       onClick={() => toggleSort(index)}

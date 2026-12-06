@@ -6,6 +6,7 @@ import { Sidebar } from "~/components/sidebar";
 import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
+import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
 import { findTool, toolAlternates } from "~/lib/registry";
 
@@ -53,9 +54,12 @@ function Frame({ children }: { children: ReactNode }) {
   }
 
   function openFiles(opened: File[]) {
+    cheer();
     setFiles(opened);
     navigate(homePath(lang));
   }
+
+  useEffect(() => watchDrags(), []);
 
   useEffect(() => {
     function toggle(event: KeyboardEvent) {

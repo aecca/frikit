@@ -4,6 +4,7 @@ import { clamp } from "~/lib/math";
 import { loadPdf, normalizeRotation, pageFrame, shownSize } from "~/lib/pdf-edit";
 
 export type Placement = { x: number; y: number; width: number };
+export type SignedSpot = { page: number; spot: Placement };
 export type Ink = { pixels: Uint8ClampedArray<ArrayBuffer>; width: number; height: number };
 
 export const smallestWidth = 0.08;
@@ -32,6 +33,24 @@ export function resizePlacement(placement: Placement, width: number, signature: 
   return fitPlacement({ ...placement, width }, signature, page);
 }
 
+export function placeAt(center: Point, width: number, signature: Size, page: Size): Placement {
+  const height = width * heightRatio(signature, page);
+  return fitPlacement({ width, x: center.x - width / 2, y: center.y - height / 2 }, signature, page);
+}
+
+function overlaps(a: Placement, b: Placement, ratio: number) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.width * ratio && b.y < a.y + a.width * ratio;
+}
+
+export function freePlacement(taken: readonly Placement[], signature: Size, page: Size): Placement {
+  const ratio = heightRatio(signature, page);
+  let spot = startPlacement(signature, page);
+  for (let tries = 0; tries < 8 && taken.some((other) => overlaps(other, spot, ratio)); tries += 1) {
+    spot = fitPlacement({ ...spot, y: spot.y - spot.width * ratio * 1.25 }, signature, page);
+  }
+  return spot;
+}
+
 export function toUserSpace(box: Box, turn: number, point: Point): Point {
   if (turn === 90) return { x: box.x + box.width - point.y, y: box.y + point.x };
   if (turn === 180) return { x: box.x + box.width - point.x, y: box.y + box.height - point.y };
@@ -39,17 +58,21 @@ export function toUserSpace(box: Box, turn: number, point: Point): Point {
   return { x: box.x + point.x, y: box.y + point.y };
 }
 
-export async function signPdf(source: Uint8Array, pageIndex: number, placement: Placement, png: Uint8Array) {
+export async function signPdf(source: Uint8Array, placements: readonly SignedSpot[], png: Uint8Array) {
   const document = await loadPdf(source);
   const image = await document.embedPng(png);
-  const page = document.getPage(pageIndex);
-  const { box, angle } = pageFrame(page);
-  const turn = normalizeRotation(angle);
-  const shown = shownSize(box, turn);
-  const width = placement.width * shown.width;
-  const height = (width * image.height) / image.width;
-  const corner = toUserSpace(box, turn, { x: placement.x * shown.width, y: (1 - placement.y) * shown.height - height });
-  page.drawImage(image, { x: corner.x, y: corner.y, width, height, rotate: degrees(turn) });
+  const pages = document.getPages();
+  for (const { page: index, spot } of placements) {
+    const page = pages[index];
+    if (!page) continue;
+    const { box, angle } = pageFrame(page);
+    const turn = normalizeRotation(angle);
+    const shown = shownSize(box, turn);
+    const width = spot.width * shown.width;
+    const height = (width * image.height) / image.width;
+    const corner = toUserSpace(box, turn, { x: spot.x * shown.width, y: (1 - spot.y) * shown.height - height });
+    page.drawImage(image, { x: corner.x, y: corner.y, width, height, rotate: degrees(turn) });
+  }
   return document.save();
 }
 

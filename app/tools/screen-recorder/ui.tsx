@@ -1,8 +1,9 @@
-import { DownloadIcon, FileVideoCameraIcon, MonitorIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
+import { DownloadIcon, FileVideoCameraIcon, MonitorIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { RecordingControls } from "~/components/recording-controls";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -192,16 +193,7 @@ export default function ScreenRecorder({ lang }: { lang: Lang }) {
           <span className="text-4xl font-medium tabular-nums">{formatTime(elapsed, locale)}</span>
           <span className="text-muted-foreground">{paused ? t.paused : t.recording}</span>
         </p>
-        <div ref={actions} className="flex flex-wrap gap-3">
-          <Button size="lg" onClick={() => void stop()}>
-            <SquareIcon />
-            {t.stop}
-          </Button>
-          <Button size="lg" variant="outline" onClick={togglePause}>
-            {paused ? <PlayIcon /> : <PauseIcon />}
-            {paused ? t.resume : t.pause}
-          </Button>
-        </div>
+        <RecordingControls ref={actions} paused={paused} labels={t} onStop={() => void stop()} onToggle={togglePause} />
         {phase.noMic && <p className="text-sm text-pretty text-muted-foreground">{t.noMic}</p>}
       </div>
     );

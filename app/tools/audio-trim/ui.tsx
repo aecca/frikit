@@ -1,14 +1,15 @@
 import { DownloadIcon, FileMusicIcon, PlayIcon, ScissorsIcon, SquareIcon } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { TimeField } from "~/components/time-range";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
@@ -74,22 +75,19 @@ export default function AudioTrim({ lang }: { lang: Lang }) {
     if (file) setSource({ id: crypto.randomUUID(), file });
   }
 
-  if (!source) return <FileDrop lang={lang} kind="audio" onFiles={open} />;
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="audio" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
   return <Opened key={source.id} lang={lang} file={source.file} onFiles={open} />;
 }
 
-function Header({ lang, file, meta, onFiles }: { lang: Lang; file: File; meta: ReactNode; onFiles: (files: File[]) => void }) {
-  return (
-    <FileList>
-      <FileRow icon={<FileMusicIcon />} name={file.name} meta={meta}>
-        <FileDrop lang={lang} kind="audio" compact onFiles={onFiles} />
-      </FileRow>
-    </FileList>
-  );
-}
-
 function Opened({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const t = useMessages().tools["audio-trim"].ui;
+  const messages = useMessages();
+  const t = messages.tools["audio-trim"].ui;
   const inspection = useAudioSource(file);
 
   if (inspection.status === "ready") {
@@ -107,12 +105,20 @@ function Opened({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
           ? "audio-codec"
           : "browser"
         : null;
-  return <Header lang={lang} file={file} onFiles={onFiles} meta={problem ? <Problem problem={problem} /> : t.reading} />;
-}
-
-function Problem({ problem }: { problem: MediaProblem }) {
-  const messages = useMessages();
-  return <span className="text-destructive">{mediaProblem(messages.mediaProblems, problem, "audio")}</span>;
+  return (
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar title={file.name} meta={problem ? undefined : t.reading}>
+          <FileDrop lang={lang} kind="audio" compact onFiles={onFiles} />
+        </CanvasBar>
+        {problem ? (
+          <CanvasProblem icon={<FileMusicIcon />}>{mediaProblem(messages.mediaProblems, problem, "audio")}</CanvasProblem>
+        ) : (
+          <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">{t.reading}</div>
+        )}
+      </Canvas>
+    </Workspace>
+  );
 }
 
 function useWaveform(file: File, enabled: boolean) {
@@ -149,6 +155,65 @@ function useQuiet(active: boolean) {
   return active && quiet;
 }
 
+function Timing({
+  span,
+  locale,
+  playing,
+  playable,
+  onChange,
+  onToggle,
+}: {
+  span: Span;
+  locale: string;
+  playing: boolean;
+  playable: boolean;
+  onChange: (next: Span, moved: 0 | 1) => void;
+  onToggle: () => void;
+}) {
+  const messages = useMessages();
+  const t = messages.tools["audio-trim"].ui;
+  return (
+    <div className="grid grid-cols-2 items-end gap-x-4 gap-y-3 sm:flex sm:flex-wrap">
+      <TimeField label={t.start} value={span[0]} locale={locale} onCommit={(seconds) => onChange([seconds, span[1]], 0)} />
+      <TimeField label={t.end} value={span[1]} locale={locale} onCommit={(seconds) => onChange([span[0], seconds], 1)} />
+      <p className="self-center text-sm text-muted-foreground tabular-nums sm:self-end sm:pb-2.5">
+        {t.length}: {formatTime(span[1] - span[0], locale, 1)}
+      </p>
+      <Button
+        variant="outline"
+        size="lg"
+        disabled={!playable}
+        aria-keyshortcuts="Space"
+        onClick={onToggle}
+        className="w-32 justify-self-end sm:ml-auto"
+      >
+        {playing ? <SquareIcon className="fill-current" /> : <PlayIcon className="fill-current" />}
+        {playing ? t.stop : t.play}
+      </Button>
+    </div>
+  );
+}
+
+function Format({
+  options,
+  output,
+  onChange,
+}: {
+  options: { value: Output; label: string }[];
+  output: Output;
+  onChange: (next: Output) => void;
+}) {
+  const messages = useMessages();
+  const t = messages.tools["audio-trim"].ui;
+  const id = useId();
+  return (
+    <PanelGroup label={t.format} labelId={`${id}-format`}>
+      <SegmentedControl aria-labelledby={`${id}-format`} value={output} onValueChange={onChange} options={options} />
+      {output === "ringtone" && <p className="text-xs text-muted-foreground">{t.ringtoneNote}</p>}
+    </PanelGroup>
+  );
+}
+
 function Editor({
   lang,
   file,
@@ -162,9 +227,9 @@ function Editor({
   canDecode: boolean;
   onFiles: (files: File[]) => void;
 }) {
-  const t = useMessages().tools["audio-trim"].ui;
+  const messages = useMessages();
+  const t = messages.tools["audio-trim"].ui;
   const locale = useNumberLocale(lang);
-  const id = useId();
   const duration = info.duration;
   const waveform = useWaveform(file, canDecode);
   const peaks = waveform.peaks;
@@ -287,7 +352,16 @@ function Editor({
   }
 
   if (outputs.length === 0) {
-    return <Header lang={lang} file={file} onFiles={onFiles} meta={<Problem problem="audio-codec" />} />;
+    return (
+      <Workspace>
+        <Canvas aria-label={file.name}>
+          <CanvasBar title={file.name}>
+            <FileDrop lang={lang} kind="audio" compact onFiles={onFiles} />
+          </CanvasBar>
+          <CanvasProblem icon={<FileMusicIcon />}>{mediaProblem(messages.mediaProblems, "audio-codec", "audio")}</CanvasProblem>
+        </Canvas>
+      </Workspace>
+    );
   }
 
   const options = outputs.map((value) => ({
@@ -296,74 +370,65 @@ function Editor({
   }));
 
   return (
-    <div ref={root} className="grid gap-6">
-      <Header
-        lang={lang}
-        file={file}
-        onFiles={onFiles}
-        meta={`${formatTime(duration, locale)} · ${formatBytes(file.size, locale)} · ${sourceLabel(info, file.name)}`}
-      />
-      <div className="grid gap-4">
-        <Waveform
-          duration={duration}
-          value={span}
-          onChange={changeSpan}
-          onDraw={draw}
-          onPick={pick}
-          peaks={peaks}
-          bare={!decodable}
-          scale={peaks ? peakScale(peaks) : 1}
-          fades={{ in: take.fadeIn, out: take.fadeOut }}
-          locale={locale}
-          largeStep={largeStepFor(duration)}
-          labels={{ group: t.selection, start: t.start, end: t.end }}
-          playhead={playhead}
-        />
-        <div className="grid grid-cols-2 items-end gap-x-4 gap-y-3 sm:flex sm:flex-wrap">
-          <TimeField label={t.start} value={span[0]} locale={locale} onCommit={(seconds) => changeSpan([seconds, span[1]], 0)} />
-          <TimeField label={t.end} value={span[1]} locale={locale} onCommit={(seconds) => changeSpan([span[0], seconds], 1)} />
-          <p className="self-center text-sm text-muted-foreground tabular-nums sm:self-end sm:pb-2.5">
-            {t.length}: {formatTime(span[1] - span[0], locale, 1)}
-          </p>
-          <Button
-            variant="outline"
-            size="lg"
-            disabled={!player.playable}
-            aria-keyshortcuts="Space"
-            onClick={player.toggle}
-            className="w-32 justify-self-end sm:ml-auto"
-          >
-            {player.playing ? <SquareIcon className="fill-current" /> : <PlayIcon className="fill-current" />}
-            {player.playing ? t.stop : t.play}
-          </Button>
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar
+          title={file.name}
+          meta={`${formatTime(duration, locale)} · ${formatBytes(file.size, locale)} · ${sourceLabel(info, file.name)}`}
+        >
+          <FileDrop lang={lang} kind="audio" compact onFiles={onFiles} />
+        </CanvasBar>
+        <div ref={root} className="grid flex-1 content-center gap-4">
+          <Waveform
+            duration={duration}
+            value={span}
+            onChange={changeSpan}
+            onDraw={draw}
+            onPick={pick}
+            peaks={peaks}
+            bare={!decodable}
+            scale={peaks ? peakScale(peaks) : 1}
+            fades={{ in: take.fadeIn, out: take.fadeOut }}
+            locale={locale}
+            largeStep={largeStepFor(duration)}
+            labels={{ group: t.selection, start: t.start, end: t.end }}
+            playhead={playhead}
+          />
+          <Timing
+            span={span}
+            locale={locale}
+            playing={player.playing}
+            playable={player.playable}
+            onChange={changeSpan}
+            onToggle={player.toggle}
+          />
+          {(!decodable || !player.playable) && (
+            <p className="text-sm text-pretty text-muted-foreground">{decodable ? t.unplayable : t.limited}</p>
+          )}
         </div>
+      </Canvas>
+      <Panel aria-label={messages.tools["audio-trim"].name}>
+        <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 3))} />
         {decodable && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Label className="font-normal">
-              <Checkbox checked={fades.start} onCheckedChange={(checked) => changeFades({ ...fades, start: checked === true })} />
-              {t.fadeIn}
-            </Label>
-            <Label className="font-normal">
-              <Checkbox checked={fades.end} onCheckedChange={(checked) => changeFades({ ...fades, end: checked === true })} />
-              {t.fadeOut}
-            </Label>
-          </div>
+          <PanelGroup label={t.selection}>
+            <div className="grid gap-2.5">
+              <Label className="font-normal">
+                <Checkbox checked={fades.start} onCheckedChange={(checked) => changeFades({ ...fades, start: checked === true })} />
+                {t.fadeIn}
+              </Label>
+              <Label className="font-normal">
+                <Checkbox checked={fades.end} onCheckedChange={(checked) => changeFades({ ...fades, end: checked === true })} />
+                {t.fadeOut}
+              </Label>
+            </div>
+          </PanelGroup>
         )}
-        {(!decodable || !player.playable) && (
-          <p className="text-sm text-pretty text-muted-foreground">{decodable ? t.unplayable : t.limited}</p>
-        )}
-      </div>
-      {options.length > 1 && (
-        <div className="grid justify-items-start gap-2">
-          <span id={`${id}-format`} className="text-sm font-medium">
-            {t.format}
-          </span>
-          <SegmentedControl aria-labelledby={`${id}-format`} value={output} onValueChange={changeOutput} options={options} />
-          {output === "ringtone" && <p className="text-sm text-muted-foreground">{t.ringtoneNote}</p>}
-        </div>
-      )}
-      <Action job={job} quiet={quiet} locale={locale} onCut={cut} onReset={reset} />
-    </div>
+        {options.length > 1 && <Format options={options} output={output} onChange={changeOutput} />}
+        <PanelResult>
+          <Action job={job} quiet={quiet} locale={locale} onCut={cut} onReset={reset} />
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }
 
@@ -386,34 +451,27 @@ function Action({
   useRefocus(job.status === "working" && quiet ? "starting" : job.status, () => enabledButton(area));
 
   return (
-    <div ref={area}>
+    <div ref={area} className="grid gap-2.5">
       {job.status === "working" && !quiet ? (
         <JobProgress label={t.working} value={job.progress} onCancel={onReset} />
       ) : job.status === "done" ? (
-        <div aria-live="polite" className="grid justify-items-start gap-3">
-          <div className="w-full">
-            <FileList>
-              <FileRow
-                icon={<FileMusicIcon />}
-                name={job.result.name}
-                meta={`${formatTime(job.result.duration, locale, 1)} · ${formatBytes(job.result.blob.size, locale)}`}
-              >
-                <Button onClick={() => saveBlob(job.result.blob, job.result.name)}>
-                  <DownloadIcon />
-                  {t.download}
-                </Button>
-              </FileRow>
-            </FileList>
-          </div>
-          <Button variant="outline" onClick={onReset}>
+        <div aria-live="polite" className="grid gap-2.5">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {job.result.name} · {formatTime(job.result.duration, locale, 1)} · {formatBytes(job.result.blob.size, locale)}
+          </p>
+          <Button size="lg" className="w-full" onClick={() => saveBlob(job.result.blob, job.result.name)}>
+            <DownloadIcon />
+            {t.download}
+          </Button>
+          <Button size="sm" variant="outline" className="w-full" onClick={onReset}>
             <ScissorsIcon />
             {t.again}
           </Button>
-          <ContinueWith files={() => [keepMedia(job.result.blob, job.result.name)]} />
+          <ContinueWith className="w-full justify-center" files={() => [keepMedia(job.result.blob, job.result.name)]} />
         </div>
       ) : (
-        <div className="grid justify-items-start gap-3">
-          <Button size="lg" disabled={job.status === "working"} onClick={onCut}>
+        <>
+          <Button size="lg" className="w-full" disabled={job.status === "working"} onClick={onCut}>
             <ScissorsIcon />
             {t.cut}
           </Button>
@@ -422,7 +480,7 @@ function Action({
               {mediaProblem(messages.mediaProblems, job.problem, "audio")}
             </p>
           )}
-        </div>
+        </>
       )}
     </div>
   );

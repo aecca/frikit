@@ -1,242 +1,260 @@
 import { cn } from "cn";
 import { DownloadIcon } from "lucide-react";
-import { type CSSProperties, useId, useState } from "react";
+import { useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { PdfHeader, usePagePreview, usePdfPages } from "~/components/pdf-pages";
+import { NumberField } from "~/components/number-field";
+import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
+import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
-import { addPageNumbers, type Align, numberGray, numbering, numberMargin, numberSize, type Place } from "./logic";
+import { planStep } from "~/lib/plan";
+import { PageStrip } from "~/components/page-strip";
+import { PageView } from "~/components/page-view";
+import { PageRangeField } from "~/components/page-range-field";
+import { isWrong, type PageChoice, rangeMessage, readRange, spanRange, startRange, wholeRange } from "~/lib/page-choice";
+import { SpotPicker } from "~/components/spot-picker";
+import { addPageNumbers, type Align, numberAnchor, numberGray, numbering, numberSize, type Place } from "./logic";
 
+type Texts = Messages["tools"]["pdf-page-numbers"]["ui"];
+type Source = { id: string; file: File };
+type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
+type NumberSpot = "top-left" | "top" | "top-right" | "bottom-left" | "bottom" | "bottom-right";
 type Format = "number" | "of" | "page";
+type Plan = ReturnType<typeof numbering>;
+type Result = { count: number; file?: File };
+type Outcome = { text: string; wrong: boolean };
 
+const numberSpots: NumberSpot[] = ["top-left", "top", "top-right", "bottom-left", "bottom", "bottom-right"];
 const formats: Format[] = ["number", "of", "page"];
+const gray = Math.round(numberGray * 255);
+
+const spotPlaces: Record<NumberSpot, { place: Place; align: Align }> = {
+  "top-left": { place: "top", align: "left" },
+  top: { place: "top", align: "center" },
+  "top-right": { place: "top", align: "right" },
+  "bottom-left": { place: "bottom", align: "left" },
+  bottom: { place: "bottom", align: "center" },
+  "bottom-right": { place: "bottom", align: "right" },
+};
+
+const anchors: Record<Align, "start" | "middle" | "end"> = { left: "start", center: "middle", right: "end" };
 
 function parseStart(text: string, locale: string) {
   const value = parseNumber(text, locale);
   return value !== null && Number.isSafeInteger(value) && value >= 1 ? value : null;
 }
 
-function previewSize(page: Size) {
-  const width = Math.round(Math.min(240, (320 * page.width) / page.height));
-  return { width, height: Math.round((width * page.height) / page.width) };
-}
-
-function percent(part: number, whole: number) {
-  return `${(part / whole) * 100}%`;
-}
-
-function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const messages = useMessages();
-  const t = messages.tools["pdf-page-numbers"].ui;
-  const id = useId();
-  const locale = useNumberLocale(lang);
-  const state = usePdfPages(file, editProblem);
-  const [place, setPlace] = useState<Place>("bottom");
-  const [align, setAlign] = useState<Align>("center");
-  const [format, setFormat] = useState<Format>("number");
-  const [startText, setStartText] = useState("1");
-  const [skipFirst, setSkipFirst] = useState(false);
-  const [done, setDone] = useState<{ count: number; size: number; file: File } | null>(null);
-
-  const pages = state.status === "ready" ? state.pages : undefined;
-  const pageCount = pages?.sizes.length ?? 0;
-  const skip = skipFirst && pageCount > 1;
-  const previewPage = skip ? 2 : 1;
-  const page = pages?.sizes[previewPage - 1];
-  const shown = page ? previewSize(page) : null;
-  const shownWidth = shown?.width;
-  const preview = usePagePreview(pages, previewPage - 1, shownWidth);
-
-  const start = parseStart(startText, locale);
-  const plan = numbering(pageCount, start ?? 1, skip);
-  const label = start === null ? null : t.labels[format](start, plan.last);
-
-  function change<T>(set: (value: T) => void) {
-    return (value: T) => {
-      set(value);
-      setDone(null);
-    };
-  }
-
-  function labelStyle(page: Size): CSSProperties {
-    const margin = numberMargin(page);
-    const gray = Math.round(numberGray * 255);
-    return {
-      fontFamily: "Helvetica, Arial, sans-serif",
-      fontSize: Math.max(8, ((shownWidth ?? 0) * numberSize) / page.width),
-      color: `rgb(${gray} ${gray} ${gray})`,
-      top: place === "top" ? percent(margin, page.height) : undefined,
-      bottom: place === "bottom" ? percent(margin, page.height) : undefined,
-      left: align === "left" ? percent(margin, page.width) : align === "center" ? "50%" : undefined,
-      right: align === "right" ? percent(margin, page.width) : undefined,
-      transform: align === "center" ? "translateX(-50%)" : undefined,
-    };
-  }
-
-  async function apply() {
-    if (state.status !== "ready" || start === null) return;
-    const bytes = await addPageNumbers(state.data, { place, align, start, skipFirst: skip, label: t.labels[format] });
-    const output = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
-    saveBlob(output, output.name);
-    setDone({ count: plan.count, size: bytes.length, file: output });
-  }
-
-  const formatItems = formats.map((value) => ({ value, label: t.labels[value](start ?? 1, plan.last) }));
-
-  const meta =
-    state.status === "loading" ? (
-      t.reading
-    ) : state.status === "problem" ? (
-      <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
-    ) : (
-      `${t.pages(pageCount)} · ${formatBytes(file.size, locale)}`
-    );
-
-  return (
-    <div className="grid gap-6">
-      <PdfHeader lang={lang} file={file} meta={meta} onFiles={onFiles} />
-      {state.status === "ready" && (
-        <>
-          <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
-            <div className="grid content-start gap-6">
-              <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-                <div className="grid gap-2">
-                  <span id={`${id}-place`} className="text-sm font-medium">
-                    {t.place}
-                  </span>
-                  <SegmentedControl
-                    aria-labelledby={`${id}-place`}
-                    value={place}
-                    onValueChange={change(setPlace)}
-                    options={[
-                      { value: "bottom", label: t.places.bottom },
-                      { value: "top", label: t.places.top },
-                    ]}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <span id={`${id}-align`} className="text-sm font-medium">
-                    {t.align}
-                  </span>
-                  <SegmentedControl
-                    aria-labelledby={`${id}-align`}
-                    value={align}
-                    onValueChange={change(setAlign)}
-                    options={[
-                      { value: "left", label: t.aligns.left },
-                      { value: "center", label: t.aligns.center },
-                      { value: "right", label: t.aligns.right },
-                    ]}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-                <div className="grid gap-2">
-                  <label htmlFor={`${id}-format`} className="text-sm font-medium">
-                    {t.format}
-                  </label>
-                  <Select
-                    items={formatItems}
-                    value={format}
-                    onValueChange={(value: Format | null) => value && change(setFormat)(value)}
-                  >
-                    <SelectTrigger id={`${id}-format`} className="w-48">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {formatItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <label htmlFor={`${id}-start`} className="text-sm font-medium">
-                    {t.start}
-                  </label>
-                  <Input
-                    id={`${id}-start`}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    value={startText}
-                    onChange={(event) => change(setStartText)(event.target.value)}
-                    onFocus={(event) => event.target.select()}
-                    aria-invalid={start === null}
-                    aria-describedby={`${id}-note`}
-                    className="w-24 tabular-nums"
-                  />
-                </div>
-              </div>
-              {pageCount > 1 && (
-                <Label className="flex w-fit items-center gap-2 font-normal">
-                  <Checkbox checked={skipFirst} onCheckedChange={(checked) => change(setSkipFirst)(checked === true)} />
-                  {t.skipFirst}
-                </Label>
-              )}
-            </div>
-            {page && shown && (
-              <div
-                className="relative overflow-hidden rounded-sm border bg-muted"
-                style={{ width: shown.width, height: shown.height }}
-              >
-                {preview && (
-                  <>
-                    <img src={preview} alt={t.preview(previewPage)} className="size-full" />
-                    {label && (
-                      <span aria-hidden className="pointer-events-none absolute leading-none whitespace-nowrap" style={labelStyle(page)}>
-                        {label}
-                      </span>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button size="lg" disabled={start === null || plan.count === 0} onClick={apply}>
-              <DownloadIcon />
-              {t.apply}
-            </Button>
-            <p
-              id={`${id}-note`}
-              aria-live="polite"
-              className={cn("text-sm tabular-nums", start === null ? "text-destructive" : "text-muted-foreground")}
-            >
-              {done
-                ? t.done(done.count, formatBytes(done.size, locale))
-                : start === null
-                  ? t.badStart
-                  : t.will(plan.count, start, plan.last)}
-            </p>
-          </div>
-          {done && <ContinueWith files={() => [done.file]} />}
-        </>
-      )}
-    </div>
-  );
+function outcome(t: Texts, locale: string, count: number, result: Result | null, start: number | null, choice: PageChoice, plan: Plan): Outcome {
+  if (result?.file) return { text: t.done(result.count, formatBytes(result.file.size, locale)), wrong: false };
+  if (result) return { text: t.failed, wrong: true };
+  if (start === null) return { text: t.badStart, wrong: true };
+  if (choice.problem) return { text: rangeMessage(t.range, choice.problem, count), wrong: isWrong(choice.problem) };
+  return { text: t.will(plan.count, start, plan.last), wrong: false };
 }
 
 export default function PdfPageNumbers({ lang }: { lang: Lang }) {
-  const [source, setSource] = useState<{ id: string; file: File } | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
 
-  function choose(files: File[]) {
-    if (files[0]) setSource({ id: crypto.randomUUID(), file: files[0] });
+  function open(files: File[]) {
+    const file = files[0];
+    if (file) setSource({ id: crypto.randomUUID(), file });
   }
 
-  if (!source) return <FileDrop lang={lang} kind="pdf" onFiles={choose} />;
-  return <Editor key={source.id} lang={lang} file={source.file} onFiles={choose} />;
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="pdf" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
+  return <Loader key={source.id} lang={lang} file={source.file} onFiles={open} />;
+}
+
+function Loader({ lang, file, onFiles }: EditorProps) {
+  const state = usePdfPages(file, editProblem);
+  if (state.status === "ready") return <Numberer lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
+  return <PdfLoading lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
+}
+
+function Numberer({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
+  const texts = useMessages().tools["pdf-page-numbers"];
+  const t = texts.ui;
+  const id = useId();
+  const locale = useNumberLocale(lang);
+  const count = pages.sizes.length;
+  const [spot, setSpot] = useState<NumberSpot>("bottom");
+  const [format, setFormat] = useState<Format>("number");
+  const [startText, setStartText] = useState("1");
+  const [range, setRange] = useState(() => startRange(planStep("pdf-page-numbers")?.pages, count));
+  const [shown, setShown] = useState(() => readRange(range, count).pages[0] ?? 0);
+  const [result, setResult] = useState<Result | null>(null);
+  const start = parseStart(startText, locale);
+  const choice = readRange(range, count);
+  const plan = numbering(choice.pages, start ?? 1);
+  const note = outcome(t, locale, count, result, start, choice, plan);
+  const number = start === null ? undefined : plan.order.get(shown);
+  const output = result?.file;
+
+  async function apply() {
+    if (start === null || choice.problem) return;
+    try {
+      const bytes = await addPageNumbers(data, { ...spotPlaces[spot], start, pages: choice.pages, label: t.labels[format] });
+      const numbered = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
+      saveBlob(numbered, numbered.name);
+      setResult({ count: plan.count, file: numbered });
+    } catch {
+      setResult({ count: plan.count });
+    }
+  }
+
+  return (
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar title={file.name} meta={`${t.pages(count)} · ${formatBytes(file.size, locale)}`}>
+          <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
+        </CanvasBar>
+        <PageView pages={pages} index={shown} label={t.preview(shown + 1)}>
+          {number !== undefined && <NumberMark page={pages.sizes[shown]} spot={spot} text={t.labels[format](number, plan.last)} />}
+        </PageView>
+        {count > 1 && (
+          <PageStrip
+            pages={pages}
+            index={shown}
+            label={t.range.label}
+            pageLabel={t.page}
+            note={(index) => plan.order.get(index)}
+            onSelect={setShown}
+          />
+        )}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <NumberLook
+          spot={spot}
+          format={format}
+          first={start ?? 1}
+          last={Math.max(plan.last, start ?? 1)}
+          onSpot={(next) => {
+            setSpot(next);
+            setResult(null);
+          }}
+          onFormat={(next) => {
+            setFormat(next);
+            setResult(null);
+          }}
+        />
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor={`${id}-start`} className="text-sm font-medium">
+            {t.start}
+          </label>
+          <NumberField
+            id={`${id}-start`}
+            inputMode="numeric"
+            value={startText}
+            onChange={(next) => {
+              setStartText(next);
+              setResult(null);
+            }}
+            aria-invalid={start === null}
+            aria-describedby={`${id}-note`}
+            className="w-24"
+          />
+        </div>
+        {count > 1 && (
+          <PageRangeField
+            texts={t.range}
+            value={range}
+            invalid={isWrong(choice.problem)}
+            describedBy={`${id}-note`}
+            quick={[
+              { label: t.range.quick.all, text: wholeRange(count) },
+              { label: t.range.quick.skipFirst, text: spanRange(2, count) },
+            ]}
+            onChange={(next) => {
+              setRange(next);
+              setResult(null);
+            }}
+          />
+        )}
+        <PanelResult>
+          <p
+            id={`${id}-note`}
+            aria-live="polite"
+            className={cn("min-h-5 text-sm text-pretty tabular-nums", note.wrong ? "text-destructive" : "text-muted-foreground")}
+          >
+            {note.text}
+          </p>
+          <Button size="lg" className="w-full" disabled={start === null || choice.problem !== null} onClick={apply}>
+            <DownloadIcon />
+            {t.apply}
+          </Button>
+          {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
+        </PanelResult>
+      </Panel>
+    </Workspace>
+  );
+}
+
+function NumberMark({ page, spot, text }: { page: Size; spot: NumberSpot; text: string }) {
+  const { place, align } = spotPlaces[spot];
+  const anchor = numberAnchor(page, place, align);
+  return (
+    <svg viewBox={`0 0 ${page.width} ${page.height}`} aria-hidden className="pointer-events-none absolute inset-0 size-full">
+      <text
+        x={anchor.x}
+        y={page.height - anchor.y}
+        textAnchor={anchors[align]}
+        fontSize={numberSize}
+        fontFamily="Helvetica, Arial, sans-serif"
+        fill={`rgb(${gray} ${gray} ${gray})`}
+        className="whitespace-pre"
+      >
+        {text}
+      </text>
+    </svg>
+  );
+}
+
+function NumberLook({
+  spot,
+  format,
+  first,
+  last,
+  onSpot,
+  onFormat,
+}: {
+  spot: NumberSpot;
+  format: Format;
+  first: number;
+  last: number;
+  onSpot: (spot: NumberSpot) => void;
+  onFormat: (format: Format) => void;
+}) {
+  const t = useMessages().tools["pdf-page-numbers"].ui;
+  const id = useId();
+  return (
+    <>
+      <PanelGroup label={t.position} labelId={`${id}-spot`}>
+        <SpotPicker spots={numberSpots} value={spot} labels={t.positions} labelledBy={`${id}-spot`} onChange={onSpot} />
+      </PanelGroup>
+      <PanelGroup label={t.format} labelId={`${id}-format`}>
+        <SegmentedControl
+          aria-labelledby={`${id}-format`}
+          value={format}
+          onValueChange={onFormat}
+          options={formats.map((value) => ({ value, label: t.labels[value](first, last) }))}
+          className="w-full"
+        />
+      </PanelGroup>
+    </>
+  );
 }

@@ -1,13 +1,14 @@
 import { cn } from "cn";
-import { DownloadIcon, ImagePlayIcon } from "lucide-react";
+import { DownloadIcon, FilmIcon, ImagePlayIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { ClipEditor, ClipHeader } from "~/components/clip-editor";
+import { ClipEditor } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
@@ -20,6 +21,7 @@ import type { MediaProblem, VideoMedia } from "~/lib/media/types";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
+import { formatTime } from "~/lib/time";
 import {
   defaultWidth,
   fitSpan,
@@ -48,7 +50,13 @@ export default function VideoToGif({ lang }: { lang: Lang }) {
     if (file) setSource({ id: crypto.randomUUID(), file });
   }
 
-  if (!source) return <FileDrop lang={lang} kind="video" onFiles={open} />;
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="video" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
   return <GifMaker key={source.id} lang={lang} file={source.file} onFiles={open} />;
 }
 
@@ -60,22 +68,39 @@ function usable(state: SourceState<VideoMedia>): SourceState<VideoMedia> {
 }
 
 function GifMaker({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
+  const messages = useMessages();
+  const locale = useNumberLocale(lang);
   const state = usable(useVideoSource(file));
-  return (
-    <div className="grid gap-6">
-      <ClipHeader lang={lang} file={file} state={state} onFiles={onFiles} />
-      {state.status === "ready" && <GifEditor lang={lang} file={file} info={state.info} />}
-    </div>
-  );
+
+  if (state.status !== "ready") {
+    return (
+      <Workspace>
+        <Canvas aria-label={file.name}>
+          <CanvasBar title={file.name} meta={formatBytes(file.size, locale)}>
+            <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+          </CanvasBar>
+          {state.status === "problem" ? (
+            <CanvasProblem icon={<FilmIcon />}>{mediaProblem(messages.mediaProblems, state.problem, "video")}</CanvasProblem>
+          ) : (
+            <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">
+              {messages.components.clipEditor.reading}
+            </div>
+          )}
+        </Canvas>
+      </Workspace>
+    );
+  }
+  return <GifEditor lang={lang} file={file} info={state.info} onFiles={onFiles} />;
 }
 
 function deviceMemory() {
   return (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
 }
 
-function GifEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoMedia }) {
+function GifEditor({ lang, file, info, onFiles }: { lang: Lang; file: File; info: VideoMedia; onFiles: (files: File[]) => void }) {
   const messages = useMessages();
-  const t = messages.tools["video-to-gif"].ui;
+  const texts = messages.tools["video-to-gif"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const widths = widthChoices(info.video.width);
@@ -137,95 +162,37 @@ function GifEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoMe
     setJob({ state: "idle" });
   }
 
-  const progress = job.state === "working" ? job.progress : null;
-
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-3">
-        <ClipEditor
-          lang={lang}
-          file={file}
-          info={info}
-          span={span}
-          onSpanChange={changeSpan}
-          minLength={0.2}
-          maxLength={longest}
-          loop
-          muted
-        />
-        {longest < info.duration && (
-          <p aria-live="polite" className={cn("text-sm tabular-nums", shortened ? "text-foreground" : "text-muted-foreground")}>
-            {t.longest(formatNumber(longest, locale, 1))}
-          </p>
-        )}
-      </div>
-      {(widths.length > 1 || rates.length > 1) && (
-        <div className="flex flex-wrap items-end gap-x-10 gap-y-5">
-          {widths.length > 1 && (
-            <div className="grid gap-2">
-              <span id={`${id}-size`} className="text-sm font-medium">
-                {t.size}
-              </span>
-              <div className="flex items-center gap-3">
-                <SegmentedControl
-                  aria-labelledby={`${id}-size ${id}-size-unit`}
-                  value={String(width)}
-                  onValueChange={(value) => choose(Number(value), fps)}
-                  options={widths.map((value) => ({ value: String(value), label: formatNumber(value, locale) }))}
-                />
-                <span id={`${id}-size-unit`} className="text-sm text-muted-foreground">
-                  {t.sizeUnit}
-                </span>
-              </div>
-            </div>
-          )}
-          {rates.length > 1 && (
-            <div className="grid gap-2">
-              <span id={`${id}-rate`} className="text-sm font-medium">
-                {t.smoothness}
-              </span>
-              <div className="flex items-center gap-3">
-                <SegmentedControl
-                  aria-labelledby={`${id}-rate ${id}-rate-unit`}
-                  value={String(fps)}
-                  onValueChange={(value) => choose(width, Number(value))}
-                  options={rates.map((value) => ({ value: String(value), label: formatNumber(value, locale) }))}
-                />
-                <span id={`${id}-rate-unit`} className="text-sm text-muted-foreground">
-                  {t.rateUnit}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      <div className="grid gap-4">
-        {job.state === "working" ? (
-          <JobProgress
-            label={progress === null ? t.encoding : t.reading}
-            value={progress === null ? null : Math.min(1, progress / readingShare)}
-            onCancel={cancel}
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar
+          title={file.name}
+          meta={`${formatTime(info.duration, locale)} · ${info.video.width} × ${info.video.height} · ${formatBytes(file.size, locale)}`}
+        >
+          <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+        </CanvasBar>
+        <div className="grid gap-4">
+          <ClipEditor
+            lang={lang}
+            file={file}
+            info={info}
+            span={span}
+            onSpanChange={changeSpan}
+            minLength={0.2}
+            maxLength={longest}
+            loop
+            muted
           />
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button size="lg" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={create}>
-              <ImagePlayIcon />
-              {result ? t.update : t.create}
-            </Button>
-            {job.state === "failed" && (
-              <p role="alert" className="text-sm text-destructive">
-                {mediaProblem(messages.mediaProblems, job.problem, "video")}
-                {job.problem === "failed" && ` ${t.smaller}`}
-              </p>
-            )}
-          </div>
-        )}
-        {result && (
-          <div className="grid gap-1">
+          {longest < info.duration && (
+            <p aria-live="polite" className={cn("text-sm tabular-nums", shortened ? "text-foreground" : "text-muted-foreground")}>
+              {t.longest(formatNumber(longest, locale, 1))}
+            </p>
+          )}
+          {result && (
             <div
               className={cn(
-                "grid place-items-center rounded-xl bg-muted p-4 transition-opacity sm:p-6",
-                !fresh && "opacity-40",
+                "grid place-items-center rounded-xl border bg-card p-4 transition-opacity",
+                !fresh && "opacity-45",
               )}
             >
               <img
@@ -233,25 +200,67 @@ function GifEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoMe
                 alt={t.result}
                 width={result.width}
                 height={result.height}
-                className="h-auto max-h-80 w-auto max-w-full"
+                className="h-auto max-h-72 w-auto max-w-full rounded-md"
               />
             </div>
-            <FileList>
-              <FileRow
-                icon={<ImagePlayIcon />}
-                name={result.name}
-                meta={`${formatNumber(result.width, locale)} × ${formatNumber(result.height, locale)} px · ${formatBytes(result.blob.size, locale)}`}
-              >
-                <Button variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.blob, result.name)}>
-                  <DownloadIcon />
-                  {t.download}
-                </Button>
-              </FileRow>
-            </FileList>
-          </div>
+          )}
+        </div>
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <MemoryWarning neededMb={Math.max(120, Math.round(budget / 1048576))} />
+        {widths.length > 1 && (
+          <PanelGroup label={t.size} labelId={`${id}-size`} value={t.sizeUnit}>
+            <SegmentedControl
+              aria-labelledby={`${id}-size`}
+              value={String(width)}
+              onValueChange={(value) => choose(Number(value), fps)}
+              options={widths.map((value) => ({ value: String(value), label: formatNumber(value, locale) }))}
+            />
+          </PanelGroup>
         )}
-        {result && <ContinueWith files={() => [keepMedia(result.blob, result.name)]} />}
-      </div>
-    </div>
+        {rates.length > 1 && (
+          <PanelGroup label={t.smoothness} labelId={`${id}-rate`} value={t.rateUnit}>
+            <SegmentedControl
+              aria-labelledby={`${id}-rate`}
+              value={String(fps)}
+              onValueChange={(value) => choose(width, Number(value))}
+              options={rates.map((value) => ({ value: String(value), label: formatNumber(value, locale) }))}
+            />
+          </PanelGroup>
+        )}
+        <PanelResult>
+          {job.state === "working" ? (
+            <JobProgress
+              label={job.progress === null ? t.encoding : t.reading}
+              value={job.progress === null ? null : Math.min(1, job.progress / readingShare)}
+              onCancel={cancel}
+            />
+          ) : (
+            <Button size="lg" className="w-full" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={create}>
+              <ImagePlayIcon />
+              {result ? t.update : t.create}
+            </Button>
+          )}
+          {job.state === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              {mediaProblem(messages.mediaProblems, job.problem, "video")}
+              {job.problem === "failed" && ` ${t.smaller}`}
+            </p>
+          )}
+          {result && (
+            <>
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {formatNumber(result.width, locale)} × {formatNumber(result.height, locale)} px · {formatBytes(result.blob.size, locale)}
+              </p>
+              <Button size="lg" className="w-full" variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.blob, result.name)}>
+                <DownloadIcon />
+                {t.download}
+              </Button>
+              <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.blob, result.name)]} />
+            </>
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

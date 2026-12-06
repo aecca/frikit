@@ -8,14 +8,24 @@ import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { formatBytes } from "~/lib/files";
 import { takeFiles } from "~/lib/handoff";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { comparePdfPages, extractDocumentPagesText, type PdfComparison } from "./logic";
+import { comparePdfPages, extractDocumentPagesText, type PageDiff, type PdfComparison } from "./logic";
 
 type ViewMode = "curtain" | "side" | "text";
 type Pair = { left: File | null; right: File | null };
+type Texts = Messages["tools"]["pdf-compare"]["ui"];
+
+function pageStatus(t: Texts, pageDiff: PageDiff | undefined) {
+  if (!pageDiff) return t.analyzing;
+  if (pageDiff.status === "same") return t.status.same;
+  if (pageDiff.status === "onlyLeft") return t.status.onlyLeft;
+  if (pageDiff.status === "onlyRight") return t.status.onlyRight;
+  return t.pageDelta(pageDiff.comparison.added, pageDiff.comparison.removed);
+}
 
 export default function PdfCompare({ lang }: { lang: Lang }) {
   const t = useMessages().tools["pdf-compare"].ui;
@@ -243,17 +253,7 @@ function CompareStage({
       <Canvas aria-label={t.workspaceLabel}>
         <CanvasBar
           title={t.pageOf(pageIndex + 1, totalPages)}
-          meta={
-            pageDiff
-              ? pageDiff.status === "same"
-                ? t.status.same
-                : pageDiff.status === "onlyLeft"
-                  ? t.status.onlyLeft
-                  : pageDiff.status === "onlyRight"
-                    ? t.status.onlyRight
-                    : t.pageDelta(pageDiff.comparison.added, pageDiff.comparison.removed)
-              : t.analyzing
-          }
+          meta={pageStatus(t, pageDiff)}
         >
           <Button
             variant="ghost"
@@ -293,41 +293,7 @@ function CompareStage({
           </div>
         )}
 
-        {mode === "text" && (
-          <div className="flex-1 overflow-auto rounded-xl border bg-card p-5 text-[14.5px] leading-relaxed">
-            {!pageDiff ? (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-                {t.analyzing}
-              </p>
-            ) : pageDiff.leftText === "" && pageDiff.rightText === "" ? (
-              <p className="text-sm text-muted-foreground">{t.noTextOnPage}</p>
-            ) : pageDiff.comparison.changes === 0 ? (
-              <div className="grid gap-3">
-                <p className="text-xs font-medium text-success">{t.identicalText}</p>
-                <p className="whitespace-pre-wrap text-muted-foreground">{pageDiff.leftText}</p>
-              </div>
-            ) : (
-              <div className="whitespace-pre-wrap">
-                {pageDiff.comparison.parts.map((part, index) => {
-                  if (part.type === "equal") return <span key={index}>{part.text}</span>;
-                  if (part.type === "removed") {
-                    return (
-                      <del key={index} className="rounded-xs bg-destructive/15 px-0.5 text-destructive line-through">
-                        {part.text}
-                      </del>
-                    );
-                  }
-                  return (
-                    <ins key={index} className="rounded-xs bg-success/15 px-0.5 text-success no-underline">
-                      {part.text}
-                    </ins>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+        {mode === "text" && <TextDiff pageDiff={pageDiff} />}
 
         {totalPages > 1 && (
           <ul className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
@@ -387,32 +353,79 @@ function CompareStage({
           </div>
         </PanelGroup>
 
-        <PanelResult>
-          <div aria-live="polite" className="grid gap-1">
-            {!comparison ? (
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-                {t.analyzing}
-              </p>
-            ) : comparison.changedPages.length === 0 ? (
-              <p className="text-sm font-medium text-success">{t.allSame}</p>
-            ) : (
-              <>
-                <p className="text-sm font-medium">{t.changedSummary(comparison.changedPages.length, comparison.pageCount)}</p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {t.wordTotals(comparison.totalAdded, comparison.totalRemoved)}
-                </p>
-              </>
-            )}
-          </div>
-          {changedPages.length > 0 && (
-            <Button variant="outline" size="sm" onClick={jumpToNextChange} className="w-full">
-              {t.nextChange}
-            </Button>
-          )}
-        </PanelResult>
+        <Result comparison={comparison} onNext={jumpToNextChange} />
       </Panel>
     </Workspace>
+  );
+}
+
+function TextDiff({ pageDiff }: { pageDiff?: PageDiff }) {
+  const t = useMessages().tools["pdf-compare"].ui;
+  return (
+    <div className="flex-1 overflow-auto rounded-xl border bg-card p-5 text-[14.5px] leading-relaxed">
+      {!pageDiff ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+          {t.analyzing}
+        </p>
+      ) : pageDiff.leftText === "" && pageDiff.rightText === "" ? (
+        <p className="text-sm text-muted-foreground">{t.noTextOnPage}</p>
+      ) : pageDiff.comparison.changes === 0 ? (
+        <div className="grid gap-3">
+          <p className="text-xs font-medium text-success">{t.identicalText}</p>
+          <p className="whitespace-pre-wrap text-muted-foreground">{pageDiff.leftText}</p>
+        </div>
+      ) : (
+        <div className="whitespace-pre-wrap">
+          {pageDiff.comparison.parts.map((part, index) => {
+            if (part.type === "equal") return <span key={index}>{part.text}</span>;
+            if (part.type === "removed") {
+              return (
+                <del key={index} className="rounded-xs bg-destructive/15 px-0.5 text-destructive line-through">
+                  {part.text}
+                </del>
+              );
+            }
+            return (
+              <ins key={index} className="rounded-xs bg-success/15 px-0.5 text-success no-underline">
+                {part.text}
+              </ins>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Result({ comparison, onNext }: { comparison: PdfComparison | null; onNext: () => void }) {
+  const t = useMessages().tools["pdf-compare"].ui;
+  const changedPages = comparison?.changedPages ?? [];
+  return (
+    <PanelResult>
+      <div aria-live="polite" className="grid gap-1">
+        {!comparison ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+            {t.analyzing}
+          </p>
+        ) : comparison.changedPages.length === 0 ? (
+          <p className="text-sm font-medium text-success">{t.allSame}</p>
+        ) : (
+          <>
+            <p className="text-sm font-medium">{t.changedSummary(comparison.changedPages.length, comparison.pageCount)}</p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {t.wordTotals(comparison.totalAdded, comparison.totalRemoved)}
+            </p>
+          </>
+        )}
+      </div>
+      {changedPages.length > 0 && (
+        <Button variant="outline" size="sm" onClick={onNext} className="w-full">
+          {t.nextChange}
+        </Button>
+      )}
+    </PanelResult>
   );
 }
 

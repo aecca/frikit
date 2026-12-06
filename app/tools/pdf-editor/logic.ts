@@ -133,6 +133,17 @@ export async function readPdfMeta(bytes: Uint8Array): Promise<PdfMeta> {
   };
 }
 
+async function embedImages(output: PDFDocument, annotations: Annotation[]) {
+  const images = annotations.filter((ann): ann is ImageAnnotation => ann.kind === "image");
+  const embedded = await Promise.all(
+    images.map((ann) => {
+      const bytes = dataUrlToBytes(ann.dataUrl);
+      return ann.mime === "image/jpeg" ? output.embedJpg(bytes) : output.embedPng(bytes);
+    }),
+  );
+  return new Map(images.map((ann, index) => [ann.id, embedded[index]]));
+}
+
 async function drawAnnotationsVector(
   output: PDFDocument,
   page: PDFPage,
@@ -142,11 +153,12 @@ async function drawAnnotationsVector(
   const { box, angle } = pageFrame(page);
   const normAngle = normalizeRotation(angle);
   const visual = shownSize(box, normAngle);
+  const images = await embedImages(output, annotations);
 
   for (const ann of annotations) {
     if (ann.kind === "image") {
-      const bytes = dataUrlToBytes(ann.dataUrl);
-      const embedded = ann.mime === "image/jpeg" ? await output.embedJpg(bytes) : await output.embedPng(bytes);
+      const embedded = images.get(ann.id);
+      if (!embedded) continue;
       const width = ann.width * visual.width;
       const height = ann.height * visual.height;
       const corner = toUserSpace(box, normAngle, {

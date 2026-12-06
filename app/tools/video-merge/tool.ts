@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: ListVideo,
   slug: { es: "unir-videos", pt: "juntar-videos", en: "merge-videos" },
+  layout: "workspace",
   input: "video",
   output: "video",
 } satisfies ToolInfo;

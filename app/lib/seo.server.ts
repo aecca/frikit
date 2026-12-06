@@ -1,5 +1,6 @@
 import type { MetaDescriptor } from "react-router";
 import { allMessages } from "~/i18n/all.server";
+import type { FaqItem } from "./faq";
 import { htmlLang, langs, type Lang, type Localized } from "./paths";
 import type { Category } from "./types";
 
@@ -26,6 +27,8 @@ export function pageMeta({
   title,
   description,
   alternates,
+  imagePath,
+  imageAlt,
   robots = "index, follow, max-image-preview:large",
   jsonLd,
 }: {
@@ -33,12 +36,14 @@ export function pageMeta({
   title: string;
   description: string;
   alternates: Localized<string>;
+  imagePath?: string;
+  imageAlt?: string;
   robots?: string;
   jsonLd?: JsonLd[];
 }): MetaDescriptor[] {
   const url = siteUrl + alternates[lang];
-  const image = `${siteUrl}/og/${lang}.png`;
-  const imageAlt = `frikit: ${allMessages[lang].app.homeTitle.toLowerCase()}`;
+  const image = `${siteUrl}${imagePath ?? `/og/${lang}.png`}`;
+  const alt = imageAlt ?? `frikit: ${allMessages[lang].app.homeTitle.toLowerCase()}`;
   return [
     { title },
     { name: "description", content: description },
@@ -58,14 +63,29 @@ export function pageMeta({
     { property: "og:image", content: image },
     { property: "og:image:width", content: "1200" },
     { property: "og:image:height", content: "630" },
-    { property: "og:image:alt", content: imageAlt },
+    { property: "og:image:alt", content: alt },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: title },
     { name: "twitter:description", content: description },
     { name: "twitter:image", content: image },
-    { name: "twitter:image:alt", content: imageAlt },
+    { name: "twitter:image:alt", content: alt },
     ...(jsonLd ?? []).map((schema) => ({ "script:ld+json": schema })),
   ];
+}
+
+export function faqJsonLd(items: FaqItem[]): JsonLd {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
 }
 
 export function breadcrumbJsonLd(items: { name: string; path: string }[]): JsonLd {
@@ -123,6 +143,7 @@ export function categoryJsonLd({
   homeName,
   homeUrlPath,
   tools,
+  faqs,
 }: {
   lang: Lang;
   name: string;
@@ -131,6 +152,7 @@ export function categoryJsonLd({
   homeName: string;
   homeUrlPath: string;
   tools: { name: string; path: string; description: string }[];
+  faqs?: FaqItem[];
 }): JsonLd[] {
   return [
     {
@@ -155,6 +177,7 @@ export function categoryJsonLd({
       { name: homeName, path: homeUrlPath },
       { name, path },
     ]),
+    ...(faqs && faqs.length > 0 ? [faqJsonLd(faqs)] : []),
   ];
 }
 
@@ -169,6 +192,7 @@ export function toolJsonLd({
   homeName,
   homeUrlPath,
   keywords,
+  faqs,
 }: {
   lang: Lang;
   name: string;
@@ -180,6 +204,7 @@ export function toolJsonLd({
   homeName: string;
   homeUrlPath: string;
   keywords: string[];
+  faqs?: FaqItem[];
 }): JsonLd[] {
   return [
     {
@@ -200,5 +225,6 @@ export function toolJsonLd({
       { name: categoryName, path: categoryUrlPath },
       { name, path },
     ]),
+    ...(faqs && faqs.length > 0 ? [faqJsonLd(faqs)] : []),
   ];
 }

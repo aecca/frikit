@@ -18,6 +18,7 @@ export type Field = { label: string; value: string; detail?: string };
 export type PartyView = { title: string; name?: string; fields: Field[] };
 
 export type LineView = {
+  number: number;
   code?: string;
   description: string;
   quantity?: string;
@@ -268,7 +269,8 @@ export function invoiceView(
     ],
     seller: partyView(vocab.sections.seller, invoice.seller, format),
     buyer: partyView(vocab.sections.buyer, invoice.buyer, format),
-    lines: invoice.lines.map((line) => ({
+    lines: invoice.lines.map((line, index) => ({
+      number: index + 1,
       code: line.code,
       description: line.description,
       quantity: line.quantity === undefined ? undefined : quantity(line.quantity, locale),

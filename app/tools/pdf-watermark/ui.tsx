@@ -4,219 +4,325 @@ import type { PDFFont } from "pdf-lib";
 import { useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { PdfHeader, usePagePreview, usePdfPages } from "~/components/pdf-pages";
+import { MemoryWarning } from "~/components/memory-warning";
+import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
+import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
-import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Label } from "~/components/ui/label";
 import { Slider } from "~/components/ui/slider";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
-import { useNumberLocale } from "~/lib/numbers";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
+import { planStep } from "~/lib/plan";
 import {
   addWatermark,
   cleanText,
-  fitWatermark,
   type Layout,
   measureText,
-  placeText,
+  type Spot,
+  spots,
   unsupportedCharacters,
   watermarkFont,
   watermarkGray,
+  watermarkMarks,
 } from "./logic";
+import { PageStrip } from "~/components/page-strip";
+import { PageView } from "~/components/page-view";
+import { PageRangeField } from "~/components/page-range-field";
+import { isWrong, type PageChoice, quickRange, rangeMessage, readRange, startRange, wholeRange } from "~/lib/page-choice";
+import { SpotPicker } from "~/components/spot-picker";
 
-function previewSize(page: Size) {
-  const width = Math.round(Math.min(320, (420 * page.width) / page.height));
-  return { width, height: Math.round((width * page.height) / page.width) };
+type Texts = Messages["tools"]["pdf-watermark"]["ui"];
+type Source = { id: string; file: File };
+type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
+type Look = { spot: Spot; mosaic: boolean; size: number; opacity: number; angle: number };
+type Mark = { text: string; measured: Size };
+type Result = { pages: number; file?: File };
+type Outcome = { text: string; wrong: boolean };
+
+const startLook: Look = { spot: "center", mosaic: false, size: 60, opacity: 30, angle: 45 };
+const gray = Math.round(watermarkGray * 255);
+
+export default function PdfWatermark({ lang }: { lang: Lang }) {
+  const [source, setSource] = useState<Source | null>(null);
+
+  function open(files: File[]) {
+    const file = files[0];
+    if (file) setSource({ id: crypto.randomUUID(), file });
+  }
+
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="pdf" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
+  return <Loader key={source.id} lang={lang} file={source.file} onFiles={open} />;
 }
 
-function Editor({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const messages = useMessages();
-  const t = messages.tools["pdf-watermark"].ui;
-  const id = useId();
-  const locale = useNumberLocale(lang);
+function Loader({ lang, file, onFiles }: EditorProps) {
   const state = usePdfPages(file, editProblem);
-  const [text, setText] = useState(t.defaultText);
-  const [layout, setLayout] = useState<Layout>("diagonal");
-  const [size, setSize] = useState(60);
-  const [opacity, setOpacity] = useState(30);
+  if (state.status === "ready") return <Stamper lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
+  return <PdfLoading lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
+}
+
+function useWatermarkFont() {
   const [font, setFont] = useState<PDFFont | null>(null);
-  const [working, setWorking] = useState(false);
-  const [done, setDone] = useState<File | null>(null);
-  const pages = state.status === "ready" ? state.pages : undefined;
-  const page = pages?.sizes[0];
-  const shown = page ? previewSize(page) : undefined;
-  const preview = usePagePreview(pages, 0, shown?.width);
 
   useEffect(() => {
     let active = true;
-    void watermarkFont().then((loaded) => {
-      if (active) setFont(loaded);
-    });
+    watermarkFont()
+      .then((loaded) => {
+        if (active) setFont(loaded);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, []);
 
-  const clean = cleanText(text);
-  const unsupported = font ? unsupportedCharacters(font, clean) : [];
-  const problem = !clean ? t.empty : unsupported.length > 0 ? t.unsupported(unsupported.join(" ")) : null;
-  const percent = (value: number) => t.percent(value.toLocaleString(locale));
+  return font;
+}
 
-  function change<T>(set: (value: T) => void) {
-    return (value: T) => {
-      set(value);
-      setDone(null);
-    };
+function readMark(t: Texts, font: PDFFont | null, text: string): { mark: Mark | null; problem: string | null } {
+  const clean = cleanText(text);
+  if (!clean) return { mark: null, problem: t.empty };
+  if (!font) return { mark: null, problem: null };
+  const unsupported = unsupportedCharacters(font, clean);
+  if (unsupported.length > 0) return { mark: null, problem: t.unsupported(unsupported.join(" ")) };
+  return { mark: { text: clean, measured: measureText(font, clean) }, problem: null };
+}
+
+function layoutOf(look: Look): Layout {
+  return { spot: look.spot, mosaic: look.mosaic, size: look.size / 100, angle: look.angle };
+}
+
+function outcome(t: Texts, locale: string, count: number, result: Result | null, problem: string | null, choice: PageChoice): Outcome {
+  if (result?.file) return { text: t.done(result.pages, formatBytes(result.file.size, locale)), wrong: false };
+  if (result) return { text: t.failed, wrong: true };
+  if (problem) return { text: problem, wrong: true };
+  if (choice.problem) return { text: rangeMessage(t.range, choice.problem, count), wrong: isWrong(choice.problem) };
+  return { text: t.will(choice.pages.length, count), wrong: false };
+}
+
+function Stamper({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
+  const texts = useMessages().tools["pdf-watermark"];
+  const t = texts.ui;
+  const id = useId();
+  const locale = useNumberLocale(lang);
+  const count = pages.sizes.length;
+  const font = useWatermarkFont();
+  const [text, setText] = useState(t.defaultText);
+  const [look, setLook] = useState(startLook);
+  const [range, setRange] = useState(() => startRange(planStep("pdf-watermark")?.pages, count));
+  const [shown, setShown] = useState(() => readRange(range, count).pages[0] ?? 0);
+  const [result, setResult] = useState<Result | null>(null);
+  const { mark, problem } = readMark(t, font, text);
+  const choice = readRange(range, count);
+  const chosen = new Set(choice.pages);
+  const layout = layoutOf(look);
+  const note = outcome(t, locale, count, result, problem, choice);
+  const output = result?.file;
+
+  function overlay(index: number) {
+    if (!mark || !chosen.has(index)) return null;
+    return <Marks page={pages.sizes[index]} mark={mark} layout={layout} opacity={look.opacity / 100} />;
   }
 
   async function apply() {
-    if (state.status !== "ready" || problem || working) return;
-    setWorking(true);
+    if (!mark || choice.problem) return;
     try {
-      const bytes = await addWatermark(state.data, { text: clean, layout, size: size / 100, opacity: opacity / 100 });
-      const output = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
-      saveBlob(output, output.name);
-      setDone(output);
-    } finally {
-      setWorking(false);
+      const bytes = await addWatermark(data, { ...layout, text: mark.text, opacity: look.opacity / 100, pages: choice.pages });
+      const stamped = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
+      saveBlob(stamped, stamped.name);
+      setResult({ pages: choice.pages.length, file: stamped });
+    } catch {
+      setResult({ pages: choice.pages.length });
     }
   }
 
-  const meta =
-    state.status === "loading" ? (
-      t.reading
-    ) : state.status === "problem" ? (
-      <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
-    ) : (
-      `${t.pages(state.pages.sizes.length)} · ${formatBytes(file.size, locale)}`
-    );
-
-  function mark() {
-    if (!font || !page || problem) return null;
-    const measured = measureText(font, clean);
-    const fit = fitWatermark(page, measured, layout, size / 100);
-    const spot = placeText({ x: 0, y: 0, ...page }, 0, fit.angle, measured.width * fit.fontSize, measured.height * fit.fontSize);
-    const y = page.height - spot.y;
-    const gray = Math.round(watermarkGray * 255);
-    return (
-      <svg viewBox={`0 0 ${page.width} ${page.height}`} aria-hidden className="pointer-events-none absolute inset-0 size-full">
-        <text
-          x={spot.x}
-          y={y}
-          transform={`rotate(${-spot.rotation} ${spot.x} ${y})`}
-          fontSize={fit.fontSize}
-          fontFamily="Helvetica, Arial, sans-serif"
-          fontWeight={700}
-          fill={`rgb(${gray} ${gray} ${gray})`}
-          fillOpacity={opacity / 100}
-        >
-          {clean}
-        </text>
-      </svg>
-    );
-  }
-
   return (
-    <div className="grid gap-6">
-      <PdfHeader lang={lang} file={file} meta={meta} onFiles={onFiles} />
-      {state.status === "ready" && (
-        <>
-          <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:gap-12">
-            <div className="grid content-start gap-6">
-              <div className="grid max-w-80 gap-2">
-                <label htmlFor={`${id}-text`} className="text-sm font-medium">
-                  {t.text}
-                </label>
-                <Input
-                  id={`${id}-text`}
-                  value={text}
-                  maxLength={60}
-                  autoComplete="off"
-                  onChange={(event) => change(setText)(event.target.value)}
-                  aria-invalid={problem !== null}
-                  aria-describedby={`${id}-note`}
-                />
-              </div>
-              <div className="grid gap-2">
-                <span id={`${id}-layout`} className="text-sm font-medium">
-                  {t.layout}
-                </span>
-                <SegmentedControl
-                  aria-labelledby={`${id}-layout`}
-                  value={layout}
-                  onValueChange={change(setLayout)}
-                  options={[
-                    { value: "diagonal", label: t.layouts.diagonal },
-                    { value: "horizontal", label: t.layouts.horizontal },
-                  ]}
-                />
-              </div>
-              {(
-                [
-                  ["size", t.size, size, setSize, 20, 100],
-                  ["opacity", t.opacity, opacity, setOpacity, 10, 100],
-                ] as const
-              ).map(([key, label, value, set, min, max]) => (
-                <div key={key} className="grid w-full max-w-80 gap-2">
-                  <div className="flex items-center justify-between text-sm">
-                    <span id={`${id}-${key}`} className="font-medium">
-                      {label}
-                    </span>
-                    <span className="text-muted-foreground tabular-nums">{percent(value)}</span>
-                  </div>
-                  <Slider
-                    aria-labelledby={`${id}-${key}`}
-                    min={min}
-                    max={max}
-                    step={5}
-                    value={[value]}
-                    onValueChange={(next) => change(set)(Array.isArray(next) ? next[0] : next)}
-                    className="flex h-9.5 items-center"
-                  />
-                </div>
-              ))}
-            </div>
-            {page && shown && (
-              <div
-                className="relative justify-self-center overflow-hidden rounded-sm border bg-muted md:justify-self-end"
-                style={{ width: shown.width, height: shown.height }}
-              >
-                {preview && <img src={preview} alt={t.preview} className="size-full" />}
-                {preview && mark()}
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button size="lg" disabled={problem !== null || working} onClick={apply}>
-              <DownloadIcon />
-              {t.apply}
-            </Button>
-            <p
-              id={`${id}-note`}
-              aria-live="polite"
-              className={cn("text-sm tabular-nums", problem ? "text-destructive" : "text-muted-foreground")}
-            >
-              {problem ?? (done ? t.done(state.pages.sizes.length, formatBytes(done.size, locale)) : t.will(state.pages.sizes.length))}
-            </p>
-          </div>
-          {done && <ContinueWith files={() => [done]} />}
-        </>
-      )}
-    </div>
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar title={file.name} meta={`${t.pages(count)} · ${formatBytes(file.size, locale)}`}>
+          <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
+        </CanvasBar>
+        <PageView pages={pages} index={shown} label={t.preview(shown + 1)}>
+          {overlay(shown)}
+        </PageView>
+        {count > 1 && <PageStrip pages={pages} index={shown} label={t.range.label} pageLabel={t.page} overlay={overlay} onSelect={setShown} />}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <MemoryWarning neededMb={Math.max(40, Math.round((file.size / 1048576) * 4))} />
+        <PanelGroup label={t.text} labelId={`${id}-text`}>
+          <Input
+            aria-labelledby={`${id}-text`}
+            value={text}
+            maxLength={60}
+            autoComplete="off"
+            onChange={(event) => {
+              setText(event.target.value);
+              setResult(null);
+            }}
+            aria-invalid={problem !== null}
+            aria-describedby={`${id}-note`}
+          />
+        </PanelGroup>
+        <LookGroups
+          look={look}
+          locale={locale}
+          onChange={(patch) => {
+            setLook((current) => ({ ...current, ...patch }));
+            setResult(null);
+          }}
+        />
+        {count > 1 && (
+          <PageRangeField
+            texts={t.range}
+            value={range}
+            invalid={isWrong(choice.problem)}
+            describedBy={`${id}-note`}
+            quick={[
+              { label: t.range.quick.all, text: wholeRange(count) },
+              { label: t.range.quick.odd, text: quickRange("odd", count) },
+              { label: t.range.quick.even, text: quickRange("even", count) },
+            ]}
+            onChange={(next) => {
+              setRange(next);
+              setResult(null);
+            }}
+          />
+        )}
+        <PanelResult>
+          <p
+            id={`${id}-note`}
+            aria-live="polite"
+            className={cn("min-h-5 text-sm text-pretty tabular-nums", note.wrong ? "text-destructive" : "text-muted-foreground")}
+          >
+            {note.text}
+          </p>
+          <Button size="lg" className="w-full" disabled={!mark || choice.problem !== null} onClick={apply}>
+            <DownloadIcon />
+            {t.apply}
+          </Button>
+          {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }
 
-export default function PdfWatermark({ lang }: { lang: Lang }) {
-  const [file, setFile] = useState<{ id: string; file: File } | null>(null);
+function Marks({ page, mark, layout, opacity }: { page: Size; mark: Mark; layout: Layout; opacity: number }) {
+  const { fontSize, origins } = watermarkMarks(page, mark.measured, layout);
+  return (
+    <svg viewBox={`0 0 ${page.width} ${page.height}`} aria-hidden className="pointer-events-none absolute inset-0 size-full">
+      <g
+        fill={`rgb(${gray} ${gray} ${gray})`}
+        fillOpacity={opacity}
+        fontFamily="Helvetica, Arial, sans-serif"
+        fontWeight={700}
+        fontSize={fontSize}
+      >
+        {origins.map((origin) => {
+          const y = page.height - origin.y;
+          return (
+            <text
+              key={`${origin.x}:${origin.y}`}
+              x={origin.x}
+              y={y}
+              transform={`rotate(${-layout.angle} ${origin.x} ${y})`}
+              textLength={mark.measured.width * fontSize}
+              lengthAdjust="spacingAndGlyphs"
+              className="whitespace-pre"
+            >
+              {mark.text}
+            </text>
+          );
+        })}
+      </g>
+    </svg>
+  );
+}
 
-  function choose(files: File[]) {
-    if (files[0]) setFile({ id: crypto.randomUUID(), file: files[0] });
-  }
+function LookGroups({ look, locale, onChange }: { look: Look; locale: string; onChange: (patch: Partial<Look>) => void }) {
+  const t = useMessages().tools["pdf-watermark"].ui;
+  const id = useId();
+  const percent = (value: number) => t.percent(formatNumber(value, locale));
+  return (
+    <>
+      <PanelGroup label={t.position} labelId={id}>
+        <div className="flex items-center gap-4">
+          <SpotPicker
+            spots={spots}
+            value={look.spot}
+            labels={t.positions}
+            labelledBy={id}
+            disabled={look.mosaic}
+            onChange={(spot) => onChange({ spot })}
+          />
+          <Label className="flex items-center gap-2 font-normal">
+            <Checkbox checked={look.mosaic} onCheckedChange={(checked) => onChange({ mosaic: checked === true })} />
+            {t.mosaic}
+          </Label>
+        </div>
+      </PanelGroup>
+      <SliderGroup label={t.size} value={look.size} shown={percent(look.size)} min={10} max={100} onChange={(size) => onChange({ size })} />
+      <SliderGroup
+        label={t.opacity}
+        value={look.opacity}
+        shown={percent(look.opacity)}
+        min={10}
+        max={100}
+        onChange={(opacity) => onChange({ opacity })}
+      />
+      <SliderGroup
+        label={t.rotation}
+        value={look.angle}
+        shown={`${formatNumber(look.angle, locale)}°`}
+        min={-90}
+        max={90}
+        onChange={(angle) => onChange({ angle })}
+      />
+    </>
+  );
+}
 
-  if (!file) return <FileDrop lang={lang} kind="pdf" onFiles={choose} />;
-  return <Editor key={file.id} lang={lang} file={file.file} onFiles={choose} />;
+function SliderGroup({
+  label,
+  value,
+  shown,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  shown: string;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const id = useId();
+  return (
+    <PanelGroup label={label} labelId={id} value={shown}>
+      <Slider
+        aria-labelledby={id}
+        min={min}
+        max={max}
+        step={1}
+        value={[value]}
+        onValueChange={(next) => onChange(Array.isArray(next) ? next[0] : next)}
+        className="flex h-6 items-center"
+      />
+    </PanelGroup>
+  );
 }

@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: Shrink,
   slug: { es: "comprimir-video", pt: "comprimir-video", en: "compress-video" },
+  layout: "workspace",
   input: "video",
   output: "video",
 } satisfies ToolInfo;

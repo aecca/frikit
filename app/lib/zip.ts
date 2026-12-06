@@ -1,4 +1,5 @@
 import { uniqueNames } from "~/lib/files";
+import { mapLimit } from "~/lib/limit";
 
 type Stamp = { time: number; day: number };
 type Entry = { name: Uint8Array<ArrayBuffer>; crc: number; size: number; offset: number };
@@ -85,11 +86,12 @@ export async function zipBlobs(files: { name: string; blob: Blob }[], date = new
   const stamp = dosStamp(date);
   const encoder = new TextEncoder();
   const names = uniqueNames(files.map((file) => file.name));
+  const crcs = await mapLimit(files, 1, (file) => blobCrc(file.blob));
   const parts: BlobPart[] = [];
   const directory: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
   for (const [index, file] of files.entries()) {
-    const entry = { name: encoder.encode(names[index]), crc: await blobCrc(file.blob), size: file.blob.size, offset };
+    const entry = { name: encoder.encode(names[index]), crc: crcs[index], size: file.blob.size, offset };
     const local = localHeader(entry, stamp);
     parts.push(local, file.blob);
     directory.push(centralHeader(entry, stamp));

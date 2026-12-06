@@ -79,14 +79,12 @@ export function enabledButton(area: RefObject<HTMLElement | null>) {
 
 export function useRefocus(step: unknown, target: () => HTMLElement | null | undefined) {
   const last = useRef(step);
-  const focus = useEffectEvent(() => {
-    const active = document.activeElement;
-    if (!active || active === document.body) target()?.focus();
-  });
+  const focus = useEffectEvent(() => target()?.focus());
 
   useEffect(() => {
     if (Object.is(last.current, step)) return;
     last.current = step;
-    focus();
+    const active = document.activeElement;
+    if (!active || active === document.body) focus();
   }, [step]);
 }

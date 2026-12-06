@@ -16,16 +16,18 @@ import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, zipFiles } from "~/lib/files";
+import { keyed } from "~/lib/keys";
+import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob } from "~/lib/pdf-edit";
+import { writeXlsx } from "~/lib/xlsx";
 import { vocabulary } from "./labels";
 import { type Entry, readInvoiceFile, repeatedInvoices } from "./logic";
 import type { Invoice, ReadProblem, ReadResult, Receipt } from "./model";
 import { invoicePdf } from "./pdf";
 import { invoiceSheets } from "./sheets";
 import { documentTitle, type Field, fileStem, invoiceSummary, invoiceView, type InvoiceView } from "./view";
-import { writeXlsx } from "~/lib/xlsx";
 
 type Item = { id: string; name: string; container?: string; result?: ReadResult };
 
@@ -57,11 +59,15 @@ function pdfName(item: InvoiceItem) {
   return `${fileStem(item.result.invoice, baseName(item.name))}.pdf`;
 }
 
+function fieldName(field: Field) {
+  return `${field.label}: ${field.value}`;
+}
+
 function Fields({ fields }: { fields: Field[] }) {
   return (
     <dl className="grid grid-cols-1 gap-y-2.5 sm:grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)] sm:gap-x-6">
-      {fields.map((field, index) => (
-        <div key={index} className="grid grid-cols-1 gap-0.5 sm:col-span-2 sm:grid-cols-subgrid">
+      {keyed(fields, fieldName).map(({ key, item: field }) => (
+        <div key={key} className="grid grid-cols-1 gap-0.5 sm:col-span-2 sm:grid-cols-subgrid">
           <dt className="text-sm text-muted-foreground">{field.label}</dt>
           <dd className="break-words tabular-nums">
             {field.value}
@@ -92,8 +98,8 @@ function Party({ party }: { party: InvoiceView["seller"] }) {
         {party.name && <p className="font-medium break-words">{party.name}</p>}
         {party.fields.length > 0 && (
           <dl className="grid grid-cols-1 gap-1 text-sm">
-            {party.fields.map((field, index) => (
-              <div key={index} className="flex flex-wrap gap-x-2">
+            {keyed(party.fields, fieldName).map(({ key, item: field }) => (
+              <div key={key} className="flex flex-wrap gap-x-2">
                 <dt className="text-muted-foreground">{field.label}</dt>
                 <dd className="min-w-0 break-words tabular-nums">{field.value}</dd>
               </div>
@@ -138,8 +144,8 @@ function Items({ view, lang }: { view: InvoiceView; lang: Lang }) {
           </tr>
         </thead>
         <tbody>
-          {view.lines.map((line, index) => (
-            <tr key={index} className="border-b align-top last:border-0">
+          {view.lines.map((line) => (
+            <tr key={line.number} className="border-b align-top last:border-0">
               <td className="py-2.5 pr-3">
                 {line.code && <span className="block text-[13px] text-muted-foreground">{line.code}</span>}
                 <span className="break-words whitespace-pre-line">{line.description}</span>
@@ -157,8 +163,8 @@ function Items({ view, lang }: { view: InvoiceView; lang: Lang }) {
         </tbody>
       </table>
       <ul className="divide-y sm:hidden">
-        {view.lines.map((line, index) => (
-          <li key={index} className="grid grid-cols-1 gap-1.5 py-3 first:pt-0">
+        {view.lines.map((line) => (
+          <li key={line.number} className="grid grid-cols-1 gap-1.5 py-3 first:pt-0">
             <p className="break-words whitespace-pre-line">{line.description}</p>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-sm">
               {line.code && (
@@ -208,9 +214,9 @@ function Totals({ view, lang }: { view: InvoiceView; lang: Lang }) {
     <Section title={vocabulary[lang].sections.totals}>
       <div className="grid grid-cols-1 gap-4 sm:ml-auto sm:w-full sm:max-w-sm">
         <dl className="grid grid-cols-1 gap-1.5 tabular-nums">
-          {main.map((row, index) => (
+          {keyed(main, (total) => total.label).map(({ key, item: row }) => (
             <div
-              key={index}
+              key={key}
               className={row.total ? "mt-1 flex justify-between gap-6 border-t pt-2.5 text-lg font-semibold" : "flex justify-between gap-6"}
             >
               <dt className={row.total ? undefined : "text-muted-foreground"}>{row.label}</dt>
@@ -220,8 +226,8 @@ function Totals({ view, lang }: { view: InvoiceView; lang: Lang }) {
         </dl>
         {after.length > 0 && (
           <dl className="grid grid-cols-1 gap-1 text-sm text-muted-foreground tabular-nums">
-            {after.map((row, index) => (
-              <div key={index} className="flex justify-between gap-6">
+            {keyed(after, (total) => total.label).map(({ key, item: row }) => (
+              <div key={key} className="flex justify-between gap-6">
                 <dt>{row.label}</dt>
                 <dd className="text-right">{row.value}</dd>
               </div>
@@ -275,8 +281,8 @@ function InvoiceDetails({
       <div className="grid grid-cols-1 gap-8 p-5 sm:p-6">
         {view.facts.length > 0 && (
           <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-            {view.facts.map((field, index) => (
-              <div key={index} className="min-w-0">
+            {keyed(view.facts, fieldName).map(({ key, item: field }) => (
+              <div key={key} className="min-w-0">
                 <dt className="text-sm text-muted-foreground">{field.label}</dt>
                 <dd className="break-words">{field.value}</dd>
               </div>
@@ -297,12 +303,12 @@ function InvoiceDetails({
         {view.payments.length > 0 && (
           <Section title={vocab.sections.payments}>
             <div className="grid grid-cols-1 gap-6">
-              {view.payments.map((payment, index) => (
-                <div key={index} className="grid grid-cols-1 gap-3">
+              {keyed(view.payments, (payment) => payment.title).map(({ key, item: payment }) => (
+                <div key={key} className="grid grid-cols-1 gap-3">
                   <h4 className="font-medium">{payment.title}</h4>
                   <Fields fields={payment.fields} />
-                  {payment.documents.map((document, documentIndex) => (
-                    <div key={documentIndex} className="grid grid-cols-1 gap-3 pt-2">
+                  {keyed(payment.documents, (document) => document.title).map(({ key: documentKey, item: document }) => (
+                    <div key={documentKey} className="grid grid-cols-1 gap-3 pt-2">
                       <h5 className="font-medium break-words">{document.title}</h5>
                       <Fields fields={document.fields} />
                     </div>
@@ -320,8 +326,8 @@ function InvoiceDetails({
         {view.notes.length > 0 && (
           <Section title={vocab.sections.notes}>
             <div className="grid grid-cols-1 gap-2">
-              {view.notes.map((note, index) => (
-                <p key={index} className="break-words whitespace-pre-line">
+              {keyed(view.notes, (note) => note).map(({ key, item: note }) => (
+                <p key={key} className="break-words whitespace-pre-line">
                   {note}
                 </p>
               ))}
@@ -365,7 +371,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     setMessage(null);
     const placeholders = files.map((file) => ({ id: crypto.randomUUID(), name: file.name }));
     setItems((current) => [...current, ...placeholders]);
-    for (const [index, file] of files.entries()) {
+    await mapLimit(files, 1, async (file, index) => {
       let entries: Entry[];
       try {
         entries = readInvoiceFile(file.name, new Uint8Array(await file.arrayBuffer()));
@@ -375,7 +381,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
       const added = entries.map((entry) => ({ id: crypto.randomUUID(), ...entry }));
       const placeholder = placeholders[index].id;
       setItems((current) => current.flatMap((item) => (item.id === placeholder ? added : [item])));
-    }
+    });
   }
 
   function remove(id: string) {
@@ -411,8 +417,10 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
 
   function downloadAllPdf() {
     return run(async () => {
-      const entries: { name: string; data: Uint8Array }[] = [];
-      for (const item of unique) entries.push({ name: pdfName(item), data: await invoicePdf(item.result.invoice, lang, locale) });
+      const entries = await mapLimit(unique, 1, async (item) => ({
+        name: pdfName(item),
+        data: await invoicePdf(item.result.invoice, lang, locale),
+      }));
       return { blob: zipFiles(entries), name: t.zipName };
     });
   }

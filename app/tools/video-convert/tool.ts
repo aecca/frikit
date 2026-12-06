@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: SquarePlay,
   slug: { es: "convertir-video", pt: "converter-video", en: "video-converter" },
+  layout: "workspace",
   input: "video",
   output: "video",
 } satisfies ToolInfo;

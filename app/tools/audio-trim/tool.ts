@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: AudioWaveform,
   slug: { es: "cortar-audio", pt: "cortar-audio", en: "trim-audio" },
+  layout: "workspace",
   input: "audio",
   output: "audio",
 } satisfies ToolInfo;

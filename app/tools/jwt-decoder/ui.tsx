@@ -5,7 +5,17 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { claims, claimTime, type Decoded, decodeJwt, type JwtProblem, relative, type Section, validity } from "./logic";
+import {
+  claims,
+  claimTime,
+  type Decoded,
+  decodeJwt,
+  type Jwt,
+  type JwtProblem,
+  relative,
+  type Section,
+  validity,
+} from "./logic";
 
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -41,6 +51,84 @@ function Block({ title, decoded }: { title: string; decoded: Decoded }) {
   );
 }
 
+function TokenDetails({
+  id,
+  jwt,
+  now,
+  dates,
+  relativeTime,
+}: {
+  id: string;
+  jwt: Extract<Jwt, { ok: true }>;
+  now: number;
+  dates: Intl.DateTimeFormat;
+  relativeTime: Intl.RelativeTimeFormat;
+}) {
+  const t = useMessages().tools["jwt-decoder"].ui;
+  const payload = jwt.payload.data;
+  const state = validity(payload, now);
+  const expires = claimTime(payload, "exp");
+  const starts = claimTime(payload, "nbf");
+  const present = claims.filter((claim) => claim in payload);
+
+  function when(time: number) {
+    const { value, unit } = relative(now, time);
+    return relativeTime.format(value, unit);
+  }
+
+  const status =
+    state === "valid" && expires !== null
+      ? t.valid(when(expires))
+      : state === "expired" && expires !== null
+        ? t.expired(when(expires))
+        : state === "early" && starts !== null
+          ? t.early(when(starts))
+          : t.open;
+
+  return (
+    <>
+      <div id={`${id}-status`} aria-live="polite" className="grid gap-1.5">
+        <p className="flex items-start gap-2 font-medium text-pretty">
+          {state !== "open" && (
+            <span aria-hidden="true" className="pt-0.5">
+              <StatusMark ok={state === "valid"} label={status} />
+            </span>
+          )}
+          {status}
+        </p>
+        <p className="text-sm text-muted-foreground text-pretty">{jwt.signed ? t.unverified : t.unsigned}</p>
+      </div>
+      {present.length > 0 && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 border-y py-4">
+          {present.map((claim) => {
+            const time = claimTime(payload, claim);
+            return (
+              <div key={claim} className="col-span-2 grid grid-cols-subgrid">
+                <dt className="flex items-baseline gap-2 text-muted-foreground">
+                  {t.claims[claim]}
+                  <code className="font-mono text-[12px] text-muted-foreground/70">{claim}</code>
+                </dt>
+                <dd className="min-w-0 break-words">
+                  {time === null ? (
+                    claimText(payload[claim])
+                  ) : (
+                    <>
+                      {dates.format(time)}
+                      <span className="text-muted-foreground"> · {when(time)}</span>
+                    </>
+                  )}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      )}
+      <Block title={t.sections.payload} decoded={jwt.payload} />
+      <Block title={t.sections.header} decoded={jwt.header} />
+    </>
+  );
+}
+
 export default function JwtDecoder({ lang }: { lang: Lang }) {
   const t = useMessages().tools["jwt-decoder"].ui;
   const id = useId();
@@ -51,28 +139,9 @@ export default function JwtDecoder({ lang }: { lang: Lang }) {
   const dates = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }), [locale]);
   const relativeTime = useMemo(() => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }), [locale]);
 
-  function when(time: number) {
-    const { value, unit } = relative(now, time);
-    return relativeTime.format(value, unit);
-  }
-
   function problem(kind: JwtProblem, section: Section = "payload") {
     return kind === "base64" || kind === "json" ? t[kind][section] : t[kind];
   }
-
-  const payload = jwt?.ok ? jwt.payload.data : null;
-  const state = payload ? validity(payload, now) : null;
-  const expires = payload ? claimTime(payload, "exp") : null;
-  const starts = payload ? claimTime(payload, "nbf") : null;
-  const present = payload ? claims.filter((claim) => claim in payload) : [];
-  const status =
-    state === "valid" && expires !== null
-      ? t.valid(when(expires))
-      : state === "expired" && expires !== null
-        ? t.expired(when(expires))
-        : state === "early" && starts !== null
-          ? t.early(when(starts))
-          : t.open;
 
   return (
     <div className="grid gap-6">
@@ -102,48 +171,7 @@ export default function JwtDecoder({ lang }: { lang: Lang }) {
           {problem(jwt.problem, jwt.section)}
         </p>
       )}
-      {jwt?.ok && payload && state && (
-        <>
-          <div id={`${id}-status`} aria-live="polite" className="grid gap-1.5">
-            <p className="flex items-start gap-2 font-medium text-pretty">
-              {state !== "open" && (
-                <span aria-hidden="true" className="pt-0.5">
-                  <StatusMark ok={state === "valid"} label={status} />
-                </span>
-              )}
-              {status}
-            </p>
-            <p className="text-sm text-muted-foreground text-pretty">{jwt.signed ? t.unverified : t.unsigned}</p>
-          </div>
-          {present.length > 0 && (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 border-y py-4">
-              {present.map((claim) => {
-                const time = claimTime(payload, claim);
-                return (
-                  <div key={claim} className="col-span-2 grid grid-cols-subgrid">
-                    <dt className="flex items-baseline gap-2 text-muted-foreground">
-                      {t.claims[claim]}
-                      <code className="font-mono text-[12px] text-muted-foreground/70">{claim}</code>
-                    </dt>
-                    <dd className="min-w-0 break-words">
-                      {time === null ? (
-                        claimText(payload[claim])
-                      ) : (
-                        <>
-                          {dates.format(time)}
-                          <span className="text-muted-foreground"> · {when(time)}</span>
-                        </>
-                      )}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-          )}
-          <Block title={t.sections.payload} decoded={jwt.payload} />
-          <Block title={t.sections.header} decoded={jwt.header} />
-        </>
-      )}
+      {jwt?.ok && <TokenDetails id={id} jwt={jwt} now={now} dates={dates} relativeTime={relativeTime} />}
     </div>
   );
 }

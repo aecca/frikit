@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inspectImage, isClean } from "~/lib/metadata";
-import { cleanedName, cleanFile, placeText, readReport } from "./logic";
+import { cleanedName, cleanFile, placeText, readPhoto, readReport } from "./logic";
 
 const ascii = (text: string) => Array.from(text, (char) => char.charCodeAt(0));
 const segment = (marker: number, payload: number[]) => {
@@ -42,6 +42,23 @@ describe("readReport", () => {
   it("reads a photo whatever its name", () => {
     const photo = new Uint8Array([0xff, 0xd8, ...frame, 0xff, 0xd9]);
     expect(readReport(photo, "foto.png")).toEqual({ status: "ready", kind: "jpeg", other: false });
+  });
+});
+
+describe("readPhoto", () => {
+  const noise = new Uint8Array([0xa5, 0x6f, 0x0d, 0x15, 0xf8, 0x7b, 0x23, 0x16]);
+
+  it("reads every data block of a photo", () => {
+    const photo = new Uint8Array([0xff, 0xd8, ...segment(0xfe, ascii("Casa de la abuela")), ...frame, 0xff, 0xd9]);
+    expect(readPhoto(photo, "foto.jpg")).toEqual({
+      status: "ready",
+      metadata: { kind: "jpeg", tags: [], blocks: [{ kind: "comment", text: "Casa de la abuela", size: 17 }] },
+    });
+  });
+
+  it("tells a broken photo from a format it can't clean", () => {
+    expect(readPhoto(noise, "foto.jpg")).toEqual({ status: "broken" });
+    expect(readPhoto(noise, "animacion.gif")).toEqual({ status: "unsupported" });
   });
 });
 

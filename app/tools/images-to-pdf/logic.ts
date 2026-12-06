@@ -6,10 +6,13 @@ import {
   pushGraphicsState,
 } from "pdf-lib";
 import { decodeImage, encodeCanvas, paint } from "~/lib/image";
+import { mapLimit } from "~/lib/limit";
 import { cleanImage } from "~/lib/metadata";
 import { newPdf } from "~/lib/pdf-edit";
 
 export type PageSize = "a4" | "letter" | "image";
+export type PageOrientation = "auto" | "portrait" | "landscape";
+export type PageSettings = { size: PageSize; orientation: PageOrientation; margin: boolean };
 export type Size = { width: number; height: number };
 export type Rect = Size & { x: number; y: number };
 export type PdfImage = Size & { kind: "jpeg" | "png"; bytes: Uint8Array<ArrayBuffer>; orientation: number };
@@ -22,6 +25,17 @@ const paperSizes: Record<Exclude<PageSize, "image">, Size> = {
 
 export const marginSize = 72 / 2.54;
 const largestPage = 14400;
+
+const quarterTurn = new Map([
+  [1, 6],
+  [2, 7],
+  [3, 8],
+  [4, 5],
+  [5, 2],
+  [6, 3],
+  [7, 4],
+  [8, 1],
+]);
 
 const sofMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -93,14 +107,25 @@ export function shownSize(image: Size & { orientation: number }): Size {
     : { width: image.width, height: image.height };
 }
 
-export function pageLayout(image: Size, size: PageSize, margin: boolean): { page: Size; image: Rect } {
+export function turnOrientation(orientation: number, turns: number) {
+  let turned = orientation;
+  for (let turn = 0; turn < ((turns % 4) + 4) % 4; turn += 1) turned = quarterTurn.get(turned) ?? 1;
+  return turned;
+}
+
+function paperFor(image: Size, size: Exclude<PageSize, "image">, orientation: PageOrientation): Size {
+  const paper = paperSizes[size];
+  const landscape = orientation === "landscape" || (orientation === "auto" && image.width > image.height);
+  return landscape ? { width: paper.height, height: paper.width } : { ...paper };
+}
+
+export function pageLayout(image: Size, { size, orientation, margin }: PageSettings): { page: Size; image: Rect } {
   if (size === "image") {
     const scale = Math.min(1, largestPage / Math.max(image.width, image.height));
     const page = { width: image.width * scale, height: image.height * scale };
     return { page, image: { x: 0, y: 0, ...page } };
   }
-  const paper = paperSizes[size];
-  const page = image.width > image.height ? { width: paper.height, height: paper.width } : { ...paper };
+  const page = paperFor(image, size, orientation);
   const inset = margin ? marginSize : 0;
   const scale = Math.min((page.width - 2 * inset) / image.width, (page.height - 2 * inset) / image.height);
   const width = image.width * scale;
@@ -153,17 +178,17 @@ async function embed(document: PDFDocument, image: PdfImage) {
   }
 }
 
-export async function imagesToPdf(images: PdfImage[], size: PageSize, margin: boolean) {
+export async function imagesToPdf(images: PdfImage[], settings: PageSettings) {
   const document = await newPdf();
   const skipped: number[] = [];
-  for (const [index, image] of images.entries()) {
+  await mapLimit(images, 1, async (image, index) => {
     const embedded = await embed(document, image);
     if (!embedded) {
       skipped.push(index);
-      continue;
+      return;
     }
     const shown = shownSize({ width: embedded.width, height: embedded.height, orientation: image.orientation });
-    const layout = pageLayout(shown, size, margin);
+    const layout = pageLayout(shown, settings);
     const page = document.addPage([layout.page.width, layout.page.height]);
     const name = page.node.newXObject("Image", embedded.ref);
     page.pushOperators(
@@ -172,6 +197,6 @@ export async function imagesToPdf(images: PdfImage[], size: PageSize, margin: bo
       drawObject(name),
       popGraphicsState(),
     );
-  }
+  });
   return { bytes: await document.save(), pages: images.length - skipped.length, skipped };
 }

@@ -138,7 +138,9 @@ describe("invoiceView", () => {
       ],
     });
     expect(view.buyer.title).toBe("Cliente");
+    expect(view.lines.map((line) => line.number)).toEqual([1, 2, 3]);
     expect(view.lines[1]).toEqual({
+      number: 2,
       code: "BAT-48V",
       description: "BATERÍA DE TRACCIÓN 48 V PARA MONTACARGAS",
       quantity: "1",

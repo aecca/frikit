@@ -1,16 +1,28 @@
+import { type Crop, shownSize } from "~/lib/crop";
 import { baseName } from "~/lib/files";
-import { type Crop, drawCrop, shownSize } from "~/lib/crop";
 import type { Box, Point, Size } from "~/lib/geometry";
 import { decodeImage, encodeCanvas, formatOfType, type ImageFormat, imageFormats, UnsupportedFormatError } from "~/lib/image";
 import { clamp } from "~/lib/math";
 
-export const presets = ["free", "1:1", "4:5", "3:4", "16:9", "9:16"] as const;
+export const presets = ["free", "original", "1:1", "4:5", "3:4", "2:3", "9:16"] as const;
 export type Preset = (typeof presets)[number];
+export type FixedPreset = Exclude<Preset, "free" | "original">;
 
-export function presetRatio(preset: Preset) {
+export function turns(preset: Preset) {
+  return preset !== "free" && preset !== "original" && preset !== "1:1";
+}
+
+export function presetLabel(preset: FixedPreset, portrait: boolean) {
+  if (portrait || preset === "1:1") return preset;
+  const [width, height] = preset.split(":");
+  return `${height}:${width}`;
+}
+
+export function presetRatio(preset: Preset, portrait: boolean, frame: Size) {
   if (preset === "free") return undefined;
+  if (preset === "original") return frame.width / frame.height;
   const [width, height] = preset.split(":").map(Number);
-  return width / height;
+  return portrait ? width / height : height / width;
 }
 
 export function centerOf(box: Box): Point {
@@ -59,9 +71,43 @@ export function sourceCrop(crop: Crop, preview: Size, source: Size, ratio?: numb
     ...crop,
     x,
     y,
-    width: clamp(Math.round(right) - x, 1, to.width - x),
-    height: clamp(Math.round(bottom) - y, 1, to.height - y),
+    width: clamp(Math.round(right - left), 1, to.width - x),
+    height: clamp(Math.round(bottom - top), 1, to.height - y),
   };
+}
+
+export function fittedSize(wanted: Partial<Size>, current: Size, frame: Size, ratio?: number): Size {
+  if (ratio) {
+    return wanted.width === undefined
+      ? sizeAtRatio((wanted.height ?? current.height) * ratio, frame, ratio)
+      : sizeAtRatio(wanted.width, frame, ratio);
+  }
+  return {
+    width: clamp(Math.round(wanted.width ?? current.width), 1, frame.width),
+    height: clamp(Math.round(wanted.height ?? current.height), 1, frame.height),
+  };
+}
+
+export function cropOfSize(crop: Crop, size: Size, preview: Size, source: Size): Crop {
+  const from = shownSize(source, crop.rotation);
+  const to = shownSize(preview, crop.rotation);
+  const width = Math.min(to.width, (size.width * to.width) / from.width);
+  const height = Math.min(to.height, (size.height * to.height) / from.height);
+  const center = centerOf(crop);
+  return {
+    ...crop,
+    x: clamp(center.x - width / 2, 0, to.width - width),
+    y: clamp(center.y - height / 2, 0, to.height - height),
+    width,
+    height,
+  };
+}
+
+export function straightenScale(frame: Size, angle: number) {
+  if (angle === 0) return 1;
+  const radians = (Math.abs(angle) * Math.PI) / 180;
+  const long = Math.max(frame.width / frame.height, frame.height / frame.width);
+  return Math.cos(radians) + long * Math.sin(radians);
 }
 
 export function cropFormat(type: string): ImageFormat {
@@ -82,7 +128,19 @@ async function encodeCrop(canvas: HTMLCanvasElement, format: ImageFormat): Promi
   }
 }
 
-export async function cutImage(file: Blob, crop: Crop, preview: Size, ratio?: number) {
+function drawStraightened(context: CanvasRenderingContext2D, image: ImageBitmap, area: Crop, angle: number) {
+  const source = { width: image.width, height: image.height };
+  const frame = shownSize(source, area.rotation);
+  const scale = straightenScale(frame, angle) * (angle === 0 ? 1 : 1.002);
+  context.imageSmoothingQuality = "high";
+  context.translate(frame.width / 2 - area.x, frame.height / 2 - area.y);
+  context.rotate((angle * Math.PI) / 180);
+  context.scale(area.flipX ? -scale : scale, area.flipY ? -scale : scale);
+  context.rotate((area.rotation * Math.PI) / 180);
+  context.drawImage(image, -source.width / 2, -source.height / 2);
+}
+
+export async function cutImage(file: Blob, crop: Crop, preview: Size, angle = 0, ratio?: number) {
   const bitmap = await decodeImage(file);
   const canvas = document.createElement("canvas");
   try {
@@ -92,7 +150,7 @@ export async function cutImage(file: Blob, crop: Crop, preview: Size, ratio?: nu
     canvas.height = area.height;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas is not available");
-    drawCrop(context, bitmap, area);
+    drawStraightened(context, bitmap, area, angle);
     const encoded = await encodeCrop(canvas, cropFormat(file.type));
     return { ...encoded, width: area.width, height: area.height };
   } finally {

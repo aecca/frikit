@@ -17,6 +17,7 @@ import {
   formatAmount,
   type Money,
   type Problem,
+  type Reading,
   readAmount,
   type Style,
   stylesFor,
@@ -33,6 +34,48 @@ export type Texts = {
   problems: Record<Problem, (example: string) => string>;
 };
 
+function decimals(value: number, locale: string) {
+  return value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function Result({
+  id,
+  words,
+  reading,
+  money,
+  locale,
+}: {
+  id: string;
+  words: string | null;
+  reading: Reading;
+  money: Money;
+  locale: string;
+}) {
+  const t = useMessages().tools["number-to-words"].ui;
+  const problem = reading.kind === "problem" ? reading.problem : null;
+  return (
+    <div className="grid gap-5 rounded-xl border bg-card p-5 sm:p-6">
+      <output
+        htmlFor={`${id}-amount ${id}-currency`}
+        aria-live="polite"
+        className="block text-2xl leading-snug font-semibold tracking-tight text-pretty break-words"
+      >
+        {words ?? <span className="text-muted-foreground/60">—</span>}
+      </output>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p id={`${id}-detail`} className={problem ? "text-pretty text-destructive" : "text-muted-foreground tabular-nums"}>
+          {problem
+            ? t.problems[problem](decimals(problem === "range" ? 999_999_999_999.99 : 1250.5, locale))
+            : reading.kind === "amount"
+              ? formatAmount(reading.amount, money, locale)
+              : null}
+        </p>
+        <CopyButton value={words ?? ""} />
+      </div>
+    </div>
+  );
+}
+
 export default function NumberToWords({ lang }: { lang: Lang }) {
   const t = useMessages().tools["number-to-words"].ui;
   const id = useId();
@@ -46,8 +89,7 @@ export default function NumberToWords({ lang }: { lang: Lang }) {
   const [capitals, setCapitals] = useState<Record<Style, boolean>>({ invoice: true, text: false });
 
   const money = chosen ?? detected;
-  const decimals = (value: number) => value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const shown = text ?? decimals(1250.5);
+  const shown = text ?? decimals(1250.5, locale);
   const reading = readAmount(shown, locale, money);
   const plain = reading.kind === "amount" ? amountInWords(reading.amount, money, lang, style) : null;
   const words = plain !== null && capitals[style] ? plain.toLocaleUpperCase(lang) : plain;
@@ -109,25 +151,7 @@ export default function NumberToWords({ lang }: { lang: Lang }) {
           </Label>
         </div>
       </div>
-      <div className="grid gap-5 rounded-xl border bg-card p-5 sm:p-6">
-        <output
-          htmlFor={`${id}-amount ${id}-currency`}
-          aria-live="polite"
-          className="block text-2xl leading-snug font-semibold tracking-tight text-pretty break-words"
-        >
-          {words ?? <span className="text-muted-foreground/60">—</span>}
-        </output>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p id={`${id}-detail`} className={problem ? "text-pretty text-destructive" : "text-muted-foreground tabular-nums"}>
-            {problem
-              ? t.problems[problem](decimals(problem === "range" ? 999_999_999_999.99 : 1250.5))
-              : reading.kind === "amount"
-                ? formatAmount(reading.amount, money, locale)
-                : null}
-          </p>
-          <CopyButton value={words ?? ""} />
-        </div>
-      </div>
+      <Result id={id} words={words} reading={reading} money={money} locale={locale} />
     </div>
   );
 }

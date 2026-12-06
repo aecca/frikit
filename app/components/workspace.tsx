@@ -1,17 +1,40 @@
 import { cn } from "cn";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 export function WorkspaceEmpty({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex flex-1 flex-col px-5 py-6 sm:px-8", className)} {...props} />;
 }
 
-export function Workspace({ className, ...props }: ComponentProps<"div">) {
+const entrance = 300;
+let openWorkspaces = 0;
+let enteredAt = Number.NEGATIVE_INFINITY;
+
+function entranceOffset() {
+  const now = performance.now();
+  if (openWorkspaces === 0) enteredAt = now;
+  const elapsed = now - enteredAt;
+  return elapsed < entrance ? elapsed : null;
+}
+
+export function Workspace({ className, style, ...props }: ComponentProps<"div">) {
+  const [offset] = useState(entranceOffset);
+
+  useEffect(() => {
+    openWorkspaces += 1;
+    return () => {
+      openWorkspaces -= 1;
+    };
+  }, []);
+
   return (
     <div
+      data-workspace=""
       className={cn(
         "grid flex-1 @2xl/main:grid-cols-[minmax(0,1fr)_19rem] @5xl/main:grid-cols-[minmax(0,1fr)_21rem]",
+        offset !== null && "animate-in duration-300 ease-out fade-in slide-in-from-bottom-1.5 motion-reduce:animate-none",
         className,
       )}
+      style={offset ? { animationDelay: `${-offset}ms`, ...style } : style}
       {...props}
     />
   );
@@ -40,7 +63,13 @@ export function CanvasBar({ title, meta, children }: { title: ReactNode; meta?: 
 
 export function Panel({ className, children, ...props }: ComponentProps<"aside">) {
   return (
-    <aside className={cn("min-w-0 border-t @2xl/main:border-t-0 @2xl/main:border-l", className)} {...props}>
+    <aside
+      className={cn(
+        "min-w-0 animate-in border-t duration-300 ease-out fade-in motion-reduce:animate-none @2xl/main:border-t-0 @2xl/main:border-l",
+        className,
+      )}
+      {...props}
+    >
       <div className="grid content-start gap-6 p-5 @2xl/main:sticky @2xl/main:top-2">{children}</div>
     </aside>
   );
@@ -72,4 +101,13 @@ export function PanelGroup({
 
 export function PanelResult({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("grid gap-3 border-t pt-5", className)} {...props} />;
+}
+
+export function CanvasProblem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 py-10 text-center [&>svg]:size-8 [&>svg]:stroke-[1.5] [&>svg]:text-muted-foreground">
+      {icon}
+      <p className="max-w-sm text-sm text-pretty text-destructive">{children}</p>
+    </div>
+  );
 }

@@ -21,10 +21,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Link } from "react-router";
+import { Flag } from "~/components/flag";
+import { GitHubMark } from "~/components/github-mark";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
 import { categoryPath, creditsPath, homePath, langNames, langs, type Localized } from "~/lib/paths";
+import { repoUrl } from "~/lib/project";
 import { groups, toolById, toolHref, type ToolGroup } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
 import { toggleColorScheme } from "~/lib/theme";
@@ -116,8 +119,10 @@ export function Sidebar({
   const messages = useMessages();
   const t = messages.app;
   const mac = useMac();
-  const { starred } = useShelf();
+  const { starred, recent } = useShelf();
   const activeCategory = current?.category ?? currentCategory;
+  const starredSet = new Set(starred);
+  const recentTools = recent.filter((visit) => !starredSet.has(visit.id)).slice(0, 4);
 
   return (
     <>
@@ -198,6 +203,30 @@ export function Sidebar({
               </ul>
             </>
           )}
+          {recentTools.length > 0 && (
+            <>
+              <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground md:rail:sr-only">{t.nav.recent}</p>
+              <ul>
+                {recentTools.map(({ id }) => {
+                  const tool = toolById(id);
+                  return (
+                    <li key={id}>
+                      <Link
+                        to={toolHref(tool, lang)}
+                        aria-current={current?.id === id ? "page" : undefined}
+                        onClick={onClose}
+                        title={messages.tools[id].name}
+                        className={row}
+                      >
+                        <ToolIcon node={tool.icon} className="size-[18px] shrink-0 text-muted-foreground" />
+                        <span className="truncate md:rail:sr-only">{messages.tools[id].name}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
           <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground md:rail:sr-only">{t.nav.tools}</p>
           {groups.map((group) => (
             <SidebarCategory
@@ -211,7 +240,7 @@ export function Sidebar({
           ))}
         </nav>
         <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-1.5 border-t bg-side py-2.5 md:rail:justify-center md:rail:border-t-0">
-          <nav aria-label={t.language} className="flex items-center gap-0.5 text-[12.5px] md:rail:hidden">
+          <nav aria-label={t.language} className="flex items-center gap-0.5 md:rail:hidden">
             {langs.map((other) => (
               <Link
                 key={other}
@@ -221,13 +250,14 @@ export function Sidebar({
                 title={langNames[other]}
                 aria-current={other === lang ? "true" : undefined}
                 onClick={onClose}
-                className="rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:text-foreground aria-[current=true]:font-semibold aria-[current=true]:text-foreground"
+                className="grid size-8 place-items-center rounded-md transition-colors hover:bg-foreground/5 aria-[current=true]:bg-card aria-[current=true]:shadow-[0_1px_2px_oklch(0_0_0/7%),0_0_0_1px_oklch(0_0_0/4%)]"
               >
-                {other.toUpperCase()}
+                <Flag lang={other} />
+                <span className="sr-only">{langNames[other]}</span>
               </Link>
             ))}
           </nav>
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex min-w-0 items-center gap-0.5">
             <Link
               to={creditsPath(lang)}
               onClick={onClose}
@@ -235,6 +265,18 @@ export function Sidebar({
             >
               {t.creditsShort}
             </Link>
+            <a
+              href={repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={t.github}
+              className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground md:rail:hidden"
+            >
+              <GitHubMark className="size-4" />
+              <span className="sr-only">
+                {t.github} {t.newTab}
+              </span>
+            </a>
             <button
               type="button"
               onClick={toggleColorScheme}

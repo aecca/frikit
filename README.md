@@ -39,6 +39,18 @@ pnpm serve
 
 If you want Chrome's WebMCP origin trial header in the build, set `VITE_WEBMCP_TRIAL` before building.
 
+## For AI agents
+
+[`/llms.txt`](https://frikit.app/llms.txt) and [`/tools.json`](https://frikit.app/tools.json) list every tool. In browsers with WebMCP, every page registers `plan_task`, `find_tools` and `open_tool`, and each tool adds its own.
+
+The [frikit skill](skills/frikit/SKILL.md) tells an agent when to send someone to frikit and how to use those tools. Install it with:
+
+```bash
+npx skills add aecca/frikit
+```
+
+The site also publishes it at [`/.well-known/agent-skills/index.json`](https://frikit.app/.well-known/agent-skills/index.json).
+
 ## License
 
 [AGPL-3.0-only](LICENSE)

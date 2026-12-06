@@ -1,5 +1,5 @@
 import { DownloadIcon, FileIcon, XIcon } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { type ComponentProps, useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
@@ -27,6 +27,8 @@ const editableSize = 1_000_000;
 const mono = "p-4 font-mono text-[13px] leading-relaxed break-all md:text-[13px]";
 
 type Source = { name: string; size: number; type: string; bytes: Uint8Array };
+
+type Decoded = ReturnType<typeof decodeBase64>;
 
 function ResultText({ label, value }: { label: string; value: string }) {
   return (
@@ -129,6 +131,70 @@ function DecodedFile({ lang, bytes, content }: { lang: Lang; bytes: Uint8Array<A
   );
 }
 
+function DecodedResult({ lang, bytes, content }: { lang: Lang; bytes: Uint8Array<ArrayBuffer>; content: Content }) {
+  if (content.text === null || content.mime.startsWith("image/")) {
+    return <DecodedFile lang={lang} bytes={bytes} content={content} />;
+  }
+  return content.text ? <DecodedText lang={lang} bytes={bytes} content={content} text={content.text} /> : null;
+}
+
+function DecodeProblem({ id, locale, decoded }: { id: string; locale: string; decoded: Extract<Decoded, { ok: false }> }) {
+  const t = useMessages().tools.base64.ui;
+  return (
+    <p id={`${id}-status`} aria-live="polite" className="flex items-start gap-2 text-pretty">
+      <span aria-hidden="true" className="pt-0.5">
+        <StatusMark ok={false} label={t.invalid} />
+      </span>
+      {decoded.problem === "character"
+        ? t.character(decoded.found ?? "", formatNumber(decoded.position ?? 0, locale))
+        : t.length}
+    </p>
+  );
+}
+
+function SourceField({
+  id,
+  locale,
+  label,
+  file,
+  invalid,
+  onClear,
+  ...props
+}: ComponentProps<typeof Textarea> & {
+  id: string;
+  locale: string;
+  label: string;
+  file: { name: string; size: number } | null;
+  invalid?: boolean;
+  onClear: () => void;
+}) {
+  const t = useMessages().tools.base64.ui;
+  if (file) {
+    return (
+      <FileList>
+        <FileRow icon={<FileIcon />} name={file.name} meta={formatBytes(file.size, locale)}>
+          <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${file.name}`} onClick={onClear}>
+            <XIcon />
+          </Button>
+        </FileRow>
+      </FileList>
+    );
+  }
+  return (
+    <div>
+      <label htmlFor={id} className="sr-only">
+        {label}
+      </label>
+      <Textarea
+        id={id}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={invalid ? `${id}-status` : undefined}
+        {...props}
+      />
+    </div>
+  );
+}
+
 export default function Base64({ lang }: { lang: Lang }) {
   const t = useMessages().tools.base64.ui;
   const id = useId();
@@ -150,7 +216,7 @@ export default function Base64({ lang }: { lang: Lang }) {
     () => (decoded?.ok && decoded.bytes.length > 0 ? describeContent(decoded.bytes, decoded.declared) : null),
     [decoded],
   );
-  const view = content === null ? null : content.text === null || content.mime.startsWith("image/") ? "file" : "text";
+  const problem = decoded && !decoded.ok ? decoded : null;
 
   async function open(file: File) {
     const buffer = await file.arrayBuffer().catch(() => null);
@@ -172,18 +238,6 @@ export default function Base64({ lang }: { lang: Lang }) {
   function changeInput(next: string) {
     setInput(next);
     if (!next) setInputFile(null);
-  }
-
-  function fileRow(file: { name: string; size: number }, clear: () => void) {
-    return (
-      <FileList>
-        <FileRow icon={<FileIcon />} name={file.name} meta={formatBytes(file.size, locale)}>
-          <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${file.name}`} onClick={clear}>
-            <XIcon />
-          </Button>
-        </FileRow>
-      </FileList>
-    );
   }
 
   return (
@@ -227,66 +281,41 @@ export default function Base64({ lang }: { lang: Lang }) {
       )}
       {mode === "encode" ? (
         <>
-          {source ? (
-            fileRow(source, () => setSource(null))
-          ) : (
-            <div>
-              <label htmlFor={id} className="sr-only">
-                {t.text}
-              </label>
-              <Textarea
-                id={id}
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder={t.textPlaceholder}
-                className="max-h-96 min-h-32 p-4"
-              />
-            </div>
-          )}
+          <SourceField
+            id={id}
+            locale={locale}
+            label={t.text}
+            file={source}
+            onClear={() => setSource(null)}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={t.textPlaceholder}
+            className="max-h-96 min-h-32 p-4"
+          />
           {encoded && (
             <EncodedResult lang={lang} encoded={encoded} size={source ? source.size : utf8Length(text)} source={source} />
           )}
         </>
       ) : (
         <>
-          {inputFile ? (
-            fileRow(inputFile, () => changeInput(""))
-          ) : (
-            <div>
-              <label htmlFor={id} className="sr-only">
-                {t.base64}
-              </label>
-              <Textarea
-                id={id}
-                value={input}
-                onChange={(event) => changeInput(event.target.value)}
-                placeholder={t.base64Placeholder}
-                spellCheck={false}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                aria-invalid={decoded && !decoded.ok ? true : undefined}
-                aria-describedby={decoded && !decoded.ok ? `${id}-status` : undefined}
-                className={`max-h-96 min-h-32 ${mono}`}
-              />
-            </div>
-          )}
-          {decoded && !decoded.ok && (
-            <p id={`${id}-status`} aria-live="polite" className="flex items-start gap-2 text-pretty">
-              <span aria-hidden="true" className="pt-0.5">
-                <StatusMark ok={false} label={t.invalid} />
-              </span>
-              {decoded.problem === "character"
-                ? t.character(decoded.found ?? "", formatNumber(decoded.position ?? 0, locale))
-                : t.length}
-            </p>
-          )}
-          {decoded?.ok && content && view === "file" && (
-            <DecodedFile lang={lang} bytes={decoded.bytes} content={content} />
-          )}
-          {decoded?.ok && content?.text && view === "text" && (
-            <DecodedText lang={lang} bytes={decoded.bytes} content={content} text={content.text} />
-          )}
+          <SourceField
+            id={id}
+            locale={locale}
+            label={t.base64}
+            file={inputFile}
+            invalid={problem !== null}
+            onClear={() => changeInput("")}
+            value={input}
+            onChange={(event) => changeInput(event.target.value)}
+            placeholder={t.base64Placeholder}
+            spellCheck={false}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            className={`max-h-96 min-h-32 ${mono}`}
+          />
+          {problem && <DecodeProblem id={id} locale={locale} decoded={problem} />}
+          {decoded?.ok && content && <DecodedResult lang={lang} bytes={decoded.bytes} content={content} />}
         </>
       )}
     </div>

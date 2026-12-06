@@ -81,6 +81,68 @@ function ScheduleTable({ loan, headers, money }: { loan: Loan; headers: CsvHeade
   );
 }
 
+function Summary({
+  id,
+  loan,
+  problem,
+  money,
+  show,
+}: {
+  id: string;
+  loan: Loan | null;
+  problem: string | null;
+  money: (cents: number) => string;
+  show: (value: number, digits?: number) => string;
+}) {
+  const t = useMessages().tools["loan-calculator"].ui;
+  const withFees = loan !== null && loan.fees > 0;
+  return (
+    <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
+      <div className="grid gap-1">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="grid min-w-0 gap-1">
+            <span className="text-sm text-muted-foreground">{t.payment}</span>
+            <output
+              htmlFor={`${id}-amount ${id}-rate ${id}-months ${id}-fees`}
+              aria-live="polite"
+              className="text-4xl font-semibold tracking-tight break-all tabular-nums"
+            >
+              {loan ? money(loan.payment) : <span className="text-muted-foreground/60">—</span>}
+            </output>
+          </div>
+          <CopyButton value={loan ? money(loan.payment) : ""} />
+        </div>
+        {problem && (
+          <p id={`${id}-problem`} className="mt-1 text-pretty text-destructive">
+            {problem}
+          </p>
+        )}
+        {withFees && <p className="text-pretty text-muted-foreground">{t.includesFees(money(loan.rows[0].fees))}</p>}
+      </div>
+      {loan && (
+        <>
+          <dl className="grid gap-2.5 border-t pt-5">
+            {[
+              { label: t.interest, value: loan.interest },
+              ...(withFees ? [{ label: t.feesTotal, value: loan.fees }] : []),
+              { label: t.total, value: loan.total },
+            ].map((row) => (
+              <div key={row.label} className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">{row.label}</dt>
+                <dd className="font-medium tabular-nums">{money(row.value)}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="grid gap-1 text-sm text-pretty text-muted-foreground">
+            <p>{t.rates(show(loan.monthlyRate * 100, 4), show(loan.effectiveRate * 100))}</p>
+            {loan.lastPayment !== loan.payment && <p>{t.last(money(loan.lastPayment))}</p>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function LoanCalculator({ lang }: { lang: Lang }) {
   const { ui: t, csvHeaders: headers, csvName } = useMessages().tools["loan-calculator"];
   const id = useId();
@@ -112,7 +174,6 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
     ? t.problems[problem](problem === "months" ? show(maxMonths) : show(maxRate[kind]))
     : null;
   const invalid = (field: Field) => (problem === field ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : {});
-  const withFees = loan !== null && loan.fees > 0;
 
   const kindItems = rateKinds.map((value) => ({ value, label: t.kinds[value] }));
 
@@ -184,49 +245,7 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
             />
           </div>
         </div>
-        <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
-          <div className="grid gap-1">
-            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-              <div className="grid min-w-0 gap-1">
-                <span className="text-sm text-muted-foreground">{t.payment}</span>
-                <output
-                  htmlFor={`${id}-amount ${id}-rate ${id}-months ${id}-fees`}
-                  aria-live="polite"
-                  className="text-4xl font-semibold tracking-tight break-all tabular-nums"
-                >
-                  {loan ? money(loan.payment) : <span className="text-muted-foreground/60">—</span>}
-                </output>
-              </div>
-              <CopyButton value={loan ? money(loan.payment) : ""} />
-            </div>
-            {problemText && (
-              <p id={`${id}-problem`} className="mt-1 text-pretty text-destructive">
-                {problemText}
-              </p>
-            )}
-            {withFees && <p className="text-pretty text-muted-foreground">{t.includesFees(money(loan.rows[0].fees))}</p>}
-          </div>
-          {loan && (
-            <>
-              <dl className="grid gap-2.5 border-t pt-5">
-                {[
-                  { label: t.interest, value: loan.interest },
-                  ...(withFees ? [{ label: t.feesTotal, value: loan.fees }] : []),
-                  { label: t.total, value: loan.total },
-                ].map((row) => (
-                  <div key={row.label} className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">{row.label}</dt>
-                    <dd className="font-medium tabular-nums">{money(row.value)}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="grid gap-1 text-sm text-pretty text-muted-foreground">
-                <p>{t.rates(show(loan.monthlyRate * 100, 4), show(loan.effectiveRate * 100))}</p>
-                {loan.lastPayment !== loan.payment && <p>{t.last(money(loan.lastPayment))}</p>}
-              </div>
-            </>
-          )}
-        </div>
+        <Summary id={id} loan={loan} problem={problemText} money={money} show={show} />
       </div>
       {loan && (
         <section aria-labelledby={`${id}-schedule`} className="grid gap-4">

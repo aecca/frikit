@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "unir-pdf", pt: "juntar-pdf", en: "merge-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

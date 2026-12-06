@@ -1,12 +1,14 @@
-import { DownloadIcon, ImageIcon, ImageOffIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { DownloadIcon, ImageOffIcon, LoaderCircleIcon } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { isHeif } from "~/lib/codecs/types";
 import { saveBlob } from "~/lib/download";
@@ -19,7 +21,6 @@ import type { Lang } from "~/lib/paths";
 import { canUpscale, largestOutput, outputName, outputType, plan, type Scale, scalesFor } from "./logic";
 import { downloadSize, openUpscaler } from "./upscaler";
 
-type Side = "before" | "after";
 type Picture =
   | { state: "reading" }
   | { state: "ready"; bitmap: ImageBitmap; preview: Blob }
@@ -28,8 +29,6 @@ type Result =
   | { state: "working"; done: number; total: number }
   | { state: "done"; blob: Blob; width: number; height: number; reduced: boolean }
   | { state: "failed" };
-
-const sides: Side[] = ["before", "after"];
 
 async function fullPreview(file: File, bitmap: ImageBitmap) {
   if (!isHeif(file)) return file;
@@ -48,67 +47,6 @@ function without(previous: Partial<Record<Scale, Result>>, chosen: Scale) {
   return next;
 }
 
-function Comparison({
-  id,
-  side,
-  onSide,
-  before,
-  after,
-  width,
-  height,
-}: {
-  id: string;
-  side: Side;
-  onSide: (side: Side) => void;
-  before: string | null;
-  after: string | null;
-  width: number;
-  height: number;
-}) {
-  const t = useMessages().tools["image-upscale"].ui;
-  const viewer = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const element = viewer.current;
-    if (!element || !after) return;
-    element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
-    element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
-  }, [after]);
-
-  return (
-    <div className="grid gap-3">
-      <span id={id} className="text-sm font-medium">
-        {t.compare}
-      </span>
-      <SegmentedControl
-        aria-labelledby={id}
-        value={side}
-        onValueChange={onSide}
-        options={sides.map((value) => ({ value, label: t.sides[value] }))}
-      />
-      <div
-        ref={viewer}
-        role="region"
-        tabIndex={0}
-        aria-label={t.sides[side]}
-        className="h-80 overflow-auto overscroll-contain rounded-xl bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/20 sm:h-[28rem]"
-      >
-        <div className="flex min-h-full w-max min-w-full items-center justify-center">
-          <img
-            src={(side === "after" ? after : before) ?? undefined}
-            alt=""
-            width={width}
-            height={height}
-            draggable={false}
-            className="max-w-none"
-            style={{ width, height }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function ImageUpscale({ lang }: { lang: Lang }) {
   const messages = useMessages();
   const texts = messages.tools["image-upscale"];
@@ -119,7 +57,6 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
   const [picture, setPicture] = useState<Picture>({ state: "reading" });
   const [scale, setScale] = useState<Scale>(2);
   const [results, setResults] = useState<Partial<Record<Scale, Result>>>({});
-  const [side, setSide] = useState<Side>("after");
   const reading = useRef<AbortController | undefined>(undefined);
   const job = useRef<{ cancel: () => void } | undefined>(undefined);
   const decoded = useRef<ImageBitmap | undefined>(undefined);
@@ -173,7 +110,9 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
       copy.close();
       return;
     }
-    const task = engine.upscale(copy, steps, outputType(file.type), (done, total) => update({ state: "working", done, total }));
+    const task = engine.upscale(copy, steps, outputType(file.type), (completed, total) =>
+      update({ state: "working", done: completed, total }),
+    );
     entry.cancel = task.cancel;
     const outcome = await task.done;
     if (job.current !== entry) return;
@@ -221,7 +160,6 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
     reading.current = controller;
     setFile(next);
     setScale(2);
-    setSide("after");
     void read(next, controller);
   }
 
@@ -261,10 +199,10 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
 
   if (!file) {
     return (
-      <div className="grid gap-3">
+      <WorkspaceEmpty className="gap-3">
         <FileDrop lang={lang} kind="image" onFiles={choose} />
         <ModelStatus lang={lang} model={model} size={upscaler.size} onRetry={upscaler.retry} />
-      </div>
+      </WorkspaceEmpty>
     );
   }
 
@@ -272,95 +210,100 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
   const offered = size ? scalesFor(size.width, size.height) : [];
   const name = outputName(file.name, file.type, texts.suffix);
   const format = imageFormats[formatOfType(outputType(file.type)) ?? "jpeg"].label;
-
-  function status() {
-    if (picture.state === "unreadable") {
-      return (
-        <p role="alert" className="text-sm text-destructive">
-          {t.unreadable}
-        </p>
-      );
-    }
-    if (size && !allowed) {
-      return (
-        <p role="alert" className="text-sm text-destructive">
-          {t.tooLarge(formatNumber(largestOutput, locale))}
-        </p>
-      );
-    }
-    if (model.state !== "ready") {
-      return <ModelStatus lang={lang} model={model} size={upscaler.size} onRetry={upscaler.retry} onCancel={cancel} />;
-    }
-    if (current?.state === "failed") {
-      return (
-        <div role="alert" className="grid justify-items-start gap-3">
-          <p className="text-sm text-destructive">{t.failed}</p>
-          <Button variant="outline" onClick={retry}>
-            {messages.app.retry}
-          </Button>
-        </div>
-      );
-    }
-    if (done || !ready) return null;
-    const progress = current?.state === "working" && current.total > 0 ? current.done / current.total : 0;
-    return <JobProgress label={t.working} value={progress} onCancel={stop} />;
-  }
+  const working = current?.state === "working";
+  const progress = working && current.total > 0 ? current.done / current.total : 0;
 
   return (
-    <div className="grid gap-6">
-      {offered.length > 1 && (
-        <div className="grid justify-items-start gap-2">
-          <span id={`${id}-scale`} className="text-sm font-medium">
-            {t.scale}
-          </span>
-          <SegmentedControl
-            aria-labelledby={`${id}-scale`}
-            value={String(scale) as `${Scale}`}
-            onValueChange={(next) => changeScale(Number(next) as Scale)}
-            options={offered.map((value) => ({ value: String(value) as `${Scale}`, label: `×${value}` }))}
-          />
-        </div>
-      )}
-      <FileList>
-        <FileRow
-          icon={picture.state === "unreadable" ? <ImageOffIcon /> : <ImageIcon />}
-          preview={previewUrl ?? undefined}
-          name={file.name}
-          meta={size ? dimensions(size.width, size.height) : formatBytes(file.size, locale)}
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar
+          title={file.name}
+          meta={
+            done && size
+              ? `${dimensions(size.width, size.height)} → ${dimensions(done.width, done.height)}`
+              : size
+                ? dimensions(size.width, size.height)
+                : formatBytes(file.size, locale)
+          }
         >
           <FileDrop lang={lang} kind="image" compact onFiles={choose} />
-        </FileRow>
-      </FileList>
-      {status()}
-      {done && ready && (
-        <>
-          <Comparison
-            id={`${id}-compare`}
-            side={side}
-            onSide={setSide}
-            before={previewUrl}
-            after={shown}
-            width={done.width}
-            height={done.height}
-          />
-          <div className="grid gap-2">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Button size="lg" onClick={() => saveBlob(done.blob, name)}>
-                <DownloadIcon />
-                {t.download}
-              </Button>
-              <p className="text-sm text-muted-foreground tabular-nums">
-                {format} · {dimensions(done.width, done.height)} · {formatBytes(done.blob.size, locale)}
-              </p>
-            </div>
-            {done.reduced && <p className="text-sm text-muted-foreground">{t.reduced(formatNumber(largestOutput, locale))}</p>}
+        </CanvasBar>
+
+        {model.state !== "ready" && picture.state !== "unreadable" && (!size || allowed) && (
+          <ModelStatus lang={lang} model={model} size={upscaler.size} onRetry={upscaler.retry} onCancel={cancel} />
+        )}
+
+        {picture.state === "unreadable" ? (
+          <CanvasProblem icon={<ImageOffIcon />}>{t.unreadable}</CanvasProblem>
+        ) : size && !allowed ? (
+          <CanvasProblem icon={<ImageOffIcon />}>{t.tooLarge(formatNumber(largestOutput, locale))}</CanvasProblem>
+        ) : (
+          <div className="relative flex flex-1 flex-col gap-3">
+            {working && <JobProgress label={t.working} value={progress} onCancel={stop} />}
+            <CompareView
+              key={`${file.name}:${scale}`}
+              before={previewUrl ?? undefined}
+              after={shown ?? undefined}
+              beforeLabel={t.sides.before}
+              afterLabel={t.sides.after}
+              label={t.compare}
+            />
           </div>
-          <ContinueWith files={() => [new File([done.blob], name, { type: done.blob.type })]} />
-        </>
-      )}
+        )}
+      </Canvas>
+
+      <Panel aria-label={texts.name}>
+        <MemoryWarning neededMb={scale === 4 ? 320 : 140} />
+        {offered.length > 0 && (
+          <PanelGroup label={t.scale} labelId={`${id}-scale`}>
+            <SegmentedControl
+              aria-labelledby={`${id}-scale`}
+              value={String(scale) as `${Scale}`}
+              onValueChange={(nextScale) => changeScale(Number(nextScale) as Scale)}
+              options={offered.map((value) => ({ value: String(value) as `${Scale}`, label: `×${value}` }))}
+            />
+          </PanelGroup>
+        )}
+
+        <PanelResult>
+          <div aria-live="polite" className="grid min-h-10 content-center gap-1">
+            {current?.state === "failed" ? (
+              <div role="alert" className="grid gap-2">
+                <p className="text-sm text-destructive">{t.failed}</p>
+                <Button variant="outline" size="sm" onClick={retry}>
+                  {messages.app.retry}
+                </Button>
+              </div>
+            ) : done ? (
+              <>
+                <p className="text-[15px] font-medium tabular-nums">{dimensions(done.width, done.height)}</p>
+                <p className="text-sm text-muted-foreground tabular-nums">
+                  {format} · {formatBytes(done.blob.size, locale)}
+                </p>
+                {done.reduced && <p className="text-xs text-muted-foreground">{t.reduced(formatNumber(largestOutput, locale))}</p>}
+              </>
+            ) : working || picture.state === "reading" ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+                {t.working}
+              </p>
+            ) : null}
+          </div>
+          <Button size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done.blob, name)}>
+            <DownloadIcon />
+            {t.download}
+          </Button>
+          {done && (
+            <ContinueWith
+              className="w-full justify-center"
+              files={() => [new File([done.blob], name, { type: done.blob.type })]}
+            />
+          )}
+        </PanelResult>
+      </Panel>
       <p aria-live="polite" className="sr-only">
         {done ? t.finished : ""}
       </p>
-    </div>
+    </Workspace>
   );
 }

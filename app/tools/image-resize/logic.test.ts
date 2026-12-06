@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outputFormat, outputName, parsePixels, resizedSize, targetKey } from "./logic";
+import { enlarges, outputFormat, outputName, parsePixels, resizedSize, shownSizing, type Sizing, sizingTarget, targetKey } from "./logic";
 
 const photo = { width: 4032, height: 3024 };
 
@@ -80,6 +80,62 @@ describe("targetKey", () => {
     expect(targetKey({ mode: "size", width: 1200, height: 800, keepRatio: true })).not.toBe(
       targetKey({ mode: "size", width: 1200, height: 800, keepRatio: false }),
     );
+  });
+});
+
+describe("shownSizing", () => {
+  const locked = (side: "width" | "height", width: string, height: string): Sizing => ({ width, height, side, lock: true });
+
+  it("makes the other side follow the photo's proportion while the lock is on", () => {
+    expect(shownSizing(locked("width", "1200", "50"), photo, "es-419")).toEqual({ width: "1200", height: "900" });
+    expect(shownSizing(locked("height", "50", "1080"), photo, "es-419")).toEqual({ width: "1440", height: "1080" });
+    expect(shownSizing(locked("width", "1.200", ""), { width: 3024, height: 4032 }, "es-419")).toEqual({ width: "1.200", height: "1600" });
+  });
+
+  it("leaves the other side empty until it can work it out", () => {
+    expect(shownSizing(locked("width", "", "900"), photo, "es-419")).toEqual({ width: "", height: "" });
+    expect(shownSizing(locked("width", "1200", "900"), undefined, "es-419")).toEqual({ width: "1200", height: "" });
+  });
+
+  it("shows both sides as typed without the lock", () => {
+    expect(shownSizing({ width: "1200", height: "50", side: "width", lock: false }, photo, "es-419")).toEqual({ width: "1200", height: "50" });
+  });
+});
+
+describe("sizingTarget", () => {
+  it("resizes every photo by the side that was typed last while the lock is on", () => {
+    expect(sizingTarget({ width: "1200", height: "900", side: "width", lock: true }, "es-419")).toEqual({
+      mode: "size",
+      width: 1200,
+      height: null,
+      keepRatio: true,
+    });
+    expect(sizingTarget({ width: "1200", height: "900", side: "height", lock: true }, "es-419")).toEqual({
+      mode: "size",
+      width: null,
+      height: 900,
+      keepRatio: true,
+    });
+    expect(sizingTarget({ width: "", height: "900", side: "width", lock: true }, "es-419")).toBeNull();
+  });
+
+  it("uses both sides exactly without the lock", () => {
+    expect(sizingTarget({ width: "1200", height: "50", side: "width", lock: false }, "es-419")).toEqual({
+      mode: "size",
+      width: 1200,
+      height: 50,
+      keepRatio: false,
+    });
+    expect(sizingTarget({ width: "", height: "", side: "width", lock: false }, "es-419")).toBeNull();
+  });
+});
+
+describe("enlarges", () => {
+  it("says when either side grows", () => {
+    expect(enlarges(photo, { width: 2016, height: 1512 })).toBe(false);
+    expect(enlarges(photo, { width: 4032, height: 3024 })).toBe(false);
+    expect(enlarges({ width: 800, height: 600 }, { width: 1600, height: 1200 })).toBe(true);
+    expect(enlarges({ width: 800, height: 600 }, { width: 700, height: 700 })).toBe(true);
   });
 });
 

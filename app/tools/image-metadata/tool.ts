@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "quitar-metadatos-foto", pt: "remover-metadados-foto", en: "remove-photo-metadata" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

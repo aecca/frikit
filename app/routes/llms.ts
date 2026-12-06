@@ -1,7 +1,9 @@
 import { allMessages } from "~/i18n/all.server";
 import { categoryPath } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
+import { author, repoUrl } from "~/lib/project";
 import { siteUrl } from "~/lib/seo.server";
+import { skill } from "~/lib/skill.server";
 
 export function loader() {
   const messages = allMessages.es;
@@ -16,6 +18,10 @@ export function loader() {
     `La lista completa, con el tipo de archivo que abre y entrega cada herramienta, está en ${siteUrl}/tools.json.`,
     "",
     "En navegadores con WebMCP, cada página registra find_tools, plan_task y open_tool, y cada herramienta agrega las suyas. plan_task convierte un pedido en palabras, como «junta estos PDF y que pese menos de 2 MB», en las herramientas que lo hacen, en orden.",
+    "",
+    `Skill para agentes: ${siteUrl}${skill.path}. También se instala con \`npx skills add aecca/frikit\`.`,
+    "",
+    `Código abierto bajo AGPL-3.0 en ${repoUrl}. Hecho por ${author.name}.`,
     ...groups.flatMap((group) => [
       "",
       `## [${t.categories[group.category]}](${siteUrl}${categoryPath("es", group.category)})`,

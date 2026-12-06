@@ -3,13 +3,15 @@ import { ArrowUpRightIcon, CameraIcon, CheckIcon, CopyIcon, ImageIcon, ImageOffI
 import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
-import { Button, buttonVariants } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
+import { buttonVariants } from "~/components/ui/button-variants";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { isHeif } from "~/lib/codecs/types";
 import { hasFiles } from "~/lib/handoff";
+import { keyed } from "~/lib/keys";
 import type { Lang } from "~/lib/paths";
 import { Camera } from "./camera";
 import { type Code, type Content, readContent, securityLabel } from "./logic";
@@ -63,8 +65,8 @@ type Row = { label: string; value: string; copy?: boolean };
 function Fields({ rows }: { rows: Row[] }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
-      {rows.map((row, index) => (
-        <div key={`${row.label}-${index}`} className="contents">
+      {keyed(rows, (row) => `${row.label}: ${row.value}`).map(({ key, item: row }) => (
+        <div key={key} className="contents">
           <dt className="text-sm text-muted-foreground">{row.label}</dt>
           <dd className="py-1 font-medium break-words">{row.value}</dd>
           <div className="min-h-7">{row.copy && <FieldCopy label={row.label} value={row.value} />}</div>
@@ -135,10 +137,10 @@ function Results({ codes }: { codes: Code[] }) {
     <div className="grid gap-4">
       {codes.length > 1 && <p className="text-sm text-muted-foreground">{t.count(codes.length)}</p>}
       <ul className="grid divide-y">
-        {codes.map((code, index) => {
+        {codes.map((code) => {
           const content = readContent(code.text);
           return (
-            <li key={`${code.format}-${index}`} className="grid gap-3 py-5 first:pt-0 last:pb-0">
+            <li key={`${code.format}: ${code.text}`} className="grid gap-3 py-5 first:pt-0 last:pb-0">
               <p className="text-[13px] text-muted-foreground">
                 {content.kind === "text" ? code.format : `${code.format} · ${t.kinds[content.kind]}`}
               </p>

@@ -90,6 +90,19 @@ function useSearch(job: Job | null) {
   return { current, last, slow };
 }
 
+function useRegex(pattern: string, flags: string, text: string, replacement: string | null) {
+  const compiled = useMemo(() => (pattern ? compile(pattern, flags) : null), [pattern, flags]);
+  const problem = compiled && "problem" in compiled ? compiled.problem : null;
+  const job = useMemo<Job | null>(
+    () => (compiled && !problem && text ? { pattern, flags, text, replacement } : null),
+    [compiled, problem, pattern, flags, text, replacement],
+  );
+  const { current, last, slow } = useSearch(job);
+  const stopped = current !== null && current.outcome === null;
+  const shown = pattern && text && !stopped ? (last?.outcome ?? null) : null;
+  return { problem, current, last, slow, stopped, shown };
+}
+
 function TestText({
   id,
   value,
@@ -192,6 +205,84 @@ function Cell({ value, empty }: { value: string | null; empty: string }) {
   );
 }
 
+function Results({
+  id,
+  shown,
+  names,
+  number,
+  view,
+  onView,
+  replacement,
+  onReplacement,
+  dimmed,
+}: {
+  id: string;
+  shown: Outcome;
+  names: (string | null)[];
+  number: (value: number) => string;
+  view: View;
+  onView: (view: View) => void;
+  replacement: string;
+  onReplacement: (replacement: string) => void;
+  dimmed: boolean;
+}) {
+  const t = useMessages().tools["regex-tester"].ui;
+  return (
+    <Tabs
+      className={cn("transition-opacity duration-200", dimmed && "opacity-50")}
+      value={view}
+      onValueChange={(value) => onView(views.find((option) => option === value) ?? "matches")}
+    >
+      <TabsList variant="line" className="-ml-1.5">
+        {views.map((value) => (
+          <TabsTrigger key={value} value={value} className="px-2 text-[15px]">
+            {t.views[value]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="matches" className="pt-4">
+        {shown.matches.length > 0 && <MatchTable matches={shown.matches} names={names} number={number} />}
+      </TabsContent>
+      <TabsContent value="replace" className="grid gap-4 pt-4">
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-replacement`}>{t.replacement}</Label>
+          <Input
+            id={`${id}-replacement`}
+            value={replacement}
+            onChange={(event) => onReplacement(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-describedby={`${id}-replacement-hint`}
+            className="font-mono md:text-[15px]"
+          />
+          <p id={`${id}-replacement-hint`} className="text-sm text-muted-foreground">
+            {t.replacementHint}
+          </p>
+        </div>
+        {shown.replaced !== null && (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-4">
+              <span id={`${id}-result`} className="text-sm font-medium">
+                {t.result}
+              </span>
+              <CopyButton size="sm" value={shown.replaced} />
+            </div>
+            <Textarea
+              readOnly
+              aria-labelledby={`${id}-result`}
+              value={shown.replaced}
+              spellCheck={false}
+              className="min-h-24 p-4 font-mono text-[14px] leading-relaxed md:text-[14px]"
+            />
+          </div>
+        )}
+      </TabsContent>
+    </Tabs>
+  );
+}
+
 export default function RegexTester({ lang }: { lang: Lang }) {
   const t = useMessages().tools["regex-tester"].ui;
   const id = useId();
@@ -202,17 +293,9 @@ export default function RegexTester({ lang }: { lang: Lang }) {
   const [view, setView] = useState<View>("matches");
   const [replacement, setReplacement] = useState("");
   const [fileProblem, setFileProblem] = useState<FileProblem | null>(null);
-  const compiled = useMemo(() => (pattern ? compile(pattern, flags) : null), [pattern, flags]);
-  const problem = compiled && "problem" in compiled ? compiled.problem : null;
   const searched = view === "replace" ? replacement : null;
-  const job = useMemo<Job | null>(
-    () => (compiled && !problem && text ? { pattern, flags, text, replacement: searched } : null),
-    [compiled, problem, pattern, flags, text, searched],
-  );
-  const { current, last, slow } = useSearch(job);
+  const { problem, current, last, slow, stopped, shown } = useRegex(pattern, flags, text, searched);
   const settledProblem = useSettledProblem(problem !== null, pattern);
-  const stopped = current !== null && current.outcome === null;
-  const shown = pattern && text && !stopped ? (last?.outcome ?? null) : null;
   const names = last ? captureNames(last.job.pattern) : [];
   const number = (value: number) => formatNumber(value, locale);
 
@@ -330,58 +413,17 @@ export default function RegexTester({ lang }: { lang: Lang }) {
         </p>
       </div>
       {shown && (
-        <Tabs
-          className={cn("transition-opacity duration-200", settledProblem && "opacity-50")}
-          value={view}
-          onValueChange={(value) => setView(views.find((option) => option === value) ?? "matches")}
-        >
-          <TabsList variant="line" className="-ml-1.5">
-            {views.map((value) => (
-              <TabsTrigger key={value} value={value} className="px-2 text-[15px]">
-                {t.views[value]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <TabsContent value="matches" className="pt-4">
-            {shown.matches.length > 0 && <MatchTable matches={shown.matches} names={names} number={number} />}
-          </TabsContent>
-          <TabsContent value="replace" className="grid gap-4 pt-4">
-            <div className="grid gap-2">
-              <Label htmlFor={`${id}-replacement`}>{t.replacement}</Label>
-              <Input
-                id={`${id}-replacement`}
-                value={replacement}
-                onChange={(event) => setReplacement(event.target.value)}
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-describedby={`${id}-replacement-hint`}
-                className="font-mono md:text-[15px]"
-              />
-              <p id={`${id}-replacement-hint`} className="text-sm text-muted-foreground">
-                {t.replacementHint}
-              </p>
-            </div>
-            {shown.replaced !== null && (
-              <div className="grid gap-2">
-                <div className="flex items-center justify-between gap-4">
-                  <span id={`${id}-result`} className="text-sm font-medium">
-                    {t.result}
-                  </span>
-                  <CopyButton size="sm" value={shown.replaced} />
-                </div>
-                <Textarea
-                  readOnly
-                  aria-labelledby={`${id}-result`}
-                  value={shown.replaced}
-                  spellCheck={false}
-                  className="min-h-24 p-4 font-mono text-[14px] leading-relaxed md:text-[14px]"
-                />
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
+        <Results
+          id={id}
+          shown={shown}
+          names={names}
+          number={number}
+          view={view}
+          onView={setView}
+          replacement={replacement}
+          onReplacement={setReplacement}
+          dimmed={settledProblem}
+        />
       )}
     </div>
   );

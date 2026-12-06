@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "redimensionar-imagen", pt: "redimensionar-imagem", en: "resize-image" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

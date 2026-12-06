@@ -1,6 +1,7 @@
 import encodeJpeg from "@jsquash/jpeg/encode";
 import resize from "@jsquash/resize";
 import * as mupdf from "mupdf";
+import { mapLimit } from "~/lib/limit";
 import { pageCount, saveDocument, withDocument } from "./document";
 import type { CompressLevel } from "./types";
 
@@ -195,10 +196,10 @@ export function compressPdf(data: Uint8Array, level: CompressLevel, onProgress: 
     const shown = measureImages(document, (done, total) => onProgress((0.1 * done) / total));
     try {
       const refs = imageObjects(document);
-      for (const [index, ref] of refs.entries()) {
+      await mapLimit(refs, 1, async (ref, index) => {
         await recompressObject(document, ref, shown, dpi, quality);
         onProgress(0.1 + (0.85 * (index + 1)) / refs.length);
-      }
+      });
     } finally {
       for (const { image } of shown.values()) image.destroy();
     }

@@ -1,17 +1,15 @@
 import { cn } from "cn";
-import { DownloadIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { DownloadIcon, FilmIcon } from "lucide-react";
+import { type Ref, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
-import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
-import { VideoIcon } from "~/components/video-icon";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
@@ -20,7 +18,6 @@ import { canProcessVideo, convertMedia, isAbortError, keepMedia, problemOf, rele
 import { useMediaJob, useRefocus } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
 import { type SourceState, useVideoSource } from "~/lib/media/source";
-import { videoThumbnail } from "~/lib/media/thumbnail";
 import type { MediaProblem, VideoMedia } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
@@ -74,65 +71,83 @@ export default function VideoCompress({ lang }: { lang: Lang }) {
 
   if (!capable) {
     return (
-      <p role="alert" className="max-w-xl py-6 text-pretty">
-        {mediaProblem(messages.mediaProblems, "browser", "video")}
-      </p>
+      <WorkspaceEmpty>
+        <p role="alert" className="max-w-xl py-6 text-center text-pretty">
+          {mediaProblem(messages.mediaProblems, "browser", "video")}
+        </p>
+      </WorkspaceEmpty>
     );
   }
   if (!source) {
     return (
-      <div ref={drop}>
-        <FileDrop lang={lang} kind="video" onFiles={choose} />
-      </div>
+      <WorkspaceEmpty>
+        <div ref={drop} className="w-full">
+          <FileDrop lang={lang} kind="video" onFiles={choose} />
+        </div>
+      </WorkspaceEmpty>
     );
   }
   return <Compressor key={source.id} lang={lang} file={source.file} onFiles={choose} onReset={restart} />;
 }
 
-function Header({
-  lang,
+function Actions({
+  ref,
+  job,
   file,
-  source,
-  onFiles,
+  worthIt,
+  status,
+  onStart,
+  onCancel,
+  onReset,
 }: {
-  lang: Lang;
+  ref: Ref<HTMLDivElement>;
+  job: Job;
   file: File;
-  source: SourceState<VideoMedia>;
-  onFiles: (files: File[]) => void;
+  worthIt: boolean;
+  status: string;
+  onStart: () => void;
+  onCancel: () => void;
+  onReset: () => void;
 }) {
-  const messages = useMessages();
-  const locale = useNumberLocale(lang);
-  const info = source.status === "ready" ? source.info : null;
-  const [thumbnail, setThumbnail] = useState<Blob | null>(null);
-  const preview = useObjectUrl(thumbnail);
-
-  useEffect(() => {
-    if (!info) return;
-    const controller = new AbortController();
-    videoThumbnail(file, info, controller.signal).then(
-      (blob) => {
-        if (!controller.signal.aborted) setThumbnail(blob);
-      },
-      () => undefined,
-    );
-    return () => controller.abort();
-  }, [file, info]);
-
-  const meta =
-    source.status === "problem" ? (
-      <span className="text-destructive">{mediaProblem(messages.mediaProblems, source.problem, "video")}</span>
-    ) : info ? (
-      `${formatTime(info.duration, locale)} · ${dimensions(info.video.width, info.video.height)} · ${formatBytes(file.size, locale)}`
-    ) : (
-      messages.tools["video-compress"].ui.reading
-    );
-
+  const t = useMessages().tools["video-compress"].ui;
+  const left = job.status === "working" ? secondsLeft((job.now - job.started) / 1000, job.progress) : null;
   return (
-    <FileList>
-      <FileRow preview={preview ?? undefined} icon={<VideoIcon />} name={file.name} meta={meta}>
-        <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
-      </FileRow>
-    </FileList>
+    <div ref={ref} className="grid gap-2.5">
+      <p
+        aria-live="polite"
+        className={cn(
+          "text-sm text-pretty",
+          job.status === "failed" ? "text-destructive" : job.status === "idle" ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
+        {status}
+      </p>
+      {job.status === "working" ? (
+        <JobProgress
+          label={left === null ? t.working : `${t.working} ${t.left(roundedLeft(left))}`}
+          value={job.progress}
+          onCancel={onCancel}
+        />
+      ) : job.status === "done" ? (
+        <>
+          <Button size="lg" className="w-full" onClick={() => saveBlob(job.file, outputName(file.name, "mp4", t.suffix))}>
+            <DownloadIcon />
+            {t.download}
+          </Button>
+          <Button size="sm" variant="outline" className="w-full" onClick={onReset}>
+            {t.again}
+          </Button>
+        </>
+      ) : job.status === "bigger" ? (
+        <Button size="lg" variant="outline" className="w-full" onClick={onReset}>
+          {t.again}
+        </Button>
+      ) : (
+        <Button size="lg" className="w-full" disabled={!worthIt} onClick={onStart}>
+          {t.compress}
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -148,7 +163,8 @@ function Compressor({
   onReset: () => void;
 }) {
   const messages = useMessages();
-  const t = messages.tools["video-compress"].ui;
+  const texts = messages.tools["video-compress"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const source = compressible(useVideoSource(file));
@@ -157,14 +173,30 @@ function Compressor({
   const media = useMediaJob();
   const actions = useRef<HTMLDivElement>(null);
   const settings = useRef<HTMLDivElement>(null);
+  const sourceUrl = useObjectUrl(file);
+  const outputUrl = useObjectUrl(job.status === "done" ? job.file : null);
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }), [locale]);
   useRefocus(
     `${source.status}:${job.status}`,
     () => actions.current?.querySelector<HTMLElement>("button:enabled") ?? settings.current?.querySelector<HTMLElement>("[data-checked]"),
   );
 
-  const header = <Header lang={lang} file={file} source={source} onFiles={onFiles} />;
-  if (source.status !== "ready") return <div className="grid gap-6">{header}</div>;
+  if (source.status !== "ready") {
+    return (
+      <Workspace>
+        <Canvas aria-label={file.name}>
+          <CanvasBar title={file.name} meta={source.status === "problem" ? undefined : t.reading}>
+            <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+          </CanvasBar>
+          {source.status === "problem" ? (
+            <CanvasProblem icon={<FilmIcon />}>{mediaProblem(messages.mediaProblems, source.problem, "video")}</CanvasProblem>
+          ) : (
+            <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">{t.reading}</div>
+          )}
+        </Canvas>
+      </Workspace>
+    );
+  }
 
   const info = source.info;
   const { preset, resolution } = { ...initialChoice(info), ...picked };
@@ -238,91 +270,79 @@ function Compressor({
     return lighter ? `${t.noGain} ${t.lighter}` : t.noGain;
   }
 
-  const left = job.status === "working" ? secondsLeft((job.now - job.started) / 1000, job.progress) : null;
-
   return (
-    <div className="grid gap-6">
-      {header}
-      <MemoryWarning neededMb={Math.max(120, Math.round((file.size / 1048576) * 3))} />
-      <div ref={settings} inert={working} className={cn("flex flex-wrap items-end gap-x-8 gap-y-5", working && "opacity-50")}>
-        <div className="grid gap-2">
-          <span id={`${id}-quality`} className="text-sm leading-none font-medium">
-            {t.quality}
-          </span>
-          <div className="flex h-10 items-center">
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar
+          title={file.name}
+          meta={`${formatTime(info.duration, locale)} · ${dimensions(info.video.width, info.video.height)} · ${bytes(file.size)}`}
+        >
+          <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+        </CanvasBar>
+        <div className="grid min-h-60 flex-1 place-items-center overflow-hidden rounded-xl bg-black/90 p-2">
+          <video
+            key={outputUrl ?? sourceUrl}
+            src={(outputUrl ?? sourceUrl) ?? undefined}
+            controls
+            playsInline
+            preload="metadata"
+            className="max-h-[min(58dvh,30rem)] max-w-full rounded-lg"
+          />
+        </div>
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <MemoryWarning neededMb={Math.max(120, Math.round((file.size / 1048576) * 3))} />
+        <div ref={settings} inert={working} className={cn("grid gap-5", working && "opacity-50")}>
+          <PanelGroup label={t.quality} labelId={`${id}-quality`}>
             <SegmentedControl
               aria-labelledby={`${id}-quality`}
               value={preset}
               onValueChange={(next) => choose({ preset: next })}
               options={presetIds.map((value) => ({ value, label: t.presets[value] }))}
             />
-          </div>
-        </div>
-        {choices.length > 0 && (
-          <div className="grid w-full gap-2 sm:w-60">
-            <Label htmlFor={`${id}-resolution`}>{t.resolution}</Label>
-            <Select
-              items={options.map((value) => ({ value: String(value), label: shortName(value) }))}
-              value={String(resolution)}
-              onValueChange={(value: string | null) => {
-                if (value) choose({ resolution: value === "original" ? "original" : Number(value) });
-              }}
-            >
-              <SelectTrigger id={`${id}-resolution`} className="w-full">
-                <SelectValue className="min-w-0 gap-2">{resolutionLabel(resolution)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {options.map((value) => (
-                  <SelectItem key={String(value)} value={String(value)} label={shortName(value)}>
-                    {() => resolutionLabel(value)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      </div>
-      <div ref={actions} className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        {job.status === "working" ? (
-          <div className="w-full">
-            <JobProgress
-              label={left === null ? t.working : `${t.working} ${t.left(roundedLeft(left))}`}
-              value={job.progress}
-              onCancel={cancel}
-            />
-          </div>
-        ) : job.status === "done" ? (
-          <>
-            <Button size="lg" onClick={() => saveBlob(job.file, outputName(file.name, "mp4", t.suffix))}>
-              <DownloadIcon />
-              {t.download}
-            </Button>
-            <Button size="lg" variant="outline" onClick={onReset}>
-              {t.again}
-            </Button>
-          </>
-        ) : job.status === "bigger" ? (
-          <Button size="lg" variant="outline" onClick={onReset}>
-            {t.again}
-          </Button>
-        ) : (
-          <Button size="lg" disabled={!plan.worthIt} onClick={start}>
-            {t.compress}
-          </Button>
-        )}
-        <p
-          aria-live="polite"
-          className={cn(
-            "text-sm text-pretty",
-            job.status === "failed" ? "text-destructive" : job.status === "idle" ? "text-muted-foreground" : "text-foreground",
+          </PanelGroup>
+          {choices.length > 0 && (
+            <PanelGroup label={t.resolution} labelId={`${id}-resolution`}>
+              <Select
+                items={options.map((value) => ({ value: String(value), label: shortName(value) }))}
+                value={String(resolution)}
+                onValueChange={(value: string | null) => {
+                  if (value) choose({ resolution: value === "original" ? "original" : Number(value) });
+                }}
+              >
+                <SelectTrigger id={`${id}-resolution`} className="w-full">
+                  <SelectValue className="min-w-0 gap-2">{resolutionLabel(resolution)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((value) => (
+                    <SelectItem key={String(value)} value={String(value)} label={shortName(value)}>
+                      {() => resolutionLabel(value)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </PanelGroup>
           )}
-        >
-          {statusText()}
-        </p>
-      </div>
-      {job.status === "done" && (
-        <ContinueWith files={() => [keepMedia(job.file, outputName(file.name, "mp4", t.suffix))]} />
-      )}
-    </div>
+        </div>
+        <PanelResult>
+          <Actions
+            ref={actions}
+            job={job}
+            file={file}
+            worthIt={plan.worthIt}
+            status={statusText()}
+            onStart={start}
+            onCancel={cancel}
+            onReset={onReset}
+          />
+          {job.status === "done" && (
+            <ContinueWith
+              className="w-full justify-center"
+              files={() => [keepMedia(job.file, outputName(file.name, "mp4", t.suffix))]}
+            />
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

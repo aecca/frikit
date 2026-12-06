@@ -1,92 +1,313 @@
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
-import { ChevronLeftIcon, ChevronRightIcon, ImageUpIcon, SignatureIcon } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, useId, useRef, useState } from "react";
+import { DownloadIcon, ImageUpIcon, PlusIcon } from "lucide-react";
+import { type PointerEvent, type RefObject, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { PdfHeader, type PdfPages, usePagePreview, usePdfPages } from "~/components/pdf-pages";
-import { Button, buttonVariants } from "~/components/ui/button";
+import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
+import { PdfLoading } from "~/components/pdf-workspace";
+import { Button } from "~/components/ui/button";
+import { buttonVariants } from "~/components/ui/button-variants";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { Slider } from "~/components/ui/slider";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import { fileAccept } from "~/lib/file-kinds";
 import { formatBytes } from "~/lib/files";
-import { decodeImage } from "~/lib/image";
+import type { Point, Size } from "~/lib/geometry";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
-import {
-  fitPlacement,
-  heightRatio,
-  inkFromPhoto,
-  type Placement,
-  resizePlacement,
-  signatureImage,
-  signPdf,
-  smallestWidth,
-  startPlacement,
-  type Stroke,
-} from "./logic";
+import { rangesOf, rangeText } from "~/lib/page-ranges";
+import { PageStrip } from "~/components/page-strip";
+import { PageView } from "~/components/page-view";
+import { fitPlacement, freePlacement, heightRatio, placeAt, type Placement, signPdf, startPlacement } from "./logic";
+import { PlacedSignature } from "./placed-signature";
+import { type Photo, type Placed, type Signature, useSignature } from "./signature";
 import { SignaturePad } from "./signature-pad";
 
-type Mode = "draw" | "photo";
-type Signature = { blob: Blob; width: number; height: number };
-type PhotoProblem = "unreadable" | "no-ink";
-type Photo = { id: string; signature?: Signature; problem?: PhotoProblem };
+type Texts = Messages["tools"]["pdf-sign"]["ui"];
+type Source = { id: string; file: File };
 type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
+type Result = { pages: number; file?: File };
+type Outcome = { text: string; wrong: boolean };
 
-const photoSide = 1600;
-const previewWidth = 420;
+const dragSlop = 6;
 
-const arrows: Record<string, [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-};
+function outcome(t: Texts, locale: string, result: Result | null, signature: Signature | null, signed: readonly number[]): Outcome {
+  if (result?.file) return { text: t.done(result.pages, formatBytes(result.file.size, locale)), wrong: false };
+  if (result) return { text: t.failed, wrong: true };
+  if (!signature) return { text: t.needed, wrong: false };
+  if (signed.length === 0) return { text: t.unplaced, wrong: false };
+  return { text: t.will(signed.length, rangeText(rangesOf(signed.map((page) => page + 1)))), wrong: false };
+}
 
-async function readSignaturePhoto(file: File): Promise<Signature | PhotoProblem> {
-  let bitmap: ImageBitmap;
-  try {
-    bitmap = await decodeImage(file);
-  } catch {
-    return "unreadable";
+function byPage(placements: readonly Placed[]) {
+  const pages = new Map<number, Placed[]>();
+  for (const placed of placements) pages.set(placed.page, [...(pages.get(placed.page) ?? []), placed]);
+  return pages;
+}
+
+export default function PdfSign({ lang }: { lang: Lang }) {
+  const [source, setSource] = useState<Source | null>(null);
+
+  function open(files: File[]) {
+    const file = files[0];
+    if (file) setSource({ id: crypto.randomUUID(), file });
   }
-  const scale = Math.min(1, photoSide / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-  const source = document.createElement("canvas");
-  source.width = width;
-  source.height = height;
-  const reader = source.getContext("2d", { willReadFrequently: true });
-  if (!reader) return "unreadable";
-  reader.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  const ink = inkFromPhoto(reader.getImageData(0, 0, width, height).data, width, height);
-  if (!ink) return "no-ink";
-  const output = document.createElement("canvas");
-  output.width = ink.width;
-  output.height = ink.height;
-  output.getContext("2d")?.putImageData(new ImageData(ink.pixels, ink.width, ink.height), 0, 0);
-  const blob = await new Promise<Blob | null>((resolve) => output.toBlob(resolve, "image/png"));
-  return blob ? { blob, width: ink.width, height: ink.height } : "unreadable";
+
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="pdf" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
+  return <Loader key={source.id} lang={lang} file={source.file} onFiles={open} />;
+}
+
+function Loader({ lang, file, onFiles }: EditorProps) {
+  const state = usePdfPages(file, editProblem);
+  if (state.status === "ready") return <Signer lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
+  return <PdfLoading lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
+}
+
+function Signer({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
+  const texts = useMessages().tools["pdf-sign"];
+  const t = texts.ui;
+  const locale = useNumberLocale(lang);
+  const count = pages.sizes.length;
+  const frame = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(count - 1);
+  const [placements, setPlacements] = useState<Placed[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const sign = useSignature(placeFirst);
+  const { signature } = sign;
+  const url = useObjectUrl(signature?.blob ?? null);
+  const page = pages.sizes[shown];
+  const grouped = byPage(placements);
+  const signed = [...grouped.keys()].sort((a, b) => a - b);
+  const note = outcome(t, locale, result, signature, signed);
+  const output = result?.file;
+
+  function add(spot: Placement) {
+    const placed = { id: crypto.randomUUID(), page: shown, spot };
+    setPlacements((current) => [...current, placed]);
+    setSelected(placed.id);
+    setResult(null);
+  }
+
+  function placeFirst(ready: Signature) {
+    setResult(null);
+    if (placements.length === 0) add(freePlacement([], ready, page));
+  }
+
+  function placeHere() {
+    if (!signature) return;
+    const taken = (grouped.get(shown) ?? []).map((placed) => fitPlacement(placed.spot, signature, page));
+    add(freePlacement(taken, signature, page));
+  }
+
+  function dropAt(point: Point) {
+    const box = frame.current?.getBoundingClientRect();
+    if (!signature || !box) return;
+    const at = { x: (point.x - box.left) / box.width, y: (point.y - box.top) / box.height };
+    if (at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1) return;
+    add(placeAt(at, startPlacement(signature, page).width, signature, page));
+  }
+
+  function move(placedId: string, spot: Placement) {
+    setPlacements((current) => current.map((placed) => (placed.id === placedId ? { ...placed, spot } : placed)));
+    setResult(null);
+  }
+
+  function remove(placedId: string) {
+    setPlacements((current) => current.filter((placed) => placed.id !== placedId));
+    setSelected(null);
+    setResult(null);
+  }
+
+  function go(index: number) {
+    setShown(index);
+    setSelected(null);
+  }
+
+  function overlay(index: number) {
+    const here = grouped.get(index);
+    if (!signature || !url || !here) return null;
+    return <SignatureMarks placements={here} signature={signature} url={url} page={pages.sizes[index]} />;
+  }
+
+  async function apply() {
+    if (!signature || signed.length === 0) return;
+    try {
+      const png = new Uint8Array(await signature.blob.arrayBuffer());
+      const spots = placements.map((placed) => ({ page: placed.page, spot: fitPlacement(placed.spot, signature, pages.sizes[placed.page]) }));
+      const bytes = await signPdf(data, spots, png);
+      const done = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
+      saveBlob(done, done.name);
+      setResult({ pages: signed.length, file: done });
+    } catch {
+      setResult({ pages: signed.length });
+    }
+  }
+
+  return (
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar title={file.name} meta={`${t.pages(count)} · ${formatBytes(file.size, locale)}`}>
+          <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
+        </CanvasBar>
+        <PageView
+          ref={frame}
+          pages={pages}
+          index={shown}
+          label={t.preview(shown + 1)}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) setSelected(null);
+          }}
+        >
+          {signature && url && (
+            <SheetSignatures
+              placements={grouped.get(shown) ?? []}
+              signature={signature}
+              url={url}
+              page={page}
+              selected={selected}
+              frame={frame}
+              onSelect={setSelected}
+              onChange={move}
+              onRemove={remove}
+            />
+          )}
+        </PageView>
+        {count > 1 && <PageStrip pages={pages} index={shown} label={t.list} pageLabel={t.page} overlay={overlay} onSelect={go} />}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <SignatureGroup sign={sign} url={url} />
+        <PlaceButton label={t.add(shown + 1)} url={url} disabled={!signature} onPlace={placeHere} onDrop={dropAt} />
+        <PanelResult>
+          <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", note.wrong ? "text-destructive" : "text-muted-foreground")}>
+            {note.text}
+          </p>
+          <Button size="lg" className="w-full" disabled={!signature || signed.length === 0} onClick={apply}>
+            <DownloadIcon />
+            {t.apply}
+          </Button>
+          {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
+          <p className="text-[13px] text-pretty text-muted-foreground">{t.note}</p>
+        </PanelResult>
+      </Panel>
+    </Workspace>
+  );
+}
+
+function SheetSignatures({
+  placements,
+  signature,
+  url,
+  page,
+  selected,
+  frame,
+  onSelect,
+  onChange,
+  onRemove,
+}: {
+  placements: readonly Placed[];
+  signature: Signature;
+  url: string;
+  page: Size;
+  selected: string | null;
+  frame: RefObject<HTMLDivElement | null>;
+  onSelect: (id: string) => void;
+  onChange: (id: string, spot: Placement) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <>
+      {placements.map((placed) => (
+        <PlacedSignature
+          key={placed.id}
+          placed={placed}
+          signature={signature}
+          url={url}
+          page={page}
+          selected={placed.id === selected}
+          frame={frame}
+          onSelect={onSelect}
+          onChange={onChange}
+          onRemove={onRemove}
+        />
+      ))}
+    </>
+  );
+}
+
+function SignatureMarks({ placements, signature, url, page }: { placements: readonly Placed[]; signature: Signature; url: string; page: Size }) {
+  return (
+    <>
+      {placements.map((placed) => {
+        const spot = fitPlacement(placed.spot, signature, page);
+        const height = spot.width * heightRatio(signature, page);
+        return (
+          <img
+            key={placed.id}
+            src={url}
+            alt=""
+            draggable={false}
+            className="pointer-events-none absolute"
+            style={{ left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, width: `${spot.width * 100}%`, height: `${height * 100}%` }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function SignatureGroup({ sign, url }: { sign: ReturnType<typeof useSignature>; url: string | null }) {
+  const t = useMessages().tools["pdf-sign"].ui;
+  const id = useId();
+  return (
+    <PanelGroup label={t.signature} labelId={id}>
+      <SegmentedControl
+        aria-labelledby={id}
+        value={sign.mode}
+        onValueChange={sign.switchMode}
+        options={[
+          { value: "draw", label: t.modes.draw },
+          { value: "photo", label: t.modes.photo },
+        ]}
+        className="w-full"
+      />
+      {sign.mode === "draw" ? (
+        <SignaturePad strokes={sign.strokes} onStrokesChange={sign.draw} />
+      ) : (
+        <PhotoSignature photo={sign.photo} url={url} onChoose={sign.choosePhoto} />
+      )}
+    </PanelGroup>
+  );
+}
+
+function PhotoStatus({ t, photo, url }: { t: Texts; photo: Photo | null; url: string | null }) {
+  if (photo?.signature && url) {
+    return (
+      <div className="grid aspect-[5/2] w-full place-items-center rounded-lg border border-input bg-white p-4">
+        <img src={url} alt={t.photoAlt} className="max-h-full max-w-full object-contain" />
+      </div>
+    );
+  }
+  if (!photo) return null;
+  return <p className={cn("text-sm", photo.problem ? "text-destructive" : "text-muted-foreground")}>{photo.problem ? t.problems[photo.problem] : t.readingPhoto}</p>;
 }
 
 function PhotoSignature({ photo, url, onChoose }: { photo: Photo | null; url: string | null; onChoose: (file: File) => void }) {
   const t = useMessages().tools["pdf-sign"].ui;
   return (
     <div className="grid justify-items-start gap-3">
-      {photo?.signature && url ? (
-        <div className="grid aspect-[5/2] w-full place-items-center rounded-lg border border-input bg-white p-4">
-          <img src={url} alt={t.photoAlt} className="max-h-full max-w-full object-contain" />
-        </div>
-      ) : (
-        <p className={cn("text-sm", photo?.problem ? "text-destructive" : "text-muted-foreground")}>
-          {photo?.problem ? t.problems[photo.problem] : photo ? t.readingPhoto : t.photoHint}
-        </p>
-      )}
+      <PhotoStatus t={t} photo={photo} url={url} />
       <FileInput
         accept={fileAccept.image}
         value={[]}
@@ -103,267 +324,80 @@ function PhotoSignature({ photo, url, onChoose }: { photo: Photo | null; url: st
   );
 }
 
-function PageStepper({ index, count, onChange }: { index: number; count: number; onChange: (index: number) => void }) {
-  const t = useMessages().tools["pdf-sign"].ui;
-  return (
-    <div className="flex items-center gap-1">
-      <Button variant="ghost" size="icon-sm" aria-label={t.previous} disabled={index === 0} onClick={() => onChange(index - 1)}>
-        <ChevronLeftIcon />
-      </Button>
-      <span aria-live="polite" className="min-w-32 text-center text-sm tabular-nums">
-        {t.page(index + 1, count)}
-      </span>
-      <Button variant="ghost" size="icon-sm" aria-label={t.next} disabled={index === count - 1} onClick={() => onChange(index + 1)}>
-        <ChevronRightIcon />
-      </Button>
-    </div>
-  );
-}
+function PlaceButton({
+  label,
+  url,
+  disabled,
+  onPlace,
+  onDrop,
+}: {
+  label: string;
+  url: string | null;
+  disabled: boolean;
+  onPlace: () => void;
+  onDrop: (point: Point) => void;
+}) {
+  const [ghost, setGhost] = useState<Point | null>(null);
+  const ghostElement = useRef<HTMLImageElement>(null);
+  const dragged = useRef(false);
 
-function Signer({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
-  const t = useMessages().tools["pdf-sign"].ui;
-  const id = useId();
-  const locale = useNumberLocale(lang);
-  const pageCount = pages.sizes.length;
-  const [mode, setMode] = useState<Mode>("draw");
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
-  const [drawn, setDrawn] = useState<Signature | null>(null);
-  const [photo, setPhoto] = useState<Photo | null>(null);
-  const [pageIndex, setPageIndex] = useState(pageCount - 1);
-  const [placement, setPlacement] = useState<Placement | null>(null);
-  const [working, setWorking] = useState(false);
-  const [done, setDone] = useState<File | null>(null);
-  const frame = useRef<HTMLDivElement>(null);
-  const requestedStrokes = useRef(strokes);
-  const page = pages.sizes[pageIndex];
-  const signature = mode === "draw" ? drawn : (photo?.signature ?? null);
-  const spot = signature ? (placement ? fitPlacement(placement, signature, page) : startPlacement(signature, page)) : null;
-  const height = spot && signature ? spot.width * heightRatio(signature, page) : 0;
-  const previewUrl = usePagePreview(pages, pageIndex, previewWidth);
-  const signatureUrl = useObjectUrl(signature?.blob ?? null);
-
-  function changed() {
-    setDone(null);
-  }
-
-  async function changeStrokes(next: Stroke[]) {
-    setStrokes(next);
-    changed();
-    requestedStrokes.current = next;
-    const image = next.length > 0 ? await signatureImage(next) : null;
-    if (requestedStrokes.current === next) setDrawn(image);
-  }
-
-  function place(next: Placement) {
-    if (!signature) return;
-    setPlacement(fitPlacement(next, signature, page));
-    changed();
-  }
-
-  async function choosePhoto(chosen: File) {
-    const photoId = crypto.randomUUID();
-    setPhoto({ id: photoId });
-    changed();
-    const result = await readSignaturePhoto(chosen);
-    setPhoto((current) =>
-      current?.id === photoId ? { id: photoId, ...(typeof result === "string" ? { problem: result } : { signature: result }) } : current,
-    );
-  }
-
-  function drag(event: ReactPointerEvent<HTMLElement>, resizing: boolean) {
-    const box = frame.current?.getBoundingClientRect();
-    if (!spot || !signature || !box || (event.pointerType === "mouse" && event.button !== 0)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const target = event.currentTarget;
-    const start = { x: event.clientX, y: event.clientY, spot };
-    target.setPointerCapture(event.pointerId);
-    const move = (moved: PointerEvent) => {
-      const dx = (moved.clientX - start.x) / box.width;
-      const dy = (moved.clientY - start.y) / box.height;
-      setPlacement(
-        resizing
-          ? resizePlacement(start.spot, start.spot.width + dx, signature, page)
-          : fitPlacement({ ...start.spot, x: start.spot.x + dx, y: start.spot.y + dy }, signature, page),
-      );
-      setDone(null);
-    };
-    const stop = () => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", stop);
-      target.removeEventListener("pointercancel", stop);
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", stop);
-    target.addEventListener("pointercancel", stop);
-  }
-
-  function nudge(event: KeyboardEvent<HTMLDivElement>) {
-    const direction = arrows[event.key];
-    if (!direction || !spot) return;
-    event.preventDefault();
-    const step = event.shiftKey ? 0.05 : 0.01;
-    place({ ...spot, x: spot.x + direction[0] * step, y: spot.y + direction[1] * step });
-  }
-
-  function moveTo(event: MouseEvent<HTMLDivElement>) {
-    const box = frame.current?.getBoundingClientRect();
-    if (!spot || !box) return;
-    const x = (event.clientX - box.left) / box.width - spot.width / 2;
-    const y = (event.clientY - box.top) / box.height - height / 2;
-    place({ ...spot, x, y });
-  }
-
-  async function apply() {
-    if (!signature || !spot || working) return;
-    setWorking(true);
-    try {
-      const png = new Uint8Array(await signature.blob.arrayBuffer());
-      const bytes = await signPdf(data, pageIndex, spot, png);
-      const output = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
-      saveBlob(output, output.name);
-      setDone(output);
-    } finally {
-      setWorking(false);
-    }
-  }
-
-  const percent = (value: number) => t.percent(value.toLocaleString(locale));
-
-  return (
-    <div className="grid gap-6">
-      <PdfHeader lang={lang} file={file} meta={`${t.pages(pageCount)} · ${formatBytes(file.size, locale)}`} onFiles={onFiles} />
-      <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] md:gap-10">
-        <div className="grid content-start gap-5">
-          <div className="grid gap-2">
-            <span id={`${id}-mode`} className="text-sm font-medium">
-              {t.signature}
-            </span>
-            <SegmentedControl
-              aria-labelledby={`${id}-mode`}
-              value={mode}
-              onValueChange={(next) => {
-                setMode(next);
-                changed();
-              }}
-              options={[
-                { value: "draw", label: t.modes.draw },
-                { value: "photo", label: t.modes.photo },
-              ]}
-            />
-          </div>
-          {mode === "draw" ? (
-            <SignaturePad strokes={strokes} onStrokesChange={changeStrokes} />
-          ) : (
-            <PhotoSignature photo={photo} url={signatureUrl} onChoose={choosePhoto} />
-          )}
-          {spot && signature && (
-            <div className="grid w-full max-w-80 gap-2">
-              <div className="flex items-center justify-between text-sm">
-                <span id={`${id}-size`} className="font-medium">
-                  {t.size}
-                </span>
-                <span className="text-muted-foreground tabular-nums">{percent(Math.round(spot.width * 100))}</span>
-              </div>
-              <Slider
-                aria-labelledby={`${id}-size`}
-                min={Math.round(smallestWidth * 100)}
-                max={100}
-                step={1}
-                value={[Math.round(spot.width * 100)]}
-                onValueChange={(next) => place(resizePlacement(spot, (Array.isArray(next) ? next[0] : next) / 100, signature, page))}
-                className="flex h-9.5 items-center"
-              />
-            </div>
-          )}
-        </div>
-        <div className="grid content-start justify-items-center gap-3">
-          {pageCount > 1 && (
-            <PageStepper
-              index={pageIndex}
-              count={pageCount}
-              onChange={(next) => {
-                setPageIndex(next);
-                changed();
-              }}
-            />
-          )}
-          <div
-            ref={frame}
-            onClick={moveTo}
-            className="relative w-full overflow-hidden rounded-sm border bg-muted select-none"
-            style={{ aspectRatio: `${page.width} / ${page.height}`, maxWidth: previewWidth }}
-          >
-            {previewUrl && <img src={previewUrl} alt={t.preview(pageIndex + 1)} draggable={false} className="size-full" />}
-            {spot && signatureUrl && (
-              <div
-                role="group"
-                tabIndex={0}
-                aria-label={t.placed}
-                onPointerDown={(event) => drag(event, false)}
-                onClick={(event) => event.stopPropagation()}
-                onKeyDown={nudge}
-                className="absolute cursor-move touch-none outline-1 outline-foreground/40 outline-dashed focus-visible:outline-2 focus-visible:outline-foreground"
-                style={{
-                  left: `${spot.x * 100}%`,
-                  top: `${spot.y * 100}%`,
-                  width: `${spot.width * 100}%`,
-                  height: `${height * 100}%`,
-                }}
-              >
-                <img src={signatureUrl} alt="" draggable={false} className="pointer-events-none size-full" />
-                <span
-                  aria-hidden
-                  onPointerDown={(event) => drag(event, true)}
-                  className="absolute -right-2 -bottom-2 size-4 cursor-nwse-resize touch-none rounded-full border border-foreground/50 bg-background pointer-coarse:-right-3 pointer-coarse:-bottom-3 pointer-coarse:size-6"
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-      <div className="grid gap-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button size="lg" disabled={!spot || working} onClick={apply}>
-            <SignatureIcon />
-            {t.apply}
-          </Button>
-          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            {!spot ? t.needed : done ? t.done(pageIndex + 1, formatBytes(done.size, locale)) : t.will(pageIndex + 1)}
-          </p>
-        </div>
-        <p className="text-sm text-muted-foreground">{t.note}</p>
-      </div>
-      {done && <ContinueWith files={() => [done]} />}
-    </div>
-  );
-}
-
-function Editor({ lang, file, onFiles }: EditorProps) {
-  const messages = useMessages();
-  const t = messages.tools["pdf-sign"].ui;
-  const state = usePdfPages(file, editProblem);
-
-  if (state.status === "ready") return <Signer lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
-  return (
-    <PdfHeader
-      lang={lang}
-      file={file}
-      onFiles={onFiles}
-      meta={
-        state.status === "loading" ? t.reading : <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
+  function grab(event: PointerEvent<HTMLButtonElement>) {
+    if (disabled || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const start = { x: event.clientX, y: event.clientY };
+    const pointerId = event.pointerId;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let moving = false;
+    const follow = (moved: globalThis.PointerEvent) => {
+      if (moved.pointerId !== pointerId) return;
+      if (moving) {
+        ghostElement.current?.style.setProperty("left", `${moved.clientX}px`);
+        ghostElement.current?.style.setProperty("top", `${moved.clientY}px`);
+        return;
       }
-    />
-  );
-}
-
-export default function PdfSign({ lang }: { lang: Lang }) {
-  const [file, setFile] = useState<{ id: string; file: File } | null>(null);
-
-  function choose(files: File[]) {
-    if (files[0]) setFile({ id: crypto.randomUUID(), file: files[0] });
+      moving = Math.hypot(moved.clientX - start.x, moved.clientY - start.y) >= dragSlop;
+      if (moving) setGhost({ x: moved.clientX, y: moved.clientY });
+    };
+    window.addEventListener("pointermove", follow, { signal });
+    const end = (ended: globalThis.PointerEvent) => {
+      if (ended.pointerId !== pointerId) return;
+      controller.abort();
+      setGhost(null);
+      if (!moving) return;
+      dragged.current = true;
+      window.setTimeout(() => {
+        dragged.current = false;
+      }, 0);
+      if (ended.type === "pointerup") onDrop({ x: ended.clientX, y: ended.clientY });
+    };
+    window.addEventListener("pointerup", end, { signal });
+    window.addEventListener("pointercancel", end, { signal });
   }
 
-  if (!file) return <FileDrop lang={lang} kind="pdf" onFiles={choose} />;
-  return <Editor key={file.id} lang={lang} file={file.file} onFiles={choose} />;
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="w-full"
+        disabled={disabled}
+        onPointerDown={grab}
+        onClick={() => {
+          if (!dragged.current) onPlace();
+        }}
+      >
+        <PlusIcon />
+        {label}
+      </Button>
+      {ghost && url && (
+        <img
+          ref={ghostElement}
+          src={url}
+          alt=""
+          draggable={false}
+          className="pointer-events-none fixed z-50 w-32 -translate-x-1/2 -translate-y-1/2 opacity-80"
+          style={{ left: ghost.x, top: ghost.y }}
+        />
+      )}
+    </>
+  );
 }

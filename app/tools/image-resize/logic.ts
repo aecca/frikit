@@ -8,6 +8,10 @@ export type Target =
   | { mode: "percent"; percent: number }
   | { mode: "size"; width: number | null; height: number | null; keepRatio: boolean };
 
+export type Side = "width" | "height";
+
+export type Sizing = { width: string; height: string; side: Side; lock: boolean };
+
 export const maxSide = 8000;
 
 const quality = 92;
@@ -57,6 +61,26 @@ export function resizedSize(source: Size, target: Target): { size: Size; capped:
     },
     capped,
   };
+}
+
+export function shownSizing(sizing: Sizing, source: Size | undefined, locale: string): Record<Side, string> {
+  if (!sizing.lock) return { width: sizing.width, height: sizing.height };
+  const other: Side = sizing.side === "width" ? "height" : "width";
+  const typed = parsePixels(sizing[sizing.side], locale).value;
+  const follow = typed === null || !source ? "" : String(Math.max(1, Math.round((typed * source[other]) / source[sizing.side])));
+  return sizing.side === "width" ? { width: sizing.width, height: follow } : { width: follow, height: sizing.height };
+}
+
+export function sizingTarget(sizing: Sizing, locale: string): Target | null {
+  const width = parsePixels(sizing.width, locale).value;
+  const height = parsePixels(sizing.height, locale).value;
+  if (!sizing.lock) return width === null && height === null ? null : { mode: "size", width, height, keepRatio: false };
+  if (sizing.side === "width") return width === null ? null : { mode: "size", width, height: null, keepRatio: true };
+  return height === null ? null : { mode: "size", width: null, height, keepRatio: true };
+}
+
+export function enlarges(source: Size, size: Size) {
+  return size.width > source.width || size.height > source.height;
 }
 
 export function outputFormat(file: { name: string; type: string }): Encoding {

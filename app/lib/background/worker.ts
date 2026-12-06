@@ -1,6 +1,6 @@
 import type { Size } from "~/lib/geometry";
 import { decodeImage, scaleSteps } from "~/lib/image";
-import { decontaminate, edgeColors, modelInput, modelSide, type Provider, refineMask, workingSize } from "./logic";
+import { decontaminate, edgeColors, modelInput, modelSide, type Provider, refineMask, workingSize } from "./engine";
 
 type Ort = typeof import("onnxruntime-web/wasm");
 type Session = Awaited<ReturnType<Ort["InferenceSession"]["create"]>>;

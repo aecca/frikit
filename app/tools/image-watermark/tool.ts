@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "marca-de-agua", pt: "marca-dagua", en: "watermark-image" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

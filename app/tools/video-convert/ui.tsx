@@ -3,9 +3,11 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { VideoIcon } from "~/components/video-icon";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
@@ -195,67 +197,80 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
 
   if (items.length === 0) {
     return (
-      <div ref={empty}>
-        <FileDrop lang={lang} kind="video" multiple onFiles={add} />
-      </div>
+      <WorkspaceEmpty>
+        <div ref={empty} className="w-full">
+          <FileDrop lang={lang} kind="video" multiple onFiles={add} />
+        </div>
+      </WorkspaceEmpty>
     );
   }
 
   const total = done.reduce((sum, item) => sum + item.result.file.size, 0);
+  const totalInput = items.reduce((sum, item) => sum + item.file.size, 0);
   const outputs = items.filter((item) => item.state !== "failed").length;
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-        <div className="grid gap-2">
-          <span id={`${id}-format`} className="text-sm font-medium">
-            {t.format}
-          </span>
+    <Workspace>
+      <Canvas aria-label={items[0]?.file.name}>
+        <CanvasBar
+          title={items.length === 1 ? items[0].file.name : `${items.length} · ${extensionLabel(target)}`}
+          meta={bytes(totalInput)}
+        >
+          <div ref={more}>
+            <FileDrop lang={lang} kind="video" multiple compact onFiles={add} />
+          </div>
+        </CanvasBar>
+        <div ref={list}>
+          <FileList>
+            {items.map((item) => {
+              const result = item.state === "done" ? item.result : undefined;
+              return (
+                <VideoRow key={item.id} item={item} meta={meta(item)}>
+                  {result && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`${t.download}: ${item.file.name}`}
+                      onClick={() => saveBlob(result.file, nameOf({ ...item, result }))}
+                    >
+                      <DownloadIcon />
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.file.name}`} onClick={() => remove(item)}>
+                    <XIcon />
+                  </Button>
+                </VideoRow>
+              );
+            })}
+          </FileList>
+        </div>
+      </Canvas>
+      <Panel aria-label={messages.tools["video-convert"].name}>
+        <MemoryWarning neededMb={Math.max(120, Math.round((totalInput / 1048576) * 3))} />
+        <PanelGroup label={t.format} labelId={`${id}-format`}>
           <SegmentedControl
             aria-labelledby={`${id}-format`}
             value={target}
             onValueChange={changeTarget}
             options={targets.map((value) => ({ value, label: extensionLabel(value) }))}
           />
-        </div>
-        <div ref={more} className="ml-auto">
-          <FileDrop lang={lang} kind="video" multiple compact onFiles={add} />
-        </div>
-      </div>
-      <div ref={list}>
-        <FileList>
-          {items.map((item) => {
-            const result = item.state === "done" ? item.result : undefined;
-            return (
-              <VideoRow key={item.id} item={item} meta={meta(item)}>
-                {result && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${t.download}: ${item.file.name}`}
-                    onClick={() => saveBlob(result.file, nameOf({ ...item, result }))}
-                  >
-                    <DownloadIcon />
-                  </Button>
-                )}
-                <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.file.name}`} onClick={() => remove(item)}>
-                  <XIcon />
-                </Button>
-              </VideoRow>
-            );
-          })}
-        </FileList>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button size="lg" disabled={busy || done.length === 0} onClick={downloadAll}>
-          <DownloadIcon />
-          {outputs > 1 ? t.downloadAll : t.download}
-        </Button>
-        <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-          {!busy && done.length > 0 ? t.done(done.length, bytes(total)) : ""}
-        </p>
-      </div>
-      {!busy && done.length > 0 && <ContinueWith files={() => done.map((item) => keepMedia(item.result.file, nameOf(item)))} />}
-    </div>
+        </PanelGroup>
+        <PanelResult>
+          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+            {!busy && done.length > 0 ? t.done(done.length, bytes(total)) : ""}
+          </p>
+          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={downloadAll}>
+            <DownloadIcon />
+            {outputs > 1 ? t.downloadAll : t.download}
+          </Button>
+          {!busy && done.length > 0 && (
+            <ContinueWith
+              className="w-full justify-center"
+              files={() => done.map((item) => keepMedia(item.result.file, nameOf(item)))}
+            />
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

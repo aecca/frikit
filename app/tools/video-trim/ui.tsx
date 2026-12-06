@@ -1,13 +1,14 @@
-import { DownloadIcon, FileVideoCameraIcon, ScissorsIcon } from "lucide-react";
+import { DownloadIcon, FilmIcon, ScissorsIcon } from "lucide-react";
 import { useState } from "react";
-import { ClipEditor, ClipHeader } from "~/components/clip-editor";
+import { ClipEditor } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
@@ -34,23 +35,46 @@ export default function VideoTrim({ lang }: { lang: Lang }) {
     if (file) setSource({ id: crypto.randomUUID(), file });
   }
 
-  if (!source) return <FileDrop lang={lang} kind="video" onFiles={open} />;
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="video" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
   return <Trimmer key={source.id} lang={lang} file={source.file} onFiles={open} />;
 }
 
 function Trimmer({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
+  const messages = useMessages();
+  const locale = useNumberLocale(lang);
   const state = useVideoSource(file);
-  return (
-    <div className="grid gap-6">
-      <ClipHeader lang={lang} file={file} state={state} onFiles={onFiles} />
-      {state.status === "ready" && <TrimEditor lang={lang} file={file} info={state.info} />}
-    </div>
-  );
+
+  if (state.status !== "ready") {
+    return (
+      <Workspace>
+        <Canvas aria-label={file.name}>
+          <CanvasBar title={file.name} meta={formatBytes(file.size, locale)}>
+            <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+          </CanvasBar>
+          {state.status === "problem" ? (
+            <CanvasProblem icon={<FilmIcon />}>{mediaProblem(messages.mediaProblems, state.problem, "video")}</CanvasProblem>
+          ) : (
+            <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">
+              {messages.components.clipEditor.reading}
+            </div>
+          )}
+        </Canvas>
+      </Workspace>
+    );
+  }
+  return <TrimEditor lang={lang} file={file} info={state.info} onFiles={onFiles} />;
 }
 
-function TrimEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoMedia }) {
+function TrimEditor({ lang, file, info, onFiles }: { lang: Lang; file: File; info: VideoMedia; onFiles: (files: File[]) => void }) {
   const messages = useMessages();
-  const t = messages.tools["video-trim"].ui;
+  const texts = messages.tools["video-trim"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const [span, setSpan] = useState<Span>([0, info.duration]);
   const [withAudio, setWithAudio] = useState(true);
@@ -91,49 +115,55 @@ function TrimEditor({ lang, file, info }: { lang: Lang; file: File; info: VideoM
   }
 
   return (
-    <div className="grid gap-6">
-      <ClipEditor lang={lang} file={file} info={info} span={span} onSpanChange={setSpan} />
-      {info.audio && (
-        <Label className="flex w-fit items-center gap-2 font-normal">
-          <Checkbox checked={!withAudio} onCheckedChange={(checked) => setWithAudio(checked !== true)} />
-          {t.withoutAudio}
-        </Label>
-      )}
-      <div className="grid gap-4">
-        {job.state === "working" ? (
-          <JobProgress label={t.working} value={job.progress} onCancel={cancel} />
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button size="lg" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={cut}>
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar
+          title={file.name}
+          meta={`${formatTime(info.duration, locale)} · ${info.video.width} × ${info.video.height} · ${formatBytes(file.size, locale)}`}
+        >
+          <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
+        </CanvasBar>
+        <ClipEditor lang={lang} file={file} info={info} span={span} onSpanChange={setSpan} />
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <MemoryWarning neededMb={Math.max(100, Math.round((file.size / 1048576) * 2.5))} />
+        <PanelGroup label={t.part(formatTime(span[0], locale, 1), formatTime(span[1], locale, 1))}>
+          {info.audio && (
+            <Label className="flex w-fit items-center gap-2 font-normal">
+              <Checkbox checked={!withAudio} onCheckedChange={(checked) => setWithAudio(checked !== true)} />
+              {t.withoutAudio}
+            </Label>
+          )}
+        </PanelGroup>
+        <PanelResult>
+          {job.state === "working" ? (
+            <JobProgress label={t.working} value={job.progress} onCancel={cancel} />
+          ) : (
+            <Button size="lg" className="w-full" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={cut}>
               <ScissorsIcon />
               {t.cut}
             </Button>
-            {job.state === "failed" && (
-              <p role="alert" className="text-sm text-destructive">
-                {mediaProblem(messages.mediaProblems, job.problem, "video")}
+          )}
+          {job.state === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              {mediaProblem(messages.mediaProblems, job.problem, "video")}
+            </p>
+          )}
+          {result && (
+            <>
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {t.part(formatTime(result.span[0], locale, 1), formatTime(result.span[1], locale, 1))} · {formatBytes(result.file.size, locale)}
               </p>
-            )}
-          </div>
-        )}
-        {result && (
-          <div className="grid gap-1">
-            <FileList>
-              <FileRow
-                icon={<FileVideoCameraIcon />}
-                name={result.name}
-                meta={`${t.part(formatTime(result.span[0], locale, 1), formatTime(result.span[1], locale, 1))} · ${formatBytes(result.file.size, locale)}`}
-              >
-                <Button variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.file, result.name)}>
-                  <DownloadIcon />
-                  {t.download}
-                </Button>
-              </FileRow>
-            </FileList>
-            {result.audioDropped && <p className="text-sm text-muted-foreground">{messages.mediaProblems.audioDropped}</p>}
-          </div>
-        )}
-        {result && <ContinueWith files={() => [keepMedia(result.file, result.name)]} />}
-      </div>
-    </div>
+              {result.audioDropped && <p className="text-xs text-muted-foreground">{messages.mediaProblems.audioDropped}</p>}
+              <Button size="lg" className="w-full" variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.file, result.name)}>
+                <DownloadIcon />
+                {t.download}
+              </Button>
+              <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.file, result.name)]} />
+            </>
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

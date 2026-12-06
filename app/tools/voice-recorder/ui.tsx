@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { DownloadIcon, FileMusicIcon, MicIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { DownloadIcon, FileMusicIcon, MicIcon } from "lucide-react";
+import { type Ref, useEffect, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { RecordingControls } from "~/components/recording-controls";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -43,6 +44,79 @@ type Phase =
 
 const supported = () =>
   typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
+
+function Result({
+  ref,
+  id,
+  phase,
+  url,
+  target,
+  locale,
+  onTarget,
+  onAgain,
+}: {
+  ref: Ref<HTMLDivElement>;
+  id: string;
+  phase: Extract<Phase, { name: "saving" | "done" }>;
+  url: string | null;
+  target: VoiceTarget;
+  locale: string;
+  onTarget: (next: VoiceTarget) => void;
+  onAgain: () => void;
+}) {
+  const t = useMessages().tools["voice-recorder"].ui;
+  const saved = phase.name === "done" ? phase.saved : null;
+  return (
+    <div className="grid gap-6">
+      {saved && url && <audio controls src={url} aria-label={t.preview} className="w-full" />}
+      <div className="grid gap-2">
+        <span id={`${id}-format`} className="text-sm font-medium">
+          {t.format}
+        </span>
+        <SegmentedControl
+          aria-labelledby={`${id}-format`}
+          value={target}
+          onValueChange={onTarget}
+          options={voiceTargets.map((value) => ({ value, label: extensionLabel(value) }))}
+        />
+      </div>
+      <div ref={ref} className="grid gap-4">
+        {saved ? (
+          <>
+            <FileList>
+              <FileRow
+                icon={<FileMusicIcon />}
+                name={saved.name}
+                meta={`${formatTime(phase.length, locale)} · ${formatBytes(saved.file.size, locale)}`}
+              >
+                <Button onClick={() => saveBlob(saved.file, saved.name)}>
+                  <DownloadIcon />
+                  {t.download}
+                </Button>
+              </FileRow>
+            </FileList>
+            {saved.kept && (
+              <p className="text-sm text-pretty text-muted-foreground">
+                {t.kept(extensionLabel(saved.target), extensionLabel(extensionOfType(saved.file.type, false)))}
+              </p>
+            )}
+            <ContinueWith files={() => [keepMedia(saved.file, saved.name)]} />
+          </>
+        ) : (
+          <JobProgress label={t.saving} value={phase.name === "saving" ? phase.progress : null} />
+        )}
+      </div>
+      {saved && (
+        <div>
+          <Button variant="outline" onClick={onAgain}>
+            <MicIcon />
+            {t.again}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function VoiceRecorder({ lang }: { lang: Lang }) {
   const t = useMessages().tools["voice-recorder"].ui;
@@ -205,71 +279,23 @@ export default function VoiceRecorder({ lang }: { lang: Lang }) {
           <span className="text-muted-foreground">{paused ? t.paused : t.recording}</span>
         </p>
         <LevelMeter stream={phase.stream} paused={paused} />
-        <div ref={actions} className="flex flex-wrap gap-3">
-          <Button size="lg" onClick={() => void stop()}>
-            <SquareIcon />
-            {t.stop}
-          </Button>
-          <Button size="lg" variant="outline" onClick={togglePause}>
-            {paused ? <PlayIcon /> : <PauseIcon />}
-            {paused ? t.resume : t.pause}
-          </Button>
-        </div>
+        <RecordingControls ref={actions} paused={paused} labels={t} onStop={() => void stop()} onToggle={togglePause} />
       </div>
     );
   }
 
   if (phase.name === "saving" || phase.name === "done") {
-    const saved = phase.name === "done" ? phase.saved : null;
     return (
-      <div className="grid gap-6">
-        {saved && url && <audio controls src={url} aria-label={t.preview} className="w-full" />}
-        <div className="grid gap-2">
-          <span id={`${id}-format`} className="text-sm font-medium">
-            {t.format}
-          </span>
-          <SegmentedControl
-            aria-labelledby={`${id}-format`}
-            value={target}
-            onValueChange={choose}
-            options={voiceTargets.map((value) => ({ value, label: extensionLabel(value) }))}
-          />
-        </div>
-        <div ref={actions} className="grid gap-4">
-          {saved ? (
-            <>
-              <FileList>
-                <FileRow
-                  icon={<FileMusicIcon />}
-                  name={saved.name}
-                  meta={`${formatTime(phase.length, locale)} · ${formatBytes(saved.file.size, locale)}`}
-                >
-                  <Button onClick={() => saveBlob(saved.file, saved.name)}>
-                    <DownloadIcon />
-                    {t.download}
-                  </Button>
-                </FileRow>
-              </FileList>
-              {saved.kept && (
-                <p className="text-sm text-pretty text-muted-foreground">
-                  {t.kept(extensionLabel(saved.target), extensionLabel(extensionOfType(saved.file.type, false)))}
-                </p>
-              )}
-              <ContinueWith files={() => [keepMedia(saved.file, saved.name)]} />
-            </>
-          ) : (
-            <JobProgress label={t.saving} value={phase.name === "saving" ? phase.progress : null} />
-          )}
-        </div>
-        {saved && (
-          <div>
-            <Button variant="outline" onClick={again}>
-              <MicIcon />
-              {t.again}
-            </Button>
-          </div>
-        )}
-      </div>
+      <Result
+        ref={actions}
+        id={id}
+        phase={phase}
+        url={url}
+        target={target}
+        locale={locale}
+        onTarget={choose}
+        onAgain={again}
+      />
     );
   }
 

@@ -1,5 +1,6 @@
 import { GtcrnProcessor, loadGtcrnModule } from "@sapphi-red/gtcrn-wasm";
 import wasmUrl from "@sapphi-red/gtcrn-wasm/gtcrn.wasm?url";
+import { mapLimit } from "~/lib/limit";
 import { decimate, filterReach, interpolate, sourceRate, speechRate } from "~/lib/media/resample";
 import { readWavLayout, toFloat, toInt16, wavFile } from "~/lib/media/wav";
 import { frameSize, latency, placeOutput } from "./logic";
@@ -52,7 +53,8 @@ async function clean(audio: Blob, rate: number) {
   }
 
   try {
-    for (let first = 0; first < layout.frames; first += chunk) {
+    const starts = Array.from({ length: Math.ceil(layout.frames / chunk) }, (_, index) => index * chunk);
+    await mapLimit(starts, 1, async (first) => {
       const count = Math.min(chunk, layout.frames - first);
       const start = Math.max(0, first - filterReach);
       const end = Math.min(layout.frames, first + count + filterReach);
@@ -64,7 +66,7 @@ async function clean(audio: Blob, rate: number) {
         if (filled === frameSize) emit();
       }
       reply({ type: "progress", value: (first + count) / layout.frames });
-    }
+    });
     while (position - latency < total) {
       frame.fill(0, filled);
       emit();

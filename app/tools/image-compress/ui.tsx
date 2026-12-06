@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
@@ -8,13 +7,15 @@ import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
-import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { ThumbStrip } from "~/components/thumb-strip";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { CodecError } from "~/lib/codecs/client";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { type Encoding, isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
@@ -64,16 +65,15 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
 
   const compress = useEffectEvent(async (signal: AbortSignal) => {
     if (waiting) return;
-    for (const item of items) {
-      if (signal.aborted) return;
-      if (item.problem === "unreadable" || item.result?.key === key) continue;
+    await mapLimit(items, 1, async (item) => {
+      if (signal.aborted || item.problem === "unreadable" || item.result?.key === key) return;
       try {
         const result = await shrink(item.file, output, target.quality, bytes, signal);
         if (!signal.aborted) update(item.id, { result: { key, ...result }, problem: undefined, preview: item.preview ?? previews.track(result.blob) });
       } catch (error) {
         if (!signal.aborted) update(item.id, { problem: problemOf(error) });
       }
-    }
+    });
   });
 
   useEffect(() => {
@@ -149,7 +149,13 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
           <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
         </CanvasBar>
         <Preview key={selected.id} item={selected} result={selected.result?.key === key ? selected.result : undefined} />
-        {items.length > 1 && <Strip items={items} selected={selected} onSelect={setSelectedId} note={saving} />}
+        {items.length > 1 && (
+          <ThumbStrip
+            items={items.map((item) => ({ id: item.id, name: item.file.name, preview: item.preview, failed: Boolean(item.problem), note: saving(item) }))}
+            selectedId={selected.id}
+            onSelect={setSelectedId}
+          />
+        )}
       </Canvas>
       <Panel aria-label={texts.name}>
         <PanelGroup label={t.format} labelId={`${id}-format`}>
@@ -188,14 +194,7 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
 function Preview({ item, result }: { item: Item; result?: Result }) {
   const t = useMessages().tools["image-compress"].ui;
   const afterUrl = useObjectUrl(item.problem ? null : (result?.blob ?? null));
-  if (item.problem) {
-    return (
-      <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 text-center">
-        <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
-        <p className="text-sm text-destructive">{t[item.problem]}</p>
-      </div>
-    );
-  }
+  if (item.problem) return <CanvasProblem icon={<ImageOffIcon />}>{t[item.problem]}</CanvasProblem>;
   return (
     <CompareView
       before={isHeif(item.file) ? undefined : item.preview}
@@ -204,34 +203,6 @@ function Preview({ item, result }: { item: Item; result?: Result }) {
       afterLabel={t.compressed}
       label={t.compare}
     />
-  );
-}
-
-function Strip({ items, selected, onSelect, note }: { items: Item[]; selected: Item; onSelect: (id: string) => void; note: (item: Item) => string }) {
-  return (
-    <ul className="flex gap-2 overflow-x-auto p-0.5 pb-1 [scrollbar-width:thin]">
-      {items.map((item) => (
-        <li key={item.id} className="shrink-0">
-          <button
-            type="button"
-            aria-pressed={item.id === selected.id}
-            aria-label={item.file.name}
-            title={item.file.name}
-            onClick={() => onSelect(item.id)}
-            className="group grid w-16 gap-1 rounded-md text-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <span className="grid size-16 place-items-center overflow-hidden rounded-md bg-background ring-1 ring-foreground/10 transition-shadow group-aria-pressed:ring-2 group-aria-pressed:ring-foreground">
-              {item.preview && !item.problem ? (
-                <img src={item.preview} alt="" className="size-full object-cover" />
-              ) : (
-                <ImageOffIcon className="size-5 text-muted-foreground" />
-              )}
-            </span>
-            <span className={cn("text-xs tabular-nums", item.problem ? "text-destructive" : "text-muted-foreground")}>{note(item)}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 

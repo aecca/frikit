@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "pdf-a-jpg", pt: "pdf-para-jpg", en: "pdf-to-jpg" },
   input: "pdf",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

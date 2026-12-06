@@ -1,13 +1,17 @@
 import { cn } from "cn";
-import { ArrowRightIcon, ChevronRightIcon, LockKeyholeIcon, StarIcon } from "lucide-react";
-import { useEffect } from "react";
+import { ArrowRightIcon, CheckIcon, ChevronRightIcon, LockKeyholeIcon, StarIcon, XIcon } from "lucide-react";
+import { Fragment, useEffect } from "react";
 import { data, Link } from "react-router";
+import { FaqSection } from "~/components/faq-section";
 import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
+import { faqsForTool } from "~/lib/faq";
+import { keyed } from "~/lib/keys";
 import { categoryPath, homePath, langFromRequest } from "~/lib/paths";
-import { findTool, groups, nextTools, toolAlternates, toolById, toolHref } from "~/lib/registry";
+import { clearPlan, useActivePlan } from "~/lib/plan";
+import { findTool, groups, nextTools, relatedTools, toolAlternates, toolById, toolHref } from "~/lib/registry";
 import { pageMeta, toolJsonLd } from "~/lib/seo.server";
 import { rememberVisit, toggleStar, useShelf } from "~/lib/shelf";
 import type { ToolId, ToolInfo } from "~/lib/types";
@@ -21,6 +25,7 @@ export function loader({ request, params }: Route.LoaderArgs) {
   const texts = messages.tools[tool.id];
   const t = messages.app;
   const metaDescription = `${texts.description} ${t.seoSuffix}`;
+  const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
   return {
     id: tool.id,
     meta: pageMeta({
@@ -28,6 +33,8 @@ export function loader({ request, params }: Route.LoaderArgs) {
       title: `${texts.name} · frikit`,
       description: metaDescription,
       alternates: toolAlternates(tool),
+      imagePath: `/og/${lang}-${tool.category}.png`,
+      imageAlt: `${texts.name} · frikit`,
       jsonLd: toolJsonLd({
         lang,
         name: texts.name,
@@ -39,6 +46,7 @@ export function loader({ request, params }: Route.LoaderArgs) {
         homeName: t.nav.home,
         homeUrlPath: homePath(lang),
         keywords: texts.keywords,
+        faqs,
       }),
     }),
   };
@@ -54,15 +62,19 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const tool = toolById(loaderData.id);
   const texts = messages.tools[tool.id];
   const group = groups.find((item) => item.category === tool.category);
-  const related = group ? group.tools.filter((other) => other.id !== tool.id).slice(0, 6) : [];
+  const related = relatedTools(tool, 6);
+  const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
 
   useEffect(() => rememberVisit(tool.id), [tool.id]);
 
   return (
-    <>
-      <header className="flex items-start gap-3 border-b px-5 py-3 sm:px-6">
-        <div className="min-w-0 flex-1">
-          <nav aria-label={messages.app.nav.breadcrumb} className="mb-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+    <div data-tool-page="" className="flex flex-1 flex-col">
+      <header className="flex items-start gap-3 border-b px-5 py-3 sm:px-6 working:items-center working:py-1.5">
+        <div className="min-w-0 flex-1 working:flex working:items-center working:gap-1">
+          <nav
+            aria-label={messages.app.nav.breadcrumb}
+            className="mb-0.5 flex shrink-0 items-center gap-1 text-xs text-muted-foreground working:mb-0 working:text-[13px] working:max-sm:hidden"
+          >
             <Link to={homePath(lang)} className="transition-colors hover:text-foreground">
               {messages.app.nav.home}
             </Link>
@@ -70,25 +82,77 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
             <Link to={categoryPath(lang, tool.category)} className="transition-colors hover:text-foreground">
               {messages.app.categories[tool.category]}
             </Link>
+            <ChevronRightIcon aria-hidden className="hidden size-3 shrink-0 working:block" />
           </nav>
-          <div className="flex items-center gap-0.5">
-            <h1 className="truncate text-[17px] leading-7 font-semibold tracking-[-0.01em]">{texts.name}</h1>
+          <div className="flex min-w-0 items-center gap-0.5">
+            <h1 className="truncate text-[17px] leading-7 font-semibold tracking-[-0.01em] working:text-[14px] working:font-medium">{texts.name}</h1>
             <Star id={tool.id} />
           </div>
-          <p className="line-clamp-2 text-[13.5px] text-pretty text-muted-foreground sm:line-clamp-1" title={texts.description}>
+          <p className="line-clamp-2 text-[13.5px] text-pretty text-muted-foreground sm:line-clamp-1 working:hidden" title={texts.description}>
             {texts.description}
           </p>
         </div>
-        <span className="mt-1 flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground max-sm:hidden">
+        <span className="mt-1 flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground max-sm:hidden working:mt-0 working:py-0.5">
           <LockKeyholeIcon aria-hidden className="size-3.5" />
           {messages.app.frame.local}
         </span>
       </header>
-      <div className={cn("flex flex-1 flex-col", tool.layout === "workspace" && "min-h-[calc(100dvh-6.25rem)]")}>
+      <PlanBar id={tool.id} />
+      <div className={cn("flex flex-1 flex-col", tool.layout === "workspace" && "min-h-[calc(100dvh-6.25rem)] working:min-h-[calc(100dvh-3.625rem)]")}>
         <ToolHost key={tool.id} id={tool.id} next={nextTools(tool)} />
       </div>
       {related.length > 0 && <RelatedTools tool={tool} related={related} totalInCategory={group?.tools.length ?? related.length} />}
-    </>
+      <FaqSection items={faqs} className="border-t px-5 py-8 sm:px-8" />
+    </div>
+  );
+}
+
+function PlanBar({ id }: { id: ToolId }) {
+  const plan = useActivePlan(id);
+  const messages = useMessages();
+  if (!plan) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-muted/45 px-5 py-2 text-xs sm:px-6">
+      <span className="font-semibold text-muted-foreground tabular-nums">
+        {messages.app.planStep(plan.current + 1, plan.steps.length)}
+      </span>
+      <ol className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        {keyed(plan.steps, (step) => step).map(({ key, item: stepId }, index) => {
+          const done = index < plan.current;
+          const active = index === plan.current;
+          return (
+            <Fragment key={key}>
+              {index > 0 && <ArrowRightIcon aria-hidden className="size-3 text-muted-foreground" />}
+              <li
+                aria-current={active ? "step" : undefined}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5",
+                  active && "bg-foreground font-medium text-background",
+                  done && "text-success",
+                  !active && !done && "text-muted-foreground",
+                )}
+              >
+                {done ? (
+                  <CheckIcon aria-hidden className="size-3" />
+                ) : (
+                  <span className="tabular-nums opacity-75">{index + 1}.</span>
+                )}
+                <span>{messages.tools[stepId].name}</span>
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        aria-label={messages.app.dismissPlan}
+        onClick={clearPlan}
+        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+      >
+        <XIcon className="size-3.5" />
+      </button>
+    </div>
   );
 }
 

@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "rotar-pdf", pt: "girar-pdf", en: "rotate-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

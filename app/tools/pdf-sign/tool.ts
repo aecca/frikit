@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "firmar-pdf", pt: "assinar-pdf", en: "sign-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

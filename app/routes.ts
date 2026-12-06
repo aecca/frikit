@@ -21,4 +21,6 @@ export default [
   route("tools.json", "routes/tools-index.ts"),
   ...langs.map((lang) => route(localPath(lang, "manifest.webmanifest").slice(1), "routes/manifest.ts", { id: `manifest-${lang}` })),
   route("llms.txt", "routes/llms.ts"),
+  route(".well-known/agent-skills/index.json", "routes/agent-skills.ts"),
+  route(".well-known/agent-skills/frikit/SKILL.md", "routes/agent-skill.ts"),
 ] satisfies RouteConfig;

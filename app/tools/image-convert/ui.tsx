@@ -1,57 +1,95 @@
-import { DownloadIcon, EyeIcon, XIcon } from "lucide-react";
+import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
+import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
-import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
+import { type Thumb, ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { CodecError } from "~/lib/codecs/client";
-import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
-import { type Encoding, encodings, formatLabel } from "~/lib/codecs/types";
+import { usePreviews } from "~/lib/codecs/thumbnail";
+import { type Encoding, encodings, formatLabel, isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import { convertImage, targets } from "./logic";
+import { planStep } from "~/lib/plan";
+import { convertImage, convertOnColor, paintsBackground, targets, white } from "./logic";
 
+type Texts = Messages["tools"]["image-convert"]["ui"];
+type Fill = "white" | "black" | "color";
+type Settings = { target: Encoding; quality: number; fill: Fill; color: string };
 type Converted = { blob: Blob; name: string; kept: boolean; flattened: boolean };
 type Output = { key: string; converted?: Converted };
-type Item = { id: string; file: File; preview?: string; unreadable?: boolean; output?: Output };
+type Item = { id: string; file: File; preview?: string; unreadable?: boolean; transparent?: boolean; output?: Output };
 type Done = Item & { output: { key: string; converted: Converted } };
 
-export default function ImageConvert({ lang }: { lang: Lang }) {
-  const messages = useMessages();
-  const t = messages.tools["image-convert"].ui;
-  const galleryText = messages.components.gallery;
-  const locale = useNumberLocale(lang);
-  const id = useId();
-  const [items, setItems] = useState<Item[]>([]);
-  const [target, setTarget] = useState<Encoding>("jpeg");
-  const [quality, setQuality] = useState(90);
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const lossy = encodings[target].lossy;
-  const key = lossy ? `${target}:${quality}` : target;
-  const previews = usePreviews();
+const fills: Fill[] = ["white", "black", "color"];
 
-  const convert = useEffectEvent(async (signal: AbortSignal) => {
-    for (const item of items) {
-      if (signal.aborted) return;
-      if (item.unreadable || item.output?.key === key) continue;
-      try {
-        const converted = await convertImage(item.file, target, quality, signal);
-        if (signal.aborted) return;
-        update(item.id, { output: { key, converted }, preview: item.preview ?? previews.track(converted.blob) });
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error instanceof CodecError && error.problem === "unreadable") update(item.id, { unreadable: true });
-        else update(item.id, { output: { key } });
-      }
-    }
-  });
+function plannedSettings(): Settings {
+  return { target: planStep("image-convert")?.format ?? "jpeg", quality: 90, fill: "white", color: "#2563eb" };
+}
+
+function backgroundOf({ fill, color }: Settings) {
+  if (fill === "color") return color;
+  return fill === "black" ? "#000000" : white;
+}
+
+function keyOf(settings: Settings, transparent?: boolean) {
+  const base = encodings[settings.target].lossy ? `${settings.target}:${settings.quality}` : settings.target;
+  const background = backgroundOf(settings);
+  return transparent && paintsBackground(settings.target, background) ? `${base}:${background}` : base;
+}
+
+function currentOf(item: Item, settings: Settings) {
+  return item.output?.key === keyOf(settings, item.transparent) ? item.output : undefined;
+}
+
+async function convertWith(item: Item, settings: Settings, signal: AbortSignal): Promise<Converted> {
+  const background = backgroundOf(settings);
+  const painted = paintsBackground(settings.target, background);
+  if (painted && item.transparent) return convertOnColor(item.file, settings.quality, background, signal);
+  const converted = await convertImage(item.file, settings.target, settings.quality, signal);
+  return converted.flattened && painted ? convertOnColor(item.file, settings.quality, background, signal) : converted;
+}
+
+async function patchFor(item: Item, settings: Settings, signal: AbortSignal): Promise<Partial<Item> | undefined> {
+  try {
+    const converted = await convertWith(item, settings, signal);
+    const transparent = item.transparent || converted.flattened;
+    return { transparent, output: { key: keyOf(settings, transparent), converted } };
+  } catch (error) {
+    if (signal.aborted) return undefined;
+    if (error instanceof CodecError && error.problem === "unreadable") return { unreadable: true };
+    return { output: { key: keyOf(settings, item.transparent) } };
+  }
+}
+
+function useConverting(settings: Settings) {
+  const [items, setItems] = useState<Item[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const previews = usePreviews();
+  const run = settings.target === "jpeg" ? `${keyOf(settings)}:${backgroundOf(settings)}` : keyOf(settings);
+
+  function update(itemId: string, patch: Partial<Item>) {
+    setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
+  }
+
+  const convert = useEffectEvent((signal: AbortSignal) =>
+    mapLimit(items, 1, async (item) => {
+      if (signal.aborted || item.unreadable || currentOf(item, settings)) return;
+      const patch = await patchFor(item, settings, signal);
+      if (!patch || signal.aborted) return;
+      const blob = patch.output?.converted?.blob;
+      update(item.id, blob && !item.preview ? { ...patch, preview: previews.track(blob) } : patch);
+    }),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,173 +98,203 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, items.length]);
-
-  function update(itemId: string, patch: Partial<Item>) {
-    setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
-  }
+  }, [run, items.length]);
 
   function add(files: File[]) {
     const added = files.map((file) => ({ id: crypto.randomUUID(), file, preview: previews.direct(file) }));
     setItems((current) => [...current, ...added]);
+    setSelectedId(added[0]?.id ?? null);
   }
 
   function remove(item: Item) {
     previews.release(item.preview);
-    setItems((current) => current.filter((other) => other.id !== item.id));
+    const index = items.findIndex((other) => other.id === item.id);
+    const rest = items.filter((other) => other.id !== item.id);
+    setItems(rest);
+    setSelectedId(rest[Math.min(index, rest.length - 1)]?.id ?? null);
   }
 
-  const done = items.filter((item): item is Done => item.output?.key === key && item.output.converted !== undefined);
-  const before = done.reduce((sum, item) => sum + item.file.size, 0);
-  const after = done.reduce((sum, item) => sum + item.output.converted.blob.size, 0);
-  const flattened = done.filter((item) => item.output.converted.flattened).length;
-  const busy = items.some((item) => !item.unreadable && item.output?.key !== key);
-  const previewable = items.filter((item) => !item.unreadable && ((item.output?.key === key && item.output.converted) || item.preview !== undefined));
-  const previewIndex = previewId ? previewable.findIndex((item) => item.id === previewId) : -1;
-  const activeItem = previewIndex >= 0 ? previewable[previewIndex] : undefined;
-  const activeConverted = activeItem?.output?.key === key ? activeItem.output.converted : undefined;
-  const activeUrl = useObjectUrl(activeConverted?.blob ?? null);
+  const selected = items.find((item) => item.id === selectedId) ?? items[0];
+  return { items, selected, select: setSelectedId, add, remove };
+}
 
-  function summaryText(item: Item) {
-    if (item.output?.key !== key || !item.output.converted) return undefined;
-    const { converted } = item.output;
-    const to = encodings[target].label;
-    if (converted.kept) return `${t.already(to)} · ${formatBytes(item.file.size, locale)}`;
-    const from = formatLabel(item.file);
-    return `${from ? `${from} → ` : ""}${to} · ${formatBytes(item.file.size, locale)} → ${formatBytes(converted.blob.size, locale)}`;
-  }
-
-  function meta(item: Item) {
-    if (item.unreadable) return <span className="text-destructive">{t.unreadable}</span>;
-    if (item.output?.key !== key) return t.working;
-    if (!item.output.converted) return <span className="text-destructive">{t.failed}</span>;
-    return summaryText(item);
-  }
+export default function ImageConvert({ lang }: { lang: Lang }) {
+  const texts = useMessages().tools["image-convert"];
+  const t = texts.ui;
+  const locale = useNumberLocale(lang);
+  const [settings, setSettings] = useState(plannedSettings);
+  const job = useConverting(settings);
+  const { items, selected } = job;
+  const done = items.filter((item): item is Done => currentOf(item, settings)?.converted !== undefined);
+  const busy = items.some((item) => !item.unreadable && !currentOf(item, settings));
+  const ready = !busy && done.length > 0;
 
   function downloadAll() {
-    return saveFiles(done.map((item) => item.output.converted), t.zipName);
+    if (done.length === 1) return saveBlob(done[0].output.converted.blob, done[0].output.converted.name);
+    return saveFiles(
+      done.map((item) => item.output.converted),
+      t.zipName,
+    );
   }
 
-  const galleryItems: GalleryItem[] = previewable.map((item) => {
-    const converted = item.output?.key === key ? item.output.converted : undefined;
-    return {
-      id: item.id,
-      title: converted?.name ?? item.file.name,
-      src: item.id === activeItem?.id ? (activeUrl ?? item.preview) : item.preview,
-      thumbnail: item.preview,
-      meta: summaryText(item),
-      onDownload: converted ? () => saveBlob(converted.blob, converted.name) : undefined,
-    };
-  });
-
-  if (items.length === 0) return <FileDrop lang={lang} kind="image" multiple onFiles={add} />;
+  if (!selected) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="image" multiple onFiles={job.add} />
+      </WorkspaceEmpty>
+    );
+  }
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-        <div className="grid gap-2">
-          <span id={`${id}-format`} className="text-sm font-medium">
-            {t.convertTo}
-          </span>
-          <SegmentedControl
-            aria-labelledby={`${id}-format`}
-            value={target}
-            onValueChange={setTarget}
-            options={targets.map((format) => ({ value: format, label: encodings[format].label }))}
-          />
-        </div>
-        {lossy && (
-          <div className="grid w-full max-w-64 gap-2">
-            <div className="flex items-center justify-between text-sm">
-              <span id={`${id}-quality`} className="font-medium">
-                {t.quality}
-              </span>
-              <span className="text-muted-foreground tabular-nums">{quality} %</span>
-            </div>
-            <Slider
-              aria-labelledby={`${id}-quality`}
-              min={10}
-              max={100}
-              step={5}
-              value={[quality]}
-              onValueChange={(value) => setQuality(Array.isArray(value) ? value[0] : value)}
-              className="flex h-9.5 items-center"
-            />
+    <Workspace>
+      <Canvas aria-label={selected.file.name}>
+        <CanvasBar title={selected.file.name} meta={facts(selected, settings, t, locale)}>
+          {items.length > 1 && (
+            <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${selected.file.name}`} onClick={() => job.remove(selected)}>
+              <XIcon />
+            </Button>
+          )}
+          <FileDrop lang={lang} kind="image" multiple compact onFiles={job.add} />
+        </CanvasBar>
+        <ConvertPreview key={selected.id} item={selected} settings={settings} locale={locale} />
+        {items.length > 1 && <ThumbStrip items={items.map((item) => thumb(item, settings, locale))} selectedId={selected.id} onSelect={job.select} />}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <FormatControls settings={settings} transparent={items.some((item) => item.transparent)} onChange={setSettings} />
+        <PanelResult>
+          <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
+            <Summary done={done} busy={busy} target={settings.target} locale={locale} />
           </div>
-        )}
-        <div className="ml-auto">
-          <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
-        </div>
-      </div>
-      <FileList>
-        {items.map((item) => {
-          const converted = item.output?.key === key ? item.output.converted : undefined;
-          const canPreview = !item.unreadable && (converted !== undefined || item.preview !== undefined);
-          return (
-            <FileRow
-              key={item.id}
-              {...thumbnail(item.preview, item.unreadable)}
-              previewLabel={`${galleryText.preview}: ${item.file.name}`}
-              onPreview={canPreview ? () => setPreviewId(item.id) : undefined}
-              name={item.file.name}
-              meta={meta(item)}
-            >
-              {canPreview && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`${galleryText.preview}: ${item.file.name}`}
-                  onClick={() => setPreviewId(item.id)}
-                >
-                  <EyeIcon />
-                </Button>
-              )}
-              {converted && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`${t.download}: ${item.file.name}`}
-                  onClick={() => saveBlob(converted.blob, converted.name)}
-                >
-                  <DownloadIcon />
-                </Button>
-              )}
-              <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.file.name}`} onClick={() => remove(item)}>
-                <XIcon />
-              </Button>
-            </FileRow>
-          );
-        })}
-      </FileList>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button size="lg" disabled={busy || done.length === 0} onClick={downloadAll}>
-          <DownloadIcon />
-          {done.length > 1 ? t.downloadAll : t.download}
-        </Button>
-        {previewable.length > 0 && (
-          <Button variant="outline" size="lg" onClick={() => setPreviewId(previewable[0].id)}>
-            <EyeIcon />
-            {previewable.length > 1 ? galleryText.open : galleryText.preview}
+          <Button size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+            <DownloadIcon />
+            {done.length > 1 ? t.downloadAll : t.download}
           </Button>
-        )}
-        <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-          {!busy && done.length > 0
-            ? `${t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}${flattened > 0 ? ` ${t.flattened(flattened, done.length)}` : ""}`
-            : null}
-        </p>
-      </div>
-      {!busy && done.length > 0 && (
-        <ContinueWith
-          files={() =>
-            done.map(({ output: { converted } }) => new File([converted.blob], converted.name, { type: converted.blob.type }))
-          }
+          {ready && (
+            <ContinueWith
+              className="w-full justify-center"
+              files={() => done.map(({ output: { converted } }) => new File([converted.blob], converted.name, { type: converted.blob.type }))}
+            />
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
+  );
+}
+
+function facts(item: Item, settings: Settings, t: Texts, locale: string) {
+  const converted = currentOf(item, settings)?.converted;
+  const size = formatBytes(item.file.size, locale);
+  if (!converted) return size;
+  const to = encodings[settings.target].label;
+  if (converted.kept) return `${t.already(to)} · ${size}`;
+  const from = formatLabel(item.file);
+  return `${from ? `${from} → ` : ""}${to} · ${size} → ${formatBytes(converted.blob.size, locale)}`;
+}
+
+function thumb(item: Item, settings: Settings, locale: string): Thumb {
+  const output = currentOf(item, settings);
+  const failed = item.unreadable || (output !== undefined && !output.converted);
+  const note = output?.converted ? formatBytes(output.converted.blob.size, locale) : failed ? "—" : "…";
+  return { id: item.id, name: item.file.name, preview: item.preview, failed, note };
+}
+
+function ConvertPreview({ item, settings, locale }: { item: Item; settings: Settings; locale: string }) {
+  const t = useMessages().tools["image-convert"].ui;
+  const output = currentOf(item, settings);
+  const afterUrl = useObjectUrl(output?.converted?.blob ?? null);
+  if (item.unreadable || (output && !output.converted)) {
+    return <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : t.failed}</CanvasProblem>;
+  }
+  const after = output?.converted;
+  return (
+    <CompareView
+      before={isHeif(item.file) ? undefined : item.preview}
+      after={afterUrl ?? undefined}
+      afterSurface="checkers"
+      beforeLabel={`${formatLabel(item.file) || t.original} · ${formatBytes(item.file.size, locale)}`}
+      afterLabel={`${encodings[settings.target].label}${after ? ` · ${formatBytes(after.blob.size, locale)}` : ""}`}
+      label={t.compare}
+    />
+  );
+}
+
+function FormatControls({ settings, transparent, onChange }: { settings: Settings; transparent: boolean; onChange: (settings: Settings) => void }) {
+  const t = useMessages().tools["image-convert"].ui;
+  const id = useId();
+  return (
+    <>
+      <PanelGroup label={t.convertTo} labelId={`${id}-format`}>
+        <SegmentedControl
+          aria-labelledby={`${id}-format`}
+          value={settings.target}
+          onValueChange={(target) => onChange({ ...settings, target })}
+          options={targets.map((format) => ({ value: format, label: encodings[format].label }))}
         />
+      </PanelGroup>
+      {encodings[settings.target].lossy && (
+        <PanelGroup label={t.quality} labelId={`${id}-quality`} value={`${settings.quality} %`}>
+          <Slider
+            aria-labelledby={`${id}-quality`}
+            min={10}
+            max={100}
+            step={5}
+            value={[settings.quality]}
+            onValueChange={(value) => onChange({ ...settings, quality: Array.isArray(value) ? value[0] : value })}
+            className="flex h-8 items-center"
+          />
+        </PanelGroup>
       )}
-      <ImageGallery
-        items={galleryItems}
-        index={previewIndex >= 0 ? previewIndex : null}
-        onIndexChange={(next) => setPreviewId(next === null ? null : (previewable[next]?.id ?? null))}
+      {settings.target === "jpeg" && transparent && <BackgroundControl settings={settings} onChange={onChange} />}
+    </>
+  );
+}
+
+function BackgroundControl({ settings, onChange }: { settings: Settings; onChange: (settings: Settings) => void }) {
+  const t = useMessages().tools["image-convert"].ui;
+  const id = useId();
+  return (
+    <PanelGroup label={t.background} labelId={`${id}-background`}>
+      <SegmentedControl
+        aria-labelledby={`${id}-background`}
+        value={settings.fill}
+        onValueChange={(fill) => onChange({ ...settings, fill })}
+        options={fills.map((value) => ({ value, label: t.backgrounds[value] }))}
       />
-    </div>
+      {settings.fill === "color" && (
+        <div className="flex items-center gap-2.5 pt-1">
+          <input
+            type="color"
+            aria-label={t.pickColor}
+            value={settings.color}
+            onChange={(event) => onChange({ ...settings, color: event.target.value })}
+            className="h-9 w-12 cursor-pointer rounded-lg border border-input bg-card p-1 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 [&::-moz-color-swatch]:rounded-[5px] [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+          />
+          <span className="font-mono text-xs text-muted-foreground uppercase">{settings.color}</span>
+        </div>
+      )}
+    </PanelGroup>
+  );
+}
+
+function Summary({ done, busy, target, locale }: { done: Done[]; busy: boolean; target: Encoding; locale: string }) {
+  const t = useMessages().tools["image-convert"].ui;
+  if (busy) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+        {t.working}
+      </p>
+    );
+  }
+  if (done.length === 0) return null;
+  const label = encodings[target].label;
+  const before = done.reduce((sum, item) => sum + item.file.size, 0);
+  const after = done.reduce((sum, item) => sum + item.output.converted.blob.size, 0);
+  const headline = done.length === 1 && done[0].output.converted.kept ? t.already(label) : t.result(done.length, label);
+  return (
+    <>
+      <p className="text-[15px] font-medium">{headline}</p>
+      <p className="text-sm text-muted-foreground tabular-nums">{t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}</p>
+    </>
   );
 }

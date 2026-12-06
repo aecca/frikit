@@ -98,4 +98,17 @@ describe("understand", () => {
     expect(understand(english, "Extract pages 2 to 5 from a PDF").pages).toBe("2-5");
     expect(understand(english, "Turn a voice note into text").steps).toEqual(["audio-transcribe"]);
   });
+
+  it("extracts image width and target format parameters", () => {
+    const resized = understand(spanish, "redimensionar foto a 1200 px");
+    expect(resized.steps).toEqual(["image-resize"]);
+    expect(resized.width).toBe(1200);
+
+    const converted = understand(spanish, "convertir imagen a webp");
+    expect(converted.steps).toEqual(["image-convert"]);
+    expect(converted.format).toBe("webp");
+
+    const englishFmt = understand(indexFor("en"), "convert photo to png");
+    expect(englishFmt.format).toBe("png");
+  });
 });

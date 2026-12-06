@@ -49,50 +49,48 @@ export function PhotoCropper({
 
   if (!picture.url || !picture.preview) {
     return (
-      <div className="grid h-64 place-items-center rounded-xl bg-muted text-sm text-muted-foreground">{t.reading}</div>
+      <div className="grid min-h-64 flex-1 place-items-center text-sm text-muted-foreground">{t.reading}</div>
     );
   }
 
+  const pictureRatio = picture.preview.width / picture.preview.height;
+
   return (
-    <div
-      className="grid rounded-xl bg-muted p-4 sm:p-6"
-      style={{ "--picture-ratio": `${picture.preview.width} / ${picture.preview.height}` } as CSSProperties}
+    <ImageCropper
+      key={picture.id}
+      aria-label={label}
+      src={picture.url}
+      aspectRatio={ratio}
+      crop={crop}
+      onCropChange={onCropChange}
+      maxZoom={100}
+      className="relative grid min-h-[min(60dvh,32rem)] flex-1 place-items-center [container-type:size] @max-2xl/main:aspect-(--ratio) @max-2xl/main:max-h-[65dvh] @max-2xl/main:min-h-0 @max-2xl/main:flex-none"
+      style={{ "--ratio": pictureRatio } as CSSProperties}
     >
-      <ImageCropper
-        key={picture.id}
-        aria-label={label}
-        src={picture.url}
-        aspectRatio={ratio}
-        crop={crop}
-        onCropChange={onCropChange}
-        maxZoom={100}
-        className="grid place-items-center"
-      >
-        <ImageCropperViewport className="aspect-[var(--image-cropper-aspect-ratio,var(--picture-ratio))] w-[min(100%,calc(32rem*var(--image-cropper-aspect-ratio,var(--picture-ratio))))]">
-          <ImageCropperImage alt={picture.name} className="data-loading:invisible" />
-          <ImageCropperSelection
-            aria-label={selectionLabel}
-            className="border border-white/90 shadow-[0_0_0_9999px_rgb(0_0_0/0.5)] outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            {overlay ?? (
-              <ImageCropperGrid className="hidden data-dragging:block">
-                <span className="absolute inset-y-0 left-1/3 w-px bg-white/40" />
-                <span className="absolute inset-y-0 left-2/3 w-px bg-white/40" />
-                <span className="absolute inset-x-0 top-1/3 h-px bg-white/40" />
-                <span className="absolute inset-x-0 top-2/3 h-px bg-white/40" />
-              </ImageCropperGrid>
-            )}
-          </ImageCropperSelection>
-          {corners.map((position) => (
-            <ImageCropperHandle
-              key={position}
-              position={position}
-              aria-label={t.corners[position]}
-              className={`${handleClass} ${cornerClasses[position]}`}
-            />
-          ))}
-        </ImageCropperViewport>
-      </ImageCropper>
-    </div>
+      <ImageCropperViewport style={{ width: `min(100cqw, 100cqh * ${pictureRatio})`, aspectRatio: pictureRatio }}>
+        <ImageCropperImage alt={picture.name} className="data-loading:invisible" />
+        <ImageCropperSelection
+          aria-label={selectionLabel}
+          className="border border-white/90 shadow-[0_0_0_9999px_rgb(0_0_0/0.5)] outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          {overlay ?? (
+            <ImageCropperGrid className="hidden data-dragging:block">
+              <span className="absolute inset-y-0 left-1/3 w-px bg-white/40" />
+              <span className="absolute inset-y-0 left-2/3 w-px bg-white/40" />
+              <span className="absolute inset-x-0 top-1/3 h-px bg-white/40" />
+              <span className="absolute inset-x-0 top-2/3 h-px bg-white/40" />
+            </ImageCropperGrid>
+          )}
+        </ImageCropperSelection>
+        {corners.map((position) => (
+          <ImageCropperHandle
+            key={position}
+            position={position}
+            aria-label={t.corners[position]}
+            className={`${handleClass} ${cornerClasses[position]}`}
+          />
+        ))}
+      </ImageCropperViewport>
+    </ImageCropper>
   );
 }

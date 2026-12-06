@@ -6,6 +6,8 @@ import {
   a4,
   a4Grid,
   a4Margin,
+  backdropFill,
+  backdrops,
   convertLength,
   customSize,
   guideArea,
@@ -313,5 +315,20 @@ describe("files", () => {
     expect(outputName("single", presetSize("35x45"), { one: "foto", many: "fotos" })).toBe("foto-35x45mm.jpg");
     expect(outputName("sheet", presetSize("30x40"), { one: "foto", many: "fotos" })).toBe("fotos-30x40mm-10x15.jpg");
     expect(outputName("a4", presetSize("2x2in"), { one: "photo", many: "photos" })).toBe("photos-51x51mm-a4.pdf");
+  });
+});
+
+describe("background", () => {
+  it("keeps the photo's own background unless a color is chosen", () => {
+    expect(backdropFill("original")).toBeNull();
+  });
+
+  it("only offers plain, light colors", () => {
+    for (const backdrop of backdrops.filter((each) => each !== "original")) {
+      const fill = backdropFill(backdrop) ?? "";
+      expect(fill).toMatch(/^#[0-9a-f]{6}$/);
+      const [red, green, blue] = [1, 3, 5].map((at) => parseInt(fill.slice(at, at + 2), 16));
+      expect(0.2126 * red + 0.7152 * green + 0.0722 * blue).toBeGreaterThan(215);
+    }
   });
 });

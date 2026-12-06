@@ -7,4 +7,5 @@ export const tool = {
   icon: FileType,
   slug: { es: "pdf-a-texto", pt: "pdf-para-texto", en: "pdf-to-text" },
   input: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

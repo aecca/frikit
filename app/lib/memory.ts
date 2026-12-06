@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useBrowserValue } from "./browser";
 
 export type MemorySignals = {
   deviceMemoryGb?: number;
@@ -75,11 +76,10 @@ export function assessMemory(signals: MemorySignals, neededMb: number): MemoryAs
 const serverFallback: MemorySignals = { coarsePointer: false };
 
 export function useMemoryCheck(neededMb: number): MemoryAssessment {
-  const [signals, setSignals] = useState<MemorySignals>(serverFallback);
-
-  useEffect(() => {
-    setSignals(readMemorySignals());
-  }, []);
-
+  const [read] = useState(() => {
+    let signals: MemorySignals | undefined;
+    return () => (signals ??= readMemorySignals());
+  });
+  const signals = useBrowserValue(read, serverFallback);
   return assessMemory(signals, neededMb);
 }

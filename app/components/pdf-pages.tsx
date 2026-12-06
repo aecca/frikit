@@ -9,156 +9,21 @@ import type { Size } from "~/lib/geometry";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { isPasswordError, openPdf, renderPage } from "~/lib/pdf";
+import { type PdfPages, pageSizes, watchPages } from "~/lib/pdf-pages";
 import type { PdfProblem } from "~/lib/pdf-problems";
 
-export type PdfPages = {
-  document: PDFDocumentProxy;
-  sizes: Size[];
-  aspect: number;
-  watch: (element: HTMLElement, index: number, show: (url: string) => void) => () => void;
-};
+export type { PdfPages };
 
 type PdfPagesState =
   | { status: "loading" }
   | { status: "ready"; data: Uint8Array; pages: PdfPages }
   | { status: "problem"; problem: PdfProblem };
 
-function pageSizes(document: PDFDocumentProxy) {
-  return Promise.all(
-    Array.from({ length: document.numPages }, async (_, index) => {
-      const { width, height } = (await document.getPage(index + 1)).getViewport({ scale: 1 });
-      return { width, height };
-    }),
-  );
-}
-
-function usualAspect(sizes: Size[]) {
-  const ratios = sizes.map((size) => size.width / size.height).sort((a, b) => a - b);
-  return Math.min(2, Math.max(0.5, ratios[Math.floor((ratios.length - 1) / 2)] ?? 1));
-}
-
-function watchPages(document: PDFDocumentProxy, sizes: Size[]) {
-  const aspect = usualAspect(sizes);
-  const urls = new Map<number, string>();
-  const viewers = new Map<number, Set<(url: string) => void>>();
-  const targets = new Map<Element, number>();
-  const visible = new Set<Element>();
-  const wanted = new Map<number, number>();
-  const failed = new Set<number>();
-  let running = false;
-  let closed = false;
-
-  function want(index: number) {
-    if (urls.has(index) || failed.has(index)) return;
-    const element = [...visible].find((other) => targets.get(other) === index);
-    if (!(element instanceof HTMLElement) || element.offsetWidth === 0) {
-      wanted.delete(index);
-      return;
-    }
-    const ratio = sizes[index].width / sizes[index].height;
-    wanted.set(index, Math.max(1, Math.round(2 * element.offsetWidth * Math.min(1, ratio / aspect))));
-  }
-
-  async function pump() {
-    if (running) return;
-    running = true;
-    while (!closed && wanted.size > 0) {
-      const index = Math.min(...wanted.keys());
-      const width = wanted.get(index) ?? 1;
-      wanted.delete(index);
-      try {
-        const canvas = await renderPage(document, index + 1, { width });
-        const blob = closed ? null : await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-        canvas.width = 0;
-        canvas.height = 0;
-        if (closed) break;
-        if (blob) {
-          const url = URL.createObjectURL(blob);
-          urls.set(index, url);
-          viewers.get(index)?.forEach((show) => show(url));
-        } else {
-          failed.add(index);
-        }
-      } catch {
-        failed.add(index);
-      }
-    }
-    running = false;
-  }
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      const touched = new Set<number>();
-      for (const entry of entries) {
-        const index = targets.get(entry.target);
-        if (index === undefined) continue;
-        if (entry.isIntersecting) visible.add(entry.target);
-        else visible.delete(entry.target);
-        touched.add(index);
-      }
-      touched.forEach(want);
-      void pump();
-    },
-    { rootMargin: "50% 0px" },
-  );
-
-  const pages: PdfPages = {
-    document,
-    sizes,
-    aspect,
-    watch(element, index, show) {
-      const url = urls.get(index);
-      if (url) show(url);
-      const own = viewers.get(index) ?? new Set<(url: string) => void>();
-      own.add(show);
-      viewers.set(index, own);
-      targets.set(element, index);
-      observer.observe(element);
-      return () => {
-        observer.unobserve(element);
-        targets.delete(element);
-        visible.delete(element);
-        own.delete(show);
-        want(index);
-      };
-    },
-  };
-
-  return {
-    pages,
-    close() {
-      closed = true;
-      observer.disconnect();
-      wanted.clear();
-      viewers.clear();
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
-    },
-  };
-}
-
-export async function loadPdfPages(data: Uint8Array): Promise<{ pages: PdfPages; close: () => void }> {
-  const document = await openPdf(data);
-  const sizes = await pageSizes(document);
-  if (sizes.length === 0) {
-    void document.loadingTask.destroy();
-    throw new Error("Empty PDF");
-  }
-  const thumbnails = watchPages(document, sizes);
-  return {
-    pages: thumbnails.pages,
-    close() {
-      thumbnails.close();
-      void document.loadingTask.destroy();
-    },
-  };
-}
-
 export function usePdfPages(file: File, check?: (data: Uint8Array) => Promise<PdfProblem | undefined>) {
   const [state, setState] = useState<PdfPagesState>({ status: "loading" });
 
   useEffect(() => {
-    let closed = false;
+    let cancelled = false;
     let opened: PDFDocumentProxy | undefined;
     let thumbnails: ReturnType<typeof watchPages> | undefined;
 
@@ -171,18 +36,18 @@ export function usePdfPages(file: File, check?: (data: Uint8Array) => Promise<Pd
 
     function fail(problem: PdfProblem) {
       release();
-      if (!closed) setState({ status: "problem", problem });
+      if (!cancelled) setState({ status: "problem", problem });
     }
 
     async function open() {
       const data = new Uint8Array(await file.arrayBuffer());
-      if (closed) return;
+      if (cancelled) return;
       const checking = check ? check(data) : Promise.resolve(undefined);
       const document = await openPdf(data);
       opened = document;
-      if (closed) return release();
+      if (cancelled) return release();
       const [problem, sizes] = await Promise.all([checking, pageSizes(document)]);
-      if (closed) return;
+      if (cancelled) return;
       if (problem || sizes.length === 0) return fail(problem ?? "broken");
       thumbnails = watchPages(document, sizes);
       setState({ status: "ready", data, pages: thumbnails.pages });
@@ -190,7 +55,7 @@ export function usePdfPages(file: File, check?: (data: Uint8Array) => Promise<Pd
 
     open().catch((error: unknown) => fail(isPasswordError(error) ? "protected" : "broken"));
     return () => {
-      closed = true;
+      cancelled = true;
       release();
     };
   }, [file, check]);

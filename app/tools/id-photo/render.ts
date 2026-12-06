@@ -8,7 +8,7 @@ function release(canvas: HTMLCanvasElement) {
   canvas.height = 0;
 }
 
-async function renderPhoto(file: Blob, crop: Crop, preview: Size, photo: Size) {
+async function renderPhoto(file: Blob, crop: Crop, preview: Size, photo: Size, fill: string) {
   const bitmap = await decodeImage(file);
   let current = document.createElement("canvas");
   try {
@@ -20,7 +20,7 @@ async function renderPhoto(file: Blob, crop: Crop, preview: Size, photo: Size) {
     current.height = first.height;
     const context = current.getContext("2d");
     if (!context) throw new Error("Canvas is not available");
-    context.fillStyle = "#fff";
+    context.fillStyle = fill;
     context.fillRect(0, 0, first.width, first.height);
     context.scale(first.width / region.width, first.height / region.height);
     drawCrop(context, bitmap, { ...crop, ...region });
@@ -70,8 +70,19 @@ export function warmUp() {
   );
 }
 
-export async function makeFile(output: Output, file: Blob, crop: Crop, preview: Size, size: Size) {
-  const photo = await renderPhoto(file, crop, preview, size);
+export async function shownCutout(cutout: Blob, preview: Size) {
+  const bitmap = await decodeImage(cutout);
+  const canvas = paint(bitmap, preview.width, preview.height);
+  bitmap.close();
+  try {
+    return await encodeCanvas(canvas, "png");
+  } finally {
+    release(canvas);
+  }
+}
+
+export async function makeFile(output: Output, file: Blob, crop: Crop, preview: Size, size: Size, fill = "#ffffff") {
+  const photo = await renderPhoto(file, crop, preview, size, fill);
   try {
     if (output === "single") return jpegBlob(await jpegBytes(photo));
     if (output === "a4") {

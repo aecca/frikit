@@ -3,12 +3,14 @@ import { DownloadIcon, EyeIcon, FileIcon, FileTextIcon, FolderArchiveIcon, Image
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { FileList, FileRow } from "~/components/file-list";
 import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
-import { Button, buttonVariants } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
+import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
+import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
@@ -54,12 +56,11 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
           return;
         }
       }
-      const added: ZipEntry[] = [];
-      for (const file of files) {
+      const added: ZipEntry[] = await mapLimit(files, 1, async (file) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const path = safeEntryPath(file.name);
-        added.push({ id: crypto.randomUUID(), path, data: bytes, kind: entryKind(path) });
-      }
+        return { id: crypto.randomUUID(), path, data: bytes, kind: entryKind(path) };
+      });
       setEntries((current) => [...current, ...added]);
     } catch {
       setProblem(true);

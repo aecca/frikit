@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import {
   clampCrop,
@@ -67,7 +67,6 @@ describe("pdf-editor logic", () => {
     expect(loaded.getPageCount()).toBe(2);
     expect(loaded.getPage(0).getRotation().angle).toBe(90);
     const crop = loaded.getPage(0).getCropBox();
-    // 90° rotated 600x800 page has visual 800x600; trimming 10+10 horizontally & 20+20 vertically yields 780x560 in unrotated 560x780!
     expect(Math.round(crop.width)).toBe(560);
     expect(Math.round(crop.height)).toBe(780);
   });
@@ -92,7 +91,6 @@ describe("pdf-editor logic", () => {
 
   it("calls flattenPage callback for pages containing destructive redactions", async () => {
     const base = await makeBasePdf();
-    // Minimal 1x1 JPEG bytes
     const tinyJpeg = Uint8Array.from([
       0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
       0xff, 0xdb, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0a, 0x0c,
@@ -117,7 +115,6 @@ describe("pdf-editor logic", () => {
     expect(flattened).toBe(1);
     const loaded = await PDFDocument.load(bytes);
     expect(loaded.getPageCount()).toBe(1);
-    // Original "Secret line" text stream is completely absent from the flattened PDF
     expect(new TextDecoder("latin1").decode(bytes)).not.toContain("Secret line");
   });
 
@@ -127,7 +124,6 @@ describe("pdf-editor logic", () => {
     extraDoc.addPage([500, 700]).drawText("Appended page", { x: 40, y: 600, size: 14 });
     const extra = await extraDoc.save();
 
-    // Minimal valid 1x1 PNG data URL
     const tinyPngDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -150,6 +146,8 @@ describe("pdf-editor logic", () => {
           dataUrl: tinyPngDataUrl,
           mime: "image/png",
         },
+        { id: "note", kind: "text", pageId: "p2", x: 0.1, y: 0.1, text: "Signed", size: 12, color: "#111111", cover: false },
+        { id: "img2", kind: "image", pageId: "p2", x: 0.5, y: 0.6, width: 0.2, height: 0.1, dataUrl: tinyPngDataUrl, mime: "image/png" },
       ],
       meta: emptyMeta,
     });
@@ -157,5 +155,7 @@ describe("pdf-editor logic", () => {
     expect(loaded.getPageCount()).toBe(2);
     expect(Math.round(loaded.getPage(1).getWidth())).toBe(500);
     expect(Math.round(loaded.getPage(1).getHeight())).toBe(700);
+    const images = loaded.getPage(1).node.Resources()?.lookupMaybe(PDFName.of("XObject"), PDFDict);
+    expect(images?.keys()).toHaveLength(2);
   });
 });

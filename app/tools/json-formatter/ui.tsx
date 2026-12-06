@@ -1,5 +1,5 @@
 import { DownloadIcon, FileBracesIcon, TextCursorInputIcon, XIcon } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { type RefObject, useId, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
 import { OpenFile } from "~/components/open-file";
@@ -25,6 +25,18 @@ const editableSize = 1_000_000;
 
 function createWorker() {
   return new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+}
+
+type Source = { name: string; size: number; editable: boolean };
+
+type Done = { job: Job; result: JsonResult };
+
+function useFormatting(text: string, spacing: Spacing, sortKeys: boolean) {
+  const job = useMemo(() => (text.trim() ? { text, spacing, sortKeys } : null), [text, spacing, sortKeys]);
+  const done = useWorkerJob<Job, JsonResult>(createWorker, job, text.length < 200_000 ? 0 : 150);
+  const shown = text.trim() ? done : null;
+  const current = shown?.job.text === text && shown.job.spacing === spacing && shown.job.sortKeys === sortKeys;
+  return { shown, current, pending: !current && text.length > 300_000 };
 }
 
 function Excerpt({ text, error }: { text: string; error: JsonError }) {
@@ -53,29 +65,186 @@ function Excerpt({ text, error }: { text: string; error: JsonError }) {
   );
 }
 
-export default function JsonFormatter({ lang }: { lang: Lang }) {
+function SourceField({
+  id,
+  locale,
+  field,
+  file,
+  text,
+  invalid,
+  onChange,
+}: {
+  id: string;
+  locale: string;
+  field: RefObject<HTMLTextAreaElement | null>;
+  file: Source | null;
+  text: string;
+  invalid: boolean;
+  onChange: (text: string) => void;
+}) {
+  const t = useMessages().tools["json-formatter"].ui;
+  if (file && !file.editable) {
+    return (
+      <FileList>
+        <FileRow icon={<FileBracesIcon />} name={file.name} meta={formatBytes(file.size, locale)}>
+          <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${file.name}`} onClick={() => onChange("")}>
+            <XIcon />
+          </Button>
+        </FileRow>
+      </FileList>
+    );
+  }
+  return (
+    <div>
+      <label htmlFor={id} className="sr-only">
+        {t.label}
+      </label>
+      <Textarea
+        ref={field}
+        id={id}
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={t.placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={invalid ? `${id}-status` : undefined}
+        className="h-64 resize-y p-4 font-mono text-[13px] leading-relaxed field-sizing-fixed [tab-size:4] md:text-[13px]"
+      />
+    </div>
+  );
+}
+
+function Status({
+  id,
+  locale,
+  result,
+  sizes,
+  pending,
+}: {
+  id: string;
+  locale: string;
+  result: JsonResult;
+  sizes: number[] | undefined;
+  pending: boolean;
+}) {
   const { tools, jsonProblems: m } = useMessages();
   const t = tools["json-formatter"].ui;
-  const id = useId();
-  const locale = useNumberLocale(lang);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<{ name: string; size: number; editable: boolean } | null>(null);
-  const [spacing, setSpacing] = useState<Spacing>("two");
-  const [sortKeys, setSortKeys] = useState(false);
-  const [fileProblem, setFileProblem] = useState<"notJson" | "unreadable" | null>(null);
-  const job = useMemo(() => (text.trim() ? { text, spacing, sortKeys } : null), [text, spacing, sortKeys]);
-  const done = useWorkerJob<Job, JsonResult>(createWorker, job, text.length < 200_000 ? 0 : 150);
-  const shown = text.trim() ? done : null;
-  const current = shown?.job.text === text && shown.job.spacing === spacing && shown.job.sortKeys === sortKeys;
-  const pending = !current && text.length > 300_000;
+  return (
+    <p id={`${id}-status`} aria-live="polite" className="flex min-w-0 items-start gap-2 text-pretty">
+      <span aria-hidden="true" className="pt-0.5">
+        <StatusMark ok={result.valid} label={result.valid ? t.valid : t.invalid} />
+      </span>
+      {result.valid ? (
+        <span className="tabular-nums">
+          <span className="font-medium">{t.valid}</span>
+          {sizes && (
+            <span className="text-muted-foreground">
+              {" · "}
+              {formatBytes(sizes[0], locale)} → {formatBytes(sizes[1], locale)}
+            </span>
+          )}
+          {pending && <span className="text-muted-foreground"> · {t.checking}</span>}
+        </span>
+      ) : (
+        <span>
+          <span className="font-medium">{m.where(result.error.line, result.error.column)}</span>{" "}
+          {m.problems[result.error.problem](result.error)}
+        </span>
+      )}
+    </p>
+  );
+}
+
+function Output({
+  id,
+  locale,
+  shown,
+  current,
+  pending,
+  file,
+  onShow,
+}: {
+  id: string;
+  locale: string;
+  shown: Done;
+  current: boolean;
+  pending: boolean;
+  file: Source | null;
+  onShow: (error: JsonError) => void;
+}) {
+  const t = useMessages().tools["json-formatter"].ui;
+  const result = shown.result;
   const shownResult = useMemo(
     () =>
-      shown?.result.valid
+      shown.result.valid
         ? { sizes: [utf8Length(shown.job.text), utf8Length(shown.result.text)], preview: preview(shown.result.text) }
         : null,
     [shown],
   );
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <Status id={id} locale={locale} result={result} sizes={shownResult?.sizes} pending={pending} />
+        {result.valid ? (
+          <div className="flex gap-2">
+            <CopyButton value={current ? result.text : ""} />
+            <Button
+              variant="outline"
+              disabled={!current}
+              onClick={() =>
+                saveBlob(
+                  new Blob([result.text], { type: "application/json" }),
+                  jsonName(file?.name ?? null, shown.job.spacing === "none", t.names),
+                )
+              }
+            >
+              <DownloadIcon />
+              {t.download}
+            </Button>
+          </div>
+        ) : (
+          (!file || file.editable) && (
+            <Button variant="outline" disabled={!current} onClick={() => onShow(result.error)}>
+              <TextCursorInputIcon />
+              {t.show}
+            </Button>
+          )
+        )}
+      </div>
+      {shownResult ? (
+        <>
+          <Textarea
+            readOnly
+            aria-label={t.result}
+            value={shownResult.preview.text}
+            wrap={shown.job.spacing === "none" ? "soft" : "off"}
+            spellCheck={false}
+            className="max-h-96 min-h-24 resize-y p-4 font-mono text-[13px] leading-relaxed [tab-size:4] md:text-[13px]"
+          />
+          {shownResult.preview.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
+        </>
+      ) : (
+        !result.valid && <Excerpt text={shown.job.text} error={result.error} />
+      )}
+    </div>
+  );
+}
+
+export default function JsonFormatter({ lang }: { lang: Lang }) {
+  const t = useMessages().tools["json-formatter"].ui;
+  const id = useId();
+  const locale = useNumberLocale(lang);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<Source | null>(null);
+  const [spacing, setSpacing] = useState<Spacing>("two");
+  const [sortKeys, setSortKeys] = useState(false);
+  const [fileProblem, setFileProblem] = useState<"notJson" | "unreadable" | null>(null);
+  const { shown, current, pending } = useFormatting(text, spacing, sortKeys);
 
   function change(next: string) {
     setText(next);
@@ -122,103 +291,18 @@ export default function JsonFormatter({ lang }: { lang: Lang }) {
           {t[fileProblem]}
         </p>
       )}
-      {file && !file.editable ? (
-        <FileList>
-          <FileRow icon={<FileBracesIcon />} name={file.name} meta={formatBytes(file.size, locale)}>
-            <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${file.name}`} onClick={() => change("")}>
-              <XIcon />
-            </Button>
-          </FileRow>
-        </FileList>
-      ) : (
-        <div>
-          <label htmlFor={id} className="sr-only">
-            {t.label}
-          </label>
-          <Textarea
-            ref={field}
-            id={id}
-            value={text}
-            onChange={(event) => change(event.target.value)}
-            placeholder={t.placeholder}
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            aria-invalid={result && !result.valid ? true : undefined}
-            aria-describedby={result && !result.valid ? `${id}-status` : undefined}
-            className="h-64 resize-y p-4 font-mono text-[13px] leading-relaxed field-sizing-fixed [tab-size:4] md:text-[13px]"
-          />
-        </div>
-      )}
+      <SourceField
+        id={id}
+        locale={locale}
+        field={field}
+        file={file}
+        text={text}
+        invalid={result?.valid === false}
+        onChange={change}
+      />
       {pending && !result && <p className="text-sm text-muted-foreground">{t.checking}</p>}
       {shown && result && (
-        <div className="grid gap-3">
-          <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <p id={`${id}-status`} aria-live="polite" className="flex min-w-0 items-start gap-2 text-pretty">
-              <span aria-hidden="true" className="pt-0.5">
-                <StatusMark ok={result.valid} label={result.valid ? t.valid : t.invalid} />
-              </span>
-              {result.valid ? (
-                <span className="tabular-nums">
-                  <span className="font-medium">{t.valid}</span>
-                  {shownResult && (
-                    <span className="text-muted-foreground">
-                      {" · "}
-                      {formatBytes(shownResult.sizes[0], locale)} → {formatBytes(shownResult.sizes[1], locale)}
-                    </span>
-                  )}
-                  {pending && <span className="text-muted-foreground"> · {t.checking}</span>}
-                </span>
-              ) : (
-                <span>
-                  <span className="font-medium">{m.where(result.error.line, result.error.column)}</span>{" "}
-                  {m.problems[result.error.problem](result.error)}
-                </span>
-              )}
-            </p>
-            {result.valid ? (
-              <div className="flex gap-2">
-                <CopyButton value={current ? result.text : ""} />
-                <Button
-                  variant="outline"
-                  disabled={!current}
-                  onClick={() =>
-                    saveBlob(
-                      new Blob([result.text], { type: "application/json" }),
-                      jsonName(file?.name ?? null, shown.job.spacing === "none", t.names),
-                    )
-                  }
-                >
-                  <DownloadIcon />
-                  {t.download}
-                </Button>
-              </div>
-            ) : (
-              (!file || file.editable) && (
-                <Button variant="outline" disabled={!current} onClick={() => showInText(result.error)}>
-                  <TextCursorInputIcon />
-                  {t.show}
-                </Button>
-              )
-            )}
-          </div>
-          {shownResult ? (
-            <>
-              <Textarea
-                readOnly
-                aria-label={t.result}
-                value={shownResult.preview.text}
-                wrap={shown.job.spacing === "none" ? "soft" : "off"}
-                spellCheck={false}
-                className="max-h-96 min-h-24 resize-y p-4 font-mono text-[13px] leading-relaxed [tab-size:4] md:text-[13px]"
-              />
-              {shownResult.preview.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
-            </>
-          ) : (
-            !result.valid && <Excerpt text={shown.job.text} error={result.error} />
-          )}
-        </div>
+        <Output id={id} locale={locale} shown={shown} current={current} pending={pending} file={file} onShow={showInText} />
       )}
     </div>
   );

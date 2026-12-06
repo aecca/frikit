@@ -1,6 +1,6 @@
 import { degrees, PDFDocument, PDFName, PDFNumber } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { addTurn, changeTurns, rotatePdf, startTurns } from "./logic";
+import { changeTurns, isTurned, rotatePdf, startTurns } from "./logic";
 
 async function pdfWithPages(pages: { width: number; rotation?: number }[]) {
   const document = await PDFDocument.create();
@@ -51,33 +51,39 @@ describe("rotatePdf", () => {
   });
 });
 
-describe("addTurn", () => {
-  it("stays within 0, 90, 180 and 270", () => {
-    expect(addTurn(0, 90)).toBe(90);
-    expect(addTurn(270, 90)).toBe(0);
-    expect(addTurn(0, -90)).toBe(270);
-    expect(addTurn(90, -90)).toBe(0);
+describe("isTurned", () => {
+  it("counts whole turns as no turn", () => {
+    expect(isTurned(0)).toBe(false);
+    expect(isTurned(360)).toBe(false);
+    expect(isTurned(-360)).toBe(false);
+    expect(isTurned(90)).toBe(true);
+    expect(isTurned(-90)).toBe(true);
+    expect(isTurned(450)).toBe(true);
   });
 });
 
 describe("changeTurns", () => {
-  it("turns one page a quarter clockwise each time", () => {
+  it("turns one page a quarter clockwise each time and keeps counting past a full turn", () => {
     let state = startTurns(3);
     state = changeTurns(state, { type: "page", page: 1 });
     expect(state.turns).toEqual([0, 90, 0]);
     expect(state.notice).toEqual({ kind: "page", page: 1, rotation: 90 });
     for (let turn = 0; turn < 3; turn += 1) state = changeTurns(state, { type: "page", page: 1 });
-    expect(state.turns).toEqual([0, 0, 0]);
+    expect(state.turns).toEqual([0, 360, 0]);
+    expect(state.turns.some(isTurned)).toBe(false);
+    expect(state.notice).toEqual({ kind: "page", page: 1, rotation: 0 });
   });
 
-  it("turns every page left or right", () => {
-    const state = changeTurns(changeTurns(startTurns(2), { type: "page", page: 0 }), { type: "all", by: -90 });
-    expect(state.turns).toEqual([0, 270]);
-    expect(changeTurns(state, { type: "all", by: 90 }).turns).toEqual([90, 0]);
+  it("turns only the chosen pages left or right", () => {
+    const state = changeTurns(changeTurns(startTurns(3), { type: "page", page: 0 }), { type: "pages", pages: [0, 2], by: -90 });
+    expect(state.turns).toEqual([0, 0, -90]);
+    expect(state.notice).toEqual({ kind: "pages", count: 2, by: -90 });
+    expect(changeTurns(state, { type: "pages", pages: [0, 1, 2], by: 90 }).turns).toEqual([90, 90, 0]);
   });
 
-  it("ignores a page that does not exist", () => {
+  it("ignores pages that do not exist", () => {
     const state = startTurns(2);
     expect(changeTurns(state, { type: "page", page: 2 })).toBe(state);
+    expect(changeTurns(state, { type: "pages", pages: [5, -1], by: 90 })).toBe(state);
   });
 });

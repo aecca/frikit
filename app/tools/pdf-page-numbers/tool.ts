@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "numerar-paginas-pdf", pt: "numerar-paginas-pdf", en: "add-page-numbers-to-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

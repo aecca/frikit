@@ -119,6 +119,75 @@ function Preview({ src, size, label }: { src?: string; size: number; label: stri
   );
 }
 
+function notesOf(t: Texts, loaded: Loaded) {
+  const size = loaded.size;
+  return [
+    size && !loaded.svg && Math.max(size.width, size.height) < smallest
+      ? t.small(`${size.width} × ${size.height}`)
+      : undefined,
+    size && !isSquare(size) ? t.notSquare : undefined,
+  ].filter((note) => note !== undefined);
+}
+
+function useOutputs(t: Texts, loaded?: Loaded, icons?: Icons, apple?: Apple, appleKey?: string) {
+  const current = icons && icons.id === loaded?.id ? icons : undefined;
+  const shownApple = apple && apple.id === loaded?.id ? apple : undefined;
+  const freshApple = shownApple?.key === appleKey ? shownApple : undefined;
+  const url16 = usePngUrl(current?.pngs[16]);
+  const url32 = usePngUrl(current?.pngs[32]);
+  const url180 = usePngUrl(shownApple?.png);
+  const url192 = usePngUrl(loaded && !loaded.preview ? current?.pngs[192] : undefined);
+  const outputs = loaded && current && freshApple ? outputsOf(t, loaded.svg, current, freshApple) : [];
+  return { url16, url32, url180, url192, outputs };
+}
+
+function SourceRow({
+  lang,
+  locale,
+  loaded,
+  url192,
+  ready,
+  onFiles,
+}: {
+  lang: Lang;
+  locale: string;
+  loaded: Loaded;
+  url192?: string;
+  ready: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  const t = useMessages().tools["favicon-generator"].ui;
+  const size = loaded.size;
+  const source = loaded.problem ? undefined : (loaded.preview ?? url192);
+  return (
+    <FileList>
+      <FileRow
+        icon={
+          source ? (
+            <img src={source} alt="" className="size-11 rounded-md bg-muted object-contain" />
+          ) : (
+            thumbnail(undefined, Boolean(loaded.problem)).icon
+          )
+        }
+        name={loaded.file.name}
+        meta={
+          loaded.problem ? (
+            <span className="text-destructive">{t[loaded.problem]}</span>
+          ) : !size || !ready ? (
+            t.working
+          ) : loaded.svg ? (
+            `${t.vector} · ${formatBytes(loaded.file.size, locale)}`
+          ) : (
+            `${size.width} × ${size.height} px · ${formatBytes(loaded.file.size, locale)}`
+          )
+        }
+      >
+        <FileDrop lang={lang} kind="any" compact onFiles={onFiles} />
+      </FileRow>
+    </FileList>
+  );
+}
+
 export default function FaviconGenerator({ lang }: { lang: Lang }) {
   const t = useMessages().tools["favicon-generator"].ui;
   const locale = useNumberLocale(lang);
@@ -192,16 +261,7 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
     void make(next);
   }
 
-  const current = icons && icons.id === loaded?.id ? icons : undefined;
-  const shownApple = apple && apple.id === loaded?.id ? apple : undefined;
-  const freshApple = shownApple?.key === appleKey ? shownApple : undefined;
-  const url16 = usePngUrl(current?.pngs[16]);
-  const url32 = usePngUrl(current?.pngs[32]);
-  const url180 = usePngUrl(shownApple?.png);
-  const url192 = usePngUrl(loaded && !loaded.preview ? current?.pngs[192] : undefined);
-  const source = loaded?.problem ? undefined : (loaded?.preview ?? url192);
-
-  const outputs = loaded && current && freshApple ? outputsOf(t, loaded.svg, current, freshApple) : [];
+  const { url16, url32, url180, url192, outputs } = useOutputs(t, loaded, icons, apple, appleKey);
 
   const wrongNote = wrong && (
     <p role="alert" className="text-sm text-destructive">
@@ -218,42 +278,12 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
     );
   }
 
-  const size = loaded.size;
-  const notes = [
-    size && !loaded.svg && Math.max(size.width, size.height) < smallest
-      ? t.small(`${size.width} × ${size.height}`)
-      : undefined,
-    size && !isSquare(size) ? t.notSquare : undefined,
-  ].filter((note) => note !== undefined);
+  const notes = notesOf(t, loaded);
 
   return (
     <div className="grid gap-8">
       <div className="grid gap-3">
-        <FileList>
-          <FileRow
-            icon={
-              source ? (
-                <img src={source} alt="" className="size-11 rounded-md bg-muted object-contain" />
-              ) : (
-                thumbnail(undefined, Boolean(loaded.problem)).icon
-              )
-            }
-            name={loaded.file.name}
-            meta={
-              loaded.problem ? (
-                <span className="text-destructive">{t[loaded.problem]}</span>
-              ) : !size || outputs.length === 0 ? (
-                t.working
-              ) : loaded.svg ? (
-                `${t.vector} · ${formatBytes(loaded.file.size, locale)}`
-              ) : (
-                `${size.width} × ${size.height} px · ${formatBytes(loaded.file.size, locale)}`
-              )
-            }
-          >
-            <FileDrop lang={lang} kind="any" compact onFiles={choose} />
-          </FileRow>
-        </FileList>
+        <SourceRow lang={lang} locale={locale} loaded={loaded} url192={url192} ready={outputs.length > 0} onFiles={choose} />
         {wrongNote}
         {notes.map((note) => (
           <p key={note} className="text-sm text-muted-foreground">

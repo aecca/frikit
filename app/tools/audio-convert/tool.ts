@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: FileMusic,
   slug: { es: "convertir-audio", pt: "converter-audio", en: "audio-converter" },
+  layout: "workspace",
   input: "audio",
   output: "audio",
 } satisfies ToolInfo;

@@ -16,7 +16,17 @@ type Grid = {
   photos: Box[];
   lines: Box[];
 };
-export type Output = "sheet" | "a4" | "single";
+export const outputs = ["sheet", "a4", "single"] as const;
+export type Output = (typeof outputs)[number];
+export const backdrops = ["original", "white", "gray", "blue"] as const;
+export type Backdrop = (typeof backdrops)[number];
+
+const backdropFills: Record<Backdrop, string | null> = {
+  original: null,
+  white: "#ffffff",
+  gray: "#e6e7e9",
+  blue: "#d7e6f5",
+};
 
 const dpi = 300;
 export const millimetersPer: Record<Unit, number> = { mm: 1, cm: 10, in: 25.4 };
@@ -234,4 +244,8 @@ export function outputName(output: Output, photo: Size, words: { one: string; ma
   if (output === "single") return `${words.one}-${size}.jpg`;
   if (output === "sheet") return `${words.many}-${size}-10x15.jpg`;
   return `${words.many}-${size}-a4.pdf`;
+}
+
+export function backdropFill(backdrop: Backdrop) {
+  return backdropFills[backdrop];
 }

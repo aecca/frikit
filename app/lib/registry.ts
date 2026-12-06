@@ -27,6 +27,9 @@ export const toolOrder = [
   "heic-to-jpg",
   "image-crop",
   "photo-blur",
+  "image-merge",
+  "image-palette",
+  "svg-converter",
   "id-photo",
   "image-upscale",
   "image-watermark",
@@ -55,6 +58,8 @@ export const toolOrder = [
   "text-diff",
   "table-viewer",
   "zip-files",
+  "data-converter",
+  "sql-formatter",
   "csv-json",
   "percentage",
   "vat-calculator",
@@ -63,6 +68,7 @@ export const toolOrder = [
   "business-days",
   "unit-converter",
   "roman-numerals",
+  "invoice-generator",
   "invoice-xml",
   "number-to-words",
   "ruc",
@@ -78,6 +84,7 @@ export const toolOrder = [
   "cpf",
   "cnpj",
   "qr-code",
+  "whatsapp-link",
   "qr-scanner",
   "barcode-generator",
   "password-generator",
@@ -142,6 +149,46 @@ export function nextTools(tool: ToolInfo, count = 6) {
   return toolsTaking(tool.output)
     .filter((other) => other.id !== tool.id)
     .slice(0, count);
+}
+
+const workflowSuggestions: Partial<Record<ToolId, ToolId[]>> = {
+  "pdf-merge": ["pdf-compress", "pdf-organize", "pdf-sign", "pdf-page-numbers", "pdf-protect", "pdf-editor"],
+  "pdf-editor": ["pdf-compress", "pdf-sign", "pdf-protect", "pdf-compare", "pdf-merge", "pdf-to-images"],
+  "pdf-split": ["pdf-merge", "pdf-compress", "pdf-organize", "pdf-to-images", "pdf-rotate", "pdf-editor"],
+  "pdf-compress": ["pdf-protect", "pdf-sign", "pdf-merge", "pdf-editor", "pdf-to-images", "pdf-split"],
+  "images-to-pdf": ["pdf-compress", "pdf-merge", "pdf-page-numbers", "pdf-protect", "pdf-editor", "pdf-sign"],
+  "invoice-generator": ["pdf-sign", "pdf-protect", "pdf-compress", "invoice-xml", "number-to-words", "vat-calculator"],
+  "remove-background": ["image-compress", "image-resize", "image-crop", "image-merge", "id-photo", "image-upscale"],
+  "image-compress": ["image-resize", "image-convert", "image-crop", "images-to-pdf", "image-metadata", "remove-background"],
+  "image-palette": ["color-converter", "svg-converter", "favicon-generator", "image-compress", "image-crop", "remove-background"],
+  "svg-converter": ["image-compress", "favicon-generator", "image-resize", "image-palette", "image-convert", "image-merge"],
+  "video-to-mp3": ["audio-transcribe", "audio-denoise", "audio-trim", "audio-convert", "audio-merge", "video-compress"],
+  "video-compress": ["video-trim", "video-convert", "video-to-gif", "video-mute", "video-to-mp3", "audio-transcribe"],
+  "audio-transcribe": ["audio-denoise", "audio-trim", "video-to-mp3", "text-cleaner", "word-counter", "markdown-latex"],
+  "sql-formatter": ["data-converter", "csv-json", "table-viewer", "json-formatter", "text-diff", "zip-files"],
+  "data-converter": ["json-formatter", "csv-json", "sql-formatter", "table-viewer", "base64", "text-diff"],
+  "whatsapp-link": ["qr-code", "qr-scanner", "url-encoder", "barcode-generator", "password-generator", "invoice-generator"],
+};
+
+export function relatedTools(tool: ToolInfo, count = 6): ToolInfo[] {
+  const picked: ToolInfo[] = [];
+  const seen = new Set<ToolId>([tool.id]);
+  for (const suggestedId of workflowSuggestions[tool.id] ?? []) {
+    if (seen.has(suggestedId)) continue;
+    const candidate = byId.get(suggestedId);
+    if (!candidate) continue;
+    seen.add(candidate.id);
+    picked.push(candidate);
+    if (picked.length >= count) return picked;
+  }
+  const group = groups.find((item) => item.category === tool.category);
+  for (const other of group?.tools ?? []) {
+    if (seen.has(other.id)) continue;
+    seen.add(other.id);
+    picked.push(other);
+    if (picked.length >= count) break;
+  }
+  return picked;
 }
 
 export type ToolGroup = { category: Category; tools: ToolInfo[] };

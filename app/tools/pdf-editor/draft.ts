@@ -95,6 +95,6 @@ export async function clearDraft(): Promise<void> {
     });
     db.close();
   } catch {
-    // Ignore cleanup errors when storage is restricted.
+    return;
   }
 }

@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: AudioLines,
   slug: { es: "quitar-ruido-audio", pt: "remover-ruido-audio", en: "remove-audio-noise" },
+  layout: "workspace",
   input: "audio",
   output: "audio",
 } satisfies ToolInfo;

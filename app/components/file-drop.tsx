@@ -3,11 +3,12 @@ import { cn } from "cn";
 import { FileMusicIcon, FileUpIcon, FileVideoCameraIcon, ImageUpIcon, PlusIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useNavigate } from "react-router";
-import { buttonVariants } from "~/components/ui/button";
+import { buttonVariants } from "~/components/ui/button-variants";
 import { useMessages } from "~/i18n/context";
 import { fileAccept, type FileKind, kindsOf } from "~/lib/file-kinds";
 import { handOff, hasFiles, takeAllFiles, takeFiles } from "~/lib/handoff";
 import { homePath, type Lang } from "~/lib/paths";
+import { cheer } from "~/lib/pet";
 
 type DropKind = FileKind | "media" | "any";
 
@@ -59,7 +60,9 @@ export function FileDrop({
       const kinds = kindsFor(kind);
       const files = kinds ? takeFiles(kinds, multiple) : takeAllFiles().slice(0, multiple ? undefined : 1);
       setReceiving(false);
-      if (files.length > 0) receive(files);
+      if (files.length === 0) return;
+      cheer();
+      receive(files);
     });
     return () => {
       cancelled = true;
@@ -77,6 +80,7 @@ export function FileDrop({
       onValueChange={(files) => {
         if (files.length === 0) return;
         setRejected([]);
+        cheer();
         onFiles([...files]);
       }}
       onReject={(files) => setRejected(files.map((rejection) => rejection.file))}
@@ -90,7 +94,7 @@ export function FileDrop({
           </FileInputTrigger>
           <div
             aria-hidden
-            className="pointer-events-none fixed inset-3 z-50 hidden place-items-center rounded-xl border-2 border-dashed border-foreground/20 bg-background/90 text-lg font-medium group-data-dragging:grid"
+            className="pointer-events-none fixed inset-3 z-50 hidden place-items-center rounded-xl border-2 border-dashed border-foreground/20 bg-background/90 text-lg font-medium group-data-dragging:grid group-data-dragging:animate-in group-data-dragging:fade-in group-data-dragging:zoom-in-[0.98] group-data-dragging:duration-150 motion-reduce:animate-none"
           >
             {t.drop}
           </div>
@@ -99,9 +103,9 @@ export function FileDrop({
         <FileInputDropzone
           target="document"
           pasteTarget={pasteTarget}
-          className="grid w-full max-w-lg justify-items-center gap-5 rounded-2xl border bg-card px-6 py-12 text-center shadow-[0_1px_2px_oklch(0_0_0/4%)] transition-colors data-dragging:border-foreground/30 data-dragging:bg-accent data-drag-reject:border-destructive/60"
+          className="group grid w-full max-w-lg justify-items-center gap-5 rounded-2xl border bg-card px-6 py-12 text-center shadow-[0_1px_2px_oklch(0_0_0/4%)] transition-[border-color,background-color,scale] duration-200 animate-in fade-in slide-in-from-bottom-2 data-dragging:scale-[1.01] data-dragging:border-foreground/30 data-dragging:bg-accent data-drag-reject:border-destructive/60 motion-reduce:animate-none motion-reduce:transition-none"
         >
-          <span className="grid size-12 place-items-center rounded-xl border bg-background">
+          <span className="grid size-12 place-items-center rounded-xl border bg-background transition-transform duration-200 ease-out group-data-dragging:-translate-y-1 group-data-dragging:scale-110 motion-reduce:transition-none">
             <Icon className="size-6 stroke-[1.5] text-muted-foreground" />
           </span>
           <div className="grid gap-1">

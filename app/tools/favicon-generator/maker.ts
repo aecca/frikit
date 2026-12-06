@@ -88,8 +88,9 @@ export function createMaker(): Maker {
 
 export async function rasterizeSvg(text: string, longest: number) {
   const size = fitLongest(svgSize(text) ?? { width: 1, height: 1 }, longest);
-  const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
   const canvas = document.createElement("canvas");
+  const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
+  let pixels: ImageData;
   try {
     const image = new Image();
     image.src = url;
@@ -101,9 +102,10 @@ export async function rasterizeSvg(text: string, longest: number) {
     const context = canvas.getContext("2d");
     if (!context) throw new MakeError("failed");
     context.drawImage(image, 0, 0, size.width, size.height);
-    return context.getImageData(0, 0, size.width, size.height);
+    pixels = context.getImageData(0, 0, size.width, size.height);
   } finally {
     URL.revokeObjectURL(url);
     canvas.width = 0;
   }
+  return pixels;
 }

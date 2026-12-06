@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "convertir-imagen", pt: "converter-imagem", en: "convert-image" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

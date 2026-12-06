@@ -14,7 +14,16 @@ import { formatBytes } from "~/lib/files";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { hashFile } from "./hasher";
-import { algorithmNames, algorithms, compareDigest, type Digests, hashText, readExpected, type Verdict } from "./logic";
+import {
+  algorithmNames,
+  algorithms,
+  compareDigest,
+  type Digests,
+  type Expected,
+  hashText,
+  readExpected,
+  type Verdict,
+} from "./logic";
 
 type Mode = "file" | "text";
 
@@ -52,6 +61,38 @@ function DigestList({ digests, verdict }: { digests: Digests; verdict: Verdict |
         );
       })}
     </dl>
+  );
+}
+
+function VerdictText({
+  expected,
+  verdict,
+  mode,
+  locale,
+}: {
+  expected: Expected;
+  verdict: Verdict | null;
+  mode: Mode;
+  locale: string;
+}) {
+  const t = useMessages().tools["hash-generator"].ui;
+  if (expected.kind === "invalid") {
+    return (
+      <p className="text-destructive">
+        {t.invalid(expected.length === null ? null : formatNumber(expected.length, locale))}
+      </p>
+    );
+  }
+  if (!verdict || verdict.state === "pending") return null;
+  return (
+    <p className="flex items-start gap-2">
+      <span aria-hidden="true" className="mt-px">
+        <StatusMark ok={verdict.state === "match"} label="" />
+      </span>
+      {verdict.state === "match"
+        ? t.match(algorithmNames[verdict.algorithm])
+        : t.mismatch[mode](algorithmNames[verdict.algorithm])}
+    </p>
   );
 }
 
@@ -189,20 +230,7 @@ export default function HashGenerator({ lang }: { lang: Lang }) {
               className="font-mono md:text-sm"
             />
             <div id={`${id}-verdict`} aria-live="polite" className="min-h-6 text-sm">
-              {expected.kind === "invalid" ? (
-                <p className="text-destructive">
-                  {t.invalid(expected.length === null ? null : formatNumber(expected.length, locale))}
-                </p>
-              ) : verdict && verdict.state !== "pending" ? (
-                <p className="flex items-start gap-2">
-                  <span aria-hidden="true" className="mt-px">
-                    <StatusMark ok={verdict.state === "match"} label="" />
-                  </span>
-                  {verdict.state === "match"
-                    ? t.match(algorithmNames[verdict.algorithm])
-                    : t.mismatch[mode](algorithmNames[verdict.algorithm])}
-                </p>
-              ) : null}
+              <VerdictText expected={expected} verdict={verdict} mode={mode} locale={locale} />
             </div>
           </div>
         </>

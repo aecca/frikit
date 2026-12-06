@@ -4,9 +4,11 @@ import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Progress } from "~/components/ui/progress";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
@@ -207,105 +209,111 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
 
   if (items.length === 0) {
     return (
-      <div ref={root}>
-        <FileDrop lang={lang} kind={kind} multiple onFiles={add} />
-      </div>
+      <WorkspaceEmpty>
+        <div ref={root} className="w-full">
+          <FileDrop lang={lang} kind={kind} multiple onFiles={add} />
+        </div>
+      </WorkspaceEmpty>
     );
   }
 
+  const totalInputBytes = items.reduce((sum, item) => sum + item.file.size, 0);
+
   return (
-    <div ref={root} className="grid gap-6">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-        <div className="grid gap-2">
-          <span id={`${id}-format`} className="text-sm font-medium">
-            {t.format}
-          </span>
+    <Workspace>
+      <Canvas aria-label={items[0]?.file.name}>
+        <CanvasBar
+          title={items.length === 1 ? items[0].file.name : `${items.length} · ${extensionLabel(settings.target)}`}
+          meta={formatBytes(totalInputBytes, locale)}
+        >
+          <FileDrop lang={lang} kind={kind} multiple compact onFiles={add} />
+        </CanvasBar>
+        <div ref={root} className="grid gap-3">
+          <FileList>
+            {items.map((item) => {
+              const result = item.result?.key === key && "blob" in item.result ? item.result : undefined;
+              return (
+                <FileRow
+                  key={item.id}
+                  icon={kind === "video" ? <FileVideoCameraIcon /> : <FileMusicIcon />}
+                  name={item.file.name}
+                  meta={meta(item)}
+                >
+                  {result && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`${t.download}: ${item.file.name}`}
+                      onClick={() => saveBlob(result.blob, nameOf({ ...item, result }))}
+                    >
+                      <DownloadIcon />
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    data-remove
+                    aria-label={`${t.remove}: ${item.file.name}`}
+                    onClick={() => remove(item.id)}
+                  >
+                    <XIcon />
+                  </Button>
+                </FileRow>
+              );
+            })}
+          </FileList>
+          {blocked && (
+            <p className="text-sm text-pretty text-muted-foreground">
+              {kind === "audio" ? t.onlyWav : mediaProblem(messages.mediaProblems, "browser", "audio")}
+            </p>
+          )}
+        </div>
+      </Canvas>
+      <Panel aria-label={t.format}>
+        <MemoryWarning neededMb={Math.max(80, Math.round((totalInputBytes / 1048576) * 3))} />
+        <PanelGroup label={t.format} labelId={`${id}-format`}>
           <SegmentedControl
             aria-labelledby={`${id}-format`}
             value={settings.target}
             onValueChange={(target) => choose({ ...settings, target })}
             options={targets.map((target) => ({ value: target, label: extensionLabel(target) }))}
           />
-        </div>
+        </PanelGroup>
         {bitrate !== null && (
-          <div className="grid gap-2">
-            <div className="flex items-center justify-between gap-4 text-sm">
-              <span id={`${id}-quality`} className="font-medium">
-                {t.quality}
-              </span>
-              <span id={`${id}-bitrate`} className="text-muted-foreground tabular-nums">
-                {formatNumber(bitrate / 1000, locale)} kbps
-              </span>
-            </div>
+          <PanelGroup
+            label={t.quality}
+            labelId={`${id}-quality`}
+            value={`${formatNumber(bitrate / 1000, locale)} kbps`}
+          >
             <SegmentedControl
-              aria-labelledby={`${id}-quality ${id}-bitrate`}
+              aria-labelledby={`${id}-quality`}
               value={settings.level}
               onValueChange={(level) => choose({ ...settings, level })}
               options={levels.map((level) => ({ value: level, label: t.levels[level] }))}
             />
-          </div>
+          </PanelGroup>
         )}
-        <div className="ml-auto">
-          <FileDrop lang={lang} kind={kind} multiple compact onFiles={add} />
-        </div>
-      </div>
-      <FileList>
-        {items.map((item) => {
-          const result = item.result?.key === key && "blob" in item.result ? item.result : undefined;
-          return (
-            <FileRow
-              key={item.id}
-              icon={kind === "video" ? <FileVideoCameraIcon /> : <FileMusicIcon />}
-              name={item.file.name}
-              meta={meta(item)}
-            >
-              {result && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`${t.download}: ${item.file.name}`}
-                  onClick={() => saveBlob(result.blob, nameOf({ ...item, result }))}
-                >
-                  <DownloadIcon />
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                data-remove
-                aria-label={`${t.remove}: ${item.file.name}`}
-                onClick={() => remove(item.id)}
-              >
-                <XIcon />
-              </Button>
-            </FileRow>
-          );
-        })}
-      </FileList>
-      {blocked && (
-        <p className="text-sm text-pretty text-muted-foreground">
-          {kind === "audio" ? t.onlyWav : mediaProblem(messages.mediaProblems, "browser", "audio")}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button size="lg" disabled={busy || done.length === 0} onClick={downloadAll}>
-          <DownloadIcon />
-          {expected > 1 ? t.downloadAll : t.download}
-        </Button>
-        <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-          {!busy && done.length > 0
-            ? t.weight(
-                done.length,
-                kind === "video" ? formatBytes(after, locale) : `${formatBytes(before, locale)} → ${formatBytes(after, locale)}`,
-              )
-            : null}
-        </p>
-      </div>
-      {!busy && done.length > 0 && (
-        <ContinueWith
-          files={() => done.map((item) => keepMedia(item.result.blob, nameOf(item)))}
-        />
-      )}
-    </div>
+        <PanelResult>
+          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+            {!busy && done.length > 0
+              ? t.weight(
+                  done.length,
+                  kind === "video" ? formatBytes(after, locale) : `${formatBytes(before, locale)} → ${formatBytes(after, locale)}`,
+                )
+              : null}
+          </p>
+          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={downloadAll}>
+            <DownloadIcon />
+            {expected > 1 ? t.downloadAll : t.download}
+          </Button>
+          {!busy && done.length > 0 && (
+            <ContinueWith
+              className="w-full justify-center"
+              files={() => done.map((item) => keepMedia(item.result.blob, nameOf(item)))}
+            />
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

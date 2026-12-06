@@ -1,27 +1,35 @@
 import { cn } from "cn";
-import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, RotateCwIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  DownloadIcon,
+  ListRestartIcon,
+  Redo2Icon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  Trash2Icon,
+  Undo2Icon,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
   memo,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
   useCallback,
-  useEffect,
+  useId,
+  useLayoutEffect,
   useReducer,
-  useRef,
   useState,
 } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import {
-  PageButton,
-  PageCell,
-  PageGrid,
-  PageThumbnail,
-  PdfHeader,
-  type PdfPages,
-  usePdfPages,
-} from "~/components/pdf-pages";
+import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
+import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
@@ -29,35 +37,63 @@ import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
-import { changePlan, isOriginal, organizePdf, type PageAction, type PagePlan, type PlanNotice, startPlan } from "./logic";
+import { pageList } from "~/lib/page-choice";
+import { type Ghost, useDragPages } from "./drag";
+import { changePlan, isOriginal, organizePdf, type PagePlan, type PlanChange, type PlanNotice, type PlanState, startPlan } from "./logic";
 
 type Texts = Messages["tools"]["pdf-organize"]["ui"];
 type Source = { id: string; file: File };
 type EditorProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
-type Ghost = { page: number; left: number; top: number; width: number };
-type Drag = { touch: boolean; active: boolean; stop: () => void };
-type Result = { plan: PagePlan[]; size?: number; file?: File };
+type Quick = "all" | "none" | "odd" | "even";
+type Result = { plan: PagePlan[]; file?: File };
+type Outcome = { text: string; wrong: boolean };
+
+const quicks: Quick[] = ["all", "none", "odd", "even"];
+const shortcuts = "Alt+ArrowLeft Alt+ArrowRight Delete";
+const turning = "[&>div]:transition-transform [&>div]:duration-300 [&>div]:ease-out motion-reduce:[&>div]:transition-none";
 
 function describe(t: Texts, notice: PlanNotice | null) {
   if (!notice) return "";
-  if (notice.kind === "moved") return t.moved(notice.page + 1, notice.position + 1, notice.total);
-  if (notice.kind === "removed") return t.removed(notice.page + 1);
-  if (notice.kind === "turned") return t.turned(notice.page + 1, notice.rotation);
-  return t.restored;
+  if (notice.kind === "moved") {
+    const [first] = notice.pages;
+    return notice.pages.length === 1
+      ? t.moved(first + 1, notice.position + 1, notice.total)
+      : t.movedMany(notice.pages.length, notice.position + 1, notice.total);
+  }
+  if (notice.kind === "removed") return notice.pages.length === 1 ? t.removed(notice.pages[0] + 1) : t.removedMany(notice.pages.length);
+  if (notice.kind === "turned") return notice.pages.length === 1 ? t.turned(notice.pages[0] + 1, notice.rotation) : t.turnedMany(notice.pages.length);
+  return t[notice.kind];
 }
 
-function bindDragListeners(
-  onMove: (event: PointerEvent) => void,
-  onUp: (event: PointerEvent) => void,
-  onKey: (event: KeyboardEvent) => void,
-) {
-  const controller = new AbortController();
-  const { signal } = controller;
-  window.addEventListener("pointermove", onMove, { signal });
-  window.addEventListener("pointerup", onUp, { signal });
-  window.addEventListener("pointercancel", onUp, { signal });
-  window.addEventListener("keydown", onKey, { signal });
-  return () => controller.abort();
+function outcome(t: Texts, locale: string, shown: Result | null, changed: boolean, kept: number): Outcome | null {
+  if (shown?.file) return { text: t.done(t.pages(shown.plan.length), formatBytes(shown.file.size, locale)), wrong: false };
+  if (shown) return { text: t.failed, wrong: true };
+  if (changed) return { text: t.will(t.pages(kept)), wrong: false };
+  return null;
+}
+
+function pick(quick: Quick, plan: readonly PagePlan[]) {
+  if (quick === "none") return [];
+  const pages = plan.map((item) => item.index);
+  if (quick === "all") return pages;
+  const remainder = quick === "odd" ? 0 : 1;
+  return pages.filter((page) => page % 2 === remainder);
+}
+
+function commandChange(key: string, shift: boolean, count: number): PlanChange | null {
+  if (key === "z") return { type: shift ? "redo" : "undo" };
+  if (key === "y") return { type: "redo" };
+  if (key === "a") return { type: "choose", pages: pageList(count) };
+  return null;
+}
+
+function keyChange(event: KeyboardEvent, page: number, count: number): PlanChange | null {
+  const key = event.key.toLowerCase();
+  if (event.ctrlKey || event.metaKey) return commandChange(key, event.shiftKey, count);
+  if (event.altKey && key === "arrowleft") return { type: "shift", by: -1, page };
+  if (event.altKey && key === "arrowright") return { type: "shift", by: 1, page };
+  if (key === "delete" || key === "backspace") return { type: "remove", page };
+  return null;
 }
 
 export default function PdfOrganize({ lang }: { lang: Lang }) {
@@ -68,313 +104,292 @@ export default function PdfOrganize({ lang }: { lang: Lang }) {
     if (file) setSource({ id: crypto.randomUUID(), file });
   }
 
-  if (!source) return <FileDrop lang={lang} kind="pdf" onFiles={open} />;
-  return <Editor key={source.id} lang={lang} file={source.file} onFiles={open} />;
+  if (!source) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="pdf" onFiles={open} />
+      </WorkspaceEmpty>
+    );
+  }
+  return <Loader key={source.id} lang={lang} file={source.file} onFiles={open} />;
 }
 
-function Editor({ lang, file, onFiles }: EditorProps) {
-  const messages = useMessages();
-  const t = messages.tools["pdf-organize"].ui;
+function Loader({ lang, file, onFiles }: EditorProps) {
   const state = usePdfPages(file, editProblem);
-
-  if (state.status === "ready") {
-    return <Organizer lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
-  }
-  return (
-    <PdfHeader
-      lang={lang}
-      file={file}
-      onFiles={onFiles}
-      meta={
-        state.status === "loading" ? t.reading : <span className="text-destructive">{messages.pdfProblems[state.problem]}</span>
-      }
-    />
-  );
+  if (state.status === "ready") return <Organizer lang={lang} file={file} onFiles={onFiles} data={state.data} pages={state.pages} />;
+  return <PdfLoading lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
 }
 
 function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint8Array; pages: PdfPages }) {
-  const t = useMessages().tools["pdf-organize"].ui;
+  const texts = useMessages().tools["pdf-organize"];
+  const t = texts.ui;
   const locale = useNumberLocale(lang);
   const count = pages.sizes.length;
   const [state, dispatch] = useReducer(changePlan, count, startPlan);
   const [result, setResult] = useState<Result | null>(null);
-  const [ghost, setGhost] = useState<Ghost | null>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const ghostElement = useRef<HTMLDivElement>(null);
-  const drag = useRef<Drag | null>(null);
+  const { grid, gridRef, ghost, ghostElement, grab, preventMenu, consumeDrop } = useDragPages(dispatch);
   const { plan, focus } = state;
   const changed = !isOriginal(plan, count);
   const shown = result?.plan === plan ? result : null;
-  const finished = shown?.file;
+  const output = shown?.file;
+  const note = outcome(t, locale, shown, changed, plan.length);
+  const lifted = new Set(state.lifted?.pages);
+  const settled = state.lifted !== null || state.past.length > 0 || state.future.length > 0;
+  const meta = [t.pages(count), formatBytes(file.size, locale), plan.length < count && t.deleted(count - plan.length)].filter(Boolean).join(" · ");
 
-  useEffect(() => {
-    const cell = focus ? list.current?.children[focus.position] : undefined;
-    if (!focus || !cell) return;
-    const buttons = [...cell.querySelectorAll<HTMLButtonElement>("button[data-action]")].filter((button) => !button.disabled);
-    (buttons.find((button) => button.dataset.action === focus.action) ?? buttons[0])?.focus();
-  }, [focus]);
+  useLayoutEffect(() => {
+    if (focus) grid.current?.querySelector<HTMLElement>(`[data-page="${focus.page}"]`)?.focus();
+  }, [focus, grid]);
 
-  useEffect(() => {
-    const element = list.current;
-    const block = (event: TouchEvent) => {
-      if (drag.current?.active) event.preventDefault();
-    };
-    element?.addEventListener("touchmove", block, { passive: false });
-    return () => {
-      element?.removeEventListener("touchmove", block);
-      drag.current?.stop();
-    };
-  }, []);
+  const select = useCallback(
+    (page: number, range: boolean) => {
+      if (!consumeDrop()) dispatch({ type: "select", page, range });
+    },
+    [consumeDrop],
+  );
 
-  const act = useCallback((page: number, action: PageAction) => dispatch({ type: "act", page, action }), []);
-
-  const preventMenu = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    if (drag.current?.touch) event.preventDefault();
-  }, []);
-
-  const grab = useCallback((event: ReactPointerEvent<HTMLDivElement>, page: number) => {
-    if (drag.current || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
-    const touch = event.pointerType === "touch";
-    const box = event.currentTarget.getBoundingClientRect();
-    const pointerId = event.pointerId;
-    const start = { x: event.clientX, y: event.clientY };
-    const pointer = { ...start };
-    const offset = { x: start.x - box.left, y: start.y - box.top };
-    const current: Drag = { touch, active: false, stop };
-    let frame = 0;
-    const timer = touch ? window.setTimeout(activate, 350) : 0;
-    let unbind = () => {};
-
-    if (!touch) {
+  const press = useCallback(
+    (event: KeyboardEvent<HTMLElement>, page: number) => {
+      const change = keyChange(event, page, count);
+      if (!change) return;
       event.preventDefault();
-      event.currentTarget.setPointerCapture(pointerId);
-    }
-
-    function activate() {
-      current.active = true;
-      dispatch({ type: "lift", page });
-      setGhost({ page, left: pointer.x - offset.x, top: pointer.y - offset.y, width: box.width });
-      frame = requestAnimationFrame(scroll);
-    }
-
-    function hover() {
-      const cell = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>("[data-page]");
-      if (!cell || !list.current?.contains(cell)) return;
-      const over = Number(cell.dataset.page);
-      if (over !== page) dispatch({ type: "hover", page, over });
-    }
-
-    function scroll() {
-      const edge = 64;
-      const y = Math.min(Math.max(pointer.y, 0), window.innerHeight);
-      const speed = y < edge ? y - edge : y > window.innerHeight - edge ? y - window.innerHeight + edge : 0;
-      if (speed !== 0) {
-        window.scrollBy(0, speed / 4);
-        hover();
-      }
-      frame = requestAnimationFrame(scroll);
-    }
-
-    function onMove(moveEvent: PointerEvent) {
-      if (moveEvent.pointerId !== pointerId) return;
-      if (!touch && moveEvent.buttons === 0) {
-        finish(true);
-        return;
-      }
-      pointer.x = moveEvent.clientX;
-      pointer.y = moveEvent.clientY;
-      if (!current.active) {
-        const distance = Math.hypot(pointer.x - start.x, pointer.y - start.y);
-        if (touch) {
-          if (distance > 8) stop();
-          return;
-        }
-        if (distance < 4) return;
-        activate();
-      }
-      ghostElement.current?.style.setProperty("translate", `${pointer.x - offset.x}px ${pointer.y - offset.y}px`);
-      hover();
-    }
-
-    function onUp(upEvent: PointerEvent) {
-      if (upEvent.pointerId === pointerId) finish(true);
-    }
-
-    function onKey(keyEvent: KeyboardEvent) {
-      if (keyEvent.key !== "Escape") return;
-      keyEvent.preventDefault();
-      finish(false);
-    }
-
-    function finish(keep: boolean) {
-      const { active } = current;
-      stop();
-      setGhost(null);
-      if (active) dispatch({ type: keep ? "drop" : "cancel" });
-    }
-
-    function stop() {
-      window.clearTimeout(timer);
-      cancelAnimationFrame(frame);
-      unbind();
-      if (drag.current === current) drag.current = null;
-    }
-
-    drag.current = current;
-    unbind = bindDragListeners(onMove, onUp, onKey);
-  }, []);
+      dispatch(change);
+    },
+    [count],
+  );
 
   async function download() {
     try {
       const bytes = await organizePdf(data, plan);
       const organized = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
       saveBlob(organized, organized.name);
-      setResult({ plan, size: bytes.length, file: organized });
+      setResult({ plan, file: organized });
     } catch {
       setResult({ plan });
     }
   }
 
   return (
-    <div className="grid gap-6">
-      <PdfHeader
-        lang={lang}
-        file={file}
-        onFiles={onFiles}
-        meta={`${t.pages(count)} · ${formatBytes(file.size, locale)}${plan.length < count ? ` · ${t.deleted(count - plan.length)}` : ""}`}
-      />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button size="lg" disabled={!changed} onClick={download}>
-          <DownloadIcon />
-          {t.download}
-        </Button>
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar title={file.name} meta={meta}>
+          <HistoryButtons t={t} state={state} onChange={dispatch} />
+          <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
+        </CanvasBar>
+        <p aria-live="polite" className="sr-only">
+          {describe(t, state.notice)}
+        </p>
+        <CanvasPageGrid ref={gridRef} aria-label={t.list} className={cn(settled && "[&>li]:animate-none")}>
+          {plan.map((item) => (
+            <PageCell
+              key={item.index}
+              pages={pages}
+              item={item}
+              selected={state.selected.has(item.index)}
+              lifted={lifted.has(item.index)}
+              label={t.page(item.index + 1)}
+              onSelect={select}
+              onKey={press}
+              onGrab={grab}
+              onMenu={preventMenu}
+            />
+          ))}
+        </CanvasPageGrid>
+        {ghost && (
+          <DragGhost
+            ref={ghostElement}
+            pages={pages}
+            ghost={ghost}
+            rotation={plan.find((item) => item.index === ghost.page)?.rotation ?? 0}
+            count={lifted.size}
+          />
+        )}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <SelectionGroup state={state} onChange={dispatch} />
         {changed && (
-          <Button variant="ghost" size="lg" onClick={() => dispatch({ type: "reset" })}>
-            <Undo2Icon />
+          <Button variant="ghost" className="-ml-3.5 w-fit text-muted-foreground" onClick={() => dispatch({ type: "reset" })}>
+            <ListRestartIcon />
             {t.reset}
           </Button>
         )}
-        <p aria-live="polite" className="text-sm text-muted-foreground">
-          {shown ? (
-            shown.size === undefined ? (
-              <span className="text-destructive">{t.failed}</span>
-            ) : (
-              t.done(t.pages(shown.plan.length), formatBytes(shown.size, locale))
-            )
-          ) : changed ? null : (
-            <>
-              <span className="pointer-coarse:hidden">{t.dragHint}</span>
-              <span className="hidden pointer-coarse:inline">{t.holdHint}</span>
-            </>
-          )}
-        </p>
-      </div>
-      {finished && <ContinueWith files={() => [finished]} />}
-      <p aria-live="polite" className="sr-only">
-        {describe(t, state.notice)}
-      </p>
-      <PageGrid ref={list} aria-label={t.list}>
-        {plan.map((item, position) => (
-          <OrganizeCell
-            key={item.index}
-            t={t}
-            pages={pages}
-            item={item}
-            first={position === 0}
-            last={position === plan.length - 1}
-            single={plan.length === 1}
-            dragged={ghost?.page === item.index}
-            onAction={act}
-            onGrab={grab}
-            onMenu={preventMenu}
-          />
+        <PanelResult>
+          <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", note?.wrong ? "text-destructive" : "text-muted-foreground")}>
+            {note ? note.text : <Hint t={t} />}
+          </p>
+          <Button size="lg" className="w-full" disabled={!changed} onClick={download}>
+            <DownloadIcon />
+            {t.download}
+          </Button>
+          {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
+        </PanelResult>
+      </Panel>
+    </Workspace>
+  );
+}
+
+function Hint({ t }: { t: Texts }) {
+  return (
+    <>
+      <span className="pointer-coarse:hidden">{t.dragHint}</span>
+      <span className="hidden pointer-coarse:inline">{t.holdHint}</span>
+    </>
+  );
+}
+
+function HistoryButtons({ t, state, onChange }: { t: Texts; state: PlanState; onChange: (change: PlanChange) => void }) {
+  const moving = state.lifted !== null;
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t.undo}
+        title={t.undo}
+        disabled={moving || state.past.length === 0}
+        onClick={() => onChange({ type: "undo" })}
+      >
+        <Undo2Icon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t.redo}
+        title={t.redo}
+        disabled={moving || state.future.length === 0}
+        onClick={() => onChange({ type: "redo" })}
+      >
+        <Redo2Icon />
+      </Button>
+    </>
+  );
+}
+
+function SelectionGroup({ state, onChange }: { state: PlanState; onChange: (change: PlanChange) => void }) {
+  const t = useMessages().tools["pdf-organize"].ui;
+  const id = useId();
+  const count = state.selected.size;
+  const none = count === 0;
+  return (
+    <PanelGroup label={t.selection} labelId={id} value={t.chosen(count, state.plan.length)}>
+      <div className="-mx-2 flex flex-wrap">
+        {quicks.map((quick) => (
+          <Button
+            key={quick}
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() => onChange({ type: "choose", pages: pick(quick, state.plan) })}
+          >
+            {t.quick[quick]}
+          </Button>
         ))}
-      </PageGrid>
-      {ghost && (
-        <div
-          ref={ghostElement}
-          aria-hidden
-          className="pointer-events-none fixed top-0 left-0 z-50"
-          style={{ width: ghost.width, translate: `${ghost.left}px ${ghost.top}px` }}
-        >
-          <PageThumbnail pages={pages} index={ghost.page} rotation={plan.find((item) => item.index === ghost.page)?.rotation} />
-        </div>
+      </div>
+      <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
+        <IconAction label={t.rotateLeft} disabled={none} onClick={() => onChange({ type: "turn", by: -90 })}>
+          <RotateCcwIcon />
+        </IconAction>
+        <IconAction label={t.rotateRight} disabled={none} onClick={() => onChange({ type: "turn", by: 90 })}>
+          <RotateCwIcon />
+        </IconAction>
+        <IconAction label={t.left} disabled={none} onClick={() => onChange({ type: "shift", by: -1 })}>
+          <ArrowLeftIcon />
+        </IconAction>
+        <IconAction label={t.right} disabled={none} onClick={() => onChange({ type: "shift", by: 1 })}>
+          <ArrowRightIcon />
+        </IconAction>
+        <Button variant="outline" className="ml-auto" disabled={none || count === state.plan.length} onClick={() => onChange({ type: "remove" })}>
+          <Trash2Icon />
+          {t.remove}
+        </Button>
+      </div>
+    </PanelGroup>
+  );
+}
+
+function IconAction({ label, disabled, onClick, children }: { label: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Button variant="outline" size="icon" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
+
+function DragGhost({ ref, pages, ghost, rotation, count }: { ref: Ref<HTMLDivElement>; pages: PdfPages; ghost: Ghost; rotation: number; count: number }) {
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      className="pointer-events-none fixed top-0 left-0 z-50"
+      style={{ width: ghost.width, translate: `${ghost.left}px ${ghost.top}px` }}
+    >
+      <PageThumbnail pages={pages} index={ghost.page} rotation={rotation} className="drop-shadow-lg" />
+      {count > 1 && (
+        <span className="absolute -top-2 -right-2 grid h-6 min-w-6 place-items-center rounded-full bg-foreground px-1.5 text-xs font-semibold text-background tabular-nums">
+          {count}
+        </span>
       )}
     </div>
   );
 }
 
-const OrganizeCell = memo(function OrganizeCell({
-  t,
+const PageCell = memo(function PageCell({
   pages,
   item,
-  first,
-  last,
-  single,
-  dragged,
-  onAction,
+  selected,
+  lifted,
+  label,
+  onSelect,
+  onKey,
   onGrab,
   onMenu,
 }: {
-  t: Texts;
   pages: PdfPages;
   item: PagePlan;
-  first: boolean;
-  last: boolean;
-  single: boolean;
-  dragged: boolean;
-  onAction: (page: number, action: PageAction) => void;
-  onGrab: (event: ReactPointerEvent<HTMLDivElement>, page: number) => void;
-  onMenu: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  selected: boolean;
+  lifted: boolean;
+  label: string;
+  onSelect: (page: number, range: boolean) => void;
+  onKey: (event: KeyboardEvent<HTMLElement>, page: number) => void;
+  onGrab: (event: PointerEvent<HTMLElement>, page: number) => void;
+  onMenu: (event: MouseEvent) => void;
 }) {
-  const label = t.page(item.index + 1);
   return (
-    <PageCell
-      data-page={item.index}
-      label={item.index + 1}
-      actions={
-        <>
-          <PageButton
-            data-action="left"
-            aria-label={`${t.left}: ${label}`}
-            disabled={first}
-            onClick={() => onAction(item.index, "left")}
-          >
-            <ArrowLeftIcon />
-          </PageButton>
-          <PageButton
-            data-action="right"
-            aria-label={`${t.right}: ${label}`}
-            disabled={last}
-            onClick={() => onAction(item.index, "right")}
-          >
-            <ArrowRightIcon />
-          </PageButton>
-          <PageButton data-action="rotate" aria-label={`${t.rotate}: ${label}`} onClick={() => onAction(item.index, "rotate")}>
-            <RotateCwIcon />
-          </PageButton>
-          <PageButton
-            data-action="delete"
-            aria-label={`${t.remove}: ${label}`}
-            disabled={single}
-            onClick={() => onAction(item.index, "delete")}
-          >
-            <Trash2Icon />
-          </PageButton>
-        </>
-      }
-    >
-      <PageThumbnail
-        pages={pages}
-        index={item.index}
-        rotation={item.rotation}
-        className={cn(
-          "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none]",
-          dragged && "cursor-grabbing opacity-40",
-        )}
+    <li>
+      <button
+        type="button"
+        data-page={item.index}
+        aria-pressed={selected}
+        aria-label={label}
+        aria-keyshortcuts={shortcuts}
+        onClick={(event) => onSelect(item.index, event.shiftKey)}
+        onKeyDown={(event) => onKey(event, item.index)}
         onPointerDown={(event) => onGrab(event, item.index)}
         onContextMenu={onMenu}
-      />
-    </PageCell>
+        className={cn(
+          "group grid w-full cursor-grab touch-manipulation gap-1.5 rounded-md outline-offset-4 [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-ring",
+          lifted && "opacity-40",
+        )}
+      >
+        <span className="relative block transition-transform duration-200 group-hover:-translate-y-0.5">
+          <PageThumbnail pages={pages} index={item.index} rotation={item.rotation} className={turning} />
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute inset-0 rounded-sm ring-foreground transition-shadow duration-200",
+              selected ? "ring-2" : "ring-0 group-hover:ring-1 group-hover:ring-foreground/25",
+            )}
+          />
+          {selected && (
+            <span className="absolute top-1.5 right-1.5 grid size-5.5 place-items-center rounded-full bg-foreground text-background">
+              <CheckIcon className="size-3.5" strokeWidth={3} />
+            </span>
+          )}
+        </span>
+        <span className="text-center text-[13px] text-muted-foreground tabular-nums group-aria-pressed:font-medium group-aria-pressed:text-foreground">
+          {item.index + 1}
+        </span>
+      </button>
+    </li>
   );
 });

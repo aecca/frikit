@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "heic-a-jpg", pt: "heic-para-jpg", en: "heic-to-jpg" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

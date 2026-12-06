@@ -7,6 +7,7 @@ export type IntentTool = Pick<ToolInfo, "id" | "input" | "output">;
 export type IntentEntry = { tool: IntentTool; name: string; description: string; keywords: string[] };
 
 export type SizeLimit = { value: number; unit: "KB" | "MB"; bytes: number };
+export type ImageFormat = "jpeg" | "png" | "webp" | "avif";
 
 export type Intent = {
   steps: ToolId[];
@@ -14,6 +15,8 @@ export type Intent = {
   kindOnly: boolean;
   size?: SizeLimit;
   pages?: string;
+  width?: number;
+  format?: ImageFormat;
 };
 
 type Doc = { tool: IntentTool; name: Set<string>; keywords: Set<string>; description: Set<string> };
@@ -92,6 +95,8 @@ const sizePattern =
   /(?:\b(?:que\s+)?(?:pese|pesen|pesar|peso|tamano|size)\s+)?(?:\b(?:menos\s+(?:de|que)|maximo(?:\s+de)?|max|hasta|no\s+mas\s+de|como\s+maximo|menor\s+(?:a|que|de)|under|below|less\s+than|at\s+most|up\s+to|maximum(?:\s+of)?|no\s+maximo|ate|abaixo\s+de)\s+)?(\d+(?:[.,]\d+)?)\s*(kb|kbs|kilobytes?|mb|mbs|megas?|megabytes?)\b/;
 
 const pagesPattern = /\b(?:paginas?|pags?|pages?|hojas?|folhas?)\s+((?:\d+\s*(?:-|a|al|hasta|to|ate|y|e|and|,)\s*)*\d+)/;
+const widthPattern = /(?:\b(?:ancho|width|largura)\s+)?(\d{2,5})\s*(?:px|pixeles?|pixels?)\b/;
+const formatPattern = /\b(?:a|en|to|into|para|pra|em|como)\s+(jpe?g|png|webp|avif)\b/;
 
 const joiners =
   /\s*(?:[,;.]|\by luego\b|\by despues\b|\by tambien\b|\bluego\b|\bdespues\b|\bentonces\b|\band then\b|\bthen\b|\band\b|\be depois\b|\bdepois\b|\by\b|\be\b)\s*/;
@@ -142,6 +147,21 @@ function readPages(text: string) {
     .replace(/\s*(?:-|\bal\b|\ba\b|\bhasta\b|\bto\b|\bate\b)\s*/g, "-")
     .replace(/\s*(?:,|\by\b|\be\b|\band\b)\s*/g, ", ");
   return { text: text.replace(match[0], ` ${match[0].split(/\s+/)[0]} `), pages };
+}
+
+function readWidth(text: string) {
+  const match = widthPattern.exec(text);
+  if (!match) return { text };
+  const value = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(value) || value < 16 || value > 16000) return { text };
+  return { text: text.replace(match[0], " redimensionar "), width: value };
+}
+
+function readFormat(text: string): ImageFormat | undefined {
+  const match = formatPattern.exec(text);
+  if (!match) return undefined;
+  const raw = match[1];
+  return raw === "jpg" || raw === "jpeg" ? "jpeg" : (raw as ImageFormat);
 }
 
 function clauseOf(text: string): Clause {
@@ -205,8 +225,11 @@ function confident(ranked: Scored[]) {
 }
 
 export function understand(index: IntentIndex, request: string, kinds: FileKind[] = []): Intent {
-  const sized = readSize(normalize(request));
-  const paged = readPages(sized.text);
+  const normalized = normalize(request);
+  const format = readFormat(normalized);
+  const sized = readSize(normalized);
+  const widthed = readWidth(sized.text);
+  const paged = readPages(widthed.text);
   const text = paged.text;
   const whole = clauseOf(text);
   const requestKinds = whole.sources.length > 0 ? whole.sources : kinds;
@@ -229,5 +252,5 @@ export function understand(index: IntentIndex, request: string, kinds: FileKind[
     .slice(0, 6)
     .map((scored) => scored.id);
   const kindOnly = steps.length === 0 && ranked.length > 0 && ranked[0].contentHits === 0 && whole.stems.some(isContent);
-  return { steps: steps.slice(0, 4), matches, kindOnly, size: sized.size, pages: paged.pages };
+  return { steps: steps.slice(0, 4), matches, kindOnly, size: sized.size, pages: paged.pages, width: widthed.width, format };
 }

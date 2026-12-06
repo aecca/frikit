@@ -6,6 +6,7 @@ export const tool = {
   category: "media",
   icon: Music,
   slug: { es: "video-a-mp3", pt: "video-para-mp3", en: "video-to-mp3" },
+  layout: "workspace",
   input: "video",
   output: "audio",
 } satisfies ToolInfo;

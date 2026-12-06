@@ -48,6 +48,7 @@ import {
   WEBM,
   WebMOutputFormat,
 } from "mediabunny";
+import { mapLimit } from "~/lib/limit";
 import { clipOffsets, hexOf, joinChannels, joinSampleRate, mixChannels, PacketOrder, Resampler, sameSignature } from "./join";
 import { lockPrefix, type MediaMessage, type MediaRequest, storageFolder } from "./protocol";
 import {
@@ -711,11 +712,11 @@ class AudioWriter {
     this.written += frames;
   }
 
-  async silence(until: number) {
-    while (this.written < until) {
-      const frames = Math.min(until - this.written, this.rate);
-      await this.write(Array.from({ length: this.channels }, () => new Float32Array(frames)), until);
-    }
+  async silence(until: number): Promise<void> {
+    if (this.written >= until) return;
+    const frames = Math.min(until - this.written, this.rate);
+    await this.write(Array.from({ length: this.channels }, () => new Float32Array(frames)), until);
+    return this.silence(until);
   }
 }
 
@@ -794,7 +795,9 @@ async function encodeAudio(
 async function join(files: File[], recipe: JoinRecipe, session: string): Promise<Joined> {
   const clips: Clip[] = [];
   try {
-    for (const file of files) clips.push(await openClip(file));
+    await mapLimit(files, 1, async (file) => {
+      clips.push(await openClip(file));
+    });
     const video = containers[recipe.container].video && recipe.video ? recipe.video : null;
     const audio = recipe.audio && clips.some((clip) => clip.audio) ? recipe.audio : null;
     if (clips.length === 0 || (video && clips.some((clip) => !clip.video))) throw new Problem("no-video");

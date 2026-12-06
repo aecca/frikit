@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "foto-carnet", pt: "foto-3x4", en: "passport-photo" },
   input: "image",
   output: "image",
+  layout: "workspace",
 } satisfies ToolInfo;

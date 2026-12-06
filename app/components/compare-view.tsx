@@ -20,6 +20,7 @@ function Tag({ side, children }: { side: "left" | "right"; children: string }) {
 export function CompareView({
   before,
   after,
+  afterSurface,
   beforeLabel,
   afterLabel,
   label,
@@ -27,6 +28,7 @@ export function CompareView({
 }: {
   before?: string;
   after?: string;
+  afterSurface?: "checkers" | string;
   beforeLabel: string;
   afterLabel: string;
   label: string;
@@ -66,13 +68,19 @@ export function CompareView({
         )}
         {both && (
           <>
-            <img
-              src={after}
-              alt=""
-              draggable={false}
-              className="pointer-events-none absolute inset-0 size-full object-contain"
-              style={{ clipPath: `inset(0 0 0 ${position}%)` }}
-            />
+            <div
+              className={cn(
+                "pointer-events-none absolute inset-0",
+                afterSurface === "checkers" && "bg-card",
+                afterSurface === "checkers" && checkers,
+              )}
+              style={{
+                clipPath: `inset(0 0 0 ${position}%)`,
+                backgroundColor: afterSurface && afterSurface !== "checkers" ? afterSurface : undefined,
+              }}
+            >
+              <img src={after} alt="" draggable={false} className="size-full object-contain" />
+            </div>
             <div aria-hidden className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_0.5px_oklch(0_0_0/25%)]" style={{ left: `${position}%` }}>
               <span className="absolute top-1/2 left-1/2 grid size-8 -translate-1/2 place-items-center rounded-full bg-white text-foreground shadow-md">
                 <ChevronsLeftRightIcon className="size-4" />

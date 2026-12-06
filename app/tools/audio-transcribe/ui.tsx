@@ -1,13 +1,12 @@
-import { DownloadIcon, FileMusicIcon, FileVideoCameraIcon } from "lucide-react";
+import { CaptionsIcon, DownloadIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
-import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { isKind } from "~/lib/file-kinds";
@@ -27,6 +26,15 @@ type Audio = { state: "reading"; progress: number | null } | { state: "ready"; a
 type Run = { state: "waiting" | "running" | "stopped" | "done" | "failed"; segments: Segment[]; reached: number; detected?: string };
 
 const fresh: Run = { state: "waiting", segments: [], reached: 0 };
+
+function withOffsets(texts: string[]) {
+  let offset = 0;
+  return texts.map((text) => {
+    const start = offset;
+    offset += text.length + 2;
+    return { offset: start, text };
+  });
+}
 
 export default function AudioTranscribe({ lang }: { lang: Lang }) {
   const messages = useMessages();
@@ -144,10 +152,10 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
 
   if (!file) {
     return (
-      <div className="grid gap-3">
+      <WorkspaceEmpty className="gap-3">
         <FileDrop lang={lang} kind="media" onFiles={choose} />
         <ModelStatus lang={lang} model={model} size={transcriber.size} onRetry={transcriber.retry} />
-      </div>
+      </WorkspaceEmpty>
     );
   }
 
@@ -206,61 +214,78 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
   }
 
   return (
-    <div className="grid gap-6">
-      <div className="grid justify-items-start gap-2">
-        <Label htmlFor={`${id}-language`}>{t.language}</Label>
-        <Select
-          items={choices.map((value) => ({ value, label: t.choices[value] }))}
-          value={choice}
-          onValueChange={(next) => next && changeLanguage(next)}
-        >
-          <SelectTrigger id={`${id}-language`} className="w-60">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {choices.map((value) => (
-              <SelectItem key={value} value={value}>
-                {t.choices[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <FileList>
-        <FileRow icon={video ? <FileVideoCameraIcon /> : <FileMusicIcon />} name={file.name} meta={meta || null}>
+    <Workspace>
+      <Canvas aria-label={file.name}>
+        <CanvasBar title={file.name} meta={meta || undefined}>
           <FileDrop lang={lang} kind="media" compact onFiles={choose} />
-        </FileRow>
-      </FileList>
-      {status()}
-      {finished && run.segments.length > 0 && (
-        <div className="grid gap-2">
-          <div className="flex flex-wrap gap-2">
-            <CopyButton value={text} />
-            {formats.map((format) => (
-              <Button
-                key={format}
-                variant="outline"
-                aria-label={t.download(format.toUpperCase())}
-                onClick={() => saveBlob(transcriptFile(run.segments, format), withExtension(file.name, format))}
+        </CanvasBar>
+        {audio.state === "problem" ? (
+          <CanvasProblem icon={<CaptionsIcon />}>
+            {mediaProblem(messages.mediaProblems, audio.problem, video ? "video" : "audio")}
+          </CanvasProblem>
+        ) : (
+          <div className="grid flex-1 content-start gap-4">
+            {status()}
+            {run.segments.length > 0 && (
+              <section
+                aria-label={t.transcript}
+                className="grid gap-4 rounded-xl border bg-card p-4 text-[15px] leading-relaxed text-pretty sm:p-6"
               >
-                <DownloadIcon />
-                {format.toUpperCase()}
-              </Button>
-            ))}
+                {withOffsets(paragraphs(run.segments)).map((paragraph) => (
+                  <p key={paragraph.offset}>{paragraph.text}</p>
+                ))}
+              </section>
+            )}
           </div>
-          <p className="text-sm text-muted-foreground">{t.subtitles}</p>
-        </div>
-      )}
-      {run.segments.length > 0 && (
-        <section aria-label={t.transcript} className="grid gap-4 rounded-xl border p-4 text-[15px] leading-relaxed text-pretty sm:p-6">
-          {paragraphs(run.segments).map((paragraph, index) => (
-            <p key={index}>{paragraph}</p>
-          ))}
-        </section>
-      )}
+        )}
+      </Canvas>
+      <Panel aria-label={messages.tools["audio-transcribe"].name}>
+        <PanelGroup label={t.language} labelId={`${id}-language`}>
+          <Select
+            items={choices.map((value) => ({ value, label: t.choices[value] }))}
+            value={choice}
+            onValueChange={(next) => next && changeLanguage(next)}
+          >
+            <SelectTrigger id={`${id}-language`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {choices.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t.choices[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </PanelGroup>
+        <PanelResult>
+          {finished && run.segments.length > 0 ? (
+            <>
+              <CopyButton value={text} />
+              <div className="grid grid-cols-3 gap-2">
+                {formats.map((format) => (
+                  <Button
+                    key={format}
+                    variant="outline"
+                    size="sm"
+                    aria-label={t.download(format.toUpperCase())}
+                    onClick={() => saveBlob(transcriptFile(run.segments, format), withExtension(file.name, format))}
+                  >
+                    <DownloadIcon />
+                    {format.toUpperCase()}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t.subtitles}</p>
+            </>
+          ) : (
+            <p className="text-xs text-muted-foreground">{t.subtitles}</p>
+          )}
+        </PanelResult>
+      </Panel>
       <p aria-live="polite" className="sr-only">
         {run.state === "done" ? (run.segments.length > 0 ? t.finished : t.silent) : ""}
       </p>
-    </div>
+    </Workspace>
   );
 }

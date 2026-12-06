@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "comprimir-pdf", pt: "comprimir-pdf", en: "compress-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

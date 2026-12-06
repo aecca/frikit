@@ -47,7 +47,7 @@ export type Texts = {
 const displayLimit = 200;
 const csvAccept = ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain";
 
-type CheckedRow = { input: string; result: CheckedDocument | null };
+type CheckedRow = { line: number; input: string; result: CheckedDocument | null };
 
 export function DocumentChecker({
   lang,
@@ -99,17 +99,17 @@ export function DocumentChecker({
 
   const rows = useMemo<CheckedRow[]>(() => {
     if (table) {
-      return table.rows.map((record) => {
+      return table.rows.map((record, line) => {
         const input = (record[column] ?? "").trim();
-        return { input, result: input ? check(input) : null };
+        return { line, input, result: input ? check(input) : null };
       });
     }
     return text
       .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
+      .map((value, line) => ({ line, input: value.trim() }))
+      .filter((row) => row.input)
       .slice(0, batchLimit)
-      .map((input) => ({ input, result: check(input) }));
+      .map(({ line, input }) => ({ line, input, result: check(input) }));
   }, [table, column, text, check]);
 
   const validValues = useMemo(
@@ -142,6 +142,7 @@ export function DocumentChecker({
   }
 
   const visible = rows.slice(0, displayLimit);
+  const columns = table?.headers.map((header, index) => ({ value: String(index), label: header })) ?? [];
 
   return (
     <div className="grid gap-8">
@@ -160,7 +161,7 @@ export function DocumentChecker({
               <div className="flex flex-wrap items-center gap-3">
                 <Label htmlFor={`${id}-column`}>{t.column}</Label>
                 <Select
-                  items={table.headers.map((header, index) => ({ value: String(index), label: header }))}
+                  items={columns}
                   value={String(column)}
                   onValueChange={(value: string | null) => {
                     if (value !== null) setColumn(Number(value));
@@ -170,9 +171,9 @@ export function DocumentChecker({
                     <SelectValue className="min-w-0 truncate" />
                   </SelectTrigger>
                   <SelectContent>
-                    {table.headers.map((header, index) => (
-                      <SelectItem key={`${header}-${index}`} value={String(index)} label={header}>
-                        {header}
+                    {columns.map((item) => (
+                      <SelectItem key={item.value} value={item.value} label={item.label}>
+                        {item.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -226,10 +227,10 @@ export function DocumentChecker({
             </div>
           </div>
           <ul className="mt-3 grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[1.25rem_minmax(11rem,max-content)_minmax(0,1fr)] sm:gap-x-8">
-            {visible.map((row, index) => {
+            {visible.map((row) => {
               const ok = row.result?.valid === true;
               return (
-                <li key={index} className="col-span-full grid grid-cols-subgrid py-2">
+                <li key={row.line} className="col-span-full grid grid-cols-subgrid py-2">
                   <span className="pt-0.5">
                     <StatusMark ok={ok} label={ok ? t.valid : t.invalid} />
                   </span>

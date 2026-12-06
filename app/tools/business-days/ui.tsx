@@ -168,6 +168,36 @@ function describeTally(t: Texts, tally: Tally, saturdays: boolean, show: (value:
   return t.tally.total(show(tally.total), list.format(parts));
 }
 
+function tallyText(t: Texts, outcome: Outcome, saturdays: boolean, show: (value: number) => string, list: Intl.ListFormat) {
+  if (outcome.kind !== "between" && outcome.kind !== "add") return null;
+  return describeTally(t, tallyOf(outcome), saturdays, show, list);
+}
+
+function spanOf(outcome: Outcome): [number, number] | null {
+  if (outcome.kind === "between") return [outcome.from, outcome.to];
+  if (outcome.kind === "add") return [Math.min(outcome.start, outcome.day), Math.max(outcome.start, outcome.day)];
+  return null;
+}
+
+function defaultDates(today: string | null) {
+  const day = today === null ? null : parseIsoDate(today);
+  return { from: today ?? "", to: day === null ? "" : isoDate(addMonths(day, 1)), start: today ?? "" };
+}
+
+function formatsFor(locale: string) {
+  const dates = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
+  return {
+    full: dates({ weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    date: dates({ day: "numeric", month: "long", year: "numeric" }),
+    dayMonth: dates({ day: "numeric", month: "long" }),
+    short: dates({ weekday: "short", day: "numeric", month: "short" }),
+    shortWithYear: dates({ weekday: "short", day: "numeric", month: "short", year: "numeric" }),
+    list: new Intl.ListFormat(locale, { type: "conjunction" }),
+  };
+}
+
+type Formats = ReturnType<typeof formatsFor>;
+
 function DateField({
   id,
   label,
@@ -201,6 +231,153 @@ function DateField({
   );
 }
 
+function Summary({
+  id,
+  mode,
+  outcome,
+  direction,
+  saturdays,
+  locale,
+  format,
+}: {
+  id: string;
+  mode: Mode;
+  outcome: Outcome;
+  direction: Direction;
+  saturdays: boolean;
+  locale: string;
+  format: Formats;
+}) {
+  const t = useMessages().tools["business-days"].ui;
+  const show = (value: number) => formatNumber(value, locale);
+  const dateText = (day: number) => format.date.format(utcDate(day));
+  const problemId = `${id}-problem`;
+  const tally = tallyText(t, outcome, saturdays, show, format.list);
+
+  function problemText(problem: Problem) {
+    if (problem === "years") return t.problems.years(yearRange.min, yearRange.max);
+    if (problem === "wholeCount") return t.problems.wholeCount(show(maxCount));
+    return t.problems[problem];
+  }
+
+  function capitalized(text: string) {
+    return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+  }
+
+  return (
+    <output
+      htmlFor={mode === "between" ? `${id}-from ${id}-to` : `${id}-start ${id}-count`}
+      aria-live="polite"
+      className="grid gap-2"
+    >
+      {outcome.kind === "between" ? (
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-4xl font-semibold tracking-tight tabular-nums">{show(outcome.businessDays)}</span>
+          <span className="text-lg font-medium">{t.unit(outcome.businessDays)}</span>
+        </span>
+      ) : outcome.kind === "add" ? (
+        <span className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+          {capitalized(format.full.format(utcDate(outcome.day)))}
+        </span>
+      ) : (
+        <span className="text-4xl font-semibold tracking-tight text-muted-foreground/60">—</span>
+      )}
+      {outcome.kind === "between" && (
+        <span className="text-pretty">
+          {outcome.from === outcome.to
+            ? t.sameDay(dateText(outcome.from))
+            : t.range(dateText(outcome.from), dateText(outcome.to))}
+        </span>
+      )}
+      {outcome.kind === "add" && (
+        <span className="text-pretty">
+          {t.added(show(outcome.count), outcome.count, direction, dateText(outcome.start))}
+        </span>
+      )}
+      {tally && <span className="text-pretty text-muted-foreground">{tally}</span>}
+      {outcome.kind === "problem" && (
+        <span
+          id={problemId}
+          className={errors.has(outcome.problem) ? "text-pretty text-destructive" : "text-pretty text-muted-foreground"}
+        >
+          {problemText(outcome.problem)}
+        </span>
+      )}
+    </output>
+  );
+}
+
+function SkippedDays({
+  id,
+  outcome,
+  lang,
+  locale,
+  format,
+}: {
+  id: string;
+  outcome: Outcome;
+  lang: Lang;
+  locale: string;
+  format: Formats;
+}) {
+  const t = useMessages().tools["business-days"].ui;
+  const skipped = outcome.kind === "between" || outcome.kind === "add" ? outcome.skipped : [];
+  const listed = skipped.slice(0, listLimit);
+  if (listed.length === 0) return null;
+  const hidden = skipped.length - listed.length;
+  const span = spanOf(outcome);
+  const spansYears = span !== null && yearOf(span[0]) !== yearOf(span[1]);
+  const listedDate = (day: number) => (spansYears ? format.shortWithYear : format.short).format(utcDate(day));
+
+  return (
+    <div className="mt-6 border-t pt-5">
+      <h2 id={`${id}-skipped`} className="text-sm font-medium">
+        {t.skipped(listed.some((entry) => entry.kind === "optional"))}
+      </h2>
+      <ul aria-labelledby={`${id}-skipped`} className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+        {listed.map((entry) => (
+          <li key={entry.day} className="col-span-full grid grid-cols-subgrid">
+            <span className="text-muted-foreground tabular-nums">{listedDate(entry.day)}</span>
+            <span className="grid gap-1">
+              {entry.holidays.map((holiday) => (
+                <span key={holiday.name[lang]}>
+                  {holiday.name[lang]}
+                  {holiday.movedFrom !== undefined && (
+                    <span className="block text-muted-foreground">
+                      {t.moved(format.dayMonth.format(utcDate(holiday.movedFrom)))}
+                    </span>
+                  )}
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 && <p className="mt-3 text-sm text-muted-foreground">{t.more(formatNumber(hidden, locale))}</p>}
+    </div>
+  );
+}
+
+function Notes({ country, outcome, format }: { country: Country; outcome: Outcome; format: Formats }) {
+  const { ui: t, countries: names } = useMessages().tools["business-days"];
+  const span = spanOf(outcome);
+  const verified = span === null || isVerified(country, span[0], span[1]);
+  const years = format.list.format(verifiedYears(country).map(String));
+  return (
+    <div className="grid gap-1.5 text-sm text-pretty text-muted-foreground">
+      <p>{t.nationalOnly(country, names[country])}</p>
+      <p aria-live="polite" className={verified ? undefined : "text-foreground"}>
+        {verified ? t.verified(years) : t.unverified(years)}
+      </p>
+      <p>
+        <ExternalLink href={calendars[country].source}>
+          {t.source}
+        </ExternalLink>
+      </p>
+    </div>
+  );
+}
+
 export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
   const { ui: t, countries: names } = useMessages().tools["business-days"];
   const id = useId();
@@ -220,10 +397,10 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
   const country = chosen ?? detected;
   const optionalCopy = hasOptionalDays(country) ? t.optional[country] : undefined;
   const skipOptional = optional && optionalCopy !== undefined;
-  const todayDay = today === null ? null : parseIsoDate(today);
-  const from = fromText ?? today ?? "";
-  const to = toText ?? (todayDay === null ? "" : isoDate(addMonths(todayDay, 1)));
-  const start = startText ?? today ?? "";
+  const initial = defaultDates(today);
+  const from = fromText ?? initial.from;
+  const to = toText ?? initial.to;
+  const start = startText ?? initial.start;
 
   const outcome = useMemo(
     () =>
@@ -242,17 +419,7 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
     [today, mode, country, from, to, start, countText, direction, saturdays, skipOptional, locale],
   );
 
-  const format = useMemo(() => {
-    const dates = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
-    return {
-      full: dates({ weekday: "long", day: "numeric", month: "long", year: "numeric" }),
-      date: dates({ day: "numeric", month: "long", year: "numeric" }),
-      dayMonth: dates({ day: "numeric", month: "long" }),
-      short: dates({ weekday: "short", day: "numeric", month: "short" }),
-      shortWithYear: dates({ weekday: "short", day: "numeric", month: "short", year: "numeric" }),
-      list: new Intl.ListFormat(locale, { type: "conjunction" }),
-    };
-  }, [locale]);
+  const format = useMemo(() => formatsFor(locale), [locale]);
 
   const countryItems = useMemo(
     () =>
@@ -262,36 +429,13 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
     [lang, names],
   );
 
-  const show = (value: number) => formatNumber(value, locale);
-  const dateText = (day: number) => format.date.format(utcDate(day));
   const problemId = `${id}-problem`;
   const invalid = (field: Field) => outcome.kind === "problem" && outcome.fields.includes(field);
-  const result = outcome.kind === "between" || outcome.kind === "add" ? outcome : null;
-  const first = result ? (result.kind === "between" ? result.from : Math.min(result.start, result.day)) : null;
-  const last = result ? (result.kind === "between" ? result.to : Math.max(result.start, result.day)) : null;
-  const verified = first === null || last === null || isVerified(country, first, last);
-  const years = format.list.format(verifiedYears(country).map(String));
 
   function chooseCountry(next: Country) {
     setChosen(next);
     setOptional(false);
   }
-
-  function problemText(problem: Problem) {
-    if (problem === "years") return t.problems.years(yearRange.min, yearRange.max);
-    if (problem === "wholeCount") return t.problems.wholeCount(show(maxCount));
-    return t.problems[problem];
-  }
-
-  function capitalized(text: string) {
-    return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
-  }
-
-  const tally = result ? describeTally(t, tallyOf(result), saturdays, show, format.list) : null;
-  const listed = result ? result.skipped.slice(0, listLimit) : [];
-  const hidden = result ? result.skipped.length - listed.length : 0;
-  const spansYears = first !== null && last !== null && yearOf(first) !== yearOf(last);
-  const listedDate = (day: number) => (spansYears ? format.shortWithYear : format.short).format(utcDate(day));
 
   return (
     <div className="grid gap-10 md:grid-cols-2 md:gap-12">
@@ -401,87 +545,18 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
       </div>
       <div className="grid content-start gap-4">
         <div className="rounded-xl border bg-card p-5 sm:p-6">
-          <output
-            htmlFor={mode === "between" ? `${id}-from ${id}-to` : `${id}-start ${id}-count`}
-            aria-live="polite"
-            className="grid gap-2"
-          >
-            {outcome.kind === "between" ? (
-              <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-4xl font-semibold tracking-tight tabular-nums">{show(outcome.businessDays)}</span>
-                <span className="text-lg font-medium">{t.unit(outcome.businessDays)}</span>
-              </span>
-            ) : outcome.kind === "add" ? (
-              <span className="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-                {capitalized(format.full.format(utcDate(outcome.day)))}
-              </span>
-            ) : (
-              <span className="text-4xl font-semibold tracking-tight text-muted-foreground/60">—</span>
-            )}
-            {outcome.kind === "between" && (
-              <span className="text-pretty">
-                {outcome.from === outcome.to
-                  ? t.sameDay(dateText(outcome.from))
-                  : t.range(dateText(outcome.from), dateText(outcome.to))}
-              </span>
-            )}
-            {outcome.kind === "add" && (
-              <span className="text-pretty">
-                {t.added(show(outcome.count), outcome.count, direction, dateText(outcome.start))}
-              </span>
-            )}
-            {tally && <span className="text-pretty text-muted-foreground">{tally}</span>}
-            {outcome.kind === "problem" && (
-              <span
-                id={problemId}
-                className={errors.has(outcome.problem) ? "text-pretty text-destructive" : "text-pretty text-muted-foreground"}
-              >
-                {problemText(outcome.problem)}
-              </span>
-            )}
-          </output>
-          {listed.length > 0 && (
-            <div className="mt-6 border-t pt-5">
-              <h2 id={`${id}-skipped`} className="text-sm font-medium">
-                {t.skipped(listed.some((entry) => entry.kind === "optional"))}
-              </h2>
-              <ul
-                aria-labelledby={`${id}-skipped`}
-                className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm"
-              >
-                {listed.map((entry) => (
-                  <li key={entry.day} className="col-span-full grid grid-cols-subgrid">
-                    <span className="text-muted-foreground tabular-nums">{listedDate(entry.day)}</span>
-                    <span className="grid gap-1">
-                      {entry.holidays.map((holiday) => (
-                        <span key={holiday.name[lang]}>
-                          {holiday.name[lang]}
-                          {holiday.movedFrom !== undefined && (
-                            <span className="block text-muted-foreground">
-                              {t.moved(format.dayMonth.format(utcDate(holiday.movedFrom)))}
-                            </span>
-                          )}
-                        </span>
-                      ))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {hidden > 0 && <p className="mt-3 text-sm text-muted-foreground">{t.more(show(hidden))}</p>}
-            </div>
-          )}
+          <Summary
+            id={id}
+            mode={mode}
+            outcome={outcome}
+            direction={direction}
+            saturdays={saturdays}
+            locale={locale}
+            format={format}
+          />
+          <SkippedDays id={id} outcome={outcome} lang={lang} locale={locale} format={format} />
         </div>
-        <div className="grid gap-1.5 text-sm text-pretty text-muted-foreground">
-          <p>{t.nationalOnly(country, names[country])}</p>
-          <p aria-live="polite" className={verified ? undefined : "text-foreground"}>
-            {verified ? t.verified(years) : t.unverified(years)}
-          </p>
-          <p>
-            <ExternalLink href={calendars[country].source}>
-              {t.source}
-            </ExternalLink>
-          </p>
-        </div>
+        <Notes country={country} outcome={outcome} format={format} />
       </div>
     </div>
   );

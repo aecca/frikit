@@ -1,15 +1,15 @@
 import { cn } from "cn";
-import { DownloadIcon, FileVideoCameraIcon } from "lucide-react";
+import { DownloadIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ClipList } from "~/components/clip-list";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
-import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { VideoIcon } from "~/components/video-icon";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
@@ -27,7 +27,66 @@ import { type Clip, mergePlan, sizeChoices, sizeKey, totalDuration } from "./log
 
 type Item = { id: string; file: File; clip?: Clip; preview?: Blob | null; problem?: MediaProblem };
 
+type Join = ReturnType<typeof useJoin>;
+
 const capability = () => `${canProcessVideo()}:${canProcessAudio()}`;
+
+function Actions({
+  job,
+  result,
+  locale,
+  loading,
+  marked,
+  count,
+  copy,
+  onMerge,
+  onCancel,
+}: {
+  job: Join["job"];
+  result: Join["result"];
+  locale: string;
+  loading: boolean;
+  marked: boolean;
+  count: number;
+  copy: boolean;
+  onMerge: () => void;
+  onCancel: () => void;
+}) {
+  const messages = useMessages();
+  const t = messages.tools["video-merge"].ui;
+  if (job.status === "working") return <JobProgress label={t.working} value={job.progress} onCancel={onCancel} />;
+  if (result) {
+    return (
+      <>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {result.name} · {formatTime(result.duration, locale)} · {formatBytes(result.file.size, locale)}
+        </p>
+        <Button size="lg" className="w-full" onClick={() => saveBlob(result.file, result.name)}>
+          <DownloadIcon />
+          {t.download}
+        </Button>
+        <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.file, result.name)]} />
+      </>
+    );
+  }
+  const hint = loading ? null : marked ? t.removeBad : count < 2 ? t.needTwo : copy ? t.copy : t.encode;
+  return (
+    <>
+      {job.status === "failed" ? (
+        <p role="alert" className="text-sm text-pretty text-destructive">
+          {mediaProblem(messages.mediaProblems, job.problem, "video")}
+        </p>
+      ) : (
+        <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
+          {hint}
+        </p>
+      )}
+      <Button size="lg" className="w-full" disabled={loading || marked || count < 2} onClick={onMerge}>
+        {t.merge}
+      </Button>
+    </>
+  );
+}
 
 export default function VideoMerge({ lang }: { lang: Lang }) {
   const messages = useMessages();
@@ -110,7 +169,13 @@ export default function VideoMerge({ lang }: { lang: Lang }) {
     );
   }
 
-  if (items.length === 0) return <FileDrop lang={lang} kind="video" multiple onFiles={add} />;
+  if (items.length === 0) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="video" multiple onFiles={add} />
+      </WorkspaceEmpty>
+    );
+  }
 
   function meta(item: Item) {
     const problem = item.problem ?? blocked.get(item.id);
@@ -121,37 +186,31 @@ export default function VideoMerge({ lang }: { lang: Lang }) {
   }
 
   const dimensions = (value: Size) => `${value.width} × ${value.height}`;
-  const hint = loading
-    ? null
-    : marked
-      ? t.removeBad
-      : clips.length < 2
-        ? t.needTwo
-        : plan.mode === "copy"
-          ? t.copy
-          : t.encode;
-
+  const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
   return (
-    <div className="grid gap-6">
-      <div inert={working} className={cn("grid gap-5", working && "opacity-50")}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-muted-foreground tabular-nums">{t.summary(items.length, formatTime(totalDuration(clips), locale))}</p>
+    <Workspace>
+      <Canvas aria-label={messages.tools["video-merge"].name}>
+        <CanvasBar title={t.summary(items.length, formatTime(totalDuration(clips), locale))} meta={formatBytes(totalBytes, locale)}>
           <FileDrop lang={lang} kind="video" multiple compact onFiles={add} />
+        </CanvasBar>
+        <div inert={working} className={cn(working && "opacity-50")}>
+          <ClipList
+            clips={items.map((item) => ({
+              id: item.id,
+              name: item.file.name,
+              icon: <VideoIcon />,
+              preview: item.preview,
+              meta: meta(item),
+            }))}
+            onMove={move}
+            onRemove={remove}
+          />
         </div>
-        <ClipList
-          clips={items.map((item) => ({
-            id: item.id,
-            name: item.file.name,
-            icon: <VideoIcon />,
-            preview: item.preview,
-            meta: meta(item),
-          }))}
-          onMove={move}
-          onRemove={remove}
-        />
+      </Canvas>
+      <Panel aria-label={messages.tools["video-merge"].name}>
+        <MemoryWarning neededMb={Math.max(140, Math.round((totalBytes / 1048576) * 2.5))} />
         {plan.mode === "encode" && choices.length > 1 && !marked && (
-          <div className="grid w-full gap-2 sm:w-60">
-            <Label htmlFor={`${id}-size`}>{t.size}</Label>
+          <PanelGroup label={t.size} labelId={`${id}-size`}>
             <Select
               items={choices.map((choice) => ({ value: sizeKey(choice), label: dimensions(choice) }))}
               value={sizeKey(plan.size)}
@@ -173,45 +232,24 @@ export default function VideoMerge({ lang }: { lang: Lang }) {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </PanelGroup>
         )}
-      </div>
-      <div ref={actions} className="grid gap-4">
-        {working ? (
-          <JobProgress label={t.working} value={job.progress} onCancel={discard} />
-        ) : result ? (
-          <>
-            <FileList>
-              <FileRow
-                icon={<FileVideoCameraIcon />}
-                name={result.name}
-                meta={`${formatTime(result.duration, locale)} · ${formatBytes(result.file.size, locale)}`}
-              >
-                <Button onClick={() => saveBlob(result.file, result.name)}>
-                  <DownloadIcon />
-                  {t.download}
-                </Button>
-              </FileRow>
-            </FileList>
-            <ContinueWith files={() => [keepMedia(result.file, result.name)]} />
-          </>
-        ) : (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button size="lg" disabled={loading || marked || clips.length < 2} onClick={merge}>
-              {t.merge}
-            </Button>
-            {job.status === "failed" ? (
-              <p role="alert" className="text-sm text-pretty text-destructive">
-                {mediaProblem(messages.mediaProblems, job.problem, "video")}
-              </p>
-            ) : (
-              <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
-                {hint}
-              </p>
-            )}
+        <PanelResult>
+          <div ref={actions} className="grid gap-3">
+            <Actions
+              job={job}
+              result={result}
+              locale={locale}
+              loading={loading}
+              marked={marked}
+              count={clips.length}
+              copy={plan.mode === "copy"}
+              onMerge={merge}
+              onCancel={discard}
+            />
           </div>
-        )}
-      </div>
-    </div>
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

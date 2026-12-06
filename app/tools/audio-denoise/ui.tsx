@@ -1,11 +1,12 @@
-import { DownloadIcon, FileMusicIcon } from "lucide-react";
+import { AudioLinesIcon, DownloadIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
 import { JobProgress } from "~/components/job-progress";
+import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
@@ -30,7 +31,8 @@ const sides: Side[] = ["before", "after"];
 
 export default function AudioDenoise({ lang }: { lang: Lang }) {
   const messages = useMessages();
-  const { ui: t, suffix } = messages.tools["audio-denoise"];
+  const texts = messages.tools["audio-denoise"];
+  const { ui: t, suffix } = texts;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [source, setSource] = useState<Source>();
@@ -97,61 +99,75 @@ export default function AudioDenoise({ lang }: { lang: Lang }) {
 
   if (!source) {
     return (
-      <div className="grid gap-3">
+      <WorkspaceEmpty className="gap-3">
         <FileDrop lang={lang} kind="audio" onFiles={choose} />
-        <p className="text-sm text-pretty text-muted-foreground">{t.hint}</p>
-      </div>
+        <p className="text-center text-sm text-pretty text-muted-foreground">{t.hint}</p>
+      </WorkspaceEmpty>
     );
   }
 
   const name = denoisedName(source.file.name, source.target, suffix);
 
   return (
-    <div className="grid gap-6">
-      <FileList>
-        <FileRow icon={<FileMusicIcon />} name={source.file.name} meta={formatBytes(source.file.size, locale)}>
+    <Workspace>
+      <Canvas aria-label={source.file.name}>
+        <CanvasBar title={source.file.name} meta={formatBytes(source.file.size, locale)}>
           <FileDrop lang={lang} kind="audio" compact onFiles={choose} />
-        </FileRow>
-      </FileList>
-      {job.state === "working" && <JobProgress label={t.working} value={job.progress} onCancel={cancel} />}
-      {job.state === "problem" && (
-        <p role="alert" className="text-sm text-destructive">
-          {job.problem === "failed" ? t.failed : mediaProblem(messages.mediaProblems, job.problem, "audio")}
-        </p>
-      )}
-      {job.state === "done" && (
-        <>
-          <div className="grid gap-3">
-            <span id={`${id}-listen`} className="text-sm font-medium">
-              {t.listen}
-            </span>
+        </CanvasBar>
+        {job.state === "problem" ? (
+          <CanvasProblem icon={<AudioLinesIcon />}>
+            {job.problem === "failed" ? t.failed : mediaProblem(messages.mediaProblems, job.problem, "audio")}
+          </CanvasProblem>
+        ) : (
+          <div className="grid min-h-56 flex-1 place-items-center p-4">
+            <div className="grid w-full max-w-lg gap-4 rounded-2xl border bg-card p-5">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <AudioLinesIcon aria-hidden className="size-4 text-muted-foreground" />
+                <span className="truncate">{source.file.name}</span>
+              </div>
+              {job.state === "working" ? (
+                <JobProgress label={t.working} value={job.progress} onCancel={cancel} />
+              ) : (
+                <audio
+                  ref={player}
+                  src={(side === "after" ? resultUrl : sourceUrl) ?? undefined}
+                  controls
+                  preload="metadata"
+                  onLoadedMetadata={restore}
+                  className="w-full"
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <MemoryWarning neededMb={Math.max(100, Math.round((source.file.size / 1048576) * 4))} />
+        {job.state === "done" && (
+          <PanelGroup label={t.listen} labelId={`${id}-listen`}>
             <SegmentedControl
               aria-labelledby={`${id}-listen`}
               value={side}
               onValueChange={listen}
               options={sides.map((value) => ({ value, label: t.sides[value] }))}
             />
-            <audio
-              ref={player}
-              src={(side === "after" ? resultUrl : sourceUrl) ?? undefined}
-              controls
-              preload="metadata"
-              onLoadedMetadata={restore}
-              className="w-full max-w-xl"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button size="lg" onClick={() => saveBlob(job.blob, name)}>
-              <DownloadIcon />
-              {t.download}
-            </Button>
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {containers[source.target].extension.toUpperCase()} · {formatBytes(job.blob.size, locale)}
-            </p>
-          </div>
-          <ContinueWith files={() => [keepMedia(job.blob, name)]} />
-        </>
-      )}
-    </div>
+          </PanelGroup>
+        )}
+        <PanelResult className={job.state !== "done" ? "border-t-0 pt-0" : undefined}>
+          {job.state === "done" && (
+            <>
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {containers[source.target].extension.toUpperCase()} · {formatBytes(job.blob.size, locale)}
+              </p>
+              <Button size="lg" className="w-full" onClick={() => saveBlob(job.blob, name)}>
+                <DownloadIcon />
+                {t.download}
+              </Button>
+              <ContinueWith className="w-full justify-center" files={() => [keepMedia(job.blob, name)]} />
+            </>
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

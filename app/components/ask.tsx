@@ -14,7 +14,7 @@ import { ArrowRightIcon, ArrowUpIcon, BotIcon, PaperclipIcon } from "lucide-reac
 import { Fragment, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
-import { buttonVariants } from "~/components/ui/button";
+import { buttonVariants } from "~/components/ui/button-variants";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { type FileKind, kindsOf } from "~/lib/file-kinds";
@@ -77,7 +77,7 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
     const { intent, listed } = reading;
     const steps = value === planValue ? intent.steps : listed.filter((id) => id === value);
     if (steps.length === 0) return;
-    startPlan({ steps, size: intent.size, pages: intent.pages });
+    startPlan({ steps, size: intent.size, pages: intent.pages, width: intent.width, format: intent.format });
     draft = "";
     if (files) handOff(files);
     navigate(toolHref(toolById(steps[0]), lang));
@@ -142,8 +142,12 @@ function Results({ reading }: { reading: Reading }) {
   const { intent, plan, best, listed } = reading;
 
   function hint(id: ToolId) {
-    if (id === "image-compress" && intent.size) return t.under(`${intent.size.value.toLocaleString(locale)} ${intent.size.unit}`);
+    if ((id === "image-compress" || id === "pdf-compress") && intent.size) {
+      return t.under(`${intent.size.value.toLocaleString(locale)} ${intent.size.unit}`);
+    }
     if (id === "pdf-split" && intent.pages) return t.pages(intent.pages);
+    if (id === "image-resize" && intent.width) return `${intent.width.toLocaleString(locale)} px`;
+    if (id === "image-convert" && intent.format) return intent.format === "jpeg" ? "JPG" : intent.format.toUpperCase();
     return undefined;
   }
 

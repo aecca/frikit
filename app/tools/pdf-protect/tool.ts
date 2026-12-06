@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "proteger-pdf", pt: "proteger-pdf", en: "protect-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

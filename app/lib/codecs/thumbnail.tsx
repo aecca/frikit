@@ -14,10 +14,12 @@ export function usePreviews() {
   }, []);
 
   return useMemo(() => {
-    function track(blob: Blob) {
-      const url = URL.createObjectURL(blob);
+    function keep(url: string) {
       urls.current.add(url);
       return url;
+    }
+    function track(blob: Blob) {
+      return keep(URL.createObjectURL(blob));
     }
     return {
       track,

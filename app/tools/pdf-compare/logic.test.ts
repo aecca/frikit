@@ -1,5 +1,6 @@
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { describe, expect, it } from "vitest";
-import { comparePdfPages, joinTextItems } from "./logic";
+import { comparePdfPages, extractDocumentPagesText, joinTextItems } from "./logic";
 
 describe("pdf-compare logic", () => {
   it("reconstructs readable lines from PDF text content items", () => {
@@ -34,5 +35,27 @@ describe("pdf-compare logic", () => {
     expect(result.pages[1].status).toBe("same");
     expect(result.pages[2].status).toBe("onlyRight");
     expect(result.totalAdded).toBeGreaterThanOrEqual(3);
+  });
+
+  it("reads page text in page order, one page at a time", async () => {
+    let running = 0;
+    let most = 0;
+    const document = {
+      numPages: 3,
+      getPage: async (number: number) => {
+        running += 1;
+        most = Math.max(most, running);
+        await new Promise((resolve) => setTimeout(resolve, 4 - number));
+        return {
+          getTextContent: async () => {
+            running -= 1;
+            return { items: [{ str: `Página ${number}`, hasEOL: true }] };
+          },
+        };
+      },
+    } as unknown as PDFDocumentProxy;
+
+    expect(await extractDocumentPagesText(document)).toEqual(["Página 1", "Página 2", "Página 3"]);
+    expect(most).toBe(1);
   });
 });

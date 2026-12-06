@@ -1,7 +1,7 @@
-import { degrees, PDFDocument } from "pdf-lib";
+import { degrees, PDFDocument, StandardFonts } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
-import { addPageNumbers, numbering, numberMargin, placeNumber } from "./logic";
+import { addPageNumbers, numberAnchor, numberHeight, numbering, numberMargin, numberSize, placeNumber } from "./logic";
 
 type PageSpec = { angle?: number; crop?: [number, number, number, number] };
 
@@ -39,15 +39,17 @@ async function shownLabels(bytes: Uint8Array) {
 const ofTotal = (number: number, total: number) => `${number} de ${total}`;
 
 describe("numbering", () => {
-  it("numbers every page from the start number, and the total is the last number", () => {
-    expect(numbering(12, 1, false)).toEqual({ first: 0, count: 12, last: 12 });
-    expect(numbering(12, 3, false)).toEqual({ first: 0, count: 12, last: 14 });
+  it("numbers the chosen pages in order from the start number, and the total is the last number", () => {
+    const all = numbering([0, 1, 2, 3], 1);
+    expect([...all.order]).toEqual([[0, 1], [1, 2], [2, 3], [3, 4]]);
+    expect(all.last).toBe(4);
+    expect(numbering([3, 0, 1, 1], 3)).toEqual({ order: new Map([[0, 3], [1, 4], [3, 5]]), count: 3, last: 5 });
   });
 
   it("leaves the cover out: the next page gets the start number and the total counts what is numbered", () => {
-    expect(numbering(12, 1, true)).toEqual({ first: 1, count: 11, last: 11 });
-    expect(numbering(12, 5, true)).toEqual({ first: 1, count: 11, last: 15 });
-    expect(numbering(1, 1, true)).toEqual({ first: 1, count: 0, last: 0 });
+    expect(numbering([1, 2, 3], 1).last).toBe(3);
+    expect(numbering([1, 2, 3], 5).order.get(1)).toBe(5);
+    expect(numbering([], 1)).toEqual({ order: new Map(), count: 0, last: 0 });
   });
 });
 
@@ -59,28 +61,49 @@ describe("number placement", () => {
 
   it("maps the spot to page space for each rotation", () => {
     const box = { x: 40, y: 50, width: 500, height: 700 };
-    const label = { width: 20, height: 7 };
-    expect(placeNumber(box, 0, label, "bottom", "center")).toEqual({ x: 280, y: 86, rotation: 0 });
-    expect(placeNumber(box, 90, label, "bottom", "center")).toEqual({ x: 504, y: 390, rotation: 90 });
-    expect(placeNumber(box, 180, label, "bottom", "center")).toEqual({ x: 300, y: 714, rotation: 180 });
-    expect(placeNumber(box, 270, label, "bottom", "center")).toEqual({ x: 76, y: 410, rotation: 270 });
+    expect(placeNumber(box, 0, 20, "bottom", "center")).toEqual({ x: 280, y: 86, rotation: 0 });
+    expect(placeNumber(box, 90, 20, "bottom", "center")).toEqual({ x: 504, y: 390, rotation: 90 });
+    expect(placeNumber(box, 180, 20, "bottom", "center")).toEqual({ x: 300, y: 714, rotation: 180 });
+    expect(placeNumber(box, 270, 20, "bottom", "center")).toEqual({ x: 76, y: 410, rotation: 270 });
+  });
+
+  it("anchors the label where the preview draws it", () => {
+    const page = { width: 600, height: 800 };
+    expect(numberAnchor(page, "bottom", "left")).toEqual({ x: 36, y: 36 });
+    expect(numberAnchor(page, "top", "center")).toEqual({ x: 300, y: 800 - 36 - numberHeight });
+    expect(numberAnchor(page, "top", "right")).toEqual({ x: 564, y: 800 - 36 - numberHeight });
+  });
+
+  it("uses the cap height of the font it writes with", async () => {
+    const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+    expect(font.heightAtSize(numberSize, { descender: false })).toBeCloseTo(numberHeight, 5);
   });
 });
 
 describe("addPageNumbers", () => {
   it("writes the expected numbers when the cover is skipped and the start changes", async () => {
     const source = await pdfWith([{}, {}, {}]);
-    const numbered = await addPageNumbers(source, { place: "bottom", align: "center", start: 5, skipFirst: true, label: ofTotal });
+    const numbered = await addPageNumbers(source, { place: "bottom", align: "center", start: 5, pages: [1, 2], label: ofTotal });
     expect((await shownLabels(numbered)).map(({ page, text }) => ({ page, text }))).toEqual([
       { page: 2, text: "5 de 6" },
       { page: 3, text: "6 de 6" },
     ]);
   });
 
+  it("numbers only the chosen pages, one after another", async () => {
+    const source = await pdfWith([{}, {}, {}, {}, {}]);
+    const numbered = await addPageNumbers(source, { place: "bottom", align: "center", start: 1, pages: [4, 0, 2, 9], label: ofTotal });
+    expect((await shownLabels(numbered)).map(({ page, text }) => ({ page, text }))).toEqual([
+      { page: 1, text: "1 de 3" },
+      { page: 3, text: "2 de 3" },
+      { page: 5, text: "3 de 3" },
+    ]);
+  });
+
   it("puts the number upright at the bottom center of every rotated or cropped page", async () => {
     const crop: [number, number, number, number] = [40, 50, 500, 700];
     const source = await pdfWith([{ crop }, { angle: 90, crop }, { angle: 180, crop }, { angle: 270, crop }, {}]);
-    const numbered = await addPageNumbers(source, { place: "bottom", align: "center", start: 1, skipFirst: false, label: ofTotal });
+    const numbered = await addPageNumbers(source, { place: "bottom", align: "center", start: 1, pages: [0, 1, 2, 3, 4], label: ofTotal });
     const labels = await shownLabels(numbered);
     expect(labels.map((label) => [label.width, label.height])).toEqual([
       [500, 700],
@@ -99,7 +122,7 @@ describe("addPageNumbers", () => {
 
   it("puts the number at the top right, under the edge, on rotated pages too", async () => {
     const source = await pdfWith([{}, { angle: 90 }, { angle: 270, crop: [40, 50, 500, 700] }]);
-    const numbered = await addPageNumbers(source, { place: "top", align: "right", start: 1, skipFirst: false, label: ofTotal });
+    const numbered = await addPageNumbers(source, { place: "top", align: "right", start: 1, pages: [0, 1, 2], label: ofTotal });
     const labels = await shownLabels(numbered);
     expect(labels.map((label) => label.text)).toEqual(["1 de 3", "2 de 3", "3 de 3"]);
     for (const label of labels) {
@@ -111,7 +134,7 @@ describe("addPageNumbers", () => {
 
   it("refuses a file that is not a PDF", async () => {
     await expect(
-      addPageNumbers(new TextEncoder().encode("hola"), { place: "bottom", align: "center", start: 1, skipFirst: false, label: ofTotal }),
+      addPageNumbers(new TextEncoder().encode("hola"), { place: "bottom", align: "center", start: 1, pages: [0], label: ofTotal }),
     ).rejects.toThrow();
   });
 });

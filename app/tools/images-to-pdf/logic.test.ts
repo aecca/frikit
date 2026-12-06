@@ -7,12 +7,18 @@ import {
   imagesToPdf,
   marginSize,
   pageLayout,
+  type PageSettings,
   type PdfImage,
   prepareImage,
   readJpegInfo,
   readPngSize,
   shownSize,
+  turnOrientation,
 } from "./logic";
+
+const a4: PageSettings = { size: "a4", orientation: "auto", margin: true };
+const letter: PageSettings = { size: "letter", orientation: "auto", margin: false };
+const photo: PageSettings = { size: "image", orientation: "auto", margin: true };
 
 function concat(...parts: (Uint8Array | number[])[]) {
   const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -140,7 +146,7 @@ describe("prepareImage", () => {
 
 describe("pageLayout", () => {
   it("centers a portrait photo on an A4 page with a 1 cm margin", () => {
-    const { page, image } = pageLayout({ width: 300, height: 400 }, "a4", true);
+    const { page, image } = pageLayout({ width: 300, height: 400 }, a4);
     expect(page).toEqual({ width: 595.28, height: 841.89 });
     expect(marginSize).toBeCloseTo(28.35, 2);
     expect(image.x).toBeCloseTo(marginSize, 6);
@@ -150,24 +156,63 @@ describe("pageLayout", () => {
   });
 
   it("turns the page for a landscape photo and fills it without a margin", () => {
-    const { page, image } = pageLayout({ width: 4000, height: 3000 }, "letter", false);
+    const { page, image } = pageLayout({ width: 4000, height: 3000 }, letter);
     expect(page).toEqual({ width: 792, height: 612 });
     expect(image).toEqual({ x: 0, y: 9, width: 792, height: 594 });
-    expect(pageLayout({ width: 500, height: 500 }, "letter", false).page).toEqual({ width: 612, height: 792 });
+    expect(pageLayout({ width: 500, height: 500 }, letter).page).toEqual({ width: 612, height: 792 });
+  });
+
+  it("keeps the chosen orientation whatever the photo's shape", () => {
+    expect(pageLayout({ width: 300, height: 400 }, { ...a4, orientation: "landscape" }).page).toEqual({ width: 841.89, height: 595.28 });
+    const { page, image } = pageLayout({ width: 4000, height: 3000 }, { ...letter, orientation: "portrait" });
+    expect(page).toEqual({ width: 612, height: 792 });
+    expect(image).toEqual({ x: 0, y: 166.5, width: 612, height: 459 });
   });
 
   it("enlarges a small photo to fit the page", () => {
-    const { image } = pageLayout({ width: 100, height: 50 }, "a4", false);
+    const { image } = pageLayout({ width: 100, height: 50 }, { ...a4, margin: false });
     expect(image.width).toBeCloseTo(841.89, 6);
     expect(image.height).toBeCloseTo(420.945, 6);
   });
 
   it("makes the page the size of the photo, within the largest page a PDF allows", () => {
-    expect(pageLayout({ width: 4032, height: 3024 }, "image", true)).toEqual({
+    expect(pageLayout({ width: 4032, height: 3024 }, photo)).toEqual({
       page: { width: 4032, height: 3024 },
       image: { x: 0, y: 0, width: 4032, height: 3024 },
     });
-    expect(pageLayout({ width: 30000, height: 10000 }, "image", false).page).toEqual({ width: 14400, height: 4800 });
+    expect(pageLayout({ width: 30000, height: 10000 }, { ...photo, orientation: "portrait" }).page).toEqual({ width: 14400, height: 4800 });
+  });
+});
+
+describe("turnOrientation", () => {
+  const clockwise = new Map([
+    ["top left", "top right"],
+    ["top right", "bottom right"],
+    ["bottom right", "bottom left"],
+    ["bottom left", "top left"],
+  ]);
+
+  function shownCorners(orientation: number) {
+    const { width, height } = shownSize({ width: 300, height: 400, orientation });
+    const [a, b, c, d, e, f] = imageMatrix(orientation, { x: 0, y: 0, width, height });
+    return [0, 1].map((u) => `${b * u + d + f > 0 ? "top" : "bottom"} ${a * u + c + e > 0 ? "right" : "left"}`);
+  }
+
+  it("moves the stored top corners a quarter turn clockwise, mirrored photos too", () => {
+    for (let orientation = 1; orientation <= 8; orientation += 1) {
+      const turned = shownCorners(turnOrientation(orientation, 1));
+      expect(turned).toEqual(shownCorners(orientation).map((corner) => clockwise.get(corner)));
+    }
+  });
+
+  it("comes back after four turns and swaps the sides after one", () => {
+    for (let orientation = 1; orientation <= 8; orientation += 1) {
+      expect(turnOrientation(orientation, 0)).toBe(orientation);
+      expect(turnOrientation(orientation, 4)).toBe(orientation);
+    }
+    expect(turnOrientation(1, 2)).toBe(3);
+    expect(turnOrientation(1, 3)).toBe(8);
+    expect(shownSize({ width: 400, height: 300, orientation: turnOrientation(1, 1) })).toEqual({ width: 300, height: 400 });
   });
 });
 
@@ -210,7 +255,7 @@ describe("imagesToPdf", () => {
   ];
 
   it("makes one page per image, landscape when the image is", async () => {
-    const result = await imagesToPdf(images, "a4", true);
+    const result = await imagesToPdf(images, a4);
     expect(result.pages).toBe(4);
     expect(result.skipped).toEqual([]);
     expect(await pageSizes(result.bytes)).toEqual([
@@ -222,7 +267,7 @@ describe("imagesToPdf", () => {
   });
 
   it("sizes each page like its image, turned by its orientation", async () => {
-    const result = await imagesToPdf(images, "image", true);
+    const result = await imagesToPdf(images, photo);
     expect(await pageSizes(result.bytes)).toEqual([
       [400, 300],
       [300, 400],
@@ -231,9 +276,25 @@ describe("imagesToPdf", () => {
     ]);
   });
 
+  it("turns a page with its image and keeps the chosen orientation", async () => {
+    const turned = images.map((image) => ({ ...image, orientation: turnOrientation(image.orientation, 1) }));
+    expect(await pageSizes((await imagesToPdf(turned, photo)).bytes)).toEqual([
+      [300, 400],
+      [400, 300],
+      [400, 300],
+      [2, 3],
+    ]);
+    expect(await pageSizes((await imagesToPdf(images, { ...a4, orientation: "portrait" })).bytes)).toEqual([
+      [595.28, 841.89],
+      [595.28, 841.89],
+      [595.28, 841.89],
+      [595.28, 841.89],
+    ]);
+  });
+
   it("leaves out an image it cannot embed", async () => {
     const broken: PdfImage = { kind: "png", bytes: new Uint8Array([1, 2, 3]), width: 1, height: 1, orientation: 1 };
-    const result = await imagesToPdf([images[0], broken, images[1]], "letter", true);
+    const result = await imagesToPdf([images[0], broken, images[1]], letter);
     expect(result.pages).toBe(2);
     expect(result.skipped).toEqual([1]);
     expect(await pageSizes(result.bytes)).toEqual([

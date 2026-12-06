@@ -1,0 +1,116 @@
+import { DownloadIcon, FileUpIcon } from "lucide-react";
+import { useId, useMemo, useRef, useState } from "react";
+import { CopyButton } from "~/components/copy-button";
+import { Button } from "~/components/ui/button";
+import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Textarea } from "~/components/ui/textarea";
+import { useMessages } from "~/i18n/context";
+import { saveBlob } from "~/lib/download";
+import { formatSql, minifySql, sampleSql, type SqlCase, type SqlMode } from "./logic";
+
+export default function SqlFormatter() {
+  const t = useMessages().tools["sql-formatter"].ui;
+  const id = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [input, setInput] = useState(sampleSql);
+  const [mode, setMode] = useState<SqlMode>("format");
+  const [keywordCase, setKeywordCase] = useState<SqlCase>("upper");
+  const [indent, setIndent] = useState<"2" | "4">("2");
+
+  const output = useMemo(() => {
+    if (!input.trim()) return "";
+    return mode === "minify" ? minifySql(input, keywordCase) : formatSql(input, { indent: Number(indent), keywordCase });
+  }, [input, mode, keywordCase, indent]);
+
+  async function openFile(file: File | undefined) {
+    if (!file) return;
+    setInput(await file.text());
+  }
+
+  function download() {
+    if (!output) return;
+    saveBlob(new Blob([output], { type: "application/sql;charset=utf-8" }), "query.sql");
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentedControl
+          aria-label={t.mode}
+          value={mode}
+          onValueChange={setMode}
+          options={[
+            { value: "format", label: t.format },
+            { value: "minify", label: t.minify },
+          ]}
+        />
+        <SegmentedControl
+          aria-label={t.keywords}
+          value={keywordCase}
+          onValueChange={setKeywordCase}
+          options={[
+            { value: "upper", label: "SELECT" },
+            { value: "lower", label: "select" },
+          ]}
+        />
+        {mode === "format" && (
+          <SegmentedControl
+            aria-label={t.indent}
+            value={indent}
+            onValueChange={setIndent}
+            options={[
+              { value: "2", label: t.spaces(2) },
+              { value: "4", label: t.spaces(4) },
+            ]}
+          />
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".sql,.txt,text/plain"
+            className="hidden"
+            onChange={(e) => {
+              void openFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
+            <FileUpIcon />
+            {t.openFile}
+          </Button>
+          {output && <CopyButton value={output} label={t.copy} />}
+          <Button type="button" size="sm" disabled={!output} onClick={download}>
+            <DownloadIcon />
+            .sql
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid content-start gap-2">
+          <label htmlFor={`${id}-input`} className="text-xs font-medium text-muted-foreground">
+            {t.inputLabel}
+          </label>
+          <Textarea
+            id={`${id}-input`}
+            rows={16}
+            spellCheck={false}
+            placeholder={t.placeholder}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            className="min-h-[24rem] font-mono text-[13.5px] leading-relaxed"
+          />
+        </div>
+
+        <div className="grid content-start gap-2">
+          <span className="text-xs font-medium text-muted-foreground">{t.outputLabel}</span>
+          <pre className="min-h-[24rem] overflow-auto rounded-lg border bg-card px-3.5 py-3 font-mono text-[13.5px] leading-relaxed whitespace-pre text-foreground">
+            {output || <span className="font-sans text-muted-foreground">{t.emptyOutput}</span>}
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+}

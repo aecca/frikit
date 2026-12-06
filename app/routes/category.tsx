@@ -1,8 +1,10 @@
 import { ChevronRightIcon, LockKeyholeIcon } from "lucide-react";
 import { data, Link } from "react-router";
+import { FaqSection } from "~/components/faq-section";
 import { ToolIcon } from "~/components/tool-icon";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
+import { faqsForCategory } from "~/lib/faq";
 import { categoryAlternates, categoryFromPath, categoryPath, homePath, langFromRequest } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
 import { categoryJsonLd, pageMeta } from "~/lib/seo.server";
@@ -19,6 +21,7 @@ export function loader({ request }: Route.LoaderArgs) {
   const name = t.categories[category];
   const description = `${t.categoryDescriptions[category]} ${t.seoSuffix}`;
   const path = categoryPath(lang, category);
+  const faqs = faqsForCategory(lang, category);
   return {
     category,
     meta: pageMeta({
@@ -26,6 +29,8 @@ export function loader({ request }: Route.LoaderArgs) {
       title: `${name} · frikit`,
       description,
       alternates: categoryAlternates(category),
+      imagePath: `/og/${lang}-${category}.png`,
+      imageAlt: `${name} · frikit`,
       jsonLd: categoryJsonLd({
         lang,
         name,
@@ -38,6 +43,7 @@ export function loader({ request }: Route.LoaderArgs) {
           description: messages.tools[tool.id].description,
           path: toolHref(tool, lang),
         })),
+        faqs,
       }),
     }),
   };
@@ -100,7 +106,8 @@ export default function CategoryPage({ loaderData }: Route.ComponentProps) {
             );
           })}
         </ul>
-        <nav aria-label={t.nav.otherCategories} className="mt-12 border-t pt-8">
+        <FaqSection items={faqsForCategory(lang, group.category)} className="mt-12 border-t pt-8" />
+        <nav aria-label={t.nav.otherCategories} className="mt-10 border-t pt-8">
           <h2 className="mb-3 text-sm font-medium text-muted-foreground">{t.nav.otherCategories}</h2>
           <ul className="flex flex-wrap gap-2">
             {others.map((other) => (

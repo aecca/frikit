@@ -8,4 +8,5 @@ export const tool = {
   slug: { es: "desbloquear-pdf", pt: "desbloquear-pdf", en: "unlock-pdf" },
   input: "pdf",
   output: "pdf",
+  layout: "workspace",
 } satisfies ToolInfo;

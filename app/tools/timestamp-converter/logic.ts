@@ -52,39 +52,42 @@ const namedZones: Record<string, number> = {
 
 type Fields = { year: number; month: number; day: number; hour: number; minute: number; second: number; millisecond: number };
 
-function cached<Value>(make: (key: string) => Value) {
+function cached<Key extends string[], Value>(make: (...key: Key) => Value) {
   const made = new Map<string, Value>();
-  return (key: string) => {
-    const found = made.get(key);
+  return (...key: Key) => {
+    const joined = key.join("|");
+    const found = made.get(joined);
     if (found !== undefined) return found;
-    const value = make(key);
-    made.set(key, value);
+    const value = make(...key);
+    made.set(joined, value);
     return value;
   };
 }
 
-const partsFormatter = cached(
-  (timeZone) =>
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      era: "short",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      weekday: "short",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
-    }),
-);
+function partsFormat(timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    era: "short",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  });
+}
 
-const offsetFormatter = cached((timeZone) => new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" }));
+function offsetFormat(timeZone: string) {
+  return new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" });
+}
 
-const relativeFormatter = cached((locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
+function relativeFormat(locale: string) {
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+}
 
-const dateFormatter = cached((key) => {
-  const [locale, timeZone, fraction] = key.split("|");
+function dateFormat(locale: string, timeZone: string, fraction: string) {
   return new Intl.DateTimeFormat(locale, {
     timeZone,
     weekday: "long",
@@ -96,12 +99,22 @@ const dateFormatter = cached((key) => {
     second: "2-digit",
     fractionalSecondDigits: fraction === "ms" ? 3 : undefined,
   });
-});
+}
 
-export const dayFirstIn = cached((locale) => {
+function readsDayFirst(locale: string) {
   const parts = new Intl.DateTimeFormat(locale).formatToParts(Date.UTC(2026, 11, 5, 12));
   return parts.findIndex((part) => part.type === "day") < parts.findIndex((part) => part.type === "month");
-});
+}
+
+const partsFormatter = cached(partsFormat);
+
+const offsetFormatter = cached(offsetFormat);
+
+const relativeFormatter = cached(relativeFormat);
+
+const dateFormatter = cached(dateFormat);
+
+export const dayFirstIn = cached(readsDayFirst);
 
 const systemFormatter = new Intl.DateTimeFormat();
 
@@ -321,7 +334,7 @@ export function relativeTime(ms: number, now: number, locale: string) {
 }
 
 function dateText(ms: number, locale: string, timeZone: string) {
-  return dateFormatter(`${locale}|${timeZone}|${ms % 1000 === 0 ? "s" : "ms"}`).format(ms);
+  return dateFormatter(locale, timeZone, ms % 1000 === 0 ? "s" : "ms").format(ms);
 }
 
 function offsetText(ms: number, timeZone: string) {

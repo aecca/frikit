@@ -35,6 +35,19 @@ type Box = { type: string; data: number; end: number };
 type Extent = { offset: number; length: number };
 type Place = { method: number; extents: Extent[] };
 
+export type ExifDirectory = "image" | "exif" | "gps" | "interop" | "thumbnail";
+export type Ratio = readonly [number, number];
+export type ExifValue = { text: string } | { numbers: number[] } | { ratios: Ratio[] } | { bytes: number };
+export type ExifTag = { directory: ExifDirectory; tag: number; value: ExifValue };
+export type MetadataBlock =
+  | { kind: "xmp" | "iptc" | "mpf" | "trailer" | "segment"; size: number }
+  | { kind: "comment"; text: string; size: number }
+  | { kind: "text"; key: string; text: string; size: number }
+  | { kind: "time"; time?: number };
+export type Metadata = { kind: MetadataKind; tags: ExifTag[]; blocks: MetadataBlock[] };
+type Found = { exif?: Uint8Array; blocks: MetadataBlock[] };
+type NumberReader = (view: DataView, at: number, little: boolean) => number;
+
 const decoder = new TextDecoder();
 const typeSizes: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 const identifyingTags = [0x010e, 0x013b, 0x013c, 0x8298, 0x9c9b, 0x9c9c, 0x9c9d, 0x9c9e, 0x9c9f];
@@ -42,6 +55,28 @@ const identifyingExifTags = [0x927c, 0x9286, 0xa420, 0xa430, 0xa431, 0xa435];
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const pngMetadata = new Set(["tEXt", "zTXt", "iTXt", "eXIf", "tIME"]);
 const webpMetadata = new Set(["EXIF", "XMP "]);
+const pointerTags = new Map<ExifDirectory, Set<number>>([
+  ["image", new Set([0x8769, 0x8825])],
+  ["exif", new Set([0xa005])],
+]);
+const windowsTexts = new Set([0x9c9b, 0x9c9c, 0x9c9d, 0x9c9e, 0x9c9f]);
+const charsetTexts = new Set(["exif:9286", "gps:1b", "gps:1c"]);
+const versionTexts = new Set(["exif:9000", "exif:a000", "interop:2"]);
+const xmpPrefixes = ["http://ns.adobe.com/xap/1.0/\0", "http://ns.adobe.com/xmp/extension/\0"];
+const listLimit = 64;
+const textLimit = 4096;
+const numberReaders: Record<number, NumberReader> = {
+  1: (view, at) => view.getUint8(at),
+  3: (view, at, little) => view.getUint16(at, little),
+  4: (view, at, little) => view.getUint32(at, little),
+  6: (view, at) => view.getInt8(at),
+  7: (view, at) => view.getUint8(at),
+  8: (view, at, little) => view.getInt16(at, little),
+  9: (view, at, little) => view.getInt32(at, little),
+  11: (view, at, little) => view.getFloat32(at, little),
+  12: (view, at, little) => view.getFloat64(at, little),
+  13: (view, at, little) => view.getUint32(at, little),
+};
 const crcTable = Array.from({ length: 256 }, (_, index) => {
   let value = index;
   for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
@@ -190,6 +225,96 @@ export function readExif(data: Uint8Array): Exif {
       identifyingTags.some((tag) => ifd0.entries.has(tag)) ||
       identifyingExifTags.some((tag) => exif.entries.has(tag)),
   };
+}
+
+function cleanText(value: string) {
+  return value.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+function decodeAs(bytes: Uint8Array, label: string) {
+  try {
+    return new TextDecoder(label).decode(bytes);
+  } catch {
+    return "";
+  }
+}
+
+function plainText(bytes: Uint8Array) {
+  const end = bytes.indexOf(0);
+  const cut = bytes.subarray(0, Math.min(end >= 0 ? end : bytes.length, textLimit));
+  try {
+    return cleanText(new TextDecoder("utf-8", { fatal: true }).decode(cut));
+  } catch {
+    return cleanText(decodeAs(cut, "windows-1252"));
+  }
+}
+
+function wideText(bytes: Uint8Array, little: boolean) {
+  const text = decodeAs(bytes.subarray(0, textLimit * 2), little ? "utf-16le" : "utf-16be");
+  const end = text.indexOf("\0");
+  return cleanText(end >= 0 ? text.slice(0, end) : text);
+}
+
+function commentText(bytes: Uint8Array, little: boolean) {
+  const charset = plainText(bytes.subarray(0, 8)).toUpperCase();
+  const body = bytes.subarray(8);
+  if (charset === "UNICODE") return wideText(body, little);
+  if (charset !== "JIS") return plainText(body);
+  const text = decodeAs(body.subarray(0, textLimit), "shift_jis");
+  const end = text.indexOf("\0");
+  return cleanText(end >= 0 ? text.slice(0, end) : text);
+}
+
+function readValue(tiff: Uint8Array, view: DataView, little: boolean, directory: ExifDirectory, tag: number, entry: Entry): ExifValue {
+  const { type, count, at } = entry;
+  const size = typeSizes[type] * count;
+  const bytes = tiff.subarray(at, at + size);
+  const key = `${directory}:${tag.toString(16)}`;
+  if (type === 2) return { text: plainText(bytes) };
+  if (directory === "image" && windowsTexts.has(tag) && (type === 1 || type === 7)) return { text: wideText(bytes, true) };
+  if (type === 7 && charsetTexts.has(key)) return { text: commentText(bytes, little) };
+  if (type === 7 && versionTexts.has(key)) return { text: plainText(bytes) };
+  if (count > listLimit) return { bytes: size };
+  if (type === 5 || type === 10) {
+    const read = numberReaders[type === 5 ? 4 : 9];
+    return {
+      ratios: Array.from({ length: count }, (_, index): Ratio => [read(view, at + index * 8, little), read(view, at + index * 8 + 4, little)]),
+    };
+  }
+  const read = numberReaders[type];
+  return { numbers: Array.from({ length: count }, (_, index) => read(view, at + index * typeSizes[type], little)) };
+}
+
+export function readExifTags(data: Uint8Array): ExifTag[] {
+  const tiff = startsWith(data, 0, "Exif\0") ? data.subarray(6) : data;
+  if (tiff.length < 8) return [];
+  const little = startsWith(tiff, 0, "II");
+  if ((!little && !startsWith(tiff, 0, "MM")) || u16(tiff, 2, little) !== 42) return [];
+  const view = new DataView(tiff.buffer, tiff.byteOffset, tiff.byteLength);
+  const imageAt = u32(tiff, 4, little);
+  const image = readIfd(tiff, little, imageAt);
+  const exifAt = readNumber(tiff, little, image.entries.get(0x8769));
+  const exif = readIfd(tiff, little, exifAt);
+  const gpsAt = readNumber(tiff, little, image.entries.get(0x8825));
+  const interopAt = readNumber(tiff, little, exif.entries.get(0xa005));
+  const directories: [ExifDirectory, number | undefined, Ifd][] = [
+    ["image", imageAt, image],
+    ["exif", exifAt, exif],
+    ["gps", gpsAt, readIfd(tiff, little, gpsAt)],
+    ["interop", interopAt, readIfd(tiff, little, interopAt)],
+    ["thumbnail", image.next, readIfd(tiff, little, image.next)],
+  ];
+  const seen = new Set<number>();
+  const tags: ExifTag[] = [];
+  for (const [directory, offset, ifd] of directories) {
+    if (offset === undefined || seen.has(offset)) continue;
+    seen.add(offset);
+    const skipped = pointerTags.get(directory);
+    for (const [tag, entry] of ifd.entries) {
+      if (!skipped?.has(tag)) tags.push({ directory, tag, value: readValue(tiff, view, little, directory, tag, entry) });
+    }
+  }
+  return tags;
 }
 
 function orientationTiff(orientation: number) {
@@ -481,7 +606,7 @@ function itemData(bytes: Uint8Array, place: Place, idat: Box | undefined) {
   );
 }
 
-function planHeif(bytes: Uint8Array): Plan | undefined {
+function heifItems(bytes: Uint8Array) {
   const meta = readBoxes(bytes, 0, bytes.length).find((box) => box.type === "meta");
   if (!meta) return undefined;
   const children = readBoxes(bytes, meta.data + 4, meta.end);
@@ -490,13 +615,104 @@ function planHeif(bytes: Uint8Array): Plan | undefined {
   if (!iinf || !iloc) return undefined;
   const types = readItemTypes(bytes, iinf);
   const places = readItemPlaces(bytes, iloc);
-  const exifId = [...types].find(([, type]) => type === "Exif")?.[0];
-  const exifPlace = exifId === undefined ? undefined : places.get(exifId);
-  const data = exifPlace && itemData(bytes, exifPlace, children.find((box) => box.type === "idat"));
+  const idat = children.find((box) => box.type === "idat");
   return {
-    exif: data && data.length >= 4 ? readExif(data.subarray(4 + u32(data, 0, false))) : undefined,
-    other: [...types.values()].includes("mime"),
+    types: new Set(types.values()),
+    data(type: string) {
+      const id = [...types].find(([, itemType]) => itemType === type)?.[0];
+      const place = id === undefined ? undefined : places.get(id);
+      return place && itemData(bytes, place, idat);
+    },
   };
+}
+
+function heifExif(data: Uint8Array | undefined) {
+  return data && data.length >= 4 ? data.subarray(4 + u32(data, 0, false)) : undefined;
+}
+
+function planHeif(bytes: Uint8Array): Plan | undefined {
+  const items = heifItems(bytes);
+  if (!items) return undefined;
+  const exif = heifExif(items.data("Exif"));
+  return { exif: exif && readExif(exif), other: items.types.has("mime") };
+}
+
+function withTrailer(blocks: MetadataBlock[], bytes: Uint8Array, end: number): MetadataBlock[] {
+  return hasData(bytes, end) ? [...blocks, { kind: "trailer", size: bytes.length - end }] : blocks;
+}
+
+function listJpeg(bytes: Uint8Array): Found | undefined {
+  const scan = scanJpeg(bytes);
+  if (!scan) return undefined;
+  const blocks: MetadataBlock[] = [];
+  let exif: Uint8Array | undefined;
+  let xmp = 0;
+  for (const segment of scan.segments) {
+    if (!removableSegment(bytes, segment)) continue;
+    const data = bytes.subarray(segment.payload, segment.end);
+    if (segment.marker === 0xfe) blocks.push({ kind: "comment", text: plainText(data), size: data.length });
+    else if (segment.marker !== 0xe1) blocks.push({ kind: segment.marker === 0xed ? "iptc" : "mpf", size: data.length });
+    else if (!exif && startsWith(bytes, segment.payload, "Exif\0")) exif = data;
+    else if (xmpPrefixes.some((prefix) => startsWith(bytes, segment.payload, prefix))) xmp += data.length;
+    else blocks.push({ kind: "segment", size: data.length });
+  }
+  if (xmp > 0) blocks.unshift({ kind: "xmp", size: xmp });
+  return { exif, blocks: withTrailer(blocks, bytes, scan.end) };
+}
+
+function pngText(type: string, data: Uint8Array): MetadataBlock {
+  const end = data.indexOf(0);
+  const key = cleanText(decodeAs(data.subarray(0, end >= 0 ? end : data.length), "latin1"));
+  const rest = end >= 0 ? data.subarray(end + 1) : data.subarray(data.length);
+  if (key === "XML:com.adobe.xmp") return { kind: "xmp", size: data.length };
+  if (type === "tEXt") return { kind: "text", key, text: cleanText(decodeAs(rest.subarray(0, textLimit), "latin1")), size: data.length };
+  const language = rest.indexOf(0, 2);
+  const translated = language >= 0 ? rest.indexOf(0, language + 1) : -1;
+  const readable = type === "iTXt" && rest[0] === 0 && translated >= 0;
+  return { kind: "text", key, text: readable ? plainText(rest.subarray(translated + 1)) : "", size: data.length };
+}
+
+function pngTime(data: Uint8Array): MetadataBlock {
+  if (data.length < 7) return { kind: "time" };
+  const [month, day, hour, minute, second] = data.subarray(2, 7);
+  const valid = month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour < 24 && minute < 60 && second < 61;
+  return { kind: "time", time: valid ? Date.UTC(u16(data, 0, false), month - 1, day, hour, minute, second) : undefined };
+}
+
+function listPng(bytes: Uint8Array): Found | undefined {
+  const scan = scanPng(bytes);
+  if (!scan) return undefined;
+  const blocks: MetadataBlock[] = [];
+  let exif: Uint8Array | undefined;
+  for (const chunk of scan.chunks) {
+    if (!pngMetadata.has(chunk.type)) continue;
+    const data = bytes.subarray(chunk.data, chunk.data + chunk.size);
+    if (chunk.type === "eXIf" && !exif) exif = data;
+    else if (chunk.type === "eXIf") blocks.push({ kind: "segment", size: data.length });
+    else blocks.push(chunk.type === "tIME" ? pngTime(data) : pngText(chunk.type, data));
+  }
+  return { exif, blocks: withTrailer(blocks, bytes, scan.end) };
+}
+
+function listWebp(bytes: Uint8Array): Found | undefined {
+  const scan = scanWebp(bytes);
+  if (!scan) return undefined;
+  const blocks: MetadataBlock[] = [];
+  let exif: Uint8Array | undefined;
+  for (const chunk of scan.chunks) {
+    if (!webpMetadata.has(chunk.type)) continue;
+    const data = bytes.subarray(chunk.data, chunk.data + chunk.size);
+    if (chunk.type === "EXIF" && !exif) exif = data;
+    else blocks.push({ kind: chunk.type === "EXIF" ? "segment" : "xmp", size: data.length });
+  }
+  return { exif, blocks: withTrailer(blocks, bytes, scan.end) };
+}
+
+function listHeif(bytes: Uint8Array): Found | undefined {
+  const items = heifItems(bytes);
+  if (!items) return undefined;
+  const blocks: MetadataBlock[] = items.types.has("mime") ? [{ kind: "xmp", size: items.data("mime")?.length ?? 0 }] : [];
+  return { exif: heifExif(items.data("Exif")), blocks };
 }
 
 export function kindOf(bytes: Uint8Array): MetadataKind | undefined {
@@ -512,6 +728,13 @@ const planners: Record<MetadataKind, (bytes: Uint8Array) => Plan | undefined> = 
   png: planPng,
   webp: planWebp,
   heif: planHeif,
+};
+
+const listers: Record<MetadataKind, (bytes: Uint8Array) => Found | undefined> = {
+  jpeg: listJpeg,
+  png: listPng,
+  webp: listWebp,
+  heif: listHeif,
 };
 
 function planOf(kind: MetadataKind, bytes: Uint8Array) {
@@ -554,6 +777,17 @@ export function cleanImage(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefin
   if (!kind) return undefined;
   try {
     return planOf(kind, bytes)?.build?.();
+  } catch {
+    return undefined;
+  }
+}
+
+export function readMetadata(bytes: Uint8Array): Metadata | undefined {
+  const kind = kindOf(bytes);
+  if (!kind) return undefined;
+  try {
+    const found = listers[kind](bytes);
+    return found && { kind, tags: found.exif ? readExifTags(found.exif) : [], blocks: found.blocks };
   } catch {
     return undefined;
   }

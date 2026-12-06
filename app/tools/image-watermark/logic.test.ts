@@ -6,9 +6,12 @@ import {
   outputName,
   placeMark,
   positions,
+  radians,
+  rotationWhenTiled,
   textHeight,
   tileCenters,
   tileStep,
+  turnedSize,
 } from "./logic";
 
 describe("markSize", () => {
@@ -37,6 +40,35 @@ describe("markSize", () => {
     const tall = markSize({ width: 2000, height: 200 }, { width: 10, height: 100 }, "logo", 1.2);
     expect(tall.height).toBeCloseTo(180);
     expect(tall.width).toBeCloseTo(18);
+  });
+
+  it("keeps a turned mark inside the image without changing its shape", () => {
+    const angle = radians(45);
+    const turned = markSize({ width: 1000, height: 1000 }, { width: 2000, height: textHeight }, "text", 0.5, angle);
+    const box = turnedSize(turned, angle);
+    expect(box.width).toBeCloseTo(900);
+    expect(box.height).toBeCloseTo(900);
+    expect(turned.width / turned.height).toBeCloseTo(20);
+  });
+});
+
+describe("rotation", () => {
+  it("measures the box around a turned mark", () => {
+    expect(turnedSize({ width: 200, height: 40 }, 0)).toEqual({ width: 200, height: 40 });
+    const upright = turnedSize({ width: 200, height: 40 }, radians(90));
+    expect(upright.width).toBeCloseTo(40);
+    expect(upright.height).toBeCloseTo(200);
+    expect(turnedSize({ width: 100, height: 100 }, radians(-45)).width).toBeCloseTo(141.42, 2);
+  });
+
+  it("tilts a new mosaic and straightens it back", () => {
+    expect(rotationWhenTiled(true, 0)).toBe(-30);
+    expect(rotationWhenTiled(false, -30)).toBe(0);
+  });
+
+  it("keeps a rotation the person chose", () => {
+    expect(rotationWhenTiled(true, 15)).toBe(15);
+    expect(rotationWhenTiled(false, 45)).toBe(45);
   });
 });
 

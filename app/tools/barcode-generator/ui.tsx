@@ -17,6 +17,7 @@ import type { Lang } from "~/lib/paths";
 import {
   type Barcode,
   createBarcode,
+  type Drawing,
   fileName,
   type Format,
   formats,
@@ -122,15 +123,8 @@ function Note({
   return null;
 }
 
-export default function BarcodeGenerator({ lang }: { lang: Lang }) {
-  const { app, tools } = useMessages();
-  const t = tools["barcode-generator"].ui;
-  const id = useId();
-  const [format, setFormat] = useState<Format>("code128");
-  const [text, setText] = useState("");
-  const [target, setTarget] = useState<PngTarget>(600);
+function useBarcode(format: Format, text: string) {
   const [made, setMade] = useState<Made>();
-  const [png, setPng] = useState<Png>();
   const [attempt, setAttempt] = useState(0);
   const key = keyOf(format, text);
   const prepared = prepareValue(format, text);
@@ -157,16 +151,72 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
 
   const fresh = made?.key === key;
   const last = made && "barcode" in made ? made.barcode : undefined;
-  const drawing = prepared.ok && last?.ok ? last.drawing : undefined;
-  const barcode = fresh && last?.ok ? last : undefined;
+  return {
+    key,
+    drawing: prepared.ok && last?.ok ? last.drawing : undefined,
+    barcode: fresh && last?.ok ? last : undefined,
+    unavailable: prepared.ok && fresh && made !== undefined && "unavailable" in made,
+    problem: !prepared.ok ? prepared.problem : fresh && last && !last.ok ? last.problem : undefined,
+    retry: () => setAttempt((count) => count + 1),
+  };
+}
+
+function Preview({
+  format,
+  drawing,
+  barcode,
+  unavailable,
+  onRetry,
+}: {
+  format: Format;
+  drawing?: Drawing;
+  barcode?: Extract<Barcode, { ok: true }>;
+  unavailable: boolean;
+  onRetry: () => void;
+}) {
+  const { app, tools } = useMessages();
+  const t = tools["barcode-generator"].ui;
+  const { label } = specs[format];
+  return (
+    <div className="grid min-h-56 place-items-center rounded-xl bg-muted p-6 sm:p-8">
+      {drawing ? (
+        <img
+          src={svgUrl(svgMarkup(drawing, 1))}
+          alt={barcode ? t.alt(label, barcode.value) : ""}
+          width={format === "datamatrix" ? 200 : 420}
+          className="h-auto max-w-full"
+        />
+      ) : unavailable ? (
+        <div role="alert" className="grid justify-items-center gap-3 text-center text-sm">
+          <p className="text-destructive">{t.unavailable}</p>
+          <Button variant="outline" onClick={onRetry}>
+            {app.retry}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid justify-items-center gap-3 text-center text-sm text-muted-foreground">
+          <BarcodeIcon className="size-8 stroke-[1.5]" />
+          <p>{t.empty}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function BarcodeGenerator({ lang }: { lang: Lang }) {
+  const t = useMessages().tools["barcode-generator"].ui;
+  const id = useId();
+  const [format, setFormat] = useState<Format>("code128");
+  const [text, setText] = useState("");
+  const [target, setTarget] = useState<PngTarget>(600);
+  const [png, setPng] = useState<Png>();
+  const { key, drawing, barcode, unavailable, problem, retry } = useBarcode(format, text);
   const scale = drawing ? pngScale(drawing.width, target) : 1;
   const pngKey = `${key}\n${scale}`;
   const name = barcode ? fileName(barcode.value, t.name) : t.name;
   const svg = barcode ? svgMarkup(barcode.drawing, scale) : "";
   const pngReady = png?.key === pngKey ? png.blob : undefined;
-  const unavailable = prepared.ok && fresh && made !== undefined && "unavailable" in made;
-  const problem = !prepared.ok ? prepared.problem : fresh && last && !last.ok ? last.problem : undefined;
-  const { label, matrix, digits } = specs[format];
+  const { matrix, digits } = specs[format];
 
   useEffect(() => {
     if (!barcode) return;
@@ -240,28 +290,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
           </div>
         </div>
       </div>
-      <div className="grid min-h-56 place-items-center rounded-xl bg-muted p-6 sm:p-8">
-        {drawing ? (
-          <img
-            src={svgUrl(svgMarkup(drawing, 1))}
-            alt={barcode ? t.alt(label, barcode.value) : ""}
-            width={format === "datamatrix" ? 200 : 420}
-            className="h-auto max-w-full"
-          />
-        ) : unavailable ? (
-          <div role="alert" className="grid justify-items-center gap-3 text-center text-sm">
-            <p className="text-destructive">{t.unavailable}</p>
-            <Button variant="outline" onClick={() => setAttempt((count) => count + 1)}>
-              {app.retry}
-            </Button>
-          </div>
-        ) : (
-          <div className="grid justify-items-center gap-3 text-center text-sm text-muted-foreground">
-            <BarcodeIcon className="size-8 stroke-[1.5]" />
-            <p>{t.empty}</p>
-          </div>
-        )}
-      </div>
+      <Preview format={format} drawing={drawing} barcode={barcode} unavailable={unavailable} onRetry={retry} />
       <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
         <div className="grid gap-2">
           <span id={`${id}-size`} className="text-sm font-medium">

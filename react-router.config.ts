@@ -15,5 +15,7 @@ export default {
     ...langs.map((lang) => localPath(lang, "manifest.webmanifest")),
     "/tools.json",
     "/llms.txt",
+    "/.well-known/agent-skills/index.json",
+    "/.well-known/agent-skills/frikit/SKILL.md",
   ],
 } satisfies Config;

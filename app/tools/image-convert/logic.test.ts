@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { uniqueNames } from "~/lib/files";
-import { convertedName, isAlready, targets } from "./logic";
+import { convertedName, isAlready, paintsBackground, targets, white } from "./logic";
 
 const file = (name: string, type = "") => ({ name, type });
 
@@ -36,5 +36,15 @@ describe("convertedName", () => {
   it("keeps names apart in the zip when two files end up with the same one", () => {
     const names = ["foto.png", "foto.webp", "Foto.gif"].map((name) => convertedName(name, "jpeg"));
     expect(uniqueNames(names)).toEqual(["foto.jpg", "foto (2).jpg", "Foto (3).jpg"]);
+  });
+});
+
+describe("paintsBackground", () => {
+  it("paints a chosen color behind transparent parts only when the format is JPG", () => {
+    expect(paintsBackground("jpeg", "#000000")).toBe(true);
+    expect(paintsBackground("jpeg", white)).toBe(false);
+    expect(paintsBackground("jpeg", "#FFFFFF")).toBe(false);
+    expect(paintsBackground("png", "#000000")).toBe(false);
+    expect(paintsBackground("webp", "#ff0000")).toBe(false);
   });
 });
