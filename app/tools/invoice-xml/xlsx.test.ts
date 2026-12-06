@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readInvoiceFile } from "./logic";
 import type { Invoice } from "./model";
 import { invoiceSheets } from "./sheets";
-import { columnName, escapeXml, type Sheet, sheetName, writeXlsx } from "./xlsx";
+import { columnName, escapeXml, type Sheet, sheetName, writeXlsx } from "~/lib/xlsx";
 import { attributeOf, child, childrenOf, elementsOf, parseXml, textOf } from "./xml";
 
 const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

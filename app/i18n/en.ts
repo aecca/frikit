@@ -90,6 +90,16 @@ const en = {
       invalid: "Not valid",
       summary: (valid, total, show) => (total === 1 ? (valid ? "It's valid" : "It's not valid") : `${show(valid)} of ${show(total)} valid`),
       copyValid: "Copy valid ones",
+      column: "Column",
+      columnFallback: (index) => `Column ${index}`,
+      rows: (count, show) => (count === 1 ? "1 row" : `${show(count)} rows`),
+      remove: "Remove file",
+      emptyFile: "No rows to check were found in this file.",
+      emptyCell: "Empty",
+      truncated: (shown, total) => `Showing ${shown} of ${total}. Download CSV or Excel for the full list.`,
+      exportName: "results",
+      sheetName: "Results",
+      columns: { input: "Input", status: "Status", formatted: "Formatted", detail: "Detail" },
       problems: {
         characters: "Has characters that don't belong",
         length: "Wrong length",
@@ -195,11 +205,39 @@ const en = {
     change: "Change file",
     remove: "Remove",
     suggestion: "Suggestion",
+    facts: {
+      gps: "Has GPS location",
+      encrypted: "Password-protected",
+      pages: (count) => (count === 1 ? "1 page" : `${count} pages`),
+      xmls: (count) => `${count} XML files`,
+    },
     suggest: {
-      pdf: (size: string) => `It's ${size}. Compress it before sending.`,
-      heic: "Many apps can't open HEIC. Turn it into a JPG.",
-      image: (size: string) => `It's ${size}. Compress it so it sends faster.`,
-      video: (size: string) => `It's ${size}. Compress it to send on WhatsApp or by email.`,
+      gps: (camera) =>
+        camera
+          ? `It has your GPS location and ${camera} details. Strip them before sharing.`
+          : "It contains your GPS location. Remove it before sharing.",
+      heic: (count, gps) =>
+        count > 1
+          ? `${count} HEIC photos won't open in many apps. Convert them to JPG.`
+          : gps
+            ? "It's HEIC and includes your GPS location. Converting to JPG cleans it too."
+            : "Many apps can't open HEIC. Turn it into a JPG.",
+      image: (size, count) =>
+        count > 1 ? `They're ${size} combined. Compress them together before sending.` : `It's ${size}. Compress it so it sends faster.`,
+      manyImages: (count) => `${count} images ready to combine into a single PDF.`,
+      encryptedPdf: "This PDF is password-protected or restricted. Unlock it to edit.",
+      manyPdfs: (count) => `${count} PDFs ready to merge into one document.`,
+      pdf: (size, pages) =>
+        pages ? `It's ${size} (${pages} ${pages === 1 ? "page" : "pages"}). Compress it before sending.` : `It's ${size}. Compress it before sending.`,
+      invoice: (count, standard) =>
+        count > 1
+          ? `${count} XML files ready to export as PDF and Excel.`
+          : standard
+            ? `${standard} e-invoice ready to view as PDF or Excel.`
+            : "Open it as a PDF invoice or Excel spreadsheet.",
+      manyVideos: (count) => `${count} videos ready to merge into one.`,
+      video: (size) => `It's ${size}. Compress it to send on WhatsApp or by email.`,
+      manyAudios: (count) => `${count} audio files ready to merge into one.`,
       audio: "A voice note? Turn it into text.",
     },
   },

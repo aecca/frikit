@@ -25,7 +25,7 @@ import type { Invoice, ReadProblem, ReadResult, Receipt } from "./model";
 import { invoicePdf } from "./pdf";
 import { invoiceSheets } from "./sheets";
 import { documentTitle, type Field, fileStem, invoiceSummary, invoiceView, type InvoiceView } from "./view";
-import { writeXlsx } from "./xlsx";
+import { writeXlsx } from "~/lib/xlsx";
 
 type Item = { id: string; name: string; container?: string; result?: ReadResult };
 

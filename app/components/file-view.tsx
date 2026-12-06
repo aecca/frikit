@@ -11,11 +11,13 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
 import { ToolList } from "~/components/tool-list";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { diagnoseFiles, type Diagnosis, type Finding } from "~/lib/diagnose";
 import { type FileKind, isKind, kindsOf } from "~/lib/file-kinds";
 import { extensionOf, formatBytes } from "~/lib/files";
 import { handOff } from "~/lib/handoff";
@@ -32,17 +34,45 @@ const kindIcons: Record<FileKind, LucideIcon> = {
   xml: FileCodeIcon,
 };
 
-const megabyte = 1024 * 1024;
-
-function suggestionFor(file: File, size: string, texts: Messages["home"]["suggest"]): { id: ToolId; text: string } | null {
-  if (isKind(file, "pdf")) return file.size > 2 * megabyte ? { id: "pdf-compress", text: texts.pdf(size) } : null;
-  if (isKind(file, "image")) {
-    if (["heic", "heif"].includes(extensionOf(file.name))) return { id: "heic-to-jpg", text: texts.heic };
-    return file.size > megabyte ? { id: "image-compress", text: texts.image(size) } : null;
+function findingText(finding: Finding, size: string, texts: Messages["home"]["suggest"]): string {
+  switch (finding.reason) {
+    case "gps":
+      return texts.gps(finding.camera);
+    case "heic":
+      return texts.heic(finding.count, finding.gps);
+    case "largeImage":
+      return texts.image(size, finding.count);
+    case "manyImages":
+      return texts.manyImages(finding.count);
+    case "encryptedPdf":
+      return texts.encryptedPdf;
+    case "manyPdfs":
+      return texts.manyPdfs(finding.count);
+    case "largePdf":
+      return texts.pdf(size, finding.pages);
+    case "invoice":
+      return texts.invoice(finding.count, finding.standard);
+    case "manyVideos":
+      return texts.manyVideos(finding.count);
+    case "largeVideo":
+      return texts.video(size);
+    case "manyAudios":
+      return texts.manyAudios(finding.count);
+    case "audio":
+      return texts.audio;
   }
-  if (isKind(file, "video")) return file.size > 16 * megabyte ? { id: "video-compress", text: texts.video(size) } : null;
-  if (isKind(file, "audio")) return { id: "audio-transcribe", text: texts.audio };
-  return null;
+}
+
+function detailLine(size: string, diagnosis: Diagnosis | null, texts: Messages["home"]["facts"]) {
+  const parts = [size];
+  const facts = diagnosis?.facts;
+  if (facts?.pages) parts.push(texts.pages(facts.pages));
+  if (facts?.encrypted) parts.push(texts.encrypted);
+  if (facts?.location) parts.push(texts.gps);
+  if (facts?.camera) parts.push(facts.camera);
+  if (facts?.invoice) parts.push(facts.invoice);
+  if (facts?.xmlCount) parts.push(texts.xmls(facts.xmlCount));
+  return parts.join(" · ");
 }
 
 function sectionsFor(files: File[]) {
@@ -61,12 +91,31 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
   const messages = useMessages();
   const t = messages.home;
   const locale = useNumberLocale(lang);
+  const [diagnosed, setDiagnosed] = useState<{ files: File[]; result: Diagnosis } | null>(null);
   const [first] = files;
   const size = formatBytes(
     files.reduce((total, file) => total + file.size, 0),
     locale,
   );
-  const suggestion = files.length === 1 ? suggestionFor(first, size, t.suggest) : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    async function run() {
+      try {
+        const result = await diagnoseFiles(files);
+        if (!cancelled) setDiagnosed({ files, result });
+      } catch {
+        // Ignore unreadable files; the compatible tools list still renders below.
+      }
+    }
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [files]);
+
+  const diagnosis = diagnosed?.files === files ? diagnosed.result : null;
+  const finding = diagnosis?.finding ?? null;
   const sections = sectionsFor(files);
   const open = () => handOff(files);
 
@@ -79,7 +128,7 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
             {first.name}
             {files.length > 1 && <span className="text-muted-foreground">{t.more(files.length - 1)}</span>}
           </h1>
-          <p className="mt-1 text-muted-foreground tabular-nums">{size}</p>
+          <p className="mt-1 text-muted-foreground tabular-nums">{detailLine(size, diagnosis, t.facts)}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             <FileInputTrigger className="inline-flex h-9 items-center gap-2 rounded-full border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent">
               <UploadIcon aria-hidden className="size-4" />
@@ -95,7 +144,7 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
             </button>
           </div>
         </div>
-        {suggestion && <Suggestion id={suggestion.id} text={suggestion.text} onOpen={open} />}
+        {finding && <Suggestion id={finding.id} text={findingText(finding, size, t.suggest)} onOpen={open} />}
       </div>
       {sections.length === 0 ? (
         <p className="mt-10 px-2 text-muted-foreground">{t.unknown}</p>

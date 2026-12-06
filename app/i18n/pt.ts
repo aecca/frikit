@@ -90,6 +90,16 @@ const pt = {
       invalid: "Inválido",
       summary: (valid, total, show) => (total === 1 ? (valid ? "É válido" : "Não é válido") : `${show(valid)} de ${show(total)} válidos`),
       copyValid: "Copiar válidos",
+      column: "Coluna",
+      columnFallback: (index) => `Coluna ${index}`,
+      rows: (count, show) => (count === 1 ? "1 linha" : `${show(count)} linhas`),
+      remove: "Remover arquivo",
+      emptyFile: "Não encontramos linhas para verificar neste arquivo.",
+      emptyCell: "Vazio",
+      truncated: (shown, total) => `Mostrando ${shown} de ${total}. Baixe em CSV ou Excel para ver tudo.`,
+      exportName: "resultados",
+      sheetName: "Resultados",
+      columns: { input: "Entrada", status: "Situação", formatted: "Formato", detail: "Detalhe" },
       problems: {
         characters: "Tem caracteres que não deveriam estar ali",
         length: "Não tem o tamanho correto",
@@ -200,11 +210,39 @@ const pt = {
     change: "Trocar arquivo",
     remove: "Remover",
     suggestion: "Sugestão",
+    facts: {
+      gps: "Tem localização GPS",
+      encrypted: "Com senha",
+      pages: (count) => (count === 1 ? "1 página" : `${count} páginas`),
+      xmls: (count) => `${count} XMLs`,
+    },
     suggest: {
-      pdf: (size: string) => `Tem ${size}. Comprima antes de enviar.`,
-      heic: "Muitos apps não abrem HEIC. Converta para JPG.",
-      image: (size: string) => `Tem ${size}. Comprima para enviar mais rápido.`,
-      video: (size: string) => `Tem ${size}. Comprima para enviar pelo WhatsApp ou e-mail.`,
+      gps: (camera) =>
+        camera
+          ? `Tem sua localização GPS e dados de ${camera}. Remova antes de compartilhar.`
+          : "Tem sua localização GPS salva. Remova antes de compartilhar.",
+      heic: (count, gps) =>
+        count > 1
+          ? `Há ${count} fotos HEIC que muitos apps não abrem. Converta para JPG.`
+          : gps
+            ? "É HEIC e leva sua localização GPS. Ao converter para JPG, isso também sai."
+            : "Muitos apps não abrem HEIC. Converta para JPG.",
+      image: (size, count) =>
+        count > 1 ? `Têm ${size} no total. Comprima juntas antes de enviar.` : `Tem ${size}. Comprima para enviar mais rápido.`,
+      manyImages: (count) => `${count} imagens prontas para juntar em um único PDF.`,
+      encryptedPdf: "Este PDF tem senha ou restrições. Remova para poder editar.",
+      manyPdfs: (count) => `${count} PDFs prontos para juntar em um só documento.`,
+      pdf: (size, pages) =>
+        pages ? `Tem ${size} (${pages} ${pages === 1 ? "página" : "páginas"}). Comprima antes de enviar.` : `Tem ${size}. Comprima antes de enviar.`,
+      invoice: (count, standard) =>
+        count > 1
+          ? `${count} XMLs prontos para converter em PDF e Excel.`
+          : standard
+            ? `Fatura eletrônica ${standard} pronta para abrir em PDF ou Excel.`
+            : "Abra como fatura em PDF ou planilha do Excel.",
+      manyVideos: (count) => `${count} vídeos prontos para juntar em um só.`,
+      video: (size) => `Tem ${size}. Comprima para enviar pelo WhatsApp ou e-mail.`,
+      manyAudios: (count) => `${count} áudios prontos para juntar em um só.`,
       audio: "É uma nota de voz? Transforme em texto.",
     },
   },

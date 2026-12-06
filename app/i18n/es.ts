@@ -109,6 +109,16 @@ const es = {
       invalid: "No válido",
       summary: (valid, total, show) => (total === 1 ? (valid ? "Es válido" : "No es válido") : `${show(valid)} de ${show(total)} válidos`),
       copyValid: "Copiar válidos",
+      column: "Columna",
+      columnFallback: (index) => `Columna ${index}`,
+      rows: (count, show) => (count === 1 ? "1 fila" : `${show(count)} filas`),
+      remove: "Quitar archivo",
+      emptyFile: "No encontramos filas para revisar en este archivo.",
+      emptyCell: "Sin dato",
+      truncated: (shown, total) => `Mostrando ${shown} de ${total}. Descarga en CSV o Excel para ver todo.`,
+      exportName: "resultados",
+      sheetName: "Resultados",
+      columns: { input: "Entrada", status: "Estado", formatted: "Formato", detail: "Detalle" },
       problems: {
         characters: "Tiene caracteres que no van",
         length: "No tiene el largo correcto",
@@ -219,11 +229,39 @@ const es = {
     change: "Cambiar archivo",
     remove: "Quitar",
     suggestion: "Sugerencia",
+    facts: {
+      gps: "Tiene ubicación GPS",
+      encrypted: "Con contraseña",
+      pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
+      xmls: (count: number) => `${count} XML`,
+    },
     suggest: {
-      pdf: (size: string) => `Pesa ${size}. Comprímelo antes de enviarlo.`,
-      heic: "Muchas apps no abren HEIC. Pásala a JPG.",
-      image: (size: string) => `Pesa ${size}. Comprímela para enviarla más rápido.`,
+      gps: (camera?: string) =>
+        camera
+          ? `Tiene tu ubicación GPS y datos de ${camera}. Quítalos antes de compartir.`
+          : "Tiene tu ubicación GPS guardada. Quítala antes de compartir.",
+      heic: (count: number, gps: boolean) =>
+        count > 1
+          ? `Hay ${count} fotos HEIC que muchas apps no abren. Pásalas a JPG.`
+          : gps
+            ? "Es HEIC y lleva tu ubicación GPS. Al pasarla a JPG también se limpia."
+            : "Muchas apps no abren HEIC. Pásala a JPG.",
+      image: (size: string, count: number) =>
+        count > 1 ? `Pesan ${size} en total. Comprímelas juntas antes de enviar.` : `Pesa ${size}. Comprímela para enviarla más rápido.`,
+      manyImages: (count: number) => `${count} imágenes listas para juntar en un solo PDF.`,
+      encryptedPdf: "Este PDF tiene contraseña o restricciones. Quítalas para poder editarlo.",
+      manyPdfs: (count: number) => `${count} PDF listos para unir en un solo documento.`,
+      pdf: (size: string, pages?: number) =>
+        pages ? `Pesa ${size} (${pages} ${pages === 1 ? "página" : "páginas"}). Comprímelo antes de enviarlo.` : `Pesa ${size}. Comprímelo antes de enviarlo.`,
+      invoice: (count: number, standard?: string) =>
+        count > 1
+          ? `${count} XML listos para convertir a PDF y Excel.`
+          : standard
+            ? `Factura electrónica ${standard} lista para ver en PDF o Excel.`
+            : "Ábrelo como factura en PDF o tabla de Excel.",
+      manyVideos: (count: number) => `${count} videos listos para unir en uno solo.`,
       video: (size: string) => `Pesa ${size}. Comprímelo para enviarlo por WhatsApp o correo.`,
+      manyAudios: (count: number) => `${count} audios listos para unir en uno solo.`,
       audio: "¿Es una nota de voz? Pásala a texto.",
     },
   },

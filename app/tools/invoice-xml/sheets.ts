@@ -2,7 +2,7 @@ import type { Lang } from "~/lib/paths";
 import { excelDate, unitName, vocabulary } from "./labels";
 import type { Invoice } from "./model";
 import { documentName } from "./view";
-import type { Sheet } from "./xlsx";
+import type { Sheet } from "~/lib/xlsx";
 
 export type SheetSource = { file: string; invoice: Invoice };
 

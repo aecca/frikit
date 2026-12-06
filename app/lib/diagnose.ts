@@ -1,0 +1,151 @@
+import { unzipSync } from "fflate";
+import { isKind } from "./file-kinds";
+import { extensionOf } from "./files";
+import { inspectImage } from "./metadata";
+
+export type InvoiceStandard = "SUNAT" | "CFDI" | "DIAN";
+
+export type FileFacts = {
+  location?: boolean;
+  camera?: string;
+  heic?: boolean;
+  encrypted?: boolean;
+  pages?: number;
+  invoice?: InvoiceStandard;
+  xmlCount?: number;
+};
+
+export type Finding =
+  | { id: "image-metadata"; reason: "gps"; camera?: string }
+  | { id: "heic-to-jpg"; reason: "heic"; gps: boolean; count: number }
+  | { id: "image-compress"; reason: "largeImage"; count: number }
+  | { id: "images-to-pdf"; reason: "manyImages"; count: number }
+  | { id: "pdf-unlock"; reason: "encryptedPdf" }
+  | { id: "pdf-merge"; reason: "manyPdfs"; count: number }
+  | { id: "pdf-compress"; reason: "largePdf"; pages?: number }
+  | { id: "invoice-xml"; reason: "invoice"; standard?: InvoiceStandard; count: number }
+  | { id: "video-merge"; reason: "manyVideos"; count: number }
+  | { id: "video-compress"; reason: "largeVideo" }
+  | { id: "audio-merge"; reason: "manyAudios"; count: number }
+  | { id: "audio-transcribe"; reason: "audio" };
+
+export type Diagnosis = {
+  facts: FileFacts;
+  finding: Finding | null;
+};
+
+const megabyte = 1024 * 1024;
+const maxInspectBytes = 32 * megabyte;
+const latin1 = new TextDecoder("latin1");
+const utf8 = new TextDecoder("utf-8");
+
+function isHeicName(name: string) {
+  const ext = extensionOf(name);
+  return ext === "heic" || ext === "heif";
+}
+
+export function inspectPdfBytes(bytes: Uint8Array): { encrypted: boolean; pages?: number } {
+  const head = latin1.decode(bytes.subarray(0, 1024));
+  if (!head.includes("%PDF-")) return { encrypted: false };
+  const body = latin1.decode(bytes);
+  const encrypted = /\/Encrypt(?:\s|\d|<<|\[)/.test(body);
+  const matches = body.match(/\/Type\s*\/Page\b(?!s)/g);
+  return { encrypted, pages: matches && matches.length > 0 ? matches.length : undefined };
+}
+
+export function inspectXmlText(text: string): InvoiceStandard | undefined {
+  if (/sat\.gob\.mx\/cfd|<cfdi:Comprobante\b/i.test(text)) return "CFDI";
+  if (/DianExtensions|dian\.gov\.co|AttachedDocument|<cbc:ProfileID>\s*DIAN\b/i.test(text)) return "DIAN";
+  if (/PE:SUNAT|urn:sunat:|sunat\.gob\.pe/i.test(text)) return "SUNAT";
+  if (/urn:oasis:names:specification:ubl:schema:xsd:(?:Invoice|CreditNote|DebitNote)-2/i.test(text) && /schemeID="6"/.test(text)) {
+    return "SUNAT";
+  }
+  return undefined;
+}
+
+export function countZipXmls(bytes: Uint8Array): number {
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return 0;
+  let count = 0;
+  try {
+    unzipSync(bytes, {
+      filter(entry) {
+        const base = entry.name.split("/").pop() ?? "";
+        if (/\.xml$/i.test(base) && !base.startsWith("._") && !entry.name.startsWith("__MACOSX/")) count += 1;
+        return false;
+      },
+    });
+  } catch {
+    return 0;
+  }
+  return count;
+}
+
+async function readHead(file: File, limit: number) {
+  return new Uint8Array(await file.slice(0, Math.min(file.size, limit)).arrayBuffer());
+}
+
+export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
+  if (files.length === 0) return { facts: {}, finding: null };
+  const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+
+  if (files.every((file) => isKind(file, "pdf"))) {
+    if (files.length > 1) {
+      return { facts: {}, finding: { id: "pdf-merge", reason: "manyPdfs", count: files.length } };
+    }
+    const [file] = files;
+    const pdf = file.size <= maxInspectBytes ? inspectPdfBytes(await readHead(file, maxInspectBytes)) : { encrypted: false };
+    const facts: FileFacts = { ...(pdf.encrypted ? { encrypted: true } : {}), ...(pdf.pages ? { pages: pdf.pages } : {}) };
+    if (pdf.encrypted) return { facts, finding: { id: "pdf-unlock", reason: "encryptedPdf" } };
+    if (file.size > 1.5 * megabyte) return { facts, finding: { id: "pdf-compress", reason: "largePdf", pages: pdf.pages } };
+    return { facts, finding: null };
+  }
+
+  if (files.every((file) => isKind(file, "image"))) {
+    const heicCount = files.filter((file) => isHeicName(file.name)).length;
+    if (files.length > 1) {
+      if (heicCount > 0) return { facts: { heic: true }, finding: { id: "heic-to-jpg", reason: "heic", gps: false, count: heicCount } };
+      if (totalSize > 2 * megabyte) return { facts: {}, finding: { id: "image-compress", reason: "largeImage", count: files.length } };
+      return { facts: {}, finding: { id: "images-to-pdf", reason: "manyImages", count: files.length } };
+    }
+    const [file] = files;
+    const report = file.size <= maxInspectBytes ? inspectImage(await readHead(file, maxInspectBytes)) : null;
+    const heic = isHeicName(file.name) || (report?.status === "ready" && report.kind === "heif");
+    const location = report?.status === "ready" && Boolean(report.location);
+    const camera = report?.status === "ready" ? report.camera : undefined;
+    const facts: FileFacts = { ...(location ? { location: true } : {}), ...(camera ? { camera } : {}), ...(heic ? { heic: true } : {}) };
+    if (heic) return { facts, finding: { id: "heic-to-jpg", reason: "heic", gps: location, count: 1 } };
+    if (location) return { facts, finding: { id: "image-metadata", reason: "gps", camera } };
+    if (file.size > megabyte) return { facts, finding: { id: "image-compress", reason: "largeImage", count: 1 } };
+    return { facts, finding: null };
+  }
+
+  if (files.every((file) => isKind(file, "xml"))) {
+    let xmlCount = 0;
+    let standard: InvoiceStandard | undefined;
+    for (const file of files) {
+      if (extensionOf(file.name) === "zip") {
+        if (file.size <= maxInspectBytes) xmlCount += countZipXmls(await readHead(file, maxInspectBytes));
+      } else {
+        xmlCount += 1;
+        if (!standard) standard = inspectXmlText(utf8.decode(await readHead(file, 24 * 1024)));
+      }
+    }
+    const facts: FileFacts = { ...(standard ? { invoice: standard } : {}), ...(xmlCount > 1 ? { xmlCount } : {}) };
+    if (standard || xmlCount > 0) {
+      return { facts, finding: { id: "invoice-xml", reason: "invoice", standard, count: Math.max(1, xmlCount) } };
+    }
+    return { facts, finding: null };
+  }
+
+  if (files.every((file) => isKind(file, "video"))) {
+    if (files.length > 1) return { facts: {}, finding: { id: "video-merge", reason: "manyVideos", count: files.length } };
+    return { facts: {}, finding: files[0].size > 16 * megabyte ? { id: "video-compress", reason: "largeVideo" } : null };
+  }
+
+  if (files.every((file) => isKind(file, "audio"))) {
+    if (files.length > 1) return { facts: {}, finding: { id: "audio-merge", reason: "manyAudios", count: files.length } };
+    return { facts: {}, finding: { id: "audio-transcribe", reason: "audio" } };
+  }
+
+  return { facts: {}, finding: null };
+}
