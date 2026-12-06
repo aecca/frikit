@@ -6,6 +6,7 @@ import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { previewOf, usePreviews } from "~/lib/codecs/thumbnail";
 import { isHeif } from "~/lib/codecs/types";
@@ -100,10 +101,10 @@ export default function ImageToText({ lang }: { lang: Lang }) {
 
   if (!picture) {
     return (
-      <div className="grid gap-3">
+      <WorkspaceEmpty className="gap-3">
         <FileDrop lang={lang} kind="image" onFiles={choose} />
         <ModelStatus lang={lang} model={model} size={reader.size} onRetry={reader.retry} />
-      </div>
+      </WorkspaceEmpty>
     );
   }
 
@@ -165,37 +166,45 @@ export default function ImageToText({ lang }: { lang: Lang }) {
   }
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" onClick={rotate} disabled={reading.state === "unreadable"}>
-          <RotateCwIcon />
-          {t.rotate}
-        </Button>
-        <FileDrop lang={lang} kind="image" compact onFiles={choose} />
-      </div>
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="grid h-72 place-items-center overflow-hidden rounded-xl bg-muted p-4 [container-type:size] sm:h-96">
-          {picture.url ? (
-            <img
-              src={picture.url}
-              alt={t.preview}
-              style={{
-                rotate: `${picture.turns * 90}deg`,
-                maxWidth: sideways ? "100cqh" : "100cqw",
-                maxHeight: sideways ? "100cqw" : "100cqh",
-              }}
-            />
-          ) : (
-            <ImageOffIcon className="size-8 text-muted-foreground" />
-          )}
-        </div>
-        <div className="grid content-start gap-4">
-          {status()}
-          <p aria-live="polite" className="sr-only">
-            {reading.state === "done" ? (reading.found ? t.ready : t.empty) : ""}
-          </p>
-        </div>
-      </div>
-    </div>
+    <Workspace>
+      <Canvas aria-label={picture.file.name}>
+        <CanvasBar title={picture.file.name}>
+          <Button variant="outline" size="sm" onClick={rotate} disabled={reading.state === "unreadable"}>
+            <RotateCwIcon />
+            {t.rotate}
+          </Button>
+          <FileDrop lang={lang} kind="image" compact onFiles={choose} />
+        </CanvasBar>
+        {reading.state === "unreadable" ? (
+          <CanvasProblem icon={<ImageOffIcon />}>{t.unreadable}</CanvasProblem>
+        ) : (
+          <div className="grid min-h-72 flex-1 place-items-center overflow-hidden rounded-xl bg-card/70 p-4 [container-type:size]">
+            {picture.url ? (
+              <img
+                src={picture.url}
+                alt={t.preview}
+                style={{
+                  rotate: `${picture.turns * 90}deg`,
+                  maxWidth: sideways ? "100cqh" : "100cqw",
+                  maxHeight: sideways ? "100cqw" : "100cqh",
+                }}
+              />
+            ) : (
+              <ImageOffIcon className="size-8 text-muted-foreground" />
+            )}
+          </div>
+        )}
+      </Canvas>
+      <Panel aria-label={t.text} className="@5xl/main:w-auto">
+        <PanelResult className="flex-1 border-t-0 pt-0">
+          <div className="grid content-start gap-4">
+            {status()}
+            <p aria-live="polite" className="sr-only">
+              {reading.state === "done" ? (reading.found ? t.ready : t.empty) : ""}
+            </p>
+          </div>
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

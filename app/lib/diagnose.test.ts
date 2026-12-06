@@ -179,5 +179,43 @@ describe("diagnose", () => {
       facts: { zipFiles: 2 },
       finding: { id: "zip-files", reason: "zipArchive", count: 2 },
     });
+
+    const svg = new File([strToU8('<svg viewBox="0 0 10 10"></svg>')], "logo.svg", { type: "image/svg+xml" });
+    expect(await diagnoseFiles([svg])).toEqual({
+      facts: { format: "svg" },
+      finding: { id: "svg-converter", reason: "svg" },
+    });
+
+    const sql = new File([strToU8("SELECT * FROM users;")], "consulta.sql", { type: "text/plain" });
+    expect(await diagnoseFiles([sql])).toEqual({
+      facts: { format: "sql" },
+      finding: { id: "sql-formatter", reason: "sql" },
+    });
+
+    const json = new File([strToU8('{"a":1}')], "config.json", { type: "application/json" });
+    expect(await diagnoseFiles([json])).toEqual({
+      facts: { format: "json" },
+      finding: { id: "json-formatter", reason: "json" },
+    });
+
+    const yaml = new File([strToU8("app: frikit\n")], "docker.yml", { type: "text/yaml" });
+    expect(await diagnoseFiles([yaml])).toEqual({
+      facts: { format: "yaml" },
+      finding: { id: "data-converter", reason: "config", format: "yaml" },
+    });
+
+    const toml = new File([strToU8('name = "frikit"\n')], "Cargo.toml", { type: "text/plain" });
+    expect(await diagnoseFiles([toml])).toEqual({
+      facts: { format: "toml" },
+      finding: { id: "data-converter", reason: "config", format: "toml" },
+    });
+
+    const docx = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "contrato.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    expect(await diagnoseFiles([docx])).toEqual({
+      facts: { format: "docx" },
+      finding: { id: "pdf-word", reason: "docx" },
+    });
   });
 });

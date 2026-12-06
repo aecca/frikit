@@ -1,11 +1,12 @@
 import { DownloadIcon, FileUpIcon } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
+import { takeAllFiles } from "~/lib/handoff";
 import { formatSql, minifySql, sampleSql, type SqlCase, type SqlMode } from "./logic";
 
 export default function SqlFormatter() {
@@ -16,6 +17,11 @@ export default function SqlFormatter() {
   const [mode, setMode] = useState<SqlMode>("format");
   const [keywordCase, setKeywordCase] = useState<SqlCase>("upper");
   const [indent, setIndent] = useState<"2" | "4">("2");
+
+  useEffect(() => {
+    const [handed] = takeAllFiles();
+    if (handed) void handed.text().then(setInput);
+  }, []);
 
   const output = useMemo(() => {
     if (!input.trim()) return "";

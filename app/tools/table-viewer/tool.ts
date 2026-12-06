@@ -6,4 +6,5 @@ export const tool = {
   category: "data",
   icon: Table2,
   slug: { es: "visor-csv-excel", pt: "visualizador-csv-excel", en: "csv-excel-viewer" },
+  layout: "workspace",
 } satisfies ToolInfo;

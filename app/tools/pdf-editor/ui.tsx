@@ -50,12 +50,15 @@ import {
   type EditorTool,
   emptyMeta,
   exportEditedPdf,
+  type FormFieldValues,
   type PageItem,
+  type PdfFormField,
   type PdfMeta,
+  readPdfFormFields,
   readPdfMeta,
   zeroCrop,
 } from "./logic";
-import { CropOptions, ExportResult, ItemOptions, MetaOptions, PageOptions, ToolOptions } from "./panel";
+import { CropOptions, ExportResult, FormOptions, ItemOptions, MetaOptions, PageOptions, ToolOptions } from "./panel";
 import { encodeImage, flattenPage, pageSize, type SourcePages } from "./raster";
 
 type Source = { id: string; file: File; draft?: SavedDraft };
@@ -110,6 +113,27 @@ function useShortcuts(run: (shortcut: Shortcut) => boolean) {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
+}
+
+function useFormFields(data: Uint8Array) {
+  const [fields, setFields] = useState<PdfFormField[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    readPdfFormFields(data).then(
+      (read) => {
+        if (active) setFields(read);
+      },
+      () => {
+        if (active) setFields([]);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [data]);
+
+  return fields;
 }
 
 function useOriginalMeta(data: Uint8Array, skip: boolean) {
@@ -248,6 +272,9 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
   const view = useView(doc);
   const { extras, ready, adding, failed, add: addSource } = useExtraSources(draft);
   const original = useOriginalMeta(data, Boolean(draft));
+  const formFields = useFormFields(data);
+  const [formValues, setFormValues] = useState<FormFieldValues>({});
+  const [flattenForm, setFlattenForm] = useState(true);
   const saved = useAutosave({ name: file.name, data, extras, doc, original, touched: history.touched }, Boolean(draft));
   const [style, setStyle] = useState(defaultStyle);
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
@@ -320,6 +347,8 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
         pages: snapshot.pages,
         annotations: snapshot.annotations,
         meta,
+        formValues: formFields.length > 0 ? formValues : undefined,
+        flattenForm: formFields.length > 0 ? flattenForm : false,
         flattenPage: (item, list) => flattenPage(sources, item, list),
       });
       const name = pdfName(file.name, t.suffix);
@@ -371,6 +400,17 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     resetCrop: () => history.commit(changePage(active.id, (page) => ({ ...page, crop: zeroCrop }))),
     changeMeta: (meta: PdfMeta, mode: Mode) => history.apply(setMeta(meta), mode),
     clearMeta: () => history.commit(setMeta(emptyMeta)),
+    formFields,
+    formValues,
+    flattenForm,
+    changeFormField: (name: string, value: string | boolean) => {
+      setFormValues((prev) => ({ ...prev, [name]: value }));
+      setOutcome({ status: "idle" });
+    },
+    changeFlattenForm: (next: boolean) => {
+      setFlattenForm(next);
+      setOutcome({ status: "idle" });
+    },
   };
 }
 
@@ -469,6 +509,13 @@ function EditorPanel({ lang, file, editor, onFiles }: { lang: Lang; file: File; 
         onDelete={editor.deletePage}
         onBlank={editor.addBlank}
         onPdf={editor.appendPdf}
+      />
+      <FormOptions
+        fields={editor.formFields}
+        values={editor.formValues}
+        flatten={editor.flattenForm}
+        onChange={editor.changeFormField}
+        onFlatten={editor.changeFlattenForm}
       />
       <CropOptions crop={view.active.crop} onEdge={editor.cropEdge} onAll={editor.cropAll} onReset={editor.resetCrop} />
       <MetaOptions meta={editor.meta} onChange={editor.changeMeta} onClear={editor.clearMeta} />

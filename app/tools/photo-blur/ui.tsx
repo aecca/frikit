@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { DownloadIcon, ImageOffIcon, Redo2Icon, ScanFaceIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { Button } from "~/components/ui/button";
@@ -13,6 +13,7 @@ import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
+import { detectFacesInImage, type FaceBox } from "./face-detector";
 import {
   applyRedactionsToCanvas,
   type ExportFormat,
@@ -25,37 +26,23 @@ import {
 
 type DraftBox = { startX: number; startY: number; endX: number; endY: number };
 
-type DetectedFace = { boundingBox: { x: number; y: number; width: number; height: number } };
-type FaceDetectorCtor = new (options?: { fastMode?: boolean }) => {
-  detect(image: ImageBitmapSource): Promise<DetectedFace[]>;
-};
-
 const solidColors = ["#111111", "#ffffff", "#dc2626"];
-const noSubscription = () => () => {};
-
-function useFaceDetectorAvailable() {
-  return useSyncExternalStore(
-    noSubscription,
-    () => typeof window !== "undefined" && "FaceDetector" in window,
-    () => false,
-  );
-}
 
 type Box = ReturnType<typeof normalizeBox>;
 type Look = Pick<RedactRegion, "mode" | "strength" | "color">;
 type Exported = { file: File; size: number };
 
-function faceRegions(faces: DetectedFace[], image: HTMLImageElement, look: Look): RedactRegion[] {
+function faceRegions(faces: FaceBox[], image: HTMLImageElement, look: Look): RedactRegion[] {
   const w = Math.max(1, image.naturalWidth);
   const h = Math.max(1, image.naturalHeight);
   return faces.map((face) => {
-    const padX = face.boundingBox.width * 0.12;
-    const padY = face.boundingBox.height * 0.14;
+    const padX = face.width * 0.14;
+    const padY = face.height * 0.16;
     const box = normalizeBox(
-      (face.boundingBox.x - padX) / w,
-      (face.boundingBox.y - padY) / h,
-      (face.boundingBox.x + face.boundingBox.width + padX) / w,
-      (face.boundingBox.y + face.boundingBox.height + padY) / h,
+      (face.x - padX) / w,
+      (face.y - padY) / h,
+      (face.x + face.width + padX) / w,
+      (face.y + face.height + padY) / h,
     );
     return {
       id: crypto.randomUUID(),
@@ -463,7 +450,6 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
   const [draft, setDraft] = useState<DraftBox | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<Exported | null>(null);
-  const faceDetectorAvailable = useFaceDetectorAvailable();
   const [detectingFaces, setDetectingFaces] = useState(false);
   const [faceMessage, setFaceMessage] = useState<string | null>(null);
 
@@ -566,14 +552,11 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
   }
 
   async function detectFaces() {
-    if (!loadedImage || !faceDetectorAvailable) return;
+    if (!loadedImage) return;
     setDetectingFaces(true);
     setFaceMessage(null);
     try {
-      const Detector = (window as unknown as { FaceDetector?: FaceDetectorCtor }).FaceDetector;
-      if (!Detector) return;
-      const detector = new Detector({ fastMode: true });
-      const faces = await detector.detect(loadedImage);
+      const faces = await detectFacesInImage(loadedImage);
       if (faces.length === 0) {
         setFaceMessage(t.noFaces);
         return;
@@ -691,7 +674,7 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
           onColor={updateColor}
         />
         <AreaControls
-          canDetect={faceDetectorAvailable && loadedImage !== null}
+          canDetect={loadedImage !== null}
           detecting={detectingFaces}
           message={faceMessage}
           selected={selectedId !== null}

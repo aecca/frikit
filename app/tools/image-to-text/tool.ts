@@ -6,5 +6,6 @@ export const tool = {
   category: "text",
   icon: ScanText,
   slug: { es: "imagen-a-texto", pt: "imagem-para-texto", en: "image-to-text" },
+  layout: "workspace",
   input: "image",
 } satisfies ToolInfo;

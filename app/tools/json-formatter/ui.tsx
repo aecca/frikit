@@ -1,5 +1,5 @@
 import { DownloadIcon, FileBracesIcon, TextCursorInputIcon, XIcon } from "lucide-react";
-import { type RefObject, useId, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
 import { OpenFile } from "~/components/open-file";
@@ -12,6 +12,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import { takeAllFiles } from "~/lib/handoff";
 import { type JsonError, type JsonResult, type Spacing, spacings } from "~/lib/json";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -261,6 +262,15 @@ export default function JsonFormatter({ lang }: { lang: Lang }) {
     change(content.replace(/\r\n?/g, "\n"));
     setFile({ name: chosen.name, size: chosen.size, editable: content.length <= editableSize });
   }
+
+  const receiveHandedOff = useEffectEvent((chosen: File) => {
+    void open(chosen);
+  });
+
+  useEffect(() => {
+    const [handed] = takeAllFiles();
+    if (handed) receiveHandedOff(handed);
+  }, []);
 
   function showInText(error: JsonError) {
     const area = field.current;

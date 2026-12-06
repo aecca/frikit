@@ -12,6 +12,9 @@ export const links: Route.LinksFunction = () => [
 ];
 
 const agentTrial: string | undefined = import.meta.env.VITE_WEBMCP_TRIAL;
+const cfBeaconToken: string | undefined = import.meta.env.VITE_CF_BEACON_TOKEN;
+const googleSiteVerification: string | undefined = import.meta.env.VITE_GOOGLE_SITE_VERIFICATION;
+const bingSiteVerification: string | undefined = import.meta.env.VITE_BING_SITE_VERIFICATION;
 
 const railScript = `try{if(localStorage.getItem("frikit:sidebar")==="rail")document.documentElement.dataset.sidebar="rail"}catch(e){}`;
 const themeScript = `try{var s=localStorage.getItem(${JSON.stringify(themeStorageKey)});if(s==="light"||s==="dark")document.querySelector('meta[name="color-scheme"]').content=s;}catch(e){}`;
@@ -30,6 +33,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110" />
         <link rel="manifest" href={localPath(lang, "manifest.webmanifest")} />
         {agentTrial && <meta httpEquiv="origin-trial" content={agentTrial} />}
+        {googleSiteVerification && <meta name="google-site-verification" content={googleSiteVerification} />}
+        {bingSiteVerification && <meta name="msvalidate.01" content={bingSiteVerification} />}
         <Meta />
         <Links />
       </head>
@@ -37,6 +42,14 @@ export function Layout({ children }: { children: ReactNode }) {
         {children}
         <ScrollRestoration />
         <Scripts />
+        {cfBeaconToken && (
+          <script
+            defer
+            crossOrigin="anonymous"
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon={JSON.stringify({ token: cfBeaconToken, spa: true })}
+          />
+        )}
       </body>
     </html>
   );

@@ -21,12 +21,12 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Link } from "react-router";
-import { Flag } from "~/components/flag";
 import { GitHubMark } from "~/components/github-mark";
+import { LanguageMenu } from "~/components/language-menu";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
-import { categoryPath, creditsPath, homePath, langNames, langs, type Localized } from "~/lib/paths";
+import { categoryPath, creditsPath, homePath, type Localized } from "~/lib/paths";
 import { repoUrl } from "~/lib/project";
 import { groups, toolById, toolHref, type ToolGroup } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
@@ -239,29 +239,13 @@ export function Sidebar({
             />
           ))}
         </nav>
-        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-1.5 border-t bg-side py-2.5 md:rail:justify-center md:rail:border-t-0">
-          <nav aria-label={t.language} className="flex items-center gap-0.5 md:rail:hidden">
-            {langs.map((other) => (
-              <Link
-                key={other}
-                to={alternates[other]}
-                hrefLang={other}
-                lang={other}
-                title={langNames[other]}
-                aria-current={other === lang ? "true" : undefined}
-                onClick={onClose}
-                className="grid size-8 place-items-center rounded-md transition-colors hover:bg-foreground/5 aria-[current=true]:bg-card aria-[current=true]:shadow-[0_1px_2px_oklch(0_0_0/7%),0_0_0_1px_oklch(0_0_0/4%)]"
-              >
-                <Flag lang={other} />
-                <span className="sr-only">{langNames[other]}</span>
-              </Link>
-            ))}
-          </nav>
+        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-1 border-t bg-side py-2 md:rail:justify-center md:rail:border-t-0">
+          <LanguageMenu alternates={alternates} onNavigate={onClose} className="md:rail:hidden" />
           <div className="flex min-w-0 items-center gap-0.5">
             <Link
               to={creditsPath(lang)}
               onClick={onClose}
-              className="truncate rounded-md px-2 py-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground md:rail:hidden"
+              className="flex h-8 items-center truncate rounded-md px-2 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground md:rail:hidden"
             >
               {t.creditsShort}
             </Link>

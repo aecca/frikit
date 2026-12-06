@@ -6,6 +6,7 @@ import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
@@ -122,7 +123,7 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
 
   if (entries.length === 0) {
     return (
-      <div className="grid gap-3">
+      <WorkspaceEmpty className="gap-3">
         <FileInput multiple value={[]} onValueChange={addFiles}>
           <FileInputDropzone
             target="document"
@@ -142,134 +143,141 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
             {t.unreadable}
           </p>
         )}
-      </div>
+      </WorkspaceEmpty>
     );
   }
 
   return (
-    <div className="grid gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-52 flex-1 items-center gap-2 max-w-xs">
-          <Input
-            aria-label={t.archiveName}
-            value={archiveName}
-            onChange={(event) => setArchiveName(event.target.value)}
-          />
-          <span className="text-sm text-muted-foreground">.zip</span>
-        </div>
-        <Button size="lg" onClick={downloadArchive}>
-          <DownloadIcon />
-          {t.downloadZip}
-        </Button>
-        <FileInput multiple value={[]} onValueChange={addFiles}>
-          <FileInputTrigger className={buttonVariants({ variant: "outline", size: "lg" })}>
-            <PlusIcon />
-            {t.addFiles}
-          </FileInputTrigger>
-        </FileInput>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setEntries([]);
-            setQuery("");
-            setTextPreviewId(null);
-            setImagePreviewId(null);
-          }}
-        >
-          {t.clear}
-        </Button>
-      </div>
+    <Workspace>
+      <Canvas aria-label={`${archiveName}.zip`}>
+        <CanvasBar title={`${archiveName.trim().replace(/\.zip$/i, "") || t.defaultName}.zip`} meta={t.summary(entries.length, formatBytes(totalBytes, locale))}>
+          <FileInput multiple value={[]} onValueChange={addFiles}>
+            <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <PlusIcon />
+              {t.addFiles}
+            </FileInputTrigger>
+          </FileInput>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setEntries([]);
+              setQuery("");
+              setTextPreviewId(null);
+              setImagePreviewId(null);
+            }}
+          >
+            {t.clear}
+          </Button>
+        </CanvasBar>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {t.summary(entries.length, formatBytes(totalBytes, locale))}
-        </p>
-        {entries.length > 5 && (
-          <div className="relative min-w-48 max-w-xs flex-1">
-            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t.filter}
-              aria-label={t.filter}
-              className="h-9 pl-9"
-            />
+        {textEntry && textContent && (
+          <div className="overflow-hidden rounded-xl border bg-card">
+            <div className="flex items-center justify-between gap-2 border-b bg-side/50 px-3.5 py-2 text-sm">
+              <span className="truncate font-medium">{textEntry.path}</span>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="icon-sm" aria-label={t.download} onClick={() => downloadEntry(textEntry)}>
+                  <DownloadIcon />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label={t.closePreview} onClick={() => setTextPreviewId(null)}>
+                  <XIcon />
+                </Button>
+              </div>
+            </div>
+            <pre className="max-h-72 overflow-auto p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+              {textContent.text}
+              {textContent.truncated ? `\n\n…` : ""}
+            </pre>
           </div>
         )}
-      </div>
 
-      {textEntry && textContent && (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <div className="flex items-center justify-between gap-2 border-b bg-side/50 px-3.5 py-2 text-sm">
-            <span className="truncate font-medium">{textEntry.path}</span>
-            <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon-sm" aria-label={t.download} onClick={() => downloadEntry(textEntry)}>
-                <DownloadIcon />
-              </Button>
-              <Button variant="ghost" size="icon-sm" aria-label={t.closePreview} onClick={() => setTextPreviewId(null)}>
-                <XIcon />
-              </Button>
-            </div>
-          </div>
-          <pre className="max-h-72 overflow-auto p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-            {textContent.text}
-            {textContent.truncated ? `\n\n…` : ""}
-          </pre>
-        </div>
-      )}
-
-      <FileList>
-        {visible.map((entry) => {
-          const Icon = entry.kind === "image" ? ImageIcon : entry.kind === "text" ? FileTextIcon : FileIcon;
-          const canPreview = entry.kind === "image" || entry.kind === "text";
-          return (
-            <FileRow
-              key={entry.id}
-              icon={<Icon />}
-              name={entry.path}
-              meta={formatBytes(entry.data.length, locale)}
-            >
-              {canPreview && (
+        <FileList>
+          {visible.map((entry) => {
+            const Icon = entry.kind === "image" ? ImageIcon : entry.kind === "text" ? FileTextIcon : FileIcon;
+            const canPreview = entry.kind === "image" || entry.kind === "text";
+            return (
+              <FileRow
+                key={entry.id}
+                icon={<Icon />}
+                name={entry.path}
+                meta={formatBytes(entry.data.length, locale)}
+              >
+                {canPreview && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`${entry.kind === "image" ? galleryText.preview : t.preview}: ${entry.path}`}
+                    onClick={() => {
+                      if (entry.kind === "image") setImagePreviewId(entry.id);
+                      else setTextPreviewId(entry.id === textPreviewId ? null : entry.id);
+                    }}
+                  >
+                    <EyeIcon />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={`${entry.kind === "image" ? galleryText.preview : t.preview}: ${entry.path}`}
-                  onClick={() => {
-                    if (entry.kind === "image") setImagePreviewId(entry.id);
-                    else setTextPreviewId(entry.id === textPreviewId ? null : entry.id);
-                  }}
+                  aria-label={`${t.download}: ${entry.path}`}
+                  onClick={() => downloadEntry(entry)}
                 >
-                  <EyeIcon />
+                  <DownloadIcon />
                 </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${t.download}: ${entry.path}`}
-                onClick={() => downloadEntry(entry)}
-              >
-                <DownloadIcon />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`${t.remove}: ${entry.path}`}
-                onClick={() => removeEntry(entry.id)}
-              >
-                <XIcon />
-              </Button>
-            </FileRow>
-          );
-        })}
-      </FileList>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`${t.remove}: ${entry.path}`}
+                  onClick={() => removeEntry(entry.id)}
+                >
+                  <XIcon />
+                </Button>
+              </FileRow>
+            );
+          })}
+        </FileList>
 
-      <ImageGallery
-        items={galleryItems}
-        index={imageIndex >= 0 ? imageIndex : null}
-        onIndexChange={(next) => setImagePreviewId(next === null ? null : (imageEntries[next]?.id ?? null))}
-      />
-    </div>
+        <ImageGallery
+          items={galleryItems}
+          index={imageIndex >= 0 ? imageIndex : null}
+          onIndexChange={(next) => setImagePreviewId(next === null ? null : (imageEntries[next]?.id ?? null))}
+        />
+      </Canvas>
+      <Panel aria-label={t.archiveName}>
+        <PanelGroup label={t.archiveName}>
+          <div className="flex items-center gap-2">
+            <Input
+              aria-label={t.archiveName}
+              value={archiveName}
+              onChange={(event) => setArchiveName(event.target.value)}
+            />
+            <span className="text-sm text-muted-foreground">.zip</span>
+          </div>
+        </PanelGroup>
+        {entries.length > 3 && (
+          <PanelGroup label={t.filter}>
+            <div className="relative">
+              <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t.filter}
+                aria-label={t.filter}
+                className="h-9 pl-9"
+              />
+            </div>
+          </PanelGroup>
+        )}
+        <PanelResult>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t.summary(entries.length, formatBytes(totalBytes, locale))}
+          </p>
+          <Button size="lg" className="w-full" onClick={downloadArchive}>
+            <DownloadIcon />
+            {t.downloadZip}
+          </Button>
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

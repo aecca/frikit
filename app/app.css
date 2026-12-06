@@ -38,6 +38,10 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-brand: var(--brand);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
   --color-desk: var(--desk);
   --color-side: var(--side);
   --color-border: var(--border);
@@ -72,6 +76,15 @@
   --destructive: oklch(0.56 0.2 27);
   --success: oklch(0.58 0.13 155);
   --brand: oklch(0.66 0.19 42);
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --art-ink: #2a2421;
+  --art-paper: #fff;
+  --art-tile: #f6e7dc;
+  --art-soft: #ece7e2;
+  --art-muted: #bdb5ae;
   --border: oklch(0.91 0.005 85);
   --input: oklch(0.87 0.006 80);
   --ring: oklch(0.5 0.008 70);
@@ -112,6 +125,15 @@
   --glow-a: oklch(0.36 0.07 290);
   --glow-b: oklch(0.42 0.1 45);
   --glow-base: linear-gradient(120deg, oklch(0.27 0.03 290) 0%, oklch(0.27 0.03 350) 52%, oklch(0.3 0.05 55) 100%);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --art-ink: #efebe7;
+  --art-paper: #2a2725;
+  --art-tile: #33261e;
+  --art-soft: #45403c;
+  --art-muted: #79716b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -140,6 +162,15 @@
     --glow-a: oklch(0.36 0.07 290);
     --glow-b: oklch(0.42 0.1 45);
     --glow-base: linear-gradient(120deg, oklch(0.27 0.03 290) 0%, oklch(0.27 0.03 350) 52%, oklch(0.3 0.05 55) 100%);
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --art-ink: #efebe7;
+    --art-paper: #2a2725;
+    --art-tile: #33261e;
+    --art-soft: #45403c;
+    --art-muted: #79716b;
   }
 }
 
@@ -198,6 +229,13 @@
   :where(a, button):hover .pet-body {
     rotate: -8deg;
   }
+  .art-cat {
+    transition: translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :where(a, button):is(:hover, :focus-visible) .art-cat,
+  [data-dragging] .art-cat {
+    translate: 0 -5px;
+  }
   :root[data-pet="curious"] .pet-body {
     translate: 0 -1.5px;
     scale: 1.04;
@@ -222,7 +260,8 @@
       animation: none;
     }
     .pet-body,
-    .pet-pupils {
+    .pet-pupils,
+    .art-cat {
       transition: none;
     }
   }

@@ -6,6 +6,7 @@ import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
@@ -271,107 +272,105 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
 
   if (!loaded) {
     return (
-      <div className="grid gap-3">
+      <WorkspaceEmpty className="gap-3">
         <FileDrop lang={lang} kind="any" onFiles={choose} />
         {wrongNote || <p className="text-sm text-muted-foreground">{t.hint}</p>}
-      </div>
+      </WorkspaceEmpty>
     );
   }
 
   const notes = notesOf(t, loaded);
+  const metaText = loaded.problem
+    ? t[loaded.problem]
+    : !loaded.size || outputs.length === 0
+      ? t.working
+      : loaded.svg
+        ? `${t.vector} · ${formatBytes(loaded.file.size, locale)}`
+        : `${loaded.size.width} × ${loaded.size.height} px · ${formatBytes(loaded.file.size, locale)}`;
 
   return (
-    <div className="grid gap-8">
-      <div className="grid gap-3">
-        <SourceRow lang={lang} locale={locale} loaded={loaded} url192={url192} ready={outputs.length > 0} onFiles={choose} />
+    <Workspace>
+      <Canvas aria-label={loaded.file.name}>
+        <CanvasBar title={loaded.file.name} meta={metaText}>
+          <FileDrop lang={lang} kind="any" compact onFiles={choose} />
+        </CanvasBar>
         {wrongNote}
         {notes.map((note) => (
           <p key={note} className="text-sm text-muted-foreground">
             {note}
           </p>
         ))}
-      </div>
-      {!loaded.problem && (
-        <>
-          <div className="grid gap-8 md:grid-cols-2 md:gap-10">
-            <div className="grid content-start gap-6">
-              <div className="grid gap-3">
-                <span className="text-sm font-medium">{t.preview}</span>
-                <div className="flex flex-wrap items-end gap-x-6 gap-y-4 rounded-xl bg-muted p-5 sm:gap-x-8 sm:p-6">
-                  <Preview src={url16} size={16} label="16 px" />
-                  <Preview src={url32} size={32} label="32 px" />
-                  <Preview src={url180} size={appleSize} label={`${appleSize} px · ${t.iphone}`} />
-                </div>
-              </div>
-              <div role="group" aria-labelledby={`${id}-apple`} className="grid gap-4">
-                <span id={`${id}-apple`} className="text-sm font-medium">
-                  {t.apple}
-                </span>
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-                  <ColorField label={t.background} value={background} onChange={setBackground} />
-                  <div className="grid w-full max-w-56 gap-2">
-                    <div className="flex items-center justify-between text-sm">
-                      <span id={`${id}-padding`}>{t.padding}</span>
-                      <span className="text-muted-foreground tabular-nums">{padding} %</span>
-                    </div>
-                    <Slider
-                      aria-labelledby={`${id}-padding`}
-                      min={0}
-                      max={25}
-                      step={1}
-                      value={[padding]}
-                      onValueChange={(value) => setPadding(Array.isArray(value) ? value[0] : value)}
-                      className="flex h-6 items-center"
-                    />
-                  </div>
-                </div>
-              </div>
+        {loaded.problem ? (
+          <CanvasProblem icon={<FileImageIcon />}>{t[loaded.problem]}</CanvasProblem>
+        ) : (
+          <div className="grid content-start gap-5">
+            <div className="flex flex-wrap items-end gap-x-8 gap-y-4 rounded-xl border bg-card p-5 sm:p-6">
+              <Preview src={url16} size={16} label="16 px" />
+              <Preview src={url32} size={32} label="32 px" />
+              <Preview src={url180} size={appleSize} label={`${appleSize} px · ${t.iphone}`} />
             </div>
-            <div className="grid content-start gap-4">
-              <div>
-                <Button
-                  size="lg"
-                  disabled={outputs.length === 0}
-                  onClick={() => saveBlob(zipFiles(outputs.map(({ name, data }) => ({ name, data }))), "favicon.zip")}
-                >
-                  <DownloadIcon />
-                  {t.download}
-                </Button>
-              </div>
-              {outputs.length > 0 && (
-                <FileList>
-                  {outputs.map((output) => (
-                    <FileRow
-                      key={output.name}
-                      icon={output.icon === "code" ? <FileCodeIcon /> : <FileImageIcon />}
-                      name={output.name}
-                      meta={`${output.meta} · ${formatBytes(output.data.length, locale)}`}
+            {outputs.length > 0 && (
+              <FileList>
+                {outputs.map((output) => (
+                  <FileRow
+                    key={output.name}
+                    icon={output.icon === "code" ? <FileCodeIcon /> : <FileImageIcon />}
+                    name={output.name}
+                    meta={`${output.meta} · ${formatBytes(output.data.length, locale)}`}
+                  >
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`${t.downloadOne}: ${output.name}`}
+                      onClick={() => saveBlob(new Blob([output.data], { type: output.type }), output.name)}
                     >
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`${t.downloadOne}: ${output.name}`}
-                        onClick={() => saveBlob(new Blob([output.data], { type: output.type }), output.name)}
-                      >
-                        <DownloadIcon />
-                      </Button>
-                    </FileRow>
-                  ))}
-                </FileList>
-              )}
+                      <DownloadIcon />
+                    </Button>
+                  </FileRow>
+                ))}
+              </FileList>
+            )}
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-muted-foreground">{t.paste}</p>
+                <CopyButton value={linkTags(Boolean(loaded.svg))} />
+              </div>
+              <pre className="overflow-x-auto rounded-lg border bg-card px-4 py-3 font-mono text-xs leading-relaxed">
+                {linkTags(Boolean(loaded.svg))}
+              </pre>
             </div>
           </div>
-          <div className="grid gap-3">
-            <p className="text-sm font-medium">{t.paste}</p>
-            <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-[13px] leading-relaxed">
-              {linkTags(Boolean(loaded.svg))}
-            </pre>
-            <div>
-              <CopyButton value={linkTags(Boolean(loaded.svg))} />
-            </div>
-          </div>
-        </>
+        )}
+      </Canvas>
+      {!loaded.problem && (
+        <Panel aria-label={t.apple}>
+          <PanelGroup label={t.apple} labelId={`${id}-apple`}>
+            <ColorField label={t.background} value={background} onChange={setBackground} />
+          </PanelGroup>
+          <PanelGroup label={t.padding} labelId={`${id}-padding`} value={`${padding} %`}>
+            <Slider
+              aria-labelledby={`${id}-padding`}
+              min={0}
+              max={25}
+              step={1}
+              value={[padding]}
+              onValueChange={(value) => setPadding(Array.isArray(value) ? value[0] : value)}
+              className="flex h-6 items-center"
+            />
+          </PanelGroup>
+          <PanelResult>
+            <Button
+              size="lg"
+              className="w-full"
+              disabled={outputs.length === 0}
+              onClick={() => saveBlob(zipFiles(outputs.map(({ name, data }) => ({ name, data }))), "favicon.zip")}
+            >
+              <DownloadIcon />
+              {t.download}
+            </Button>
+          </PanelResult>
+        </Panel>
       )}
-    </div>
+    </Workspace>
   );
 }

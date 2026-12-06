@@ -1,8 +1,9 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
-import { FileMusicIcon, FileUpIcon, FileVideoCameraIcon, ImageUpIcon, PlusIcon } from "lucide-react";
+import { FileUpIcon, PlusIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useNavigate } from "react-router";
+import { Art, type ArtId } from "~/components/art";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { useMessages } from "~/i18n/context";
 import { fileAccept, type FileKind, kindsOf } from "~/lib/file-kinds";
@@ -17,14 +18,12 @@ function kindsFor(kind: DropKind): FileKind[] | undefined {
   return kind === "media" ? ["audio", "video"] : [kind];
 }
 
-const icons = {
-  pdf: FileUpIcon,
-  image: ImageUpIcon,
-  xml: FileUpIcon,
-  video: FileVideoCameraIcon,
-  audio: FileMusicIcon,
-  media: FileVideoCameraIcon,
-  any: FileUpIcon,
+const arts: Partial<Record<DropKind, ArtId>> = {
+  pdf: "pdf",
+  image: "images",
+  video: "media",
+  audio: "media",
+  media: "media",
 };
 
 type Count = "one" | "many";
@@ -49,7 +48,7 @@ export function FileDrop({
   const navigate = useNavigate();
   const receive = useEffectEvent(onFiles);
   const pasteTarget = kind === "image" ? "document" : undefined;
-  const Icon = icons[kind];
+  const art = arts[kind];
   const openable = kindsOf(rejected).length > 0;
 
   useEffect(() => {
@@ -105,9 +104,13 @@ export function FileDrop({
           pasteTarget={pasteTarget}
           className="group grid w-full max-w-lg justify-items-center gap-5 rounded-2xl border bg-card px-6 py-12 text-center shadow-[0_1px_2px_oklch(0_0_0/4%)] transition-[border-color,background-color,scale] duration-200 animate-in fade-in slide-in-from-bottom-2 data-dragging:scale-[1.01] data-dragging:border-foreground/30 data-dragging:bg-accent data-drag-reject:border-destructive/60 motion-reduce:animate-none motion-reduce:transition-none"
         >
-          <span className="grid size-12 place-items-center rounded-xl border bg-background transition-transform duration-200 ease-out group-data-dragging:-translate-y-1 group-data-dragging:scale-110 motion-reduce:transition-none">
-            <Icon className="size-6 stroke-[1.5] text-muted-foreground" />
-          </span>
+          {art ? (
+            <Art id={art} className="-mt-4 -mb-1 w-44" />
+          ) : (
+            <span className="grid size-12 place-items-center rounded-xl border bg-background transition-transform duration-200 ease-out group-data-dragging:-translate-y-1 group-data-dragging:scale-110 motion-reduce:transition-none">
+              <FileUpIcon className="size-6 stroke-[1.5] text-muted-foreground" />
+            </span>
+          )}
           <div className="grid gap-1">
             <p className="text-lg font-semibold tracking-[-0.01em] text-balance">{t.title[kind][count]}</p>
             {kind === "image" && <p className="text-sm text-muted-foreground">{t.paste[count]}</p>}

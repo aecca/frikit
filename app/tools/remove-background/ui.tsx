@@ -14,6 +14,7 @@ import type { Cutout } from "~/lib/background/worker";
 import { decodePreview, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { zipFiles } from "~/lib/files";
+import { mapLimit } from "~/lib/limit";
 import { useModel } from "~/lib/model";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -29,23 +30,25 @@ function fill(background: Background, color: string) {
   return background === "white" ? "#ffffff" : color;
 }
 
-export default function RemoveBackground({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["remove-background"];
-  const t = texts.ui;
-  const locale = useNumberLocale(lang);
-  const id = useId();
+function isDone(item: Item): item is Done {
+  return item.status === "done" && item.cutout !== undefined;
+}
+
+function isPending(item: Item) {
+  return item.status === "waiting" || item.status === "working";
+}
+
+function isBroken(item: Item) {
+  return item.status === "unreadable" || item.status === "failed";
+}
+
+function useRemoval() {
   const [items, setItems] = useState<Item[]>([]);
-  const [background, setBackground] = useState<Background>("transparent");
-  const [color, setColor] = useState("#d5e3f3");
   const [selected, setSelected] = useState<string>();
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [results, setResults] = useState<{ key: string; files: File[] } | null>(null);
   const previews = usePreviews();
-  const hasItems = items.length > 0;
-  const remover = useModel({ open: openRemover, size: downloadSize, needed: hasItems });
-  const { model } = remover;
+  const remover = useModel({ open: openRemover, size: downloadSize, needed: items.length > 0 });
   const working = items.some((item) => item.status === "working");
-  const next = model.state === "ready" && !working ? items.find((item) => item.status === "waiting")?.id : undefined;
+  const next = remover.model.state === "ready" && !working ? items.find((item) => item.status === "waiting")?.id : undefined;
 
   const cut = useEffectEvent(async (itemId: string) => {
     const engine = remover.engine.current;
@@ -104,7 +107,18 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
     remover.stop();
   }
 
+  const current = items.find((item) => item.id === selected) ?? items[0];
+  return { items, current, select: setSelected, remover, add, remove, cancel };
+}
+
+function useExports(items: Item[], background: Background, color: string) {
+  const texts = useMessages().tools["remove-background"];
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [results, setResults] = useState<{ key: string; files: File[] } | null>(null);
   const format = exportFormat(background, "jpeg");
+  const done = items.filter(isDone);
+  const busy = items.some(isPending);
+  const resultsKey = busy ? "" : [background, format, background === "color" ? color : "", ...done.map((item) => item.id)].join(" ");
 
   function exported(item: Done) {
     return background === "transparent" ? Promise.resolve(item.cutout.blob) : flatten(item.cutout.blob, fill(background, color), format);
@@ -117,21 +131,15 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
         saveBlob(await exported(list[0]), outputName(list[0].file.name, format, texts.suffix));
         return;
       }
-      const entries = [];
-      for (const item of list) {
+      const entries = await mapLimit(list, 1, async (item) => {
         const blob = await exported(item);
-        entries.push({ name: outputName(item.file.name, format, texts.suffix), data: new Uint8Array(await blob.arrayBuffer()) });
-      }
-      saveBlob(zipFiles(entries), t.zipName);
+        return { name: outputName(item.file.name, format, texts.suffix), data: new Uint8Array(await blob.arrayBuffer()) };
+      });
+      saveBlob(zipFiles(entries), texts.ui.zipName);
     } catch {
       setSaveFailed(true);
     }
   }
-
-  const done = items.filter((item): item is Done => item.status === "done" && item.cutout !== undefined);
-  const busy = items.some((item) => item.status === "waiting" || item.status === "working");
-  const resultsKey = busy ? "" : [background, format, background === "color" ? color : "", ...done.map((item) => item.id)].join(" ");
-  const resultFiles = results?.key === resultsKey ? results.files : null;
 
   const exportAll = useEffectEvent(async (signal: AbortSignal) => {
     if (done.length === 0) return;
@@ -158,7 +166,26 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
     };
   }, [resultsKey]);
 
-  if (!hasItems) {
+  return {
+    done,
+    busy,
+    saveFailed,
+    resetFailure: () => setSaveFailed(false),
+    save,
+    files: results?.key === resultsKey ? results.files : null,
+  };
+}
+
+export default function RemoveBackground({ lang }: { lang: Lang }) {
+  const texts = useMessages().tools["remove-background"];
+  const t = texts.ui;
+  const [background, setBackground] = useState<Background>("transparent");
+  const [color, setColor] = useState("#d5e3f3");
+  const { items, current, select, remover, add, remove, cancel } = useRemoval();
+  const { done, busy, saveFailed, resetFailure, save, files } = useExports(items, background, color);
+  const { model } = remover;
+
+  if (!current) {
     return (
       <WorkspaceEmpty className="gap-3">
         <FileDrop lang={lang} kind="image" multiple onFiles={add} />
@@ -167,10 +194,77 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
     );
   }
 
-  const current = items.find((item) => item.id === selected) ?? items[0];
-  const afterSurface = background === "transparent" ? "checkers" : fill(background, color);
+  return (
+    <Workspace>
+      <Canvas aria-label={current.file.name}>
+        <CutoutBar lang={lang} item={current} many={items.length > 1} onSave={save} onRemove={remove} onAdd={add} />
 
-  function meta(item: Item) {
+        {model.state !== "ready" && (
+          <ModelStatus lang={lang} model={model} size={remover.size} onRetry={remover.retry} onCancel={cancel} />
+        )}
+
+        <CutoutView item={current} surface={background === "transparent" ? "checkers" : fill(background, color)} />
+
+        {items.length > 1 && (
+          <ThumbStrip
+            selectedId={current.id}
+            onSelect={select}
+            items={items.map((item) => ({
+              id: item.id,
+              name: item.file.name,
+              preview: item.cutout?.url ?? item.preview,
+              failed: isBroken(item),
+              note: item.status === "done" ? "✓" : isPending(item) ? "…" : "—",
+            }))}
+          />
+        )}
+      </Canvas>
+
+      <Panel aria-label={texts.name}>
+        <BackgroundGroup
+          background={background}
+          color={color}
+          onBackground={(next) => {
+            setBackground(next);
+            resetFailure();
+          }}
+          onColor={setColor}
+        />
+
+        <PanelResult>
+          <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
+            {saveFailed ? <span className="text-destructive">{t.saveFailed}</span> : t.formats[background]}
+          </p>
+          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => save(done)}>
+            <DownloadIcon />
+            {done.length > 1 ? t.downloadAll : t.download}
+          </Button>
+          {files && <ContinueWith className="w-full justify-center" files={() => files} />}
+        </PanelResult>
+      </Panel>
+    </Workspace>
+  );
+}
+
+function CutoutBar({
+  lang,
+  item,
+  many,
+  onSave,
+  onRemove,
+  onAdd,
+}: {
+  lang: Lang;
+  item: Item;
+  many: boolean;
+  onSave: (list: Done[]) => void;
+  onRemove: (item: Item) => void;
+  onAdd: (files: File[]) => void;
+}) {
+  const t = useMessages().tools["remove-background"].ui;
+  const locale = useNumberLocale(lang);
+
+  function meta() {
     if (item.status === "unreadable") return t.unreadable;
     if (item.status === "failed") return t.failed;
     if (item.status === "waiting") return t.waiting;
@@ -181,104 +275,84 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
   }
 
   return (
-    <Workspace>
-      <Canvas aria-label={current.file.name}>
-        <CanvasBar title={current.file.name} meta={meta(current)}>
-          {current.status === "done" && current.cutout && items.length > 1 && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`${t.download}: ${current.file.name}`}
-              onClick={() => save([current as Done])}
-            >
-              <DownloadIcon />
-            </Button>
-          )}
-          <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${current.file.name}`} onClick={() => remove(current)}>
-            <XIcon />
-          </Button>
-          <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
-        </CanvasBar>
+    <CanvasBar title={item.file.name} meta={meta()}>
+      {isDone(item) && many && (
+        <Button variant="ghost" size="icon-sm" aria-label={`${t.download}: ${item.file.name}`} onClick={() => onSave([item])}>
+          <DownloadIcon />
+        </Button>
+      )}
+      <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.file.name}`} onClick={() => onRemove(item)}>
+        <XIcon />
+      </Button>
+      <FileDrop lang={lang} kind="image" multiple compact onFiles={onAdd} />
+    </CanvasBar>
+  );
+}
 
-        {model.state !== "ready" && (
-          <ModelStatus lang={lang} model={model} size={remover.size} onRetry={remover.retry} onCancel={cancel} />
-        )}
+function CutoutView({ item, surface }: { item: Item; surface: string }) {
+  const t = useMessages().tools["remove-background"].ui;
 
-        {current.status === "unreadable" || current.status === "failed" ? (
-          <CanvasProblem icon={<ImageOffIcon />}>{current.status === "unreadable" ? t.unreadable : t.failed}</CanvasProblem>
-        ) : (
-          <div className="relative flex flex-1 flex-col">
-            <CompareView
-              key={current.id}
-              before={current.preview}
-              after={current.cutout?.url}
-              afterSurface={afterSurface}
-              beforeLabel={t.before}
-              afterLabel={t.after}
-              label={t.compare}
-            />
-            {(current.status === "waiting" || current.status === "working") && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-                <span className="inline-flex items-center gap-2 rounded-full border bg-card/90 px-3 py-1 text-xs font-medium shadow-sm backdrop-blur-sm">
-                  <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
-                  {current.status === "working" ? t.working : t.waiting}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
+  if (isBroken(item)) {
+    return <CanvasProblem icon={<ImageOffIcon />}>{item.status === "unreadable" ? t.unreadable : t.failed}</CanvasProblem>;
+  }
 
-        {items.length > 1 && (
-          <ThumbStrip
-            selectedId={current.id}
-            onSelect={setSelected}
-            items={items.map((item) => ({
-              id: item.id,
-              name: item.file.name,
-              preview: item.cutout?.url ?? item.preview,
-              failed: item.status === "unreadable" || item.status === "failed",
-              note: item.status === "done" ? "✓" : item.status === "working" || item.status === "waiting" ? "…" : "—",
-            }))}
+  return (
+    <div className="relative flex flex-1 flex-col">
+      <CompareView
+        key={item.id}
+        before={item.preview}
+        after={item.cutout?.url}
+        afterSurface={surface}
+        beforeLabel={t.before}
+        afterLabel={t.after}
+        label={t.compare}
+      />
+      {isPending(item) && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <span className="inline-flex items-center gap-2 rounded-full border bg-card/90 px-3 py-1 text-xs font-medium shadow-sm backdrop-blur-sm">
+            <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
+            {item.status === "working" ? t.working : t.waiting}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BackgroundGroup({
+  background,
+  color,
+  onBackground,
+  onColor,
+}: {
+  background: Background;
+  color: string;
+  onBackground: (background: Background) => void;
+  onColor: (color: string) => void;
+}) {
+  const t = useMessages().tools["remove-background"].ui;
+  const id = useId();
+
+  return (
+    <PanelGroup label={t.background} labelId={`${id}-background`}>
+      <SegmentedControl
+        aria-labelledby={`${id}-background`}
+        value={background}
+        onValueChange={onBackground}
+        options={backgrounds.map((value) => ({ value, label: t.backgrounds[value] }))}
+      />
+      {background === "color" && (
+        <div className="flex items-center gap-2.5 pt-1">
+          <input
+            type="color"
+            aria-label={t.pickColor}
+            value={color}
+            onChange={(event) => onColor(event.target.value)}
+            className="h-9 w-12 cursor-pointer rounded-lg border border-input bg-card p-1 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 [&::-moz-color-swatch]:rounded-[5px] [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
           />
-        )}
-      </Canvas>
-
-      <Panel aria-label={texts.name}>
-        <PanelGroup label={t.background} labelId={`${id}-background`}>
-          <SegmentedControl
-            aria-labelledby={`${id}-background`}
-            value={background}
-            onValueChange={(nextBg) => {
-              setBackground(nextBg);
-              setSaveFailed(false);
-            }}
-            options={backgrounds.map((value) => ({ value, label: t.backgrounds[value] }))}
-          />
-          {background === "color" && (
-            <div className="flex items-center gap-2.5 pt-1">
-              <input
-                type="color"
-                aria-label={t.pickColor}
-                value={color}
-                onChange={(event) => setColor(event.target.value)}
-                className="h-9 w-12 cursor-pointer rounded-lg border border-input bg-card p-1 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 [&::-moz-color-swatch]:rounded-[5px] [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-[5px] [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
-              />
-              <span className="font-mono text-xs text-muted-foreground uppercase">{color}</span>
-            </div>
-          )}
-        </PanelGroup>
-
-        <PanelResult>
-          <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
-            {saveFailed ? <span className="text-destructive">{t.saveFailed}</span> : t.formats[background]}
-          </p>
-          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => save(done)}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </Button>
-          {resultFiles && <ContinueWith className="w-full justify-center" files={() => resultFiles} />}
-        </PanelResult>
-      </Panel>
-    </Workspace>
+          <span className="font-mono text-xs text-muted-foreground uppercase">{color}</span>
+        </div>
+      )}
+    </PanelGroup>
   );
 }

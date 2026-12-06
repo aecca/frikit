@@ -1,7 +1,7 @@
 import { initDet, initRec, setOCREnv } from "esearch-ocr";
 import type { Size } from "~/lib/geometry";
 import { decodeImage, scaleSteps } from "~/lib/image";
-import { composeText, readDictionary, workingSize } from "./logic";
+import { composeText, normalizeLines, type OcrBox, readDictionary, workingSize } from "./engine";
 
 type Ort = typeof import("onnxruntime-web/wasm");
 type Detector = Awaited<ReturnType<typeof initDet>>;
@@ -25,7 +25,7 @@ export type Reply =
   | { type: "ready" }
   | { type: "broken" }
   | { type: "progress"; id: string; done: number; total: number }
-  | { type: "read"; id: string; text: string }
+  | { type: "read"; id: string; text: string; boxes: OcrBox[] }
   | { type: "read"; id: string; problem: Problem };
 
 let detector: Detector | undefined;
@@ -102,11 +102,16 @@ async function read(command: Extract<Command, { type: "read" }>) {
   }
   const image = picture(bitmap, workingSize(bitmap.width, bitmap.height), command.turns);
   bitmap.close();
-  const boxes = await detector.det(image);
+  const detected = await detector.det(image);
   current = command.id;
-  const lines = await recognizer.rec(boxes);
+  const lines = await recognizer.rec(detected);
   current = undefined;
-  reply({ type: "read", id: command.id, text: composeText(lines) });
+  reply({
+    type: "read",
+    id: command.id,
+    text: composeText(lines),
+    boxes: normalizeLines(lines, image.width, image.height),
+  });
 }
 
 let queue = Promise.resolve();

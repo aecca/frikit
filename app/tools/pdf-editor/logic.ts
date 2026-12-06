@@ -1,4 +1,15 @@
-import { degrees, type PDFDocument, type PDFPage, rgb, StandardFonts } from "pdf-lib";
+import {
+  degrees,
+  PDFCheckBox,
+  type PDFDocument,
+  PDFDropdown,
+  type PDFFont,
+  type PDFPage,
+  PDFRadioGroup,
+  PDFTextField,
+  rgb,
+  StandardFonts,
+} from "pdf-lib";
 import type { Box, Point } from "~/lib/geometry";
 import { loadPdf, newPdf, normalizeRotation, pageFrame, rotationOf, shownSize } from "~/lib/pdf-edit";
 
@@ -7,6 +18,13 @@ export type EditorTool = "select" | "text" | "highlight" | "redact" | "rect" | "
 export type CropMargins = { top: number; right: number; bottom: number; left: number };
 
 export type PdfMeta = { title: string; author: string; subject: string; keywords: string };
+
+export type PdfFormField =
+  | { name: string; kind: "text"; value: string; multiline: boolean }
+  | { name: string; kind: "checkbox"; checked: boolean }
+  | { name: string; kind: "select"; value: string; options: string[] };
+
+export type FormFieldValues = Record<string, string | boolean>;
 
 export type PageSource =
   | { kind: "base"; sourceIndex?: number; pageIndex: number }
@@ -131,6 +149,103 @@ export async function readPdfMeta(bytes: Uint8Array): Promise<PdfMeta> {
     subject: doc.getSubject() ?? "",
     keywords: doc.getKeywords() ?? "",
   };
+}
+
+export async function readPdfFormFields(bytes: Uint8Array): Promise<PdfFormField[]> {
+  const doc = await loadPdf(bytes);
+  try {
+    const form = doc.getForm();
+    const seen = new Set<string>();
+    const result: PdfFormField[] = [];
+    for (const field of form.getFields()) {
+      const name = field.getName();
+      if (!name || seen.has(name)) continue;
+      if (field instanceof PDFTextField) {
+        seen.add(name);
+        result.push({ name, kind: "text", value: field.getText() ?? "", multiline: field.isMultiline() });
+      } else if (field instanceof PDFCheckBox) {
+        seen.add(name);
+        result.push({ name, kind: "checkbox", checked: field.isChecked() });
+      } else if (field instanceof PDFDropdown) {
+        seen.add(name);
+        result.push({ name, kind: "select", value: field.getSelected()[0] ?? "", options: field.getOptions() });
+      } else if (field instanceof PDFRadioGroup) {
+        seen.add(name);
+        result.push({ name, kind: "select", value: field.getSelected() ?? "", options: field.getOptions() });
+      }
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+function hasAcroFormFields(doc: PDFDocument) {
+  try {
+    return doc.getForm().getFields().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function applyFormEdits(doc: PDFDocument, values: FormFieldValues, font: PDFFont, flatten: boolean) {
+  try {
+    const form = doc.getForm();
+    for (const field of form.getFields()) {
+      const name = field.getName();
+      if (!(name in values)) continue;
+      const val = values[name];
+      if (field instanceof PDFTextField) {
+        field.setText(safeWinAnsi(String(val ?? "")));
+      } else if (field instanceof PDFCheckBox) {
+        if (val) field.check();
+        else field.uncheck();
+      } else if (field instanceof PDFDropdown || field instanceof PDFRadioGroup) {
+        const picked = typeof val === "string" ? val : "";
+        if (picked && field.getOptions().includes(picked)) field.select(picked);
+        else field.clear();
+      }
+    }
+    try {
+      form.updateFieldAppearances(font);
+    } catch {
+      // Some PDFs carry non-standard widget fonts; keep values even if appearance regeneration skips a widget.
+    }
+    if (flatten) form.flatten();
+  } catch {
+    // Ignore malformed AcroForm dictionaries so PDF export still succeeds.
+  }
+}
+
+function applyMeta(doc: PDFDocument, meta: PdfMeta) {
+  doc.setTitle(meta.title);
+  doc.setAuthor(meta.author);
+  doc.setSubject(meta.subject);
+  doc.setKeywords(
+    meta.keywords
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+  doc.setCreator("frikit");
+  doc.setProducer("frikit");
+}
+
+function applyCrop(page: PDFPage, rawCrop: CropMargins) {
+  const { box, angle } = pageFrame(page);
+  const visual = shownSize(box, angle);
+  const crop = clampCrop(rawCrop, visual.width, visual.height);
+  if (crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0) {
+    const cropped = pdfRectFromVisual(
+      crop.left / visual.width,
+      crop.top / visual.height,
+      (visual.width - crop.left - crop.right) / visual.width,
+      (visual.height - crop.top - crop.bottom) / visual.height,
+      box,
+      angle,
+    );
+    page.setCropBox(cropped.x, cropped.y, cropped.width, cropped.height);
+  }
 }
 
 async function embedImages(output: PDFDocument, annotations: Annotation[]) {
@@ -265,6 +380,8 @@ export async function exportEditedPdf({
   pages,
   annotations,
   meta,
+  formValues,
+  flattenForm = false,
   flattenPage,
 }: {
   baseBytes: Uint8Array;
@@ -272,9 +389,44 @@ export async function exportEditedPdf({
   pages: PageItem[];
   annotations: Annotation[];
   meta: PdfMeta;
+  formValues?: FormFieldValues;
+  flattenForm?: boolean;
   flattenPage?: (page: PageItem, pageAnnotations: Annotation[]) => Promise<FlattenedPage>;
 }) {
-  const [sources, output] = await Promise.all([Promise.all([baseBytes, ...extraSources].map(loadPdf)), newPdf()]);
+  const sources = await Promise.all([baseBytes, ...extraSources].map(loadPdf));
+  const baseDoc = sources[0];
+  const hasForm = hasAcroFormFields(baseDoc);
+  const hasFormValues = Boolean(formValues && Object.keys(formValues).length > 0);
+  const hasAnyRedaction = Boolean(flattenPage && annotations.some((ann) => ann.kind === "redact"));
+  const keepsBaseStructure =
+    extraSources.length === 0 &&
+    !hasAnyRedaction &&
+    pages.length === baseDoc.getPageCount() &&
+    pages.every((item, index) => item.source.kind === "base" && (item.source.sourceIndex ?? 0) === 0 && item.source.pageIndex === index);
+
+  if (hasForm && !flattenForm && keepsBaseStructure) {
+    const font = await baseDoc.embedFont(StandardFonts.Helvetica);
+    if (hasFormValues) applyFormEdits(baseDoc, formValues!, font, false);
+    for (let index = 0; index < pages.length; index += 1) {
+      const item = pages[index];
+      const page = baseDoc.getPage(index);
+      const baseRot = rotationOf(page);
+      const totalRot = normalizeRotation(baseRot + item.rotation);
+      if (totalRot !== baseRot) page.setRotation(degrees(totalRot));
+      applyCrop(page, item.crop);
+      const pageAnnotations = annotations.filter((ann) => ann.pageId === item.id);
+      if (pageAnnotations.length > 0) await drawAnnotationsVector(baseDoc, page, pageAnnotations, font);
+    }
+    applyMeta(baseDoc, meta);
+    return baseDoc.save();
+  }
+
+  if (hasForm && (hasFormValues || flattenForm)) {
+    const baseFont = await baseDoc.embedFont(StandardFonts.Helvetica);
+    applyFormEdits(baseDoc, formValues ?? {}, baseFont, true);
+  }
+
+  const output = await newPdf();
   const font = await output.embedFont(StandardFonts.Helvetica);
 
   for (const item of pages) {
@@ -303,37 +455,13 @@ export async function exportEditedPdf({
       if (totalRot !== baseRot) page.setRotation(degrees(totalRot));
     }
 
-    const { box, angle } = pageFrame(page);
-    const visual = shownSize(box, angle);
-    const crop = clampCrop(item.crop, visual.width, visual.height);
-    if (crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0) {
-      const cropped = pdfRectFromVisual(
-        crop.left / visual.width,
-        crop.top / visual.height,
-        (visual.width - crop.left - crop.right) / visual.width,
-        (visual.height - crop.top - crop.bottom) / visual.height,
-        box,
-        angle,
-      );
-      page.setCropBox(cropped.x, cropped.y, cropped.width, cropped.height);
-    }
+    applyCrop(page, item.crop);
 
     if (pageAnnotations.length > 0) {
       await drawAnnotationsVector(output, page, pageAnnotations, font);
     }
   }
 
-  output.setTitle(meta.title);
-  output.setAuthor(meta.author);
-  output.setSubject(meta.subject);
-  output.setKeywords(
-    meta.keywords
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean),
-  );
-  output.setCreator("frikit");
-  output.setProducer("frikit");
-
+  applyMeta(output, meta);
   return output.save();
 }

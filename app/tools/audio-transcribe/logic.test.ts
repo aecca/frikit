@@ -6,11 +6,16 @@ import {
   joinText,
   languageName,
   modelFiles,
+  nudgeSegmentTime,
   paragraphs,
   readTokens,
+  removeSegment,
   type Segment,
+  shiftSegments,
+  shortClock,
   toSrt,
   toVtt,
+  updateSegmentText,
   wrapLines,
 } from "./logic";
 
@@ -124,6 +129,29 @@ describe("captions", () => {
       "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHola, esta es una nota.\n\n00:00:02.000 --> 00:00:04.000\nSirve para probar.\n",
     );
     expect(toVtt([])).toBe("WEBVTT\n");
+  });
+
+  it("edits subtitle segment text, timestamps, global shifts, and removals", () => {
+    const base: Segment[] = [
+      { start: 0.5, end: 2.0, text: "Hola mundo" },
+      { start: 2.5, end: 4.0, text: "Prueba dos" },
+    ];
+    expect(shortClock(65.44)).toBe("01:05.4");
+    expect(shortClock(3661.2)).toBe("01:01:01.2");
+
+    const edited = updateSegmentText(base, 0, "Hola Frikit");
+    expect(edited[0].text).toBe("Hola Frikit");
+
+    const nudged = nudgeSegmentTime(edited, 0, "end", 0.5);
+    expect(nudged[0].end).toBe(2.5);
+    const clamped = nudgeSegmentTime(edited, 0, "start", 5);
+    expect(clamped[0].start).toBeCloseTo(1.9, 2);
+
+    const shifted = shiftSegments(base, 0.2);
+    expect(shifted[0]).toMatchObject({ start: 0.7, end: 2.2 });
+    expect(shifted[1]).toMatchObject({ start: 2.7, end: 4.2 });
+
+    expect(removeSegment(base, 0)).toHaveLength(1);
   });
 });
 

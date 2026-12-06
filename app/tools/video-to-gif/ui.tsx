@@ -1,14 +1,15 @@
 import { cn } from "cn";
-import { DownloadIcon, FilmIcon, ImagePlayIcon } from "lucide-react";
+import { DownloadIcon, ImagePlayIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ClipEditor } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
+import { OpeningVideo } from "~/components/opening-video";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
@@ -68,27 +69,10 @@ function usable(state: SourceState<VideoMedia>): SourceState<VideoMedia> {
 }
 
 function GifMaker({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const messages = useMessages();
-  const locale = useNumberLocale(lang);
   const state = usable(useVideoSource(file));
 
   if (state.status !== "ready") {
-    return (
-      <Workspace>
-        <Canvas aria-label={file.name}>
-          <CanvasBar title={file.name} meta={formatBytes(file.size, locale)}>
-            <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
-          </CanvasBar>
-          {state.status === "problem" ? (
-            <CanvasProblem icon={<FilmIcon />}>{mediaProblem(messages.mediaProblems, state.problem, "video")}</CanvasProblem>
-          ) : (
-            <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">
-              {messages.components.clipEditor.reading}
-            </div>
-          )}
-        </Canvas>
-      </Workspace>
-    );
+    return <OpeningVideo lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
   }
   return <GifEditor lang={lang} file={file} info={state.info} onFiles={onFiles} />;
 }
@@ -228,39 +212,63 @@ function GifEditor({ lang, file, info, onFiles }: { lang: Lang; file: File; info
             />
           </PanelGroup>
         )}
-        <PanelResult>
-          {job.state === "working" ? (
-            <JobProgress
-              label={job.progress === null ? t.encoding : t.reading}
-              value={job.progress === null ? null : Math.min(1, job.progress / readingShare)}
-              onCancel={cancel}
-            />
-          ) : (
-            <Button size="lg" className="w-full" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={create}>
-              <ImagePlayIcon />
-              {result ? t.update : t.create}
-            </Button>
-          )}
-          {job.state === "failed" && (
-            <p role="alert" className="text-sm text-destructive">
-              {mediaProblem(messages.mediaProblems, job.problem, "video")}
-              {job.problem === "failed" && ` ${t.smaller}`}
-            </p>
-          )}
-          {result && (
-            <>
-              <p className="text-sm text-muted-foreground tabular-nums">
-                {formatNumber(result.width, locale)} × {formatNumber(result.height, locale)} px · {formatBytes(result.blob.size, locale)}
-              </p>
-              <Button size="lg" className="w-full" variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.blob, result.name)}>
-                <DownloadIcon />
-                {t.download}
-              </Button>
-              <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.blob, result.name)]} />
-            </>
-          )}
-        </PanelResult>
+        <GifResult lang={lang} job={job} result={result} fresh={fresh} onCreate={create} onCancel={cancel} />
       </Panel>
     </Workspace>
+  );
+}
+
+function GifResult({
+  lang,
+  job,
+  result,
+  fresh,
+  onCreate,
+  onCancel,
+}: {
+  lang: Lang;
+  job: Job;
+  result?: Result;
+  fresh: boolean;
+  onCreate: () => void;
+  onCancel: () => void;
+}) {
+  const messages = useMessages();
+  const t = messages.tools["video-to-gif"].ui;
+  const locale = useNumberLocale(lang);
+
+  return (
+    <PanelResult>
+      {job.state === "working" ? (
+        <JobProgress
+          label={job.progress === null ? t.encoding : t.reading}
+          value={job.progress === null ? null : Math.min(1, job.progress / readingShare)}
+          onCancel={onCancel}
+        />
+      ) : (
+        <Button size="lg" className="w-full" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={onCreate}>
+          <ImagePlayIcon />
+          {result ? t.update : t.create}
+        </Button>
+      )}
+      {job.state === "failed" && (
+        <p role="alert" className="text-sm text-destructive">
+          {mediaProblem(messages.mediaProblems, job.problem, "video")}
+          {job.problem === "failed" && ` ${t.smaller}`}
+        </p>
+      )}
+      {result && (
+        <>
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {formatNumber(result.width, locale)} × {formatNumber(result.height, locale)} px · {formatBytes(result.blob.size, locale)}
+          </p>
+          <Button size="lg" className="w-full" variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.blob, result.name)}>
+            <DownloadIcon />
+            {t.download}
+          </Button>
+          <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.blob, result.name)]} />
+        </>
+      )}
+    </PanelResult>
   );
 }

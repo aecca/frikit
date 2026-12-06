@@ -86,6 +86,12 @@ export const creditGroups: { id: CreditGroup; credits: Credit[] }[] = [
         license: "Apache-2.0",
         vendor: ["swin2sr-lightweight-x2-64", "swin2sr-compressed-sr-x4-48"],
       },
+      {
+        name: "YuNet",
+        url: "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+        license: "MIT",
+        vendor: ["face-detection-yunet"],
+      },
     ],
   },
   {

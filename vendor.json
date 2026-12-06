@@ -125,6 +125,18 @@
           "sha256": "2038700d530bb756a29552d7c8ddbd4a8f734df6cc43162ed543360a7aeb02f7"
         }
       ]
+    },
+    {
+      "id": "face-detection-yunet@3cc26e7",
+      "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/",
+      "license": "MIT (Shiqi Yu / OpenCV Zoo YuNet)",
+      "files": [
+        {
+          "name": "face_detection_yunet_2023mar.onnx",
+          "size": 232589,
+          "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+        }
+      ]
     }
   ]
 }

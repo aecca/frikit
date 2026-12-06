@@ -6,6 +6,8 @@ const modules = import.meta.glob<ToolInfo>("../tools/*/tool.ts", { eager: true, 
 
 export const toolOrder = [
   "pdf-editor",
+  "pdf-word",
+  "pdf-ocr",
   "pdf-compare",
   "pdf-merge",
   "pdf-split",
@@ -153,7 +155,9 @@ export function nextTools(tool: ToolInfo, count = 6) {
 
 const workflowSuggestions: Partial<Record<ToolId, ToolId[]>> = {
   "pdf-merge": ["pdf-compress", "pdf-organize", "pdf-sign", "pdf-page-numbers", "pdf-protect", "pdf-editor"],
-  "pdf-editor": ["pdf-compress", "pdf-sign", "pdf-protect", "pdf-compare", "pdf-merge", "pdf-to-images"],
+  "pdf-editor": ["pdf-compress", "pdf-sign", "pdf-protect", "pdf-word", "pdf-ocr", "pdf-compare"],
+  "pdf-word": ["pdf-editor", "pdf-ocr", "pdf-compress", "pdf-sign", "pdf-to-text", "pdf-merge"],
+  "pdf-ocr": ["pdf-word", "pdf-editor", "pdf-compress", "pdf-to-text", "pdf-merge", "image-to-text"],
   "pdf-split": ["pdf-merge", "pdf-compress", "pdf-organize", "pdf-to-images", "pdf-rotate", "pdf-editor"],
   "pdf-compress": ["pdf-protect", "pdf-sign", "pdf-merge", "pdf-editor", "pdf-to-images", "pdf-split"],
   "images-to-pdf": ["pdf-compress", "pdf-merge", "pdf-page-numbers", "pdf-protect", "pdf-editor", "pdf-sign"],

@@ -91,6 +91,7 @@ export async function renderSvgToRaster(
   const sized = ensureSvgSize(markup, width, height);
   const svgBlob = new Blob([sized], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(svgBlob);
+  let blob: Blob | null;
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
@@ -109,12 +110,12 @@ export async function renderSvgToRaster(
     }
     ctx.drawImage(img, 0, 0, width, height);
     const mime = format === "jpeg" ? "image/jpeg" : format === "webp" ? "image/webp" : "image/png";
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, format === "png" ? undefined : 0.92));
+    blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, format === "png" ? undefined : 0.92));
     canvas.width = 0;
     canvas.height = 0;
-    if (!blob) throw new Error("Encode failed");
-    return blob;
   } finally {
     URL.revokeObjectURL(url);
   }
+  if (!blob) throw new Error("Encode failed");
+  return blob;
 }

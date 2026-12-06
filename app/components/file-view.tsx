@@ -43,6 +43,8 @@ function findingText(finding: Finding, size: string, texts: Messages["home"]["su
       return texts.gps(finding.camera);
     case "heic":
       return texts.heic(finding.count, finding.gps);
+    case "svg":
+      return texts.svg;
     case "largeImage":
       return texts.image(size, finding.count);
     case "manyImages":
@@ -53,6 +55,8 @@ function findingText(finding: Finding, size: string, texts: Messages["home"]["su
       return texts.manyPdfs(finding.count);
     case "largePdf":
       return texts.pdf(size, finding.pages);
+    case "docx":
+      return texts.docx;
     case "invoice":
       return texts.invoice(finding.count, finding.standard);
     case "zipArchive":
@@ -61,6 +65,12 @@ function findingText(finding: Finding, size: string, texts: Messages["home"]["su
       return texts.spreadsheet(finding.format);
     case "markdown":
       return texts.markdown;
+    case "sql":
+      return texts.sql;
+    case "json":
+      return texts.json;
+    case "config":
+      return texts.config(finding.format);
     case "manyVideos":
       return texts.manyVideos(finding.count);
     case "largeVideo":
@@ -95,6 +105,18 @@ function extraToolsFor(finding: Finding | null): ToolInfo[] {
   }
   if (finding.reason === "markdown") {
     return [toolById("markdown-latex"), toolById("word-counter"), toolById("zip-files")];
+  }
+  if (finding.reason === "sql") {
+    return [toolById("sql-formatter"), toolById("text-diff"), toolById("zip-files")];
+  }
+  if (finding.reason === "json") {
+    return [toolById("json-formatter"), toolById("data-converter"), toolById("csv-json"), toolById("zip-files")];
+  }
+  if (finding.reason === "config") {
+    return [toolById("data-converter"), toolById("text-diff"), toolById("zip-files")];
+  }
+  if (finding.reason === "docx") {
+    return [toolById("pdf-word"), toolById("zip-files")];
   }
   if (finding.reason === "zipArchive") {
     return [toolById("zip-files")];
@@ -208,7 +230,8 @@ function iconForFile(file: File): LucideIcon {
   const ext = extensionOf(file.name);
   if (ext === "zip") return FolderArchiveIcon;
   if (ext === "xlsx" || ext === "csv" || ext === "tsv") return FileSpreadsheetIcon;
-  if (ext === "md" || ext === "markdown" || ext === "tex") return FileTextIcon;
+  if (ext === "md" || ext === "markdown" || ext === "tex" || ext === "docx") return FileTextIcon;
+  if (ext === "sql" || ext === "json" || ext === "geojson" || ext === "yaml" || ext === "yml" || ext === "toml") return FileCodeIcon;
   return kindsOf([file]).map((kind) => kindIcons[kind])[0] ?? FileIcon;
 }
 

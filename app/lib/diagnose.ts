@@ -14,21 +14,26 @@ export type FileFacts = {
   invoice?: InvoiceStandard;
   xmlCount?: number;
   zipFiles?: number;
-  format?: "xlsx" | "csv" | "markdown";
+  format?: "xlsx" | "csv" | "markdown" | "svg" | "sql" | "json" | "yaml" | "toml" | "docx";
 };
 
 export type Finding =
   | { id: "image-metadata"; reason: "gps"; camera?: string }
   | { id: "heic-to-jpg"; reason: "heic"; gps: boolean; count: number }
+  | { id: "svg-converter"; reason: "svg" }
   | { id: "image-compress"; reason: "largeImage"; count: number }
   | { id: "images-to-pdf"; reason: "manyImages"; count: number }
   | { id: "pdf-unlock"; reason: "encryptedPdf" }
   | { id: "pdf-merge"; reason: "manyPdfs"; count: number }
   | { id: "pdf-compress"; reason: "largePdf"; pages?: number }
+  | { id: "pdf-word"; reason: "docx" }
   | { id: "invoice-xml"; reason: "invoice"; standard?: InvoiceStandard; count: number }
   | { id: "zip-files"; reason: "zipArchive"; count: number }
   | { id: "table-viewer"; reason: "spreadsheet"; format: "xlsx" | "csv" }
   | { id: "markdown-latex"; reason: "markdown" }
+  | { id: "sql-formatter"; reason: "sql" }
+  | { id: "json-formatter"; reason: "json" }
+  | { id: "data-converter"; reason: "config"; format: "yaml" | "toml" }
   | { id: "video-merge"; reason: "manyVideos"; count: number }
   | { id: "video-compress"; reason: "largeVideo" }
   | { id: "audio-merge"; reason: "manyAudios"; count: number }
@@ -121,6 +126,9 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
       return { facts: {}, finding: { id: "images-to-pdf", reason: "manyImages", count: files.length } };
     }
     const [file] = files;
+    if (extensionOf(file.name) === "svg" || file.type === "image/svg+xml") {
+      return { facts: { format: "svg" }, finding: { id: "svg-converter", reason: "svg" } };
+    }
     const report = file.size <= maxInspectBytes ? inspectImage(await readHead(file, maxInspectBytes)) : null;
     const heic = isHeicName(file.name) || (report?.status === "ready" && report.kind === "heif");
     const location = report?.status === "ready" && Boolean(report.location);
@@ -181,6 +189,24 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
     }
     if (ext === "md" || ext === "markdown" || ext === "tex") {
       return { facts: { format: "markdown" }, finding: { id: "markdown-latex", reason: "markdown" } };
+    }
+    if (ext === "svg") {
+      return { facts: { format: "svg" }, finding: { id: "svg-converter", reason: "svg" } };
+    }
+    if (ext === "sql") {
+      return { facts: { format: "sql" }, finding: { id: "sql-formatter", reason: "sql" } };
+    }
+    if (ext === "json" || ext === "geojson") {
+      return { facts: { format: "json" }, finding: { id: "json-formatter", reason: "json" } };
+    }
+    if (ext === "yaml" || ext === "yml") {
+      return { facts: { format: "yaml" }, finding: { id: "data-converter", reason: "config", format: "yaml" } };
+    }
+    if (ext === "toml") {
+      return { facts: { format: "toml" }, finding: { id: "data-converter", reason: "config", format: "toml" } };
+    }
+    if (ext === "docx") {
+      return { facts: { format: "docx" }, finding: { id: "pdf-word", reason: "docx" } };
     }
   }
 

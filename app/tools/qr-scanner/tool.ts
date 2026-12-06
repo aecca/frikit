@@ -6,5 +6,6 @@ export const tool = {
   category: "generators",
   icon: ScanQrCode,
   slug: { es: "lector-qr", pt: "leitor-qr-code", en: "qr-code-scanner" },
+  layout: "workspace",
   input: "image",
 } satisfies ToolInfo;

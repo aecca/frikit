@@ -1,4 +1,5 @@
 import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
+import { formats } from "./lib/formats";
 import { categorySlug, creditsPath, homePath, langs, localPath, type Lang } from "./lib/paths";
 import { categories } from "./lib/types";
 
@@ -9,6 +10,7 @@ function pages(lang: Lang) {
     ...categories.map((category) =>
       route(categorySlug(category, lang), "routes/category.tsx", { id: `category-${lang}-${category}` }),
     ),
+    ...formats.map((format) => route(format, "routes/format.tsx", { id: `format-${lang}-${format}` })),
     route(":slug", "routes/tool.tsx", { id: `tool-${lang}` }),
     route("*", "routes/not-found.tsx", { id: `not-found-${lang}` }),
   ];

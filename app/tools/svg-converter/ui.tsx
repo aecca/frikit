@@ -1,5 +1,5 @@
 import { DownloadIcon, FileUpIcon, ImageOffIcon, SparklesIcon } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
@@ -9,6 +9,7 @@ import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Works
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
+import { takeAllFiles } from "~/lib/handoff";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
@@ -51,6 +52,15 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
   const [busy, setBusy] = useState(false);
   const [exportError, setExportError] = useState(false);
   const [lastOutput, setLastOutput] = useState<File | null>(null);
+
+  useEffect(() => {
+    const [handed] = takeAllFiles();
+    if (!handed) return;
+    void handed.text().then((text) => {
+      setFileName(handed.name);
+      setMarkup(text);
+    });
+  }, []);
 
   const valid = isValidSvg(markup);
   const baseDims = useMemo(() => parseSvgDimensions(markup), [markup]);

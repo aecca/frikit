@@ -1,14 +1,15 @@
-import { DownloadIcon, FilmIcon, ScissorsIcon } from "lucide-react";
+import { DownloadIcon, ScissorsIcon } from "lucide-react";
 import { useState } from "react";
 import { ClipEditor } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
+import { OpeningVideo } from "~/components/opening-video";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
-import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, outputName } from "~/lib/files";
@@ -46,27 +47,10 @@ export default function VideoTrim({ lang }: { lang: Lang }) {
 }
 
 function Trimmer({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const messages = useMessages();
-  const locale = useNumberLocale(lang);
   const state = useVideoSource(file);
 
   if (state.status !== "ready") {
-    return (
-      <Workspace>
-        <Canvas aria-label={file.name}>
-          <CanvasBar title={file.name} meta={formatBytes(file.size, locale)}>
-            <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
-          </CanvasBar>
-          {state.status === "problem" ? (
-            <CanvasProblem icon={<FilmIcon />}>{mediaProblem(messages.mediaProblems, state.problem, "video")}</CanvasProblem>
-          ) : (
-            <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">
-              {messages.components.clipEditor.reading}
-            </div>
-          )}
-        </Canvas>
-      </Workspace>
-    );
+    return <OpeningVideo lang={lang} file={file} problem={state.status === "problem" ? state.problem : undefined} onFiles={onFiles} />;
   }
   return <TrimEditor lang={lang} file={file} info={state.info} onFiles={onFiles} />;
 }

@@ -1,19 +1,14 @@
-import { HardDriveIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useState } from "react";
 import { ExternalLink } from "~/components/external-link";
 import { GitHubMark } from "~/components/github-mark";
 import { PetMark } from "~/components/logo";
-import { Button } from "~/components/ui/button";
+import { StorageCard } from "~/components/storage-card";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { allMessages } from "~/i18n/all.server";
-import { useLang, useMessages } from "~/i18n/context";
+import { useMessages } from "~/i18n/context";
 import { creditGroups } from "~/lib/credits";
-import { formatBytes } from "~/lib/files";
-import { useNumberLocale } from "~/lib/numbers";
 import { byLang, creditsPath, langFromRequest } from "~/lib/paths";
 import { author, repoUrl } from "~/lib/project";
 import { pageMeta } from "~/lib/seo.server";
-import { clearOfflineCaches, inspectLocalStorage, type StorageSnapshot } from "~/lib/storage";
 import type { Route } from "./+types/credits";
 
 export function loader({ request }: Route.LoaderArgs) {
@@ -47,7 +42,7 @@ export default function Credits() {
 
       <MadeBy />
 
-      <LocalStorageCard />
+      <StorageCard />
 
       {creditGroups.map((group) => (
         <section key={group.id} className="mt-12">
@@ -89,97 +84,6 @@ function MadeBy() {
         {t.code}
         <span className="sr-only">{messages.app.newTab}</span>
       </a>
-    </section>
-  );
-}
-
-function LocalStorageCard() {
-  const lang = useLang();
-  const locale = useNumberLocale(lang);
-  const t = useMessages().credits.storage;
-  const [snapshot, setSnapshot] = useState<StorageSnapshot | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [clearing, setClearing] = useState(false);
-  const [cleared, setCleared] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void inspectLocalStorage().then((data) => {
-      if (active) setSnapshot(data);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (!snapshot || !snapshot.supported) return null;
-
-  const hasData = snapshot.caches.length > 0 || snapshot.hasPdfDraft || (snapshot.usageBytes ?? 0) > 0;
-  const totalFiles = snapshot.caches.reduce((sum, item) => sum + item.entries, 0);
-
-  async function handleClear() {
-    setClearing(true);
-    try {
-      await clearOfflineCaches();
-      setSnapshot(await inspectLocalStorage());
-      setConfirming(false);
-      setCleared(true);
-    } finally {
-      setClearing(false);
-    }
-  }
-
-  return (
-    <section aria-labelledby="local-storage-heading" className="mt-8 rounded-2xl border bg-card p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="grid gap-1">
-          <h2 id="local-storage-heading" className="flex items-center gap-2 text-[15px] font-semibold">
-            <HardDriveIcon aria-hidden className="size-4 text-muted-foreground" />
-            {t.title}
-          </h2>
-          <p className="text-sm text-pretty text-muted-foreground">{t.subtitle}</p>
-        </div>
-        {snapshot.usageBytes !== undefined && (
-          <span className="rounded-full border bg-muted/60 px-3 py-1 text-xs font-medium tabular-nums">
-            {t.used(formatBytes(snapshot.usageBytes, locale))}
-          </span>
-        )}
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {snapshot.caches.map((bucket) => (
-          <span key={bucket.name} className="rounded-lg border bg-background px-2.5 py-1 tabular-nums">
-            {t.buckets[bucket.group]} · {t.files(bucket.entries)}
-          </span>
-        ))}
-        {snapshot.hasPdfDraft && (
-          <span className="rounded-lg border bg-background px-2.5 py-1">{t.pdfDraft}</span>
-        )}
-        {totalFiles === 0 && !snapshot.hasPdfDraft && (
-          <span>{cleared ? t.cleared : t.empty}</span>
-        )}
-      </div>
-
-      {hasData && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
-          {confirming ? (
-            <>
-              <p className="mr-auto text-xs text-pretty text-muted-foreground">{t.confirmNote}</p>
-              <Button variant="destructive" size="sm" disabled={clearing} onClick={handleClear}>
-                {clearing ? t.clearing : t.confirm}
-              </Button>
-              <Button variant="ghost" size="sm" disabled={clearing} onClick={() => setConfirming(false)}>
-                {t.cancel}
-              </Button>
-            </>
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => setConfirming(true)} className="gap-1.5">
-              <Trash2Icon className="size-3.5" />
-              {t.clear}
-            </Button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

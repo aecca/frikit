@@ -1,13 +1,13 @@
 import { FileInput, FileInputDropzone } from "@ui-sdk/react/file-input";
 import { useOpenFiles } from "~/components/app-frame";
-import { CategoryTiles } from "~/components/category-tiles";
 import { FileView } from "~/components/file-view";
 import { Hero } from "~/components/hero";
+import { HomeHubs } from "~/components/home-hubs";
 import { RecentTools } from "~/components/recent-tools";
 import { useMessages } from "~/i18n/context";
 import { allMessages } from "~/i18n/all.server";
 import { byLang, categoryPath, homePath, langFromRequest } from "~/lib/paths";
-import { groups, tools } from "~/lib/registry";
+import { groups } from "~/lib/registry";
 import { cheer } from "~/lib/pet";
 import { pageMeta, websiteJsonLd } from "~/lib/seo.server";
 import type { Route } from "./+types/home";
@@ -59,13 +59,7 @@ export default function Home() {
           <>
             <Hero />
             <RecentTools />
-            <section className="px-2 pt-8 sm:px-4">
-              <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
-                {t.allTools}
-                <span className="text-sm font-normal text-muted-foreground tabular-nums">{tools.length}</span>
-              </h2>
-              <CategoryTiles />
-            </section>
+            <HomeHubs />
           </>
         )}
       </FileInputDropzone>

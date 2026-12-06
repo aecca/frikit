@@ -131,8 +131,7 @@ export async function buildInvoicePdf(
   logo?: { bytes: Uint8Array; mime: string } | null,
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const [regular, bold] = await Promise.all([pdf.embedFont(StandardFonts.Helvetica), pdf.embedFont(StandardFonts.HelveticaBold)]);
 
   const pageWidth = 595.28;
   const pageHeight = 841.89;

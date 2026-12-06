@@ -143,6 +143,45 @@ export function clock(seconds: number, separator: "," | ".") {
   return `${pad(hours)}:${pad(minutes)}:${pad(rest)}${separator}${pad(millis, 3)}`;
 }
 
+export function shortClock(seconds: number) {
+  const total = Math.max(0, Math.round(seconds * 10));
+  const hours = Math.floor(total / 36000);
+  const minutes = Math.floor((total % 36000) / 600);
+  const secs = Math.floor((total % 600) / 10);
+  const tenths = total % 10;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(secs)}.${tenths}` : `${pad(minutes)}:${pad(secs)}.${tenths}`;
+}
+
+export function updateSegmentText(segments: Segment[], index: number, text: string): Segment[] {
+  return segments.map((segment, i) => (i === index ? { ...segment, text } : segment));
+}
+
+export function nudgeSegmentTime(segments: Segment[], index: number, edge: "start" | "end", delta: number): Segment[] {
+  return segments.map((segment, i) => {
+    if (i !== index) return segment;
+    if (edge === "start") {
+      const start = Math.max(0, Math.min(segment.end - 0.1, Number((segment.start + delta).toFixed(2))));
+      return { ...segment, start };
+    }
+    const end = Math.max(segment.start + 0.1, Number((segment.end + delta).toFixed(2)));
+    return { ...segment, end };
+  });
+}
+
+export function shiftSegments(segments: Segment[], delta: number): Segment[] {
+  return segments.map((segment) => {
+    const start = Math.max(0, Number((segment.start + delta).toFixed(2)));
+    const duration = Math.max(0.1, segment.end - segment.start);
+    const end = Math.max(start + 0.1, Number((segment.end + delta).toFixed(2)));
+    return { ...segment, start, end: start === 0 && delta < 0 ? Number(duration.toFixed(2)) : end };
+  });
+}
+
+export function removeSegment(segments: Segment[], index: number): Segment[] {
+  return segments.filter((_, i) => i !== index);
+}
+
 export function toSrt(segments: Segment[]) {
   return captions(segments)
     .map((cue, index) => `${index + 1}\n${clock(cue.start, ",")} --> ${clock(cue.end, ",")}\n${cue.text}\n`)

@@ -7,6 +7,7 @@ import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
+import { recordToolView } from "~/lib/analytics";
 import { faqsForTool } from "~/lib/faq";
 import { keyed } from "~/lib/keys";
 import { categoryPath, homePath, langFromRequest } from "~/lib/paths";
@@ -65,7 +66,10 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const related = relatedTools(tool, 6);
   const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
 
-  useEffect(() => rememberVisit(tool.id), [tool.id]);
+  useEffect(() => {
+    rememberVisit(tool.id);
+    recordToolView(tool.id, lang);
+  }, [tool.id, lang]);
 
   return (
     <div data-tool-page="" className="flex flex-1 flex-col">

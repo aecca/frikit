@@ -1,16 +1,19 @@
-import { CaptionsIcon, DownloadIcon } from "lucide-react";
+import { CaptionsIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { isKind } from "~/lib/file-kinds";
 import { withExtension } from "~/lib/files";
+import { keyed } from "~/lib/keys";
 import { isAbortError, problemOf, releaseMedia } from "~/lib/media/client";
 import { useMediaJob } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
@@ -19,7 +22,21 @@ import { useModel } from "~/lib/model";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
-import { type Choice, choices, formats, joinText, languageName, paragraphs, type Segment, transcriptFile } from "./logic";
+import {
+  type Choice,
+  choices,
+  formats,
+  joinText,
+  languageName,
+  nudgeSegmentTime,
+  paragraphs,
+  removeSegment,
+  type Segment,
+  shiftSegments,
+  shortClock,
+  transcriptFile,
+  updateSegmentText,
+} from "./logic";
 import { downloadSize, openTranscriber, readAudio } from "./transcriber";
 
 type Audio = { state: "reading"; progress: number | null } | { state: "ready"; audio: Blob; duration: number } | { state: "problem"; problem: MediaProblem };
@@ -40,11 +57,11 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
   const messages = useMessages();
   const t = messages.tools["audio-transcribe"].ui;
   const locale = useNumberLocale(lang);
-  const id = useId();
   const [file, setFile] = useState<File>();
   const [audio, setAudio] = useState<Audio>({ state: "reading", progress: 0 });
   const [chosen, setChoice] = useState<Choice>();
   const [run, setRun] = useState<Run>(fresh);
+  const [view, setView] = useState<"text" | "subtitles">("text");
   const reading = useMediaJob();
   const job = useRef<{ ticket: number; stop: () => void } | undefined>(undefined);
   const tickets = useRef(0);
@@ -150,6 +167,22 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     if (audio.state === "ready") start(audio.audio, run, choice);
   }
 
+  function editCue(index: number, text: string) {
+    setRun((previous) => ({ ...previous, segments: updateSegmentText(previous.segments, index, text) }));
+  }
+
+  function nudgeCue(index: number, edge: "start" | "end", delta: number) {
+    setRun((previous) => ({ ...previous, segments: nudgeSegmentTime(previous.segments, index, edge, delta) }));
+  }
+
+  function shiftAll(delta: number) {
+    setRun((previous) => ({ ...previous, segments: shiftSegments(previous.segments, delta) }));
+  }
+
+  function deleteCue(index: number) {
+    setRun((previous) => ({ ...previous, segments: removeSegment(previous.segments, index) }));
+  }
+
   if (!file) {
     return (
       <WorkspaceEmpty className="gap-3">
@@ -161,8 +194,6 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
 
   const video = isKind(file, "video");
   const duration = audio.state === "ready" ? audio.duration : null;
-  const text = joinText(run.segments);
-  const finished = run.state === "done" || run.state === "stopped";
   const meta = [
     duration === null ? null : formatTime(duration, locale),
     choice === "auto" && run.detected ? t.detected(languageName(run.detected, lang)) : null,
@@ -227,65 +258,145 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
           <div className="grid flex-1 content-start gap-4">
             {status()}
             {run.segments.length > 0 && (
-              <section
-                aria-label={t.transcript}
-                className="grid gap-4 rounded-xl border bg-card p-4 text-[15px] leading-relaxed text-pretty sm:p-6"
-              >
-                {withOffsets(paragraphs(run.segments)).map((paragraph) => (
-                  <p key={paragraph.offset}>{paragraph.text}</p>
-                ))}
+              <section aria-label={t.transcript} className="grid gap-4 rounded-xl border bg-card p-4 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                  <SegmentedControl
+                    aria-label={t.transcript}
+                    value={view}
+                    onValueChange={setView}
+                    options={[
+                      { value: "text", label: t.views.text },
+                      { value: "subtitles", label: t.views.subtitles },
+                    ]}
+                  />
+                  {view === "subtitles" && (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span>{t.shiftLabel}</span>
+                      <Button variant="outline" size="sm" onClick={() => shiftAll(-0.2)}>
+                        {t.shiftBack}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => shiftAll(0.2)}>
+                        {t.shiftForward}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {view === "text" ? (
+                  <div className="grid gap-4 text-[15px] leading-relaxed text-pretty">
+                    {withOffsets(paragraphs(run.segments)).map((paragraph) => (
+                      <p key={paragraph.offset}>{paragraph.text}</p>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid max-h-[min(60dvh,34rem)] gap-2 overflow-y-auto pr-1">
+                    {keyed(run.segments, (segment) => `${segment.start}-${segment.end}`).map(({ key, item: segment }, index) => (
+                      <div key={key} className="grid gap-1.5 rounded-lg border bg-background p-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
+                        <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground tabular-nums">
+                          <button
+                            type="button"
+                            aria-label={`${t.shiftBack} (${index + 1})`}
+                            onClick={() => nudgeCue(index, "start", -0.2)}
+                            className="rounded px-1 py-0.5 hover:bg-muted"
+                          >
+                            −
+                          </button>
+                          <span>{shortClock(segment.start)}</span>
+                          <span aria-hidden>→</span>
+                          <span>{shortClock(segment.end)}</span>
+                          <button
+                            type="button"
+                            aria-label={`${t.shiftForward} (${index + 1})`}
+                            onClick={() => nudgeCue(index, "end", 0.2)}
+                            className="rounded px-1 py-0.5 hover:bg-muted"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <Input
+                          aria-label={t.cueText(index + 1)}
+                          value={segment.text}
+                          onChange={(event) => editCue(index, event.target.value)}
+                          className="h-8 text-sm"
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t.removeCue}
+                          title={t.removeCue}
+                          onClick={() => deleteCue(index)}
+                          className="justify-self-end hover:text-destructive"
+                        >
+                          <Trash2Icon className="size-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             )}
           </div>
         )}
       </Canvas>
-      <Panel aria-label={messages.tools["audio-transcribe"].name}>
-        <PanelGroup label={t.language} labelId={`${id}-language`}>
-          <Select
-            items={choices.map((value) => ({ value, label: t.choices[value] }))}
-            value={choice}
-            onValueChange={(next) => next && changeLanguage(next)}
-          >
-            <SelectTrigger id={`${id}-language`} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {choices.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t.choices[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </PanelGroup>
-        <PanelResult>
-          {finished && run.segments.length > 0 ? (
-            <>
-              <CopyButton value={text} />
-              <div className="grid grid-cols-3 gap-2">
-                {formats.map((format) => (
-                  <Button
-                    key={format}
-                    variant="outline"
-                    size="sm"
-                    aria-label={t.download(format.toUpperCase())}
-                    onClick={() => saveBlob(transcriptFile(run.segments, format), withExtension(file.name, format))}
-                  >
-                    <DownloadIcon />
-                    {format.toUpperCase()}
-                  </Button>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">{t.subtitles}</p>
-            </>
-          ) : (
-            <p className="text-xs text-muted-foreground">{t.subtitles}</p>
-          )}
-        </PanelResult>
-      </Panel>
+      <TranscriptPanel file={file} run={run} choice={choice} onLanguage={changeLanguage} />
       <p aria-live="polite" className="sr-only">
         {run.state === "done" ? (run.segments.length > 0 ? t.finished : t.silent) : ""}
       </p>
     </Workspace>
+  );
+}
+
+function TranscriptPanel({ file, run, choice, onLanguage }: { file: File; run: Run; choice: Choice; onLanguage: (choice: Choice) => void }) {
+  const messages = useMessages();
+  const t = messages.tools["audio-transcribe"].ui;
+  const id = useId();
+  const text = joinText(run.segments);
+  const finished = run.state === "done" || run.state === "stopped";
+
+  return (
+    <Panel aria-label={messages.tools["audio-transcribe"].name}>
+      <PanelGroup label={t.language} labelId={`${id}-language`}>
+        <Select
+          items={choices.map((value) => ({ value, label: t.choices[value] }))}
+          value={choice}
+          onValueChange={(next) => next && onLanguage(next)}
+        >
+          <SelectTrigger id={`${id}-language`} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((value) => (
+              <SelectItem key={value} value={value}>
+                {t.choices[value]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </PanelGroup>
+      <PanelResult>
+        {finished && run.segments.length > 0 ? (
+          <>
+            <CopyButton value={text} />
+            <div className="grid grid-cols-3 gap-2">
+              {formats.map((format) => (
+                <Button
+                  key={format}
+                  variant="outline"
+                  size="sm"
+                  aria-label={t.download(format.toUpperCase())}
+                  onClick={() => saveBlob(transcriptFile(run.segments, format), withExtension(file.name, format))}
+                >
+                  <DownloadIcon />
+                  {format.toUpperCase()}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{t.subtitles}</p>
+          </>
+        ) : (
+          <p className="text-xs text-muted-foreground">{t.subtitles}</p>
+        )}
+      </PanelResult>
+    </Panel>
   );
 }

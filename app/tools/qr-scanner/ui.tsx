@@ -6,6 +6,7 @@ import { FileDrop } from "~/components/file-drop";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Canvas, CanvasBar, Panel, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { usePreviews } from "~/lib/codecs/thumbnail";
@@ -226,62 +227,64 @@ export default function QrScanner({ lang }: { lang: Lang }) {
   }
 
   return (
-    <Tabs value={source} onValueChange={(value) => setChosen(value === "camera" ? "camera" : "image")}>
-      <TabsList variant="line" className="-ml-1.5">
-        <TabsTrigger value="camera" className="px-2 text-[15px]">
-          <CameraIcon />
-          {t.camera}
-        </TabsTrigger>
-        <TabsTrigger value="image" className="px-2 text-[15px]">
-          <ImageIcon />
-          {t.image}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="camera" className="pt-6 text-base">
-        <div className="grid gap-8 md:grid-cols-2">
-          <Camera reader={reader.get} onFound={found} onImage={() => setChosen("image")} />
-          <div ref={results} aria-live="polite" className="scroll-mt-6">
-            {scanned ? (
-              <Results codes={[scanned]} />
+    <Workspace>
+      <Canvas aria-label={tools["qr-scanner"].name}>
+        <Tabs value={source} onValueChange={(value) => setChosen(value === "camera" ? "camera" : "image")} className="flex flex-1 flex-col gap-4">
+          <TabsList variant="line" className="-ml-1.5">
+            <TabsTrigger value="camera" className="px-2 text-[15px]">
+              <CameraIcon />
+              {t.camera}
+            </TabsTrigger>
+            <TabsTrigger value="image" className="px-2 text-[15px]">
+              <ImageIcon />
+              {t.image}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="camera" className="flex-1 text-base">
+            <Camera reader={reader.get} onFound={found} onImage={() => setChosen("image")} />
+          </TabsContent>
+          <TabsContent value="image" className="flex-1 text-base">
+            {picked ? (
+              <div className="grid gap-3">
+                <CanvasBar title={picked.file.name}>
+                  <FileDrop lang={lang} kind="image" compact onFiles={pick} />
+                </CanvasBar>
+                <div className="flex min-h-64 items-center justify-center overflow-hidden rounded-xl border bg-card p-4 sm:min-h-80">
+                  {picked.preview && picked.problem !== "unreadable" ? (
+                    <img
+                      src={picked.preview}
+                      alt=""
+                      className="max-h-80 max-w-full object-contain"
+                      onError={(event) => {
+                        event.currentTarget.hidden = true;
+                      }}
+                    />
+                  ) : picked.problem === "unreadable" ? (
+                    <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
+                  ) : (
+                    <ImageIcon className="size-8 stroke-[1.5] text-muted-foreground" />
+                  )}
+                </div>
+              </div>
             ) : (
-              <p className="text-pretty text-muted-foreground">{t.hint}</p>
+              <FileDrop lang={lang} kind="image" onFiles={pick} />
+            )}
+          </TabsContent>
+        </Tabs>
+      </Canvas>
+      <Panel aria-label={tools["qr-scanner"].name}>
+        <PanelResult className="border-t-0 pt-0">
+          <div ref={results} aria-live="polite" className="scroll-mt-6">
+            {source === "camera" ? (
+              scanned ? <Results codes={[scanned]} /> : <p className="text-sm text-pretty text-muted-foreground">{t.hint}</p>
+            ) : picked ? (
+              imageResult()
+            ) : (
+              <p className="text-sm text-pretty text-muted-foreground">{t.hint}</p>
             )}
           </div>
-        </div>
-      </TabsContent>
-      <TabsContent value="image" className="pt-6 text-base">
-        {picked ? (
-          <div className="grid gap-8 md:grid-cols-2">
-            <div className="grid content-start gap-3">
-              <div className="flex h-64 items-center justify-center overflow-hidden rounded-xl bg-muted p-4 sm:h-80">
-                {picked.preview && picked.problem !== "unreadable" ? (
-                  <img
-                    src={picked.preview}
-                    alt=""
-                    className="max-h-full max-w-full object-contain"
-                    onError={(event) => {
-                      event.currentTarget.hidden = true;
-                    }}
-                  />
-                ) : picked.problem === "unreadable" ? (
-                  <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
-                ) : (
-                  <ImageIcon className="size-8 stroke-[1.5] text-muted-foreground" />
-                )}
-              </div>
-              <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={picked.file.name}>
-                  {picked.file.name}
-                </p>
-                <FileDrop lang={lang} kind="image" compact onFiles={pick} />
-              </div>
-            </div>
-            <div aria-live="polite">{imageResult()}</div>
-          </div>
-        ) : (
-          <FileDrop lang={lang} kind="image" onFiles={pick} />
-        )}
-      </TabsContent>
-    </Tabs>
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

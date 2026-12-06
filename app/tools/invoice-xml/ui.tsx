@@ -13,6 +13,7 @@ import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, zipFiles } from "~/lib/files";
@@ -435,7 +436,13 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     });
   }
 
-  if (items.length === 0) return <FileDrop lang={lang} kind="xml" multiple onFiles={add} />;
+  if (items.length === 0) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="xml" multiple onFiles={add} />
+      </WorkspaceEmpty>
+    );
+  }
 
   const removeButton = (item: Item) => (
     <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.name}`} onClick={() => remove(item.id)}>
@@ -444,97 +451,119 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   );
 
   return (
-    <div className="grid grid-cols-1 gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p aria-live="polite" className="text-muted-foreground tabular-nums">
-          {reading && unique.length === 0 ? t.reading : t.summary(unique.length.toLocaleString(locale), unique.length)}
-        </p>
-        <FileDrop lang={lang} kind="xml" multiple compact onFiles={add} />
-      </div>
-      <FileList>
-        {items.map((item) => {
-          const result = item.result;
-          if (!result) {
-            return (
-              <FileRow key={item.id} icon={<ReceiptTextIcon />} name={item.name} meta={t.reading}>
-                {removeButton(item)}
-              </FileRow>
-            );
-          }
-          if (result.kind === "invoice") {
-            const invoice = result.invoice;
-            const summary = invoiceSummary(invoice, lang, locale);
-            const isSelected = selected?.id === item.id;
-            return (
-              <FileRow
-                key={item.id}
-                icon={<ReceiptTextIcon />}
-                name={invoice.seller.name ?? item.name}
-                meta={repeated.has(item.id) ? `${summary} · ${t.duplicate}` : summary}
-              >
-                {invoices.length > 1 && (
-                  <Button
-                    variant={isSelected ? "secondary" : "ghost"}
-                    size="icon-sm"
-                    aria-pressed={isSelected}
-                    aria-label={`${t.view}: ${documentTitle(invoice, lang)}`}
-                    onClick={() => show(item.id)}
+    <Workspace>
+      <Canvas aria-label={selected?.name ?? items[0]?.name}>
+        <CanvasBar
+          title={selected && view ? view.title : items[0]?.name}
+          meta={reading && unique.length === 0 ? t.reading : t.summary(unique.length.toLocaleString(locale), unique.length)}
+        >
+          <FileDrop lang={lang} kind="xml" multiple compact onFiles={add} />
+        </CanvasBar>
+        {selected && view ? (
+          <InvoiceDetails view={view} lang={lang} heading={heading} busy={busy} onPdf={() => downloadPdf(selected)} />
+        ) : null}
+        {(items.length > 1 || !selected) && (
+          <FileList>
+            {items.map((item) => {
+              const result = item.result;
+              if (!result) {
+                return (
+                  <FileRow key={item.id} icon={<ReceiptTextIcon />} name={item.name} meta={t.reading}>
+                    {removeButton(item)}
+                  </FileRow>
+                );
+              }
+              if (result.kind === "invoice") {
+                const invoice = result.invoice;
+                const summary = invoiceSummary(invoice, lang, locale);
+                const isSelected = selected?.id === item.id;
+                return (
+                  <FileRow
+                    key={item.id}
+                    icon={<ReceiptTextIcon />}
+                    name={invoice.seller.name ?? item.name}
+                    meta={repeated.has(item.id) ? `${summary} · ${t.duplicate}` : summary}
                   >
-                    <EyeIcon />
-                  </Button>
-                )}
-                {removeButton(item)}
-              </FileRow>
-            );
-          }
-          if (result.kind === "receipt") {
-            return (
-              <FileRow
-                key={item.id}
-                icon={<FileCheckIcon />}
-                name={item.name}
-                meta={
-                  <span className={result.receipt.status === "rejected" ? "text-destructive" : undefined}>
-                    {t.receipt(result.receipt)}
-                  </span>
-                }
-              >
-                {removeButton(item)}
-              </FileRow>
-            );
-          }
-          return (
-            <FileRow
-              key={item.id}
-              icon={<FileWarningIcon />}
-              name={item.name}
-              meta={<span className="text-destructive">{t.problems[result.problem]}</span>}
-            >
-              {removeButton(item)}
-            </FileRow>
-          );
-        })}
-      </FileList>
-      {unique.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    {invoices.length > 1 && (
+                      <Button
+                        variant={isSelected ? "secondary" : "ghost"}
+                        size="icon-sm"
+                        aria-pressed={isSelected}
+                        aria-label={`${t.view}: ${documentTitle(invoice, lang)}`}
+                        onClick={() => show(item.id)}
+                      >
+                        <EyeIcon />
+                      </Button>
+                    )}
+                    {removeButton(item)}
+                  </FileRow>
+                );
+              }
+              if (result.kind === "receipt") {
+                return (
+                  <FileRow
+                    key={item.id}
+                    icon={<FileCheckIcon />}
+                    name={item.name}
+                    meta={
+                      <span className={result.receipt.status === "rejected" ? "text-destructive" : undefined}>
+                        {t.receipt(result.receipt)}
+                      </span>
+                    }
+                  >
+                    {removeButton(item)}
+                  </FileRow>
+                );
+              }
+              return (
+                <FileRow
+                  key={item.id}
+                  icon={<FileWarningIcon />}
+                  name={item.name}
+                  meta={<span className="text-destructive">{t.problems[result.problem]}</span>}
+                >
+                  {removeButton(item)}
+                </FileRow>
+              );
+            })}
+          </FileList>
+        )}
+      </Canvas>
+      <Panel aria-label={t.pdf}>
+        {items.length === 1 && (
+          <PanelGroup label={items[0].name}>
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>{t.summary(unique.length.toLocaleString(locale), unique.length)}</span>
+              {removeButton(items[0])}
+            </div>
+          </PanelGroup>
+        )}
+        <PanelResult className={items.length > 1 ? "border-t-0 pt-0" : undefined}>
+          {message && (
+            <p aria-live="polite" className="text-xs text-muted-foreground">
+              {message}
+            </p>
+          )}
+          {selected && (
+            <Button size="lg" className="w-full" disabled={busy} onClick={() => downloadPdf(selected)}>
+              <DownloadIcon />
+              {t.pdf}
+            </Button>
+          )}
           {unique.length > 1 && (
-            <Button variant="outline" disabled={busy} onClick={downloadAllPdf}>
+            <Button variant="outline" size="sm" className="w-full" disabled={busy} onClick={downloadAllPdf}>
               <DownloadIcon />
               {t.allPdf}
             </Button>
           )}
-          <Button variant="outline" disabled={busy} onClick={downloadExcel}>
-            <FileSpreadsheetIcon />
-            {t.excel}
-          </Button>
-          <p aria-live="polite" className="text-sm text-muted-foreground">
-            {message}
-          </p>
-        </div>
-      )}
-      {selected && view && (
-        <InvoiceDetails view={view} lang={lang} heading={heading} busy={busy} onPdf={() => downloadPdf(selected)} />
-      )}
-    </div>
+          {unique.length > 0 && (
+            <Button variant="outline" size="sm" className="w-full" disabled={busy} onClick={downloadExcel}>
+              <FileSpreadsheetIcon />
+              {t.excel}
+            </Button>
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
   );
 }

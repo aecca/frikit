@@ -1,4 +1,6 @@
 import { allMessages } from "~/i18n/all.server";
+import { formatPath, formats } from "~/lib/formats";
+import { hubCopy } from "~/lib/hub-copy/index.server";
 import { categoryPath } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
 import { author, repoUrl } from "~/lib/project";
@@ -22,6 +24,13 @@ export function loader() {
     `Skill para agentes: ${siteUrl}${skill.path}. También se instala con \`npx skills add aecca/frikit\`.`,
     "",
     `Código abierto bajo AGPL-3.0 en ${repoUrl}. Hecho por ${author.name}.`,
+    "",
+    "## Por formato",
+    "",
+    ...formats.map((format) => {
+      const page = hubCopy.es.formats[format];
+      return `- [${page.h1}](${siteUrl}${formatPath("es", format)}): ${page.description}`;
+    }),
     ...groups.flatMap((group) => [
       "",
       `## [${t.categories[group.category]}](${siteUrl}${categoryPath("es", group.category)})`,

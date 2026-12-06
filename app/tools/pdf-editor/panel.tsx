@@ -18,7 +18,7 @@ import type { Size } from "~/lib/geometry";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { type AnnotationChange, type Look, lookOf, type Mode, type Outcome, resizedImage } from "./document";
-import type { Annotation, CropMargins, EditorTool, ImageAnnotation, PdfMeta } from "./logic";
+import type { Annotation, CropMargins, EditorTool, FormFieldValues, ImageAnnotation, PdfFormField, PdfMeta } from "./logic";
 
 type Texts = Messages["tools"]["pdf-editor"]["ui"];
 type Swatch = { color: string; name: keyof Texts["colors"] };
@@ -62,9 +62,9 @@ function resultNote(t: Texts, outcome: Outcome, pages: number, notes: number, lo
   return t.summary(pages, notes);
 }
 
-function Fold({ title, children }: { title: string; children: ReactNode }) {
+function Fold({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
   return (
-    <details className="group/fold">
+    <details open={defaultOpen} className="group/fold">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium select-none [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronDownIcon
@@ -403,6 +403,96 @@ export function CropOptions({
         <Button variant="ghost" size="sm" onClick={onReset}>
           {t.reset}
         </Button>
+      </div>
+    </Fold>
+  );
+}
+
+export function FormOptions({
+  fields: formFields,
+  values,
+  flatten,
+  onChange,
+  onFlatten,
+}: {
+  fields: PdfFormField[];
+  values: FormFieldValues;
+  flatten: boolean;
+  onChange: (name: string, value: string | boolean) => void;
+  onFlatten: (flatten: boolean) => void;
+}) {
+  const t = useMessages().tools["pdf-editor"].ui;
+  const id = useId();
+  if (formFields.length === 0) return null;
+  return (
+    <Fold title={t.formTitle(formFields.length)} defaultOpen>
+      <div className="grid max-h-72 gap-2.5 overflow-y-auto pr-1">
+        {formFields.map((field, index) => {
+          const fieldId = `${id}-f-${index}`;
+          if (field.kind === "checkbox") {
+            const checked = field.name in values ? Boolean(values[field.name]) : field.checked;
+            return (
+              <Label key={field.name} className="flex w-fit items-center gap-2 font-normal">
+                <Checkbox checked={checked} onCheckedChange={(next) => onChange(field.name, next === true)} />
+                <span className="break-all">{field.name}</span>
+              </Label>
+            );
+          }
+          if (field.kind === "select") {
+            const current = field.name in values ? String(values[field.name]) : field.value;
+            return (
+              <div key={field.name} className="grid gap-1.5">
+                <Label htmlFor={fieldId} className="truncate font-normal text-muted-foreground" title={field.name}>
+                  {field.name}
+                </Label>
+                <select
+                  id={fieldId}
+                  value={current}
+                  onChange={(event) => onChange(field.name, event.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                >
+                  <option value="">—</option>
+                  {field.options.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          }
+          const current = field.name in values ? String(values[field.name]) : field.value;
+          return (
+            <div key={field.name} className="grid gap-1.5">
+              <Label htmlFor={fieldId} className="truncate font-normal text-muted-foreground" title={field.name}>
+                {field.name}
+              </Label>
+              {field.multiline ? (
+                <Textarea
+                  id={fieldId}
+                  rows={2}
+                  value={current}
+                  onChange={(event) => onChange(field.name, event.target.value)}
+                  className="min-h-14 md:text-sm"
+                />
+              ) : (
+                <Input
+                  id={fieldId}
+                  value={current}
+                  onChange={(event) => onChange(field.name, event.target.value)}
+                  className="h-9 md:text-sm"
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="grid gap-1 border-t pt-2.5">
+        <Label className="flex w-fit items-center gap-2 font-normal">
+          <Checkbox checked={flatten} onCheckedChange={(next) => onFlatten(next === true)} />
+          {t.flattenForm}
+        </Label>
+        <p className="text-[12.5px] text-pretty text-muted-foreground">{t.flattenHint}</p>
       </div>
     </Fold>
   );

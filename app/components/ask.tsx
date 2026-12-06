@@ -11,12 +11,13 @@ import {
 import { FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
 import { ArrowRightIcon, ArrowUpIcon, BotIcon, PaperclipIcon } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { recordUnmatchedAsk } from "~/lib/analytics";
 import { type FileKind, kindsOf } from "~/lib/file-kinds";
 import { handOff } from "~/lib/handoff";
 import { createIntentIndex, type Intent, type IntentIndex, understand } from "~/lib/intent";
@@ -66,6 +67,15 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
   const [query, setQuery] = useState(() => draft);
   const kinds = files ? kindsOf(files) : [];
   const reading = read(messages, query, kinds);
+  const unmatched = Boolean(reading && (reading.listed.length === 0 || reading.intent.kindOnly));
+
+  useEffect(() => {
+    if (!unmatched) return;
+    const timer = window.setTimeout(() => {
+      recordUnmatchedAsk(query, lang);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [unmatched, query, lang]);
 
   function type(value: string) {
     draft = value;

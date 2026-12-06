@@ -6,4 +6,5 @@ export const tool = {
   category: "data",
   icon: FolderArchive,
   slug: { es: "archivos-zip", pt: "arquivos-zip", en: "zip-files" },
+  layout: "workspace",
 } satisfies ToolInfo;

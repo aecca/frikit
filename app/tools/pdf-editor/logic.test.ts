@@ -4,6 +4,7 @@ import {
   clampCrop,
   emptyMeta,
   exportEditedPdf,
+  readPdfFormFields,
   readPdfMeta,
   visualToPdf,
   zeroCrop,
@@ -157,5 +158,53 @@ describe("pdf-editor logic", () => {
     expect(Math.round(loaded.getPage(1).getHeight())).toBe(700);
     const images = loaded.getPage(1).node.Resources()?.lookupMaybe(PDFName.of("XObject"), PDFDict);
     expect(images?.keys()).toHaveLength(2);
+  });
+
+  it("reads, fills, preserves, and flattens native AcroForm PDF fields", async () => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 800]);
+    const form = doc.getForm();
+    const fullName = form.createTextField("razon_social");
+    fullName.setText("Inicial");
+    fullName.addToPage(page, { x: 50, y: 700, width: 220, height: 24 });
+    const accepted = form.createCheckBox("acepto");
+    accepted.addToPage(page, { x: 50, y: 660, width: 16, height: 16 });
+    const country = form.createDropdown("pais");
+    country.addOptions(["PE", "MX", "CO"]);
+    country.select("PE");
+    country.addToPage(page, { x: 50, y: 610, width: 120, height: 24 });
+    const base = await doc.save();
+
+    const detected = await readPdfFormFields(base);
+    expect(detected).toEqual([
+      { name: "razon_social", kind: "text", value: "Inicial", multiline: false },
+      { name: "acepto", kind: "checkbox", checked: false },
+      { name: "pais", kind: "select", value: "PE", options: ["PE", "MX", "CO"] },
+    ]);
+
+    const pages: PageItem[] = [{ id: "p1", source: { kind: "base", pageIndex: 0 }, rotation: 0, crop: zeroCrop }];
+    const fillable = await exportEditedPdf({
+      baseBytes: base,
+      pages,
+      annotations: [],
+      meta: emptyMeta,
+      formValues: { razon_social: "ACME SAC", acepto: true, pais: "MX" },
+      flattenForm: false,
+    });
+    expect(await readPdfFormFields(fillable)).toEqual([
+      { name: "razon_social", kind: "text", value: "ACME SAC", multiline: false },
+      { name: "acepto", kind: "checkbox", checked: true },
+      { name: "pais", kind: "select", value: "MX", options: ["PE", "MX", "CO"] },
+    ]);
+
+    const flattened = await exportEditedPdf({
+      baseBytes: base,
+      pages,
+      annotations: [],
+      meta: emptyMeta,
+      formValues: { razon_social: "ACME SAC", acepto: true, pais: "CO" },
+      flattenForm: true,
+    });
+    expect(await readPdfFormFields(flattened)).toEqual([]);
   });
 });
