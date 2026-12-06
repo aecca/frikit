@@ -1,5 +1,6 @@
 import type { FileKind } from "./file-kinds";
 import { normalize } from "./search";
+import { damerauDistance } from "./smart-search";
 import { inputsOf, type ToolId, type ToolInfo } from "./types";
 
 export type IntentTool = Pick<ToolInfo, "id" | "input" | "output">;
@@ -85,6 +86,21 @@ const synonyms: Record<string, string> = {
   dni: "carne",
   divid: "separ",
   split: "separ",
+  bcp: "prest",
+  bbva: "prest",
+  tcea: "prest",
+  hipot: "prest",
+  dolar: "cambi",
+  dolla: "cambi",
+  bcrp: "cambi",
+  ptax: "cambi",
+  trm: "cambi",
+  grafi: "calcu",
+  deriv: "calcu",
+  integ: "calcu",
+  matri: "ecuac",
+  estad: "estad",
+  regre: "estad",
 };
 
 const kindStems = new Set(Object.keys(kindWords).map(stem));
@@ -200,9 +216,29 @@ function rank(index: IntentIndex, clause: Clause, context: FileKind[], chosen: F
       let hits = 0;
       let contentHits = 0;
       for (const term of clause.stems) {
-        const weight = doc.name.has(term) ? 3 : doc.keywords.has(term) ? 2 : doc.description.has(term) ? 0.75 : 0;
+        let weight = doc.name.has(term) ? 3 : doc.keywords.has(term) ? 2 : doc.description.has(term) ? 0.75 : 0;
+        let idfKey = term;
+        // Typo-tolerant fallback (Damerau-Levenshtein distance <= 1 for content stems >= 4 chars)
+        if (weight === 0 && term.length >= 4 && isContent(term)) {
+          for (const candidate of doc.name) {
+            if (candidate.length >= 4 && damerauDistance(term, candidate, 1) <= 1) {
+              weight = 2.2;
+              idfKey = candidate;
+              break;
+            }
+          }
+          if (weight === 0) {
+            for (const candidate of doc.keywords) {
+              if (candidate.length >= 4 && damerauDistance(term, candidate, 1) <= 1) {
+                weight = 1.5;
+                idfKey = candidate;
+                break;
+              }
+            }
+          }
+        }
         if (weight === 0) continue;
-        score += weight * (index.idf.get(term) ?? 0);
+        score += weight * (index.idf.get(idfKey) ?? 0);
         hits += 1;
         if (isContent(term)) contentHits += 1;
       }

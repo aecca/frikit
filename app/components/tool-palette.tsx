@@ -9,31 +9,28 @@ import {
   CommandList,
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { SearchIcon } from "lucide-react";
-import { useState } from "react";
+import { ArrowRightIcon, SearchIcon, SparklesIcon } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { CopyButton } from "~/components/copy-button";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
-import { groups, toolHref, toolById } from "~/lib/registry";
-import { matchesAll, normalize, queryWords } from "~/lib/search";
+import { createIntentIndex, type IntentIndex, understand } from "~/lib/intent";
+import { useNumberLocale } from "~/lib/numbers";
+import { startPlan } from "~/lib/plan";
+import { groups, toolById, toolHref, tools } from "~/lib/registry";
+import { evaluateInstantAnswer, smartRankTools } from "~/lib/smart-search";
 import { useShelf } from "~/lib/shelf";
 import type { ToolId, ToolInfo } from "~/lib/types";
 
-const indexes = new WeakMap<Messages, Map<ToolId, string>>();
+const intentIndexes = new WeakMap<Messages, IntentIndex>();
 
-function searchIndex(messages: Messages) {
-  let index = indexes.get(messages);
+function getIntentIndex(messages: Messages) {
+  let index = intentIndexes.get(messages);
   if (!index) {
-    index = new Map(
-      groups.flatMap((group) =>
-        group.tools.map((tool) => {
-          const texts = messages.tools[tool.id];
-          return [tool.id, normalize([texts.name, texts.description, ...texts.keywords].join(" "))] as const;
-        }),
-      ),
-    );
-    indexes.set(messages, index);
+    index = createIntentIndex(tools.map((tool) => ({ tool, ...messages.tools[tool.id] })));
+    intentIndexes.set(messages, index);
   }
   return index;
 }
@@ -42,24 +39,44 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
   const lang = useLang();
   const messages = useMessages();
   const t = messages.app;
+  const locale = useNumberLocale(lang);
   const navigate = useNavigate();
   const { starred, recent } = useShelf();
   const [query, setQuery] = useState("");
 
-  const words = queryWords(query);
-  const index = searchIndex(messages);
-  const matches = groups
-    .map((group) => ({ ...group, tools: group.tools.filter((tool) => matchesAll(index.get(tool.id) ?? "", words)) }))
-    .filter((group) => group.tools.length > 0);
-  const favoriteTools = words.length === 0 ? starred.map(toolById) : [];
+  const trimmed = query.trim();
+  const entries = useMemo(() => tools.map((tool) => ({ id: tool.id, ...messages.tools[tool.id] })), [messages]);
+  const instant = useMemo(() => evaluateInstantAnswer(trimmed, locale), [trimmed, locale]);
+
+  const intent = useMemo(
+    () => (trimmed.length >= 2 ? understand(getIntentIndex(messages), trimmed, []) : null),
+    [messages, trimmed],
+  );
+
+  const plan = intent && intent.steps.length > 1 ? intent.steps : null;
+
+  const smartTools = useMemo(() => {
+    if (!trimmed) return [];
+    const ranked = smartRankTools(trimmed, entries, 16);
+    const merged = [
+      ...new Set([
+        ...(instant?.toolId ? [instant.toolId] : []),
+        ...(intent?.steps ?? []),
+        ...(intent?.matches ?? []),
+        ...ranked,
+      ]),
+    ];
+    return merged.slice(0, 14).map(toolById);
+  }, [trimmed, entries, intent, instant]);
+
+  const favoriteTools = !trimmed ? starred.map(toolById) : [];
   const starredSet = new Set(starred);
-  const recentTools =
-    words.length === 0
-      ? recent
-          .filter((visit) => !starredSet.has(visit.id))
-          .slice(0, 4)
-          .map((visit) => toolById(visit.id))
-      : [];
+  const recentTools = !trimmed
+    ? recent
+        .filter((visit) => !starredSet.has(visit.id))
+        .slice(0, 4)
+        .map((visit) => toolById(visit.id))
+    : [];
 
   return (
     <Dialog
@@ -80,7 +97,15 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
           pendingAnnouncement={t.working}
           onAction={(value) => {
             onOpenChange(false);
+            if (value === "plan" && plan && intent) {
+              startPlan({ steps: plan, size: intent.size, pages: intent.pages, width: intent.width, format: intent.format });
+              navigate(toolHref(toolById(plan[0]), lang));
+              return;
+            }
             const id = value.replace(/^(?:fav|recent):/, "") as ToolId;
+            if (intent && (intent.size || intent.pages || intent.width || intent.format)) {
+              startPlan({ steps: [id], size: intent.size, pages: intent.pages, width: intent.width, format: intent.format });
+            }
             navigate(toolHref(toolById(id), lang));
           }}
           className="flex min-h-0 flex-col"
@@ -93,19 +118,70 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
               className="h-13 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
           </div>
-          <CommandEmpty className="text-center text-sm text-pretty text-muted-foreground data-empty:px-4 data-empty:py-10">
-            {t.noResults}
-          </CommandEmpty>
+
+          {instant && (
+            <div className="flex items-center justify-between gap-3 border-b bg-brand/5 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {instant.swatch ? (
+                  <span className="size-8 shrink-0 rounded-lg border shadow-xs" style={{ background: instant.swatch }} />
+                ) : (
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand/12 text-brand">
+                    <SparklesIcon className="size-4" />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-xs text-muted-foreground">{instant.expression}</p>
+                  <p className="truncate font-mono text-base font-semibold tabular-nums">{instant.value}</p>
+                  {instant.detail && <p className="truncate text-xs text-muted-foreground tabular-nums">{instant.detail}</p>}
+                </div>
+              </div>
+              <CopyButton value={instant.copyValue} size="sm" />
+            </div>
+          )}
+
+          {!instant && (
+            <CommandEmpty className="text-center text-sm text-pretty text-muted-foreground data-empty:px-4 data-empty:py-10">
+              {t.noResults}
+            </CommandEmpty>
+          )}
+
           <CommandList className="min-h-0 overflow-y-auto overscroll-contain p-2 empty:hidden">
-            {favoriteTools.length > 0 && (
-              <PaletteGroup label={t.nav.favorites} tools={favoriteTools} prefix="fav:" />
+            {plan && (
+              <CommandGroup className="pb-1">
+                <CommandGroupLabel className="px-2 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground">
+                  {messages.home.ask.steps(plan.length)}
+                </CommandGroupLabel>
+                <CommandItem
+                  value="plan"
+                  label={plan.map((id) => messages.tools[id].name).join(", ")}
+                  className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-2 text-[14.5px] data-highlighted:bg-accent"
+                >
+                  {plan.map((id, idx) => (
+                    <Fragment key={id}>
+                      {idx > 0 && <ArrowRightIcon aria-hidden className="size-3.5 text-muted-foreground" />}
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="grid size-5 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums">
+                          {idx + 1}
+                        </span>
+                        {messages.tools[id].name}
+                      </span>
+                    </Fragment>
+                  ))}
+                </CommandItem>
+              </CommandGroup>
             )}
-            {recentTools.length > 0 && (
-              <PaletteGroup label={t.nav.recent} tools={recentTools} prefix="recent:" />
+
+            {trimmed ? (
+              smartTools.length > 0 && <PaletteGroup label={messages.home.ask.closest} tools={smartTools} />
+            ) : (
+              <>
+                {favoriteTools.length > 0 && <PaletteGroup label={t.nav.favorites} tools={favoriteTools} prefix="fav:" />}
+                {recentTools.length > 0 && <PaletteGroup label={t.nav.recent} tools={recentTools} prefix="recent:" />}
+                {groups.map((group) => (
+                  <PaletteGroup key={group.category} label={t.categories[group.category]} tools={group.tools} />
+                ))}
+              </>
             )}
-            {matches.map((group) => (
-              <PaletteGroup key={group.category} label={t.categories[group.category]} tools={group.tools} />
-            ))}
           </CommandList>
         </Command>
       </DialogContent>
@@ -113,14 +189,14 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
   );
 }
 
-function PaletteGroup({ label, tools, prefix = "" }: { label: string; tools: ToolInfo[]; prefix?: string }) {
+function PaletteGroup({ label, tools: list, prefix = "" }: { label: string; tools: ToolInfo[]; prefix?: string }) {
   const messages = useMessages();
   return (
     <CommandGroup className="pb-1">
       <CommandGroupLabel className="px-2 pt-2.5 pb-1.5 text-xs font-medium text-muted-foreground">
         {label}
       </CommandGroupLabel>
-      {tools.map((tool) => {
+      {list.map((tool) => {
         const texts = messages.tools[tool.id];
         return (
           <CommandItem

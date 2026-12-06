@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import es from "~/i18n/es";
 import pt from "~/i18n/pt";
 import {
+  bankPresets,
+  bankScheduleXlsx,
+  calculateBankLoan,
   calculateLoan,
   effectiveAnnual,
   installment,
@@ -139,5 +142,81 @@ describe("default rate type", () => {
     expect(rateKindFromLanguages(["pt-BR"], "pt")).toBe("monthly");
     expect(rateKindFromLanguages(["es-419", "es"], "es")).toBe("effective");
     expect(rateKindFromLanguages(["en"], "en")).toBe("nominal");
+  });
+});
+
+describe("bank-grade loan simulator (BCP, BBVA, SAC, TCEA/CAT/CET, grace, prepayments)", () => {
+  it("computes Peru BCP/BBVA double payments in July & December, desgravamen, and real TCEA > TEA", () => {
+    const res = calculateBankLoan({
+      amount: 100_000,
+      downPaymentPct: 20,
+      rate: 10,
+      kind: "effective",
+      months: 24,
+      desgravamenPct: 0.05,
+      fixedMonthlyFee: 20,
+      doublePayments: true,
+      startMonth: 1,
+    });
+    expect(res.financedPrincipal).toBe(8_000_000);
+    expect(res.rows.at(-1)?.balance).toBe(0);
+    expect(res.doublePayment).not.toBeNull();
+    expect(res.doublePayment!).toBeGreaterThan(res.regularPayment * 1.8);
+    expect(res.tceaRate).toBeGreaterThan(res.effectiveRate);
+    expect(bankPresets.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it("supports Mexican IVA on interest + opening commission (CAT) and Brazilian SAC decreasing payments", () => {
+    const mx = calculateBankLoan({
+      amount: 100_000,
+      rate: 18,
+      kind: "nominal",
+      months: 24,
+      openingFeePct: 2,
+      interestVatPct: 16,
+    });
+    expect(mx.openingFee).toBe(200_000);
+    expect(mx.totalVat).toBeGreaterThan(0);
+    expect(mx.tceaRate).toBeGreaterThan(mx.effectiveRate);
+
+    const sac = calculateBankLoan({
+      amount: 120_000,
+      rate: 1,
+      kind: "monthly",
+      months: 12,
+      system: "sac",
+    });
+    expect(sac.rows[0].payment).toBeGreaterThan(sac.rows[11].payment);
+    expect(sac.rows.at(-1)?.balance).toBe(0);
+  });
+
+  it("handles total grace period capitalization, prepayment savings, and XLSX export", () => {
+    const withGrace = calculateBankLoan({
+      amount: 50_000,
+      rate: 12,
+      kind: "effective",
+      months: 24,
+      graceMonths: 2,
+      graceMode: "total",
+    });
+    expect(withGrace.rows[0].payment).toBe(0);
+    expect(withGrace.rows[0].balance).toBeGreaterThan(5_000_000);
+    expect(withGrace.rows.at(-1)?.balance).toBe(0);
+
+    const prepaid = calculateBankLoan({
+      amount: 50_000,
+      rate: 15,
+      kind: "effective",
+      months: 36,
+      prepayAmount: 10_000,
+      prepayMonth: 6,
+      prepayMode: "reduceTerm",
+    });
+    expect(prepaid.interestSaved).toBeGreaterThan(0);
+    expect(prepaid.monthsSaved).toBeGreaterThan(0);
+    expect(prepaid.actualMonths).toBeLessThan(36);
+
+    const xlsx = bankScheduleXlsx(prepaid, { ...es.tools["loan-calculator"].csvHeaders, vat: "IVA", prepay: "Prepago" });
+    expect(xlsx.byteLength).toBeGreaterThan(500);
   });
 });
