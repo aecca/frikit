@@ -1,7 +1,6 @@
 import { DatabaseIcon, DownloadIcon, FileSpreadsheetIcon, FileUpIcon, LoaderCircleIcon, PlayIcon, RotateCcwIcon, TableIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Database, SqlJsStatic } from "sql.js";
-import { CodeView } from "~/components/code-view";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
@@ -256,7 +255,7 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
               </div>
               <Textarea
                 aria-label={t.queryLabel}
-                rows={6}
+                rows={7}
                 spellCheck={false}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -268,7 +267,6 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
                 }}
                 className="font-mono text-[13px] leading-relaxed"
               />
-              <CodeView code={query} language="sql" className="max-h-36 p-2.5 text-xs" />
             </div>
 
             {error && (
@@ -283,22 +281,22 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
                   {result.columns.length > 0 ? t.resultStats(result.rows.length, result.durationMs) : t.executedOk(result.durationMs)}
                 </p>
                 {result.columns.length > 0 && (
-                  <div className="overflow-auto rounded-xl border bg-card max-h-[min(42dvh,24rem)]">
+                  <div tabIndex={0} role="region" aria-label={dbName} className="max-h-[min(46dvh,28rem)] overflow-auto rounded-xl border bg-card">
                     <table className="w-full border-collapse text-xs">
-                      <thead className="sticky top-0 bg-muted/95 backdrop-blur">
+                      <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
                         <tr>
                           {result.columns.map((col, idx) => (
-                            <th key={`c-${idx}`} className="border-b border-r px-2.5 py-2 text-left font-semibold last:border-r-0">
+                            <th key={`c-${idx}`} className="border-r px-3 py-2 text-left font-medium last:border-r-0">
                               {col}
                             </th>
                           ))}
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="divide-y">
                         {result.rows.slice(0, 200).map((row, rIdx) => (
-                          <tr key={`r-${rIdx}`} className="border-b last:border-b-0 hover:bg-muted/35">
+                          <tr key={`r-${rIdx}`} className="hover:bg-muted/35">
                             {row.map((val, cIdx) => (
-                              <td key={`v-${cIdx}`} className="border-r px-2.5 py-1.5 font-mono last:border-r-0">
+                              <td key={`v-${cIdx}`} className="border-r px-3 py-1.5 font-mono last:border-r-0">
                                 {val === null ? <span className="text-muted-foreground italic">NULL</span> : String(val)}
                               </td>
                             ))}
@@ -336,8 +334,8 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
                 </button>
                 <div className="flex flex-wrap gap-1 pt-0.5">
                   {tbl.columns.map((col) => (
-                    <span key={col.name} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">
-                      {col.pk ? "🔑 " : ""}
+                    <span key={col.name} className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">
+                      {col.pk && <span className="text-[9.5px] font-semibold text-foreground">PK</span>}
                       {col.name}
                     </span>
                   ))}

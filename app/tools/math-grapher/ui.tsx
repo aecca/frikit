@@ -108,22 +108,19 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
     <Workspace>
       <Canvas aria-label={texts.name} className="gap-4">
         {/* Quick Scientific Calculator Strip */}
-        <div className="grid gap-2 rounded-xl border bg-card p-3.5 sm:grid-cols-[1fr_auto] sm:items-center">
-          <div className="grid gap-1">
-            <Label className="text-xs font-normal text-muted-foreground">{t.calcLabel}</Label>
-            <Input
-              value={calcExpr}
-              onChange={(e) => setCalcExpr(e.target.value)}
-              spellCheck={false}
-              className="font-mono text-sm"
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2 rounded-lg border bg-background px-3.5 py-2 sm:min-w-44">
-            <output className="font-mono text-lg font-semibold tabular-nums">
-              {calcResult !== null ? formatNumber(calcResult, locale, 6) : "—"}
-            </output>
-            <CopyButton value={calcResult !== null ? String(calcResult) : ""} size="sm" />
-          </div>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2">
+          <Input
+            aria-label={t.calcLabel}
+            value={calcExpr}
+            onChange={(e) => setCalcExpr(e.target.value)}
+            spellCheck={false}
+            className="h-8 min-w-48 flex-1 border-0 bg-transparent px-1 font-mono text-sm shadow-none focus-visible:ring-0"
+          />
+          <span aria-hidden className="text-muted-foreground">=</span>
+          <output className="font-mono text-base font-semibold tabular-nums">
+            {calcResult !== null ? formatNumber(calcResult, locale, 6) : "—"}
+          </output>
+          <CopyButton value={calcResult !== null ? String(calcResult) : ""} size="sm" />
         </div>
 
         {/* Interactive Function Plotter */}
@@ -256,23 +253,12 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelGroup label={t.calculusHeading}>
-          <div className="grid gap-2 text-xs tabular-nums">
+          <div className="grid gap-3 text-xs tabular-nums">
             <div className="flex items-center justify-between gap-2">
               <Label className="text-xs font-normal text-muted-foreground">{t.pointLabel} (x₀)</Label>
               <Input value={x0Text} onChange={(e) => setX0Text(e.target.value)} className="h-8 w-24 font-mono text-xs" />
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg border bg-background p-2">
-                <span className="text-muted-foreground">f(x₀)</span>
-                <p className="mt-0.5 font-mono text-sm font-semibold">{f1AtX0 !== null ? formatNumber(f1AtX0, locale, 4) : "—"}</p>
-              </div>
-              <div className="rounded-lg border bg-background p-2">
-                <span className="text-muted-foreground">f'(x₀)</span>
-                <p className="mt-0.5 font-mono text-sm font-semibold">{derivAtX0 !== null ? formatNumber(derivAtX0, locale, 4) : "—"}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
               <div className="grid gap-1">
                 <Label className="text-[11px] font-normal text-muted-foreground">∫ a</Label>
                 <Input value={intAText} onChange={(e) => setIntAText(e.target.value)} className="h-8 font-mono text-xs" />
@@ -282,17 +268,26 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
                 <Input value={intBText} onChange={(e) => setIntBText(e.target.value)} className="h-8 font-mono text-xs" />
               </div>
             </div>
-            <div className="rounded-lg border bg-background p-2.5">
-              <span className="text-muted-foreground">{t.integralLabel}</span>
-              <p className="mt-0.5 font-mono text-sm font-semibold">{integralVal !== null ? formatNumber(integralVal, locale, 5) : "—"}</p>
-            </div>
-
-            <div className="rounded-lg border bg-background p-2.5">
-              <span className="text-muted-foreground">{t.rootsLabel}</span>
-              <p className="mt-0.5 font-mono text-xs">
-                {roots.length > 0 ? roots.map((r) => formatNumber(r, locale, 4)).join(", ") : t.noRoots}
-              </p>
-            </div>
+            <dl className="grid gap-2 border-t pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-muted-foreground">f(x₀)</dt>
+                <dd className="font-mono font-medium">{f1AtX0 !== null ? formatNumber(f1AtX0, locale, 4) : "—"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-muted-foreground">f'(x₀)</dt>
+                <dd className="font-mono font-medium">{derivAtX0 !== null ? formatNumber(derivAtX0, locale, 4) : "—"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-muted-foreground">{t.integralLabel}</dt>
+                <dd className="font-mono font-medium">{integralVal !== null ? formatNumber(integralVal, locale, 5) : "—"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="shrink-0 text-muted-foreground">{t.rootsLabel}</dt>
+                <dd className="truncate text-right font-mono font-medium">
+                  {roots.length > 0 ? roots.map((r) => formatNumber(r, locale, 4)).join(", ") : t.noRoots}
+                </dd>
+              </div>
+            </dl>
           </div>
         </PanelGroup>
 

@@ -5,6 +5,7 @@ import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -176,23 +177,23 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
         </section>
 
         {/* Classified Table Preview with per-row manual override */}
-        <div className="overflow-auto rounded-xl border bg-card max-h-[min(50dvh,28rem)]">
+        <div tabIndex={0} role="region" aria-label={fileName} className="max-h-[min(50dvh,28rem)] overflow-auto rounded-xl border bg-card">
           <table className="w-full border-collapse text-xs">
-            <thead className="sticky top-0 bg-muted/95 backdrop-blur">
+            <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
               <tr>
                 {headers.map((header, idx) => (
-                  <th key={`h-${idx}`} className="border-b border-r px-2.5 py-2 text-left font-semibold">
+                  <th key={`h-${idx}`} className="border-r px-3 py-2 text-left font-medium">
                     {header}
                   </th>
                 ))}
-                <th className="border-b px-2.5 py-2 text-left font-semibold">{t.categoryCol}</th>
+                <th className="px-3 py-2 text-left font-medium">{t.categoryCol}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y">
               {rows.slice(0, 120).map((row, rIdx) => (
-                <tr key={`r-${rIdx}`} className="border-b last:border-b-0 hover:bg-muted/30">
+                <tr key={`r-${rIdx}`} className="hover:bg-muted/30">
                   {row.map((cell, cIdx) => (
-                    <td key={`c-${cIdx}`} className="border-r px-2.5 py-1.5">
+                    <td key={`c-${cIdx}`} className="border-r px-3 py-1.5">
                       {cell}
                     </td>
                   ))}
@@ -201,7 +202,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
                       aria-label={`${t.categoryCol} ${rIdx + 1}`}
                       value={result.categories[rIdx]}
                       onChange={(e) => setOverrides((prev) => ({ ...prev, [rIdx]: e.target.value }))}
-                      className="h-7 rounded border border-input bg-background px-1.5 text-xs"
+                      className="h-7 rounded border border-transparent bg-transparent px-1.5 text-xs font-medium transition-colors hover:border-border focus:border-ring focus:bg-background focus:outline-none"
                     >
                       {allCategories.map((cat) => (
                         <option key={cat} value={cat}>
@@ -219,35 +220,45 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
 
       <Panel aria-label={texts.name}>
         <PanelGroup label={t.columnsLabel}>
-          <div className="grid gap-2">
+          <div className="grid gap-2.5">
             <div className="grid gap-1">
               <Label className="text-xs font-normal text-muted-foreground">{t.textColumn}</Label>
-              <select
-                value={textCol}
-                onChange={(e) => setTextCol(Number(e.target.value))}
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+              <Select
+                items={headers.map((h, i) => ({ value: String(i), label: h }))}
+                value={String(textCol)}
+                onValueChange={(v) => v !== null && setTextCol(Number(v))}
               >
-                {headers.map((h, i) => (
-                  <option key={`tc-${i}`} value={i}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full [contain:inline-size]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {headers.map((h, i) => (
+                    <SelectItem key={`tc-${i}`} value={String(i)}>
+                      {h}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid gap-1">
               <Label className="text-xs font-normal text-muted-foreground">{t.amountColumn}</Label>
-              <select
-                value={amountCol === null ? "" : String(amountCol)}
-                onChange={(e) => setAmountCol(e.target.value === "" ? null : Number(e.target.value))}
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+              <Select
+                items={[{ value: "none", label: t.noAmount }, ...headers.map((h, i) => ({ value: String(i), label: h }))]}
+                value={amountCol === null ? "none" : String(amountCol)}
+                onValueChange={(v) => setAmountCol(!v || v === "none" ? null : Number(v))}
               >
-                <option value="">{t.noAmount}</option>
-                {headers.map((h, i) => (
-                  <option key={`ac-${i}`} value={i}>
-                    {h}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="w-full [contain:inline-size]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{t.noAmount}</SelectItem>
+                  {headers.map((h, i) => (
+                    <SelectItem key={`ac-${i}`} value={String(i)}>
+                      {h}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </PanelGroup>

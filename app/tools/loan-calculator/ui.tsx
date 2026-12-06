@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { DownloadIcon, FileSpreadsheetIcon, ScaleIcon, SparklesIcon } from "lucide-react";
+import { ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, ScaleIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { NumberField } from "~/components/number-field";
@@ -91,20 +91,22 @@ function ScheduleTable({
   vatLabel,
   prepayLabel,
   money,
+  labelId,
 }: {
   loan: BankLoanResult;
   headers: CsvHeaders;
   vatLabel: string;
   prepayLabel: string;
   money: (cents: number) => string;
+  labelId: string;
 }) {
   const withFees = loan.totalInsurance > 0;
   const withVat = loan.totalVat > 0;
   const withPrepay = loan.rows.some((r) => r.prepay > 0);
   return (
-    <div className="max-h-[30rem] overflow-auto rounded-xl border">
+    <div tabIndex={0} role="region" aria-labelledby={labelId} className="max-h-[30rem] overflow-auto rounded-xl border bg-card">
       <table className="w-full text-sm tabular-nums">
-        <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
+        <thead className="sticky top-0 z-10 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
           <tr>
             <th scope="col" className="px-3 py-2.5 text-left font-medium sm:px-4">
               {headers.month}
@@ -129,13 +131,13 @@ function ScheduleTable({
             <tr
               key={row.month}
               className={cn(
-                row.isDouble && "bg-amber-500/8 font-medium",
-                row.isGrace && "bg-muted/40 text-muted-foreground",
+                row.isDouble && "bg-muted/50 font-medium",
+                row.isGrace && "bg-muted/25 text-muted-foreground",
               )}
             >
               <td className="px-3 py-2 text-muted-foreground sm:px-4">
                 {row.month}
-                {row.isDouble ? " ×2" : ""}
+                {row.isDouble && <span className="ml-1.5 text-xs font-medium text-foreground">×2</span>}
               </td>
               <td className="px-3 py-2 text-right font-medium sm:px-4">{money(row.payment)}</td>
               <td className="px-3 py-2 text-right sm:px-4">{money(row.principal)}</td>
@@ -178,7 +180,6 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
   const [prepayMonthText, setPrepayMonthText] = useState("12");
   const [prepayMode, setPrepayMode] = useState<PrepayMode>("reduceTerm");
 
-  // Side-by-side Bank B comparison
   const [comparing, setComparing] = useState(false);
   const [rateBText, setRateBText] = useState("14.5");
   const [desgBText, setDesgBText] = useState("0.07");
@@ -257,6 +258,18 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
     : null;
   const invalid = (field: Field) => (problem === field ? { "aria-invalid": true, "aria-describedby": `${id}-problem` } : {});
   const kindItems = rateKinds.map((value) => ({ value, label: t.kinds[value] }));
+  const presetItems = bankPresets.map((p) => ({ value: p.id, label: p.label }));
+
+  // Quiet summary of active advanced conditions
+  const activeConditionSummary = [
+    bankInput.desgravamenPct > 0 && `${show(bankInput.desgravamenPct)}%`,
+    bankInput.doublePayments && system === "french" && "×2 jul/dic",
+    bankInput.interestVatPct > 0 && `${t.vatLabel} ${show(bankInput.interestVatPct, 0)}%`,
+    bankInput.graceMonths > 0 && `${bankInput.graceMonths}m`,
+    bankInput.prepayAmount > 0 && t.prepayCol,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   function downloadCsv() {
     if (!loan) return;
@@ -273,7 +286,6 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
     );
   }
 
-  // Stacked composition bar fractions
   const composition = loan
     ? (() => {
         const total = Math.max(1, loan.totalPaid);
@@ -286,46 +298,47 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
 
   return (
     <div className="grid gap-10">
-      {/* Bank / Country Presets */}
-      <div className="grid gap-2">
-        <span className="text-xs font-medium text-muted-foreground">{t.bankPresetLabel}</span>
-        <div className="flex flex-wrap gap-1.5">
-          {bankPresets.map((preset) => (
-            <Button
-              key={preset.id}
-              variant={presetId === preset.id ? "default" : "outline"}
-              size="sm"
-              onClick={() => applyPreset(preset)}
-            >
-              {preset.label}
-            </Button>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-10">
-        {/* Controls Column */}
+      <div className="grid gap-10 md:grid-cols-2 md:gap-12">
+        {/* Left: Calm Primary Controls */}
         <div className="grid content-start gap-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-preset`}>{t.bankPresetLabel}</Label>
+            <Select
+              items={presetItems}
+              value={presetId}
+              onValueChange={(next) => {
+                const found = bankPresets.find((p) => p.id === next);
+                if (found) applyPreset(found);
+              }}
+            >
+              <SelectTrigger id={`${id}-preset`} className="w-full [contain:inline-size]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {presetItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:items-end">
+            <div className="grid gap-2">
               <Label htmlFor={`${id}-amount`}>{t.amount}</Label>
               <NumberField id={`${id}-amount`} value={amountText} onChange={setAmountText} className="w-full text-left" {...invalid("amount")} />
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid gap-2">
               <Label htmlFor={`${id}-down`}>{t.downPaymentLabel}</Label>
-              <div className="flex items-center gap-2">
-                <NumberField id={`${id}-down`} value={downPctText} onChange={setDownPctText} className="w-24" />
+              <div className="flex items-center gap-1.5">
+                <NumberField id={`${id}-down`} value={downPctText} onChange={setDownPctText} className="w-full" />
                 <span className="text-sm text-muted-foreground">%</span>
-                {loan && loan.downPayment > 0 && (
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
-                    {t.financedLabel}: {money(loan.financedPrincipal)}
-                  </span>
-                )}
               </div>
             </div>
           </div>
 
-          <div className="grid gap-1.5">
+          <div className="grid gap-2">
             <Label htmlFor={`${id}-rate`}>{t.rate}</Label>
             <div className="flex items-center gap-2">
               <NumberField id={`${id}-rate`} value={rateText} onChange={setRateText} className="w-24" {...invalid("rate")} />
@@ -345,15 +358,15 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+          <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
+            <div className="grid gap-2">
               <Label htmlFor={`${id}-months`}>{t.months}</Label>
               <div className="flex items-center gap-2">
                 <NumberField id={`${id}-months`} inputMode="numeric" value={monthsText} onChange={setMonthsText} className="w-24" {...invalid("months")} />
                 <span className="text-sm text-muted-foreground">{t.monthsUnit}</span>
               </div>
             </div>
-            <div className="grid gap-1.5">
+            <div className="grid gap-2">
               <Label>{t.systemLabel}</Label>
               <SegmentedControl
                 aria-label={t.systemLabel}
@@ -367,100 +380,114 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
             </div>
           </div>
 
-          {/* Real Bank Costs: Desgravamen %, Fixed Fee, Opening Fee %, Interest VAT % */}
-          <div className="grid gap-3 rounded-xl border bg-card/60 p-4 sm:grid-cols-2">
-            <div className="grid gap-1">
-              <Label htmlFor={`${id}-desg`} className="text-xs font-normal text-muted-foreground">
-                {t.desgravamenLabel}
-              </Label>
-              <div className="flex items-center gap-1.5">
-                <NumberField id={`${id}-desg`} value={desgravamenText} onChange={setDesgravamenText} placeholder="0.05" className="w-24" />
-                <span className="text-xs text-muted-foreground">% / mes</span>
-              </div>
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor={`${id}-fees`} className="text-xs font-normal text-muted-foreground">
-                {t.fees}
-              </Label>
-              <NumberField id={`${id}-fees`} value={feesText} onChange={setFeesText} placeholder={show(0)} className="w-full text-left" {...invalid("fees")} />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor={`${id}-open`} className="text-xs font-normal text-muted-foreground">
-                {t.openingFeeLabel}
-              </Label>
-              <div className="flex items-center gap-1.5">
-                <NumberField id={`${id}-open`} value={openingPctText} onChange={setOpeningPctText} placeholder="0" className="w-24" />
-                <span className="text-xs text-muted-foreground">%</span>
-              </div>
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor={`${id}-vat`} className="text-xs font-normal text-muted-foreground">
-                {t.interestVatLabel}
-              </Label>
-              <div className="flex items-center gap-1.5">
-                <NumberField id={`${id}-vat`} value={vatPctText} onChange={setVatPctText} placeholder="0" className="w-24" />
-                <span className="text-xs text-muted-foreground">%</span>
-              </div>
-            </div>
-            {system === "french" && (
-              <Label className="flex items-center gap-2 pt-1 text-sm font-normal sm:col-span-2">
-                <Checkbox checked={doublePayments} onCheckedChange={(v) => setDoublePayments(v === true)} />
-                {t.doublePaymentsLabel}
-              </Label>
-            )}
-          </div>
+          {/* Progressive Disclosure: Bank Fees, Double Payments, Grace & Prepayment */}
+          <details className="group border-t pt-4">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-foreground/90 select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
+              <span className="truncate">{t.fees}, {t.graceLabel.toLowerCase()} &amp; {t.prepayCol.toLowerCase()}</span>
+              {activeConditionSummary && (
+                <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                  {activeConditionSummary}
+                </span>
+              )}
+            </summary>
 
-          {/* Grace Period & Prepayment */}
-          <div className="grid gap-3 rounded-xl border bg-card/60 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label className="text-xs font-medium text-muted-foreground">{t.graceLabel}</Label>
-              <SegmentedControl
-                aria-label={t.graceLabel}
-                value={graceMode}
-                onValueChange={setGraceMode}
-                options={[
-                  { value: "none", label: t.graceModes.none },
-                  { value: "partial", label: t.graceModes.partial },
-                  { value: "total", label: t.graceModes.total },
-                ]}
-              />
-            </div>
-            {graceMode !== "none" && (
-              <div className="flex items-center gap-2">
-                <NumberField inputMode="numeric" value={graceMonthsText} onChange={setGraceMonthsText} className="w-20" />
-                <span className="text-xs text-muted-foreground">{t.monthsUnit}</span>
-              </div>
-            )}
-
-            <div className="grid gap-3 border-t pt-3">
-              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                <div className="grid gap-1">
-                  <Label htmlFor={`${id}-prepay`} className="text-xs font-normal text-muted-foreground">
-                    {t.prepayLabel}
+            <div className="mt-4 grid gap-4">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${id}-desg`} className="text-xs font-normal text-muted-foreground">
+                    {t.desgravamenLabel}
                   </Label>
-                  <NumberField id={`${id}-prepay`} value={prepayText} onChange={setPrepayText} placeholder={show(0)} className="w-full text-left" />
+                  <div className="flex items-center gap-1.5">
+                    <NumberField id={`${id}-desg`} value={desgravamenText} onChange={setDesgravamenText} placeholder="0.05" className="w-24" />
+                    <span className="text-xs text-muted-foreground">% / mes</span>
+                  </div>
                 </div>
-                <div className="grid gap-1">
-                  <Label htmlFor={`${id}-pmonth`} className="text-xs font-normal text-muted-foreground">
-                    {t.prepayMonthLabel}
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${id}-fees`} className="text-xs font-normal text-muted-foreground">
+                    {t.fees}
                   </Label>
-                  <NumberField id={`${id}-pmonth`} inputMode="numeric" value={prepayMonthText} onChange={setPrepayMonthText} className="w-24" />
+                  <NumberField id={`${id}-fees`} value={feesText} onChange={setFeesText} placeholder={show(0)} className="w-full text-left" {...invalid("fees")} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${id}-open`} className="text-xs font-normal text-muted-foreground">
+                    {t.openingFeeLabel}
+                  </Label>
+                  <div className="flex items-center gap-1.5">
+                    <NumberField id={`${id}-open`} value={openingPctText} onChange={setOpeningPctText} placeholder="0" className="w-24" />
+                    <span className="text-xs text-muted-foreground">%</span>
+                  </div>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={`${id}-vat`} className="text-xs font-normal text-muted-foreground">
+                    {t.interestVatLabel}
+                  </Label>
+                  <div className="flex items-center gap-1.5">
+                    <NumberField id={`${id}-vat`} value={vatPctText} onChange={setVatPctText} placeholder="0" className="w-24" />
+                    <span className="text-xs text-muted-foreground">%</span>
+                  </div>
                 </div>
               </div>
-              <SegmentedControl
-                aria-label={t.prepayLabel}
-                value={prepayMode}
-                onValueChange={setPrepayMode}
-                options={[
-                  { value: "reduceTerm", label: t.prepayModes.reduceTerm },
-                  { value: "reducePayment", label: t.prepayModes.reducePayment },
-                ]}
-              />
+
+              {system === "french" && (
+                <Label className="flex w-fit items-center gap-2 text-sm font-normal">
+                  <Checkbox checked={doublePayments} onCheckedChange={(v) => setDoublePayments(v === true)} />
+                  {t.doublePaymentsLabel}
+                </Label>
+              )}
+
+              <div className="grid gap-3 border-t pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs font-normal text-muted-foreground">{t.graceLabel}</Label>
+                  <SegmentedControl
+                    aria-label={t.graceLabel}
+                    value={graceMode}
+                    onValueChange={setGraceMode}
+                    options={[
+                      { value: "none", label: t.graceModes.none },
+                      { value: "partial", label: t.graceModes.partial },
+                      { value: "total", label: t.graceModes.total },
+                    ]}
+                  />
+                </div>
+                {graceMode !== "none" && (
+                  <div className="flex items-center gap-2">
+                    <NumberField inputMode="numeric" value={graceMonthsText} onChange={setGraceMonthsText} className="w-20" />
+                    <span className="text-xs text-muted-foreground">{t.monthsUnit}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-3 border-t pt-4">
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6.5rem]">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${id}-prepay`} className="text-xs font-normal text-muted-foreground">
+                      {t.prepayLabel}
+                    </Label>
+                    <NumberField id={`${id}-prepay`} value={prepayText} onChange={setPrepayText} placeholder={show(0)} className="w-full text-left" />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor={`${id}-pmonth`} className="text-xs font-normal text-muted-foreground">
+                      {t.prepayMonthLabel}
+                    </Label>
+                    <NumberField id={`${id}-pmonth`} inputMode="numeric" value={prepayMonthText} onChange={setPrepayMonthText} className="w-full" />
+                  </div>
+                </div>
+                <SegmentedControl
+                  aria-label={t.prepayLabel}
+                  value={prepayMode}
+                  onValueChange={setPrepayMode}
+                  options={[
+                    { value: "reduceTerm", label: t.prepayModes.reduceTerm },
+                    { value: "reducePayment", label: t.prepayModes.reducePayment },
+                  ]}
+                />
+              </div>
             </div>
-          </div>
+          </details>
         </div>
 
-        {/* Summary Card */}
+        {/* Right: Single Calm Summary Card (Frikit Native Style) */}
         <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
           <div className="grid gap-1">
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
@@ -477,12 +504,12 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
               <CopyButton value={loan ? money(loan.regularPayment) : ""} />
             </div>
             {problemText && (
-              <p id={`${id}-problem`} className="mt-1 text-pretty text-destructive">
+              <p id={`${id}-problem`} className="mt-1 text-sm text-pretty text-destructive">
                 {problemText}
               </p>
             )}
             {loan?.doublePayment && (
-              <p className="mt-1 inline-flex w-fit items-center rounded-full bg-amber-500/12 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300 tabular-nums">
+              <p className="text-sm text-muted-foreground tabular-nums">
                 {t.doublePaymentBadge(money(loan.doublePayment))}
               </p>
             )}
@@ -490,53 +517,22 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
 
           {loan && (
             <>
-              {/* Statutory TCEA / CAT / CET Badge */}
-              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-                <div className="rounded-lg border bg-background p-2.5">
-                  <span className="text-muted-foreground">TEA / APR</span>
-                  <p className="mt-0.5 text-base font-semibold">{show(loan.effectiveRate * 100)} %</p>
-                </div>
-                <div className="rounded-lg border border-brand/30 bg-brand/5 p-2.5">
-                  <span className="font-medium text-brand">{costLabel} real</span>
-                  <p className="mt-0.5 text-base font-semibold">{show(loan.tceaRate * 100)} %</p>
-                </div>
-              </div>
-
-              {/* Stacked Composition SVG */}
               {composition && (
                 <div className="grid gap-1.5">
-                  <svg viewBox="0 0 100 6" preserveAspectRatio="none" className="h-2.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-                    <rect x="0" y="0" width={composition.pPct} height="6" fill="var(--chart-1)" />
-                    <rect x={composition.pPct} y="0" width={composition.iPct} height="6" fill="var(--brand)" />
-                    <rect x={composition.pPct + composition.iPct} y="0" width={composition.fPct} height="6" fill="var(--chart-3)" />
+                  <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+                    <rect x="0" y="0" width={composition.pPct} height="4" fill="var(--chart-1)" />
+                    <rect x={composition.pPct} y="0" width={composition.iPct} height="4" fill="var(--brand)" />
+                    <rect x={composition.pPct + composition.iPct} y="0" width={composition.fPct} height="4" fill="var(--muted-foreground)" fillOpacity="0.45" />
                   </svg>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-[var(--chart-1)]" />
-                      {t.principalLabel}: {composition.pPct.toFixed(1)}%
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="size-2 rounded-full bg-brand" />
-                      {t.interest}: {composition.iPct.toFixed(1)}%
-                    </span>
-                    {composition.fPct > 0.1 && (
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-[var(--chart-3)]" />
-                        {t.feesTotal}: {composition.fPct.toFixed(1)}%
-                      </span>
-                    )}
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                    <span>{t.principalLabel} {composition.pPct.toFixed(0)}%</span>
+                    <span>{t.interest} {composition.iPct.toFixed(0)}%</span>
+                    {composition.fPct >= 0.5 && <span>{t.feesTotal} {composition.fPct.toFixed(0)}%</span>}
                   </div>
                 </div>
               )}
 
-              {loan.interestSaved > 0 && (
-                <div className="flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 p-3 text-xs text-emerald-800 dark:text-emerald-300">
-                  <SparklesIcon className="mt-0.5 size-4 shrink-0" />
-                  <span>{t.prepaySavings(money(loan.interestSaved), loan.monthsSaved)}</span>
-                </div>
-              )}
-
-              <dl className="grid gap-2 border-t pt-4 text-sm">
+              <dl className="grid gap-2.5 border-t pt-4 text-sm">
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="text-muted-foreground">{t.financedLabel}</dt>
                   <dd className="font-medium tabular-nums">{money(loan.financedPrincipal)}</dd>
@@ -557,72 +553,90 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
                     <dd className="font-medium tabular-nums">{money(loan.totalVat)}</dd>
                   </div>
                 )}
-                <div className="flex items-baseline justify-between gap-4 border-t pt-2 font-semibold">
+                <div className="flex items-baseline justify-between gap-4 border-t pt-2.5 font-semibold">
                   <dt>{t.total}</dt>
                   <dd className="tabular-nums">{money(loan.totalPaid)}</dd>
                 </div>
               </dl>
 
-              <Button variant="outline" size="sm" onClick={() => setComparing((v) => !v)}>
-                <ScaleIcon />
-                {t.compareToggle}
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  TEA <strong className="font-medium text-foreground">{show(loan.effectiveRate * 100)} %</strong> · {costLabel}{" "}
+                  <strong className="font-medium text-foreground">{show(loan.tceaRate * 100)} %</strong>
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => setComparing((v) => !v)} className="-mr-2 h-7 px-2 text-xs">
+                  <ScaleIcon className="size-3.5" />
+                  {t.compareToggle}
+                </Button>
+              </div>
+
+              {loan.interestSaved > 0 && (
+                <p className="text-xs font-medium text-success">
+                  {t.prepaySavings(money(loan.interestSaved), loan.monthsSaved)}
+                </p>
+              )}
             </>
           )}
         </div>
       </div>
 
-      {/* Side-by-side Bank Comparator (Offer A vs Offer B) */}
+      {/* Side-by-side Offer Comparator (Clean, On-Demand) */}
       {comparing && loan && (
-        <section className="grid gap-4 rounded-xl border bg-card p-5">
-          <h2 className="text-base font-semibold">{t.compareTitle}</h2>
+        <section className="grid gap-5 rounded-xl border bg-card p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold tracking-tight">{t.compareTitle}</h2>
+            {loanB && loan.totalPaid !== loanB.totalPaid && (
+              <p className="text-sm font-medium text-success tabular-nums">
+                {t.cheaperBy(loan.totalPaid < loanB.totalPaid ? t.offerA : t.offerB, money(Math.abs(loan.totalPaid - loanB.totalPaid)))}
+              </p>
+            )}
+          </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">{t.offerB} · {t.rate} (%)</Label>
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-normal text-muted-foreground">{t.offerB} · {t.rate} (%)</Label>
               <NumberField value={rateBText} onChange={setRateBText} className="w-full text-left" />
             </div>
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">{t.offerB} · {t.desgravamenLabel} (%)</Label>
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-normal text-muted-foreground">{t.offerB} · {t.desgravamenLabel} (%)</Label>
               <NumberField value={desgBText} onChange={setDesgBText} className="w-full text-left" />
             </div>
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">{t.offerB} · {t.openingFeeLabel} (%)</Label>
+            <div className="grid gap-1.5">
+              <Label className="text-xs font-normal text-muted-foreground">{t.offerB} · {t.openingFeeLabel} (%)</Label>
               <NumberField value={openingBText} onChange={setOpeningBText} className="w-full text-left" />
             </div>
           </div>
           {loanB && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                { label: t.offerA, data: loan, cheaper: loan.totalPaid <= loanB.totalPaid },
-                { label: t.offerB, data: loanB, cheaper: loanB.totalPaid < loan.totalPaid },
-              ].map((col) => (
-                <div
-                  key={col.label}
-                  className={cn(
-                    "grid gap-1.5 rounded-lg border p-3.5 text-sm tabular-nums",
-                    col.cheaper && "border-emerald-500/40 bg-emerald-500/5",
-                  )}
-                >
-                  <span className="font-semibold">{col.label}</span>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t.payment}</span>
-                    <span className="font-medium">{money(col.data.regularPayment)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{costLabel} real</span>
-                    <span className="font-medium">{show(col.data.tceaRate * 100)} %</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t.total}</span>
-                    <span className="font-semibold">{money(col.data.totalPaid)}</span>
-                  </div>
-                </div>
-              ))}
-              {loan.totalPaid !== loanB.totalPaid && (
-                <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400 sm:col-span-2">
-                  {t.cheaperBy(loan.totalPaid < loanB.totalPaid ? t.offerA : t.offerB, money(Math.abs(loan.totalPaid - loanB.totalPaid)))}
-                </p>
-              )}
+            <div className="overflow-auto rounded-lg border">
+              <table className="w-full text-sm tabular-nums">
+                <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                  <tr>
+                    <th className="px-3.5 py-2 text-left font-medium" />
+                    <th className="px-3.5 py-2 text-right font-medium">{t.offerA}</th>
+                    <th className="px-3.5 py-2 text-right font-medium">{t.offerB}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  <tr>
+                    <td className="px-3.5 py-2 text-muted-foreground">{t.payment}</td>
+                    <td className="px-3.5 py-2 text-right font-medium">{money(loan.regularPayment)}</td>
+                    <td className="px-3.5 py-2 text-right font-medium">{money(loanB.regularPayment)}</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3.5 py-2 text-muted-foreground">{costLabel}</td>
+                    <td className="px-3.5 py-2 text-right">{show(loan.tceaRate * 100)} %</td>
+                    <td className="px-3.5 py-2 text-right">{show(loanB.tceaRate * 100)} %</td>
+                  </tr>
+                  <tr className="font-semibold">
+                    <td className="px-3.5 py-2">{t.total}</td>
+                    <td className={cn("px-3.5 py-2 text-right", loan.totalPaid < loanB.totalPaid && "text-success")}>
+                      {money(loan.totalPaid)}
+                    </td>
+                    <td className={cn("px-3.5 py-2 text-right", loanB.totalPaid < loan.totalPaid && "text-success")}>
+                      {money(loanB.totalPaid)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           )}
         </section>
@@ -646,7 +660,7 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
               </Button>
             </div>
           </div>
-          <ScheduleTable loan={loan} headers={headers} vatLabel={t.vatLabel} prepayLabel={t.prepayCol} money={money} />
+          <ScheduleTable loan={loan} headers={headers} vatLabel={t.vatLabel} prepayLabel={t.prepayCol} money={money} labelId={`${id}-schedule`} />
         </section>
       )}
     </div>

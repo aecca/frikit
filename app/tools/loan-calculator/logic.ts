@@ -52,7 +52,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "pe_bcp",
     country: "PE",
-    label: "🇵🇪 Perú · BCP / Interbank",
+    label: "Perú · BCP / Interbank",
     costLabel: "TCEA",
     kind: "effective",
     rate: 12.5,
@@ -69,7 +69,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "pe_bbva",
     country: "PE",
-    label: "🇵🇪 Perú · BBVA Hipotecario",
+    label: "Perú · BBVA Hipotecario",
     costLabel: "TCEA",
     kind: "effective",
     rate: 8.9,
@@ -86,7 +86,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "mx_bbva",
     country: "MX",
-    label: "🇲🇽 México · BBVA / Santander",
+    label: "México · BBVA / Santander",
     costLabel: "CAT",
     kind: "nominal",
     rate: 16.5,
@@ -103,7 +103,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "br_itau",
     country: "BR",
-    label: "🇧🇷 Brasil · Itaú / SAC",
+    label: "Brasil · Itaú / SAC",
     costLabel: "CET",
     kind: "monthly",
     rate: 1.05,
@@ -120,7 +120,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "co_bancolombia",
     country: "CO",
-    label: "🇨🇴 Colombia · Bancolombia",
+    label: "Colombia · Bancolombia",
     costLabel: "TCEA",
     kind: "effective",
     rate: 15.8,
@@ -137,7 +137,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "cl_chile",
     country: "CL",
-    label: "🇨🇱 Chile · Banco de Chile",
+    label: "Chile · Banco de Chile",
     costLabel: "CAE",
     kind: "monthly",
     rate: 1.15,
@@ -154,7 +154,7 @@ export const bankPresets: BankPreset[] = [
   {
     id: "us_bank",
     country: "US",
-    label: "🇺🇸 EE.UU. · Mortgage / Auto",
+    label: "EE.UU. · Mortgage / Auto",
     costLabel: "APR",
     kind: "nominal",
     rate: 6.75,

@@ -32,11 +32,11 @@ export type SalaryResult = {
 };
 
 export const countrySalaryDefaults: Record<CountrySalaryCode, { label: string; currency: string; sampleGross: number }> = {
-  PE: { label: "🇵🇪 Perú (5ta · AFP/ONP · CTS)", currency: "PEN", sampleGross: 4500 },
-  MX: { label: "🇲🇽 México (ISR · IMSS · Aguinaldo)", currency: "MXN", sampleGross: 25000 },
-  CO: { label: "🇨🇴 Colombia (Salud · Pensión · Prima)", currency: "COP", sampleGross: 5000000 },
-  BR: { label: "🇧🇷 Brasil (INSS · IRRF · 13º)", currency: "BRL", sampleGross: 6500 },
-  CL: { label: "🇨🇱 Chile (AFP · Fonasa · Impuesto)", currency: "CLP", sampleGross: 1400000 },
+  PE: { label: "Perú · 5ta, AFP/ONP y CTS", currency: "PEN", sampleGross: 4500 },
+  MX: { label: "México · ISR, IMSS y aguinaldo", currency: "MXN", sampleGross: 25000 },
+  CO: { label: "Colombia · Salud, pensión y prima", currency: "COP", sampleGross: 5000000 },
+  BR: { label: "Brasil · INSS, IRRF y 13º", currency: "BRL", sampleGross: 6500 },
+  CL: { label: "Chile · AFP, Fonasa e impuesto", currency: "CLP", sampleGross: 1400000 },
 };
 
 function progressiveTax(taxable: number, brackets: Array<{ upTo: number; rate: number }>): number {

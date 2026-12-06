@@ -5,7 +5,6 @@ export const tool: ToolInfo = {
   id: "equation-solver",
   category: "calculators",
   icon: Sigma,
-  layout: "workspace",
   slug: {
     es: "ecuaciones-y-matrices",
     pt: "equacoes-e-matrizes",

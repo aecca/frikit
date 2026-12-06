@@ -5,7 +5,6 @@ export const tool: ToolInfo = {
   id: "stats-calculator",
   category: "calculators",
   icon: BarChart3,
-  layout: "workspace",
   slug: {
     es: "estadistica-y-regresion",
     pt: "estatistica-e-regressao",
