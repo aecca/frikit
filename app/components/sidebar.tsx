@@ -9,8 +9,12 @@ import {
   HouseIcon,
   IdCardIcon,
   ImageIcon,
+  MoonIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
   QrCodeIcon,
   SearchIcon,
+  SunIcon,
   TypeIcon,
   XIcon,
   type LucideIcon,
@@ -23,6 +27,7 @@ import { useLang, useMessages } from "~/i18n/context";
 import { categoryPath, creditsPath, homePath, langNames, langs, type Localized } from "~/lib/paths";
 import { groups, toolById, toolHref, type ToolGroup } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
+import { toggleColorScheme } from "~/lib/theme";
 import type { Category, ToolInfo } from "~/lib/types";
 
 const categoryIcons: Record<Category, LucideIcon> = {
@@ -38,7 +43,51 @@ const categoryIcons: Record<Category, LucideIcon> = {
 };
 
 const row =
-  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14.5px] transition-colors hover:bg-foreground/5 aria-[current=page]:bg-card aria-[current=page]:shadow-[0_1px_2px_oklch(0_0_0/7%),0_0_0_1px_oklch(0_0_0/4%)]";
+  "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14.5px] transition-colors hover:bg-foreground/5 aria-[current=page]:bg-card aria-[current=page]:shadow-[0_1px_2px_oklch(0_0_0/7%),0_0_0_1px_oklch(0_0_0/4%)] md:rail:justify-center md:rail:px-0";
+
+const railKey = "frikit:sidebar";
+
+function subscribeRail(changed: () => void) {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-sidebar"] });
+  return () => observer.disconnect();
+}
+
+function useRail() {
+  return useSyncExternalStore(subscribeRail, () => document.documentElement.dataset.sidebar === "rail", () => false);
+}
+
+function setRail(rail: boolean) {
+  const root = document.documentElement;
+  if (rail) root.dataset.sidebar = "rail";
+  else delete root.dataset.sidebar;
+  try {
+    if (rail) localStorage.setItem(railKey, "rail");
+    else localStorage.removeItem(railKey);
+  } catch {
+    return;
+  }
+}
+
+function RailToggle() {
+  const t = useMessages().app.nav;
+  const rail = useRail();
+  const Icon = rail ? PanelLeftOpenIcon : PanelLeftCloseIcon;
+  const label = rail ? t.expand : t.collapse;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-expanded={!rail}
+      aria-controls="sidebar"
+      onClick={() => setRail(!rail)}
+      className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground max-md:hidden"
+    >
+      <Icon className="size-[18px]" />
+    </button>
+  );
+}
 
 const noSubscription = () => () => {};
 
@@ -81,18 +130,20 @@ export function Sidebar({
         />
       )}
       <aside
+        id="sidebar"
         className={cn(
-          "flex flex-col overflow-y-auto overscroll-contain bg-side px-3 pt-3.5 [scrollbar-width:thin]",
-          "md:sticky md:top-2 md:h-[calc(100dvh-1rem)] md:rounded-2xl",
+          "flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-side px-3 pt-3.5 [scrollbar-width:thin]",
+          "md:sticky md:top-2 md:h-[calc(100dvh-1rem)] md:rounded-2xl md:rail:px-2",
           open
             ? "fixed inset-y-0 left-0 z-50 w-[min(19rem,86vw)] animate-in duration-200 slide-in-from-left-4 max-md:shadow-xl"
             : "max-md:hidden",
         )}
       >
-        <div className="flex shrink-0 items-center justify-between pb-3.5 pl-1.5">
+        <div className="flex shrink-0 items-center justify-between pb-3.5 pl-1.5 md:rail:flex-col md:rail:gap-3 md:rail:pl-0">
           <Link to={homePath(lang)} aria-label="frikit" onClick={onClose} className="rounded-md">
             <Logo />
           </Link>
+          <RailToggle />
           <button
             type="button"
             aria-label={t.nav.closeMenu}
@@ -109,30 +160,37 @@ export function Sidebar({
           onPointerEnter={() => void import("~/components/tool-palette")}
           onFocus={() => void import("~/components/tool-palette")}
           onClick={onSearch}
-          className="mb-2.5 flex h-9.5 shrink-0 items-center gap-2.5 rounded-[11px] border bg-card pr-2 pl-3 text-[14.5px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20"
+          title={t.search}
+          className="mb-2.5 flex h-9.5 shrink-0 items-center gap-2.5 rounded-[11px] border bg-card pr-2 pl-3 text-[14.5px] text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 md:rail:justify-center md:rail:px-0"
         >
           <SearchIcon aria-hidden className="size-4 shrink-0" />
-          <span className="flex-1 truncate text-left">{t.search}</span>
-          <kbd aria-hidden className="rounded-md border px-1.5 py-0.5 font-sans text-[11.5px] leading-none">
+          <span className="flex-1 truncate text-left md:rail:sr-only">{t.search}</span>
+          <kbd aria-hidden className="rounded-md border px-1.5 py-0.5 font-sans text-[11.5px] leading-none md:rail:hidden">
             {mac ? "⌘K" : "Ctrl K"}
           </kbd>
         </button>
         <nav aria-label={t.nav.tools} className="shrink-0">
-          <Link to={homePath(lang)} aria-current={atHome ? "page" : undefined} onClick={onClose} className={row}>
+          <Link to={homePath(lang)} aria-current={atHome ? "page" : undefined} onClick={onClose} title={t.nav.home} className={row}>
             <HouseIcon aria-hidden className="size-[18px] text-muted-foreground" />
-            {t.nav.home}
+            <span className="md:rail:sr-only">{t.nav.home}</span>
           </Link>
           {starred.length > 0 && (
             <>
-              <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.favorites}</p>
+              <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground md:rail:sr-only">{t.nav.favorites}</p>
               <ul>
               {starred.map((id) => {
                 const tool = toolById(id);
                 return (
                   <li key={id}>
-                    <Link to={toolHref(tool, lang)} aria-current={current?.id === id ? "page" : undefined} onClick={onClose} className={row}>
-                      <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
-                      <span className="truncate">{messages.tools[id].name}</span>
+                    <Link
+                      to={toolHref(tool, lang)}
+                      aria-current={current?.id === id ? "page" : undefined}
+                      onClick={onClose}
+                      title={messages.tools[id].name}
+                      className={row}
+                    >
+                      <ToolIcon node={tool.icon} className="size-[18px] shrink-0 text-muted-foreground" />
+                      <span className="truncate md:rail:sr-only">{messages.tools[id].name}</span>
                     </Link>
                   </li>
                 );
@@ -140,7 +198,7 @@ export function Sidebar({
               </ul>
             </>
           )}
-          <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground">{t.nav.tools}</p>
+          <p className="px-2.5 pt-4 pb-1 text-xs text-muted-foreground md:rail:sr-only">{t.nav.tools}</p>
           {groups.map((group) => (
             <SidebarCategory
               key={group.category}
@@ -152,8 +210,8 @@ export function Sidebar({
             />
           ))}
         </nav>
-        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-2 bg-side pt-4 pb-2.5">
-          <nav aria-label={t.language} className="flex items-center gap-0.5 text-[12.5px]">
+        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-1.5 border-t bg-side py-2.5 md:rail:justify-center md:rail:border-t-0">
+          <nav aria-label={t.language} className="flex items-center gap-0.5 text-[12.5px] md:rail:hidden">
             {langs.map((other) => (
               <Link
                 key={other}
@@ -163,19 +221,36 @@ export function Sidebar({
                 title={langNames[other]}
                 aria-current={other === lang ? "true" : undefined}
                 onClick={onClose}
-                className="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:text-foreground aria-[current=true]:font-semibold aria-[current=true]:text-foreground"
+                className="rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:text-foreground aria-[current=true]:font-semibold aria-[current=true]:text-foreground"
               >
                 {other.toUpperCase()}
               </Link>
             ))}
           </nav>
-          <Link
-            to={creditsPath(lang)}
-            onClick={onClose}
-            className="truncate rounded-md px-2 py-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
-          >
-            {t.credits}
-          </Link>
+          <div className="flex min-w-0 items-center gap-1">
+            <Link
+              to={creditsPath(lang)}
+              onClick={onClose}
+              className="truncate rounded-md px-2 py-1 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground md:rail:hidden"
+            >
+              {t.creditsShort}
+            </Link>
+            <button
+              type="button"
+              onClick={toggleColorScheme}
+              title={t.theme.toggle}
+              className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+            >
+              <span className="contents dark:hidden">
+                <MoonIcon aria-hidden className="size-4" />
+                <span className="sr-only">{t.theme.toDark}</span>
+              </span>
+              <span className="hidden dark:contents">
+                <SunIcon aria-hidden className="size-4" />
+                <span className="sr-only">{t.theme.toLight}</span>
+              </span>
+            </button>
+          </div>
         </div>
       </aside>
     </>
@@ -216,7 +291,17 @@ function SidebarCategory({
   const hasMore = group.tools.length > shown.length;
 
   return (
-    <details ref={detailsRef} open={active} className="group/category">
+    <>
+    <Link
+      to={categoryPath(lang, group.category)}
+      aria-current={isCategoryPage ? "page" : undefined}
+      title={t.categories[group.category]}
+      className={cn(row, "hidden md:rail:flex", active && "bg-card shadow-[0_1px_2px_oklch(0_0_0/7%),0_0_0_1px_oklch(0_0_0/4%)]")}
+    >
+      <Icon aria-hidden className="size-[18px] text-muted-foreground" />
+      <span className="sr-only">{t.categories[group.category]}</span>
+    </Link>
+    <details ref={detailsRef} open={active} className="group/category md:rail:hidden">
       <summary
         className={cn(
           row,
@@ -256,5 +341,6 @@ function SidebarCategory({
         )}
       </ul>
     </details>
+    </>
   );
 }

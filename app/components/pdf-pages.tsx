@@ -137,6 +137,23 @@ function watchPages(document: PDFDocumentProxy, sizes: Size[]) {
   };
 }
 
+export async function loadPdfPages(data: Uint8Array): Promise<{ pages: PdfPages; close: () => void }> {
+  const document = await openPdf(data);
+  const sizes = await pageSizes(document);
+  if (sizes.length === 0) {
+    void document.loadingTask.destroy();
+    throw new Error("Empty PDF");
+  }
+  const thumbnails = watchPages(document, sizes);
+  return {
+    pages: thumbnails.pages,
+    close() {
+      thumbnails.close();
+      void document.loadingTask.destroy();
+    },
+  };
+}
+
 export function usePdfPages(file: File, check?: (data: Uint8Array) => Promise<PdfProblem | undefined>) {
   const [state, setState] = useState<PdfPagesState>({ status: "loading" });
 

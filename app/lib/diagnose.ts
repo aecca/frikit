@@ -13,6 +13,8 @@ export type FileFacts = {
   pages?: number;
   invoice?: InvoiceStandard;
   xmlCount?: number;
+  zipFiles?: number;
+  format?: "xlsx" | "csv" | "markdown";
 };
 
 export type Finding =
@@ -24,6 +26,9 @@ export type Finding =
   | { id: "pdf-merge"; reason: "manyPdfs"; count: number }
   | { id: "pdf-compress"; reason: "largePdf"; pages?: number }
   | { id: "invoice-xml"; reason: "invoice"; standard?: InvoiceStandard; count: number }
+  | { id: "zip-files"; reason: "zipArchive"; count: number }
+  | { id: "table-viewer"; reason: "spreadsheet"; format: "xlsx" | "csv" }
+  | { id: "markdown-latex"; reason: "markdown" }
   | { id: "video-merge"; reason: "manyVideos"; count: number }
   | { id: "video-compress"; reason: "largeVideo" }
   | { id: "audio-merge"; reason: "manyAudios"; count: number }
@@ -63,21 +68,29 @@ export function inspectXmlText(text: string): InvoiceStandard | undefined {
   return undefined;
 }
 
-export function countZipXmls(bytes: Uint8Array): number {
-  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return 0;
-  let count = 0;
+export function inspectZipStats(bytes: Uint8Array): { files: number; xmls: number } {
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return { files: 0, xmls: 0 };
+  let files = 0;
+  let xmls = 0;
   try {
     unzipSync(bytes, {
       filter(entry) {
+        if (entry.name.endsWith("/") || entry.name.startsWith("__MACOSX/")) return false;
         const base = entry.name.split("/").pop() ?? "";
-        if (/\.xml$/i.test(base) && !base.startsWith("._") && !entry.name.startsWith("__MACOSX/")) count += 1;
+        if (!base || base.startsWith("._")) return false;
+        files += 1;
+        if (/\.xml$/i.test(base)) xmls += 1;
         return false;
       },
     });
   } catch {
-    return 0;
+    return { files: 0, xmls: 0 };
   }
-  return count;
+  return { files, xmls };
+}
+
+export function countZipXmls(bytes: Uint8Array): number {
+  return inspectZipStats(bytes).xmls;
 }
 
 async function readHead(file: File, limit: number) {
@@ -121,10 +134,15 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
 
   if (files.every((file) => isKind(file, "xml"))) {
     let xmlCount = 0;
+    let zipFiles = 0;
     let standard: InvoiceStandard | undefined;
     for (const file of files) {
       if (extensionOf(file.name) === "zip") {
-        if (file.size <= maxInspectBytes) xmlCount += countZipXmls(await readHead(file, maxInspectBytes));
+        if (file.size <= maxInspectBytes) {
+          const stats = inspectZipStats(await readHead(file, maxInspectBytes));
+          xmlCount += stats.xmls;
+          zipFiles += stats.files;
+        }
       } else {
         xmlCount += 1;
         if (!standard) standard = inspectXmlText(utf8.decode(await readHead(file, 24 * 1024)));
@@ -133,6 +151,12 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
     const facts: FileFacts = { ...(standard ? { invoice: standard } : {}), ...(xmlCount > 1 ? { xmlCount } : {}) };
     if (standard || xmlCount > 0) {
       return { facts, finding: { id: "invoice-xml", reason: "invoice", standard, count: Math.max(1, xmlCount) } };
+    }
+    if (files.every((file) => extensionOf(file.name) === "zip")) {
+      return {
+        facts: zipFiles > 0 ? { zipFiles } : {},
+        finding: { id: "zip-files", reason: "zipArchive", count: zipFiles },
+      };
     }
     return { facts, finding: null };
   }
@@ -145,6 +169,19 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
   if (files.every((file) => isKind(file, "audio"))) {
     if (files.length > 1) return { facts: {}, finding: { id: "audio-merge", reason: "manyAudios", count: files.length } };
     return { facts: {}, finding: { id: "audio-transcribe", reason: "audio" } };
+  }
+
+  if (files.length === 1) {
+    const ext = extensionOf(files[0].name);
+    if (ext === "xlsx") {
+      return { facts: { format: "xlsx" }, finding: { id: "table-viewer", reason: "spreadsheet", format: "xlsx" } };
+    }
+    if (ext === "csv" || ext === "tsv") {
+      return { facts: { format: "csv" }, finding: { id: "table-viewer", reason: "spreadsheet", format: "csv" } };
+    }
+    if (ext === "md" || ext === "markdown" || ext === "tex") {
+      return { facts: { format: "markdown" }, finding: { id: "markdown-latex", reason: "markdown" } };
+    }
   }
 
   return { facts: {}, finding: null };

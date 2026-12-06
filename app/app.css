@@ -5,7 +5,17 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/instrument-sans";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+@custom-variant dark {
+  &:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(:has(> head > meta[name="color-scheme"][content="light"])) *) {
+      @slot;
+    }
+  }
+}
+@custom-variant rail (&:is([data-sidebar="rail"] *));
 
 @theme inline {
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
@@ -71,8 +81,40 @@
   --glow-base: linear-gradient(120deg, oklch(0.91 0.035 290) 0%, oklch(0.9 0.04 350) 52%, oklch(0.88 0.07 55) 100%);
 }
 
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --background: oklch(0.19 0.004 60);
+  --foreground: oklch(0.95 0.003 90);
+  --card: oklch(0.225 0.004 60);
+  --card-foreground: oklch(0.95 0.003 90);
+  --popover: oklch(0.245 0.004 60);
+  --popover-foreground: oklch(0.95 0.003 90);
+  --primary: oklch(0.95 0.003 90);
+  --primary-foreground: oklch(0.2 0.004 60);
+  --secondary: oklch(0.27 0.004 60);
+  --secondary-foreground: oklch(0.95 0.003 90);
+  --muted: oklch(0.27 0.004 60);
+  --muted-foreground: oklch(0.72 0.006 80);
+  --accent: oklch(0.27 0.004 60);
+  --accent-foreground: oklch(0.95 0.003 90);
+  --destructive: oklch(0.65 0.19 25);
+  --success: oklch(0.64 0.13 155);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.72 0.006 80);
+  --desk: oklch(0.16 0.004 60);
+  --side: oklch(0.215 0.004 60);
+  --glow-a: oklch(0.36 0.07 290);
+  --glow-b: oklch(0.42 0.1 45);
+  --glow-base: linear-gradient(120deg, oklch(0.27 0.03 290) 0%, oklch(0.27 0.03 350) 52%, oklch(0.3 0.05 55) 100%);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
     --background: oklch(0.19 0.004 60);
     --foreground: oklch(0.95 0.003 90);
     --card: oklch(0.225 0.004 60);
@@ -125,18 +167,4 @@
     radial-gradient(90% 120% at 100% 100%, var(--glow-b) 0%, transparent 62%),
     radial-gradient(80% 110% at 0% 0%, var(--glow-a) 0%, transparent 68%),
     var(--glow-base);
-}
-
-@keyframes deal {
-  0%,
-  33.4%,
-  100% {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  3%,
-  30% {
-    opacity: 1;
-    transform: none;
-  }
 }

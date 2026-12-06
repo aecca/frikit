@@ -120,4 +120,42 @@ describe("pdf-editor logic", () => {
     // Original "Secret line" text stream is completely absent from the flattened PDF
     expect(new TextDecoder("latin1").decode(bytes)).not.toContain("Secret line");
   });
+
+  it("appends pages from extra PDF sources and embeds image annotations", async () => {
+    const base = await makeBasePdf();
+    const extraDoc = await PDFDocument.create();
+    extraDoc.addPage([500, 700]).drawText("Appended page", { x: 40, y: 600, size: 14 });
+    const extra = await extraDoc.save();
+
+    // Minimal valid 1x1 PNG data URL
+    const tinyPngDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    const bytes = await exportEditedPdf({
+      baseBytes: base,
+      extraSources: [extra],
+      pages: [
+        { id: "p1", source: { kind: "base", sourceIndex: 0, pageIndex: 0 }, rotation: 0, crop: zeroCrop },
+        { id: "p2", source: { kind: "base", sourceIndex: 1, pageIndex: 0 }, rotation: 0, crop: zeroCrop },
+      ],
+      annotations: [
+        {
+          id: "img1",
+          kind: "image",
+          pageId: "p2",
+          x: 0.2,
+          y: 0.2,
+          width: 0.3,
+          height: 0.2,
+          dataUrl: tinyPngDataUrl,
+          mime: "image/png",
+        },
+      ],
+      meta: emptyMeta,
+    });
+    const loaded = await PDFDocument.load(bytes);
+    expect(loaded.getPageCount()).toBe(2);
+    expect(Math.round(loaded.getPage(1).getWidth())).toBe(500);
+    expect(Math.round(loaded.getPage(1).getHeight())).toBe(700);
+  });
 });

@@ -1,6 +1,6 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
-import { parseRanges, partName, pagesIn, splitPdf, splitPlan } from "./logic";
+import { pagesIn, parseRanges, partName, quickPages, rangesOf, rangeText, splitPdf, splitPlan } from "./logic";
 
 async function pdfWithPages(widths: number[]) {
   const document = await PDFDocument.create();
@@ -125,5 +125,28 @@ describe("splitPdf", () => {
 
   it("refuses a file that is not a PDF", async () => {
     await expect(splitPdf(new TextEncoder().encode("hola"), [[{ from: 1, to: 1 }]])).rejects.toThrow();
+  });
+});
+
+describe("rangesOf", () => {
+  it("joins neighbouring pages into ranges", () => {
+    expect(rangesOf([5, 1, 2, 3, 8, 9])).toEqual([
+      { from: 1, to: 3 },
+      { from: 5, to: 5 },
+      { from: 8, to: 9 },
+    ]);
+  });
+
+  it("ignores repeated pages", () => {
+    expect(rangeText(rangesOf([2, 2, 3]))).toBe("2-3");
+  });
+});
+
+describe("quickPages", () => {
+  it("picks odd and even pages", () => {
+    expect(quickPages("odd", 5)).toEqual([1, 3, 5]);
+    expect(quickPages("even", 5)).toEqual([2, 4]);
+    expect(quickPages("all", 3)).toEqual([1, 2, 3]);
+    expect(quickPages("none", 3)).toEqual([]);
   });
 });

@@ -1,53 +1,77 @@
-import { DownloadIcon, EyeIcon, XIcon } from "lucide-react";
+import { cn } from "cn";
+import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
+import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
-import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
+import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { CodecError } from "~/lib/codecs/client";
-import { thumbnail, usePreviews } from "~/lib/codecs/thumbnail";
-import type { Encoding } from "~/lib/codecs/types";
+import { usePreviews } from "~/lib/codecs/thumbnail";
+import { type Encoding, isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import { compressedName, compressImage, type Output, savedPercent } from "./logic";
+import { planStep } from "~/lib/plan";
+import { compressedName, compressImage, compressToSize, type Output, savedPercent } from "./logic";
 
 type Problem = "unreadable" | "failed";
-type Result = { key: string; blob: Blob; format: Encoding; kept: boolean };
+type Target = { fit: "quality" | "size"; quality: number; limit: string; unit: "KB" | "MB" };
+type Result = { key: string; blob: Blob; format: Encoding; kept: boolean; scaled?: boolean; fits?: boolean };
 type Item = { id: string; file: File; preview?: string; result?: Result; problem?: Problem };
 type Done = Item & { result: Result };
 
+function plannedTarget(): Target {
+  const size = planStep("image-compress")?.size;
+  return size
+    ? { fit: "size", quality: 75, limit: String(size.value), unit: size.unit }
+    : { fit: "quality", quality: 75, limit: "500", unit: "KB" };
+}
+
+function limitBytes({ fit, limit, unit }: Target) {
+  if (fit !== "size") return null;
+  const value = Number(limit.replace(",", "."));
+  return value > 0 ? Math.round(value * (unit === "MB" ? 1_000_000 : 1_000)) : null;
+}
+
+function shrink(file: File, output: Output, quality: number, bytes: number | null, signal: AbortSignal) {
+  return bytes === null ? compressImage(file, output, quality, signal) : compressToSize(file, output, bytes, signal);
+}
+
+function problemOf(error: unknown): Problem {
+  return error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed";
+}
+
 export default function ImageCompress({ lang }: { lang: Lang }) {
-  const messages = useMessages();
-  const texts = messages.tools["image-compress"];
+  const texts = useMessages().tools["image-compress"];
   const t = texts.ui;
-  const galleryText = messages.components.gallery;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
   const [output, setOutput] = useState<Output>("original");
-  const [quality, setQuality] = useState(75);
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const key = `${output}:${quality}`;
+  const [target, setTarget] = useState(plannedTarget);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const bytes = limitBytes(target);
+  const waiting = target.fit === "size" && bytes === null;
+  const key = target.fit === "size" ? `${output}:max:${bytes}` : `${output}:${target.quality}`;
   const previews = usePreviews();
 
   const compress = useEffectEvent(async (signal: AbortSignal) => {
+    if (waiting) return;
     for (const item of items) {
       if (signal.aborted) return;
       if (item.problem === "unreadable" || item.result?.key === key) continue;
       try {
-        const result = await compressImage(item.file, output, quality, signal);
-        if (signal.aborted) return;
-        update(item.id, { result: { key, ...result }, problem: undefined, preview: item.preview ?? previews.track(result.blob) });
+        const result = await shrink(item.file, output, target.quality, bytes, signal);
+        if (!signal.aborted) update(item.id, { result: { key, ...result }, problem: undefined, preview: item.preview ?? previews.track(result.blob) });
       } catch (error) {
-        if (signal.aborted) return;
-        update(item.id, { problem: error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed" });
+        if (!signal.aborted) update(item.id, { problem: problemOf(error) });
       }
     }
   });
@@ -68,11 +92,15 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
   function add(files: File[]) {
     const added = files.map((file) => ({ id: crypto.randomUUID(), file, preview: previews.direct(file) }));
     setItems((current) => [...current, ...added]);
+    setSelectedId(added[0]?.id ?? null);
   }
 
   function remove(item: Item) {
     previews.release(item.preview);
-    setItems((current) => current.filter((other) => other.id !== item.id));
+    const index = items.findIndex((other) => other.id === item.id);
+    const rest = items.filter((other) => other.id !== item.id);
+    setItems(rest);
+    setSelectedId(rest[Math.min(index, rest.length - 1)]?.id ?? null);
   }
 
   function name(item: Done) {
@@ -80,54 +108,51 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
   }
 
   const done = items.filter((item): item is Done => item.result?.key === key && !item.problem);
-  const before = done.reduce((sum, item) => sum + item.file.size, 0);
-  const after = done.reduce((sum, item) => sum + item.result.blob.size, 0);
-  const busy = items.some((item) => !item.problem && item.result?.key !== key);
-  const previewable = items.filter((item) => !item.problem && (item.result?.key === key || item.preview !== undefined));
-  const previewIndex = previewId ? previewable.findIndex((item) => item.id === previewId) : -1;
-  const activeItem = previewIndex >= 0 ? previewable[previewIndex] : undefined;
-  const activeResult = activeItem?.result?.key === key ? activeItem.result : undefined;
-  const activeUrl = useObjectUrl(activeResult?.blob ?? null);
+  const busy = !waiting && items.some((item) => !item.problem && item.result?.key !== key);
+  const ready = !waiting && !busy && done.length > 0;
+  const selected = items.find((item) => item.id === selectedId) ?? items[0];
 
-  function summaryText(item: Item) {
+  function sizes(item: Item) {
     if (item.result?.key !== key) return undefined;
     const { blob, kept } = item.result;
     if (kept) return `${t.optimized} · ${formatBytes(blob.size, locale)}`;
-    const percent = savedPercent(item.file.size, blob.size);
-    return `${formatBytes(item.file.size, locale)} → ${formatBytes(blob.size, locale)}${percent > 0 ? ` · −${percent} %` : ""}`;
+    return `${formatBytes(item.file.size, locale)} → ${formatBytes(blob.size, locale)}`;
   }
 
-  function meta(item: Item) {
-    if (item.problem) return <span className="text-destructive">{t[item.problem]}</span>;
-    if (item.result?.key !== key) return t.working;
-    return summaryText(item);
+  function saving(item: Item) {
+    if (item.problem) return "—";
+    if (item.result?.key !== key) return "…";
+    if (target.fit === "size") return formatBytes(item.result.blob.size, locale);
+    return `−${Math.max(0, savedPercent(item.file.size, item.result.blob.size))} %`;
   }
 
   function downloadAll() {
+    if (done.length === 1) return saveBlob(done[0].result.blob, name(done[0]));
     return saveFiles(done.map((item) => ({ name: name(item), blob: item.result.blob })), t.zipName);
   }
 
-  const galleryItems: GalleryItem[] = previewable.map((item) => {
-    const result = item.result?.key === key ? item.result : undefined;
-    return {
-      id: item.id,
-      title: result ? name({ ...item, result }) : item.file.name,
-      src: item.id === activeItem?.id ? (activeUrl ?? item.preview) : item.preview,
-      thumbnail: item.preview,
-      meta: summaryText(item),
-      onDownload: result ? () => saveBlob(result.blob, name({ ...item, result })) : undefined,
-    };
-  });
-
-  if (items.length === 0) return <FileDrop lang={lang} kind="image" multiple onFiles={add} />;
+  if (!selected) {
+    return (
+      <WorkspaceEmpty>
+        <FileDrop lang={lang} kind="image" multiple onFiles={add} />
+      </WorkspaceEmpty>
+    );
+  }
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-        <div className="grid gap-2">
-          <span id={`${id}-format`} className="text-sm font-medium">
-            {t.format}
-          </span>
+    <Workspace>
+      <Canvas aria-label={selected.file.name}>
+        <CanvasBar title={selected.file.name} meta={items.length > 1 ? sizes(selected) : undefined}>
+          <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${selected.file.name}`} onClick={() => remove(selected)}>
+            <XIcon />
+          </Button>
+          <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
+        </CanvasBar>
+        <Preview key={selected.id} item={selected} result={selected.result?.key === key ? selected.result : undefined} />
+        {items.length > 1 && <Strip items={items} selected={selected} onSelect={setSelectedId} note={saving} />}
+      </Canvas>
+      <Panel aria-label={texts.name}>
+        <PanelGroup label={t.format} labelId={`${id}-format`}>
           <SegmentedControl
             aria-labelledby={`${id}-format`}
             value={output}
@@ -138,93 +163,149 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
               { value: "webp", label: "WebP" },
             ]}
           />
-        </div>
-        <div className="grid w-full max-w-64 gap-2">
-          <div className="flex items-center justify-between text-sm">
-            <span id={`${id}-quality`} className="font-medium">
-              {t.quality}
-            </span>
-            <span className="text-muted-foreground tabular-nums">{quality} %</span>
+        </PanelGroup>
+        <FitControls target={target} invalid={waiting} onChange={(patch) => setTarget((current) => ({ ...current, ...patch }))} />
+        <PanelResult>
+          <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
+            <Summary done={done} waiting={waiting} busy={busy} locale={locale} />
           </div>
+          <Button size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+            <DownloadIcon />
+            {done.length > 1 ? t.downloadAll : t.download}
+          </Button>
+          {ready && (
+            <ContinueWith
+              className="w-full justify-center"
+              files={() => done.map((item) => new File([item.result.blob], name(item), { type: item.result.blob.type }))}
+            />
+          )}
+        </PanelResult>
+      </Panel>
+    </Workspace>
+  );
+}
+
+function Preview({ item, result }: { item: Item; result?: Result }) {
+  const t = useMessages().tools["image-compress"].ui;
+  const afterUrl = useObjectUrl(item.problem ? null : (result?.blob ?? null));
+  if (item.problem) {
+    return (
+      <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 text-center">
+        <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
+        <p className="text-sm text-destructive">{t[item.problem]}</p>
+      </div>
+    );
+  }
+  return (
+    <CompareView
+      before={isHeif(item.file) ? undefined : item.preview}
+      after={afterUrl ?? undefined}
+      beforeLabel={t.original}
+      afterLabel={t.compressed}
+      label={t.compare}
+    />
+  );
+}
+
+function Strip({ items, selected, onSelect, note }: { items: Item[]; selected: Item; onSelect: (id: string) => void; note: (item: Item) => string }) {
+  return (
+    <ul className="flex gap-2 overflow-x-auto p-0.5 pb-1 [scrollbar-width:thin]">
+      {items.map((item) => (
+        <li key={item.id} className="shrink-0">
+          <button
+            type="button"
+            aria-pressed={item.id === selected.id}
+            aria-label={item.file.name}
+            title={item.file.name}
+            onClick={() => onSelect(item.id)}
+            className="group grid w-16 gap-1 rounded-md text-center outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="grid size-16 place-items-center overflow-hidden rounded-md bg-background ring-1 ring-foreground/10 transition-shadow group-aria-pressed:ring-2 group-aria-pressed:ring-foreground">
+              {item.preview && !item.problem ? (
+                <img src={item.preview} alt="" className="size-full object-cover" />
+              ) : (
+                <ImageOffIcon className="size-5 text-muted-foreground" />
+              )}
+            </span>
+            <span className={cn("text-xs tabular-nums", item.problem ? "text-destructive" : "text-muted-foreground")}>{note(item)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FitControls({ target, invalid, onChange }: { target: Target; invalid: boolean; onChange: (patch: Partial<Target>) => void }) {
+  const t = useMessages().tools["image-compress"].ui;
+  const id = useId();
+  return (
+    <PanelGroup label={t.adjustBy} labelId={`${id}-fit`}>
+      <SegmentedControl
+        aria-labelledby={`${id}-fit`}
+        value={target.fit}
+        onValueChange={(fit) => onChange({ fit })}
+        options={[
+          { value: "quality", label: t.quality },
+          { value: "size", label: t.maxSize },
+        ]}
+      />
+      {target.fit === "quality" ? (
+        <div className="flex items-center gap-3">
           <Slider
-            aria-labelledby={`${id}-quality`}
+            aria-label={t.quality}
             min={10}
             max={100}
             step={5}
-            value={[quality]}
-            onValueChange={(value) => setQuality(Array.isArray(value) ? value[0] : value)}
-            className="flex h-9.5 items-center"
+            value={[target.quality]}
+            onValueChange={(value) => onChange({ quality: Array.isArray(value) ? value[0] : value })}
+            className="flex h-8 flex-1 items-center"
+          />
+          <span className="w-11 text-right text-sm text-muted-foreground tabular-nums">{target.quality} %</span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <NumberField label={t.maxSize} value={target.limit} onChange={(limit) => onChange({ limit })} aria-invalid={invalid} className="w-24" />
+          <SegmentedControl
+            aria-label={t.unit}
+            value={target.unit}
+            onValueChange={(unit) => onChange({ unit })}
+            options={[
+              { value: "KB", label: "KB" },
+              { value: "MB", label: "MB" },
+            ]}
           />
         </div>
-        <div className="ml-auto">
-          <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
-        </div>
-      </div>
-      <FileList>
-        {items.map((item) => {
-          const result = item.result?.key === key && !item.problem ? item.result : undefined;
-          const canPreview = !item.problem && (result !== undefined || item.preview !== undefined);
-          return (
-            <FileRow
-              key={item.id}
-              {...thumbnail(item.preview, item.problem === "unreadable")}
-              previewLabel={`${galleryText.preview}: ${item.file.name}`}
-              onPreview={canPreview ? () => setPreviewId(item.id) : undefined}
-              name={item.file.name}
-              meta={meta(item)}
-            >
-              {canPreview && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`${galleryText.preview}: ${item.file.name}`}
-                  onClick={() => setPreviewId(item.id)}
-                >
-                  <EyeIcon />
-                </Button>
-              )}
-              {result && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`${t.download}: ${item.file.name}`}
-                  onClick={() => saveBlob(result.blob, name({ ...item, result }))}
-                >
-                  <DownloadIcon />
-                </Button>
-              )}
-              <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.file.name}`} onClick={() => remove(item)}>
-                <XIcon />
-              </Button>
-            </FileRow>
-          );
-        })}
-      </FileList>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button size="lg" disabled={busy || done.length === 0} onClick={downloadAll}>
-          <DownloadIcon />
-          {done.length > 1 ? t.downloadAll : t.download}
-        </Button>
-        {previewable.length > 0 && (
-          <Button variant="outline" size="lg" onClick={() => setPreviewId(previewable[0].id)}>
-            <EyeIcon />
-            {previewable.length > 1 ? galleryText.open : galleryText.preview}
-          </Button>
-        )}
-        {!busy && done.length > 0 && (
-          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            {after < before ? t.saved(formatBytes(before - after, locale), savedPercent(before, after)) : t.nothingSaved}
-          </p>
-        )}
-      </div>
-      {!busy && done.length > 0 && (
-        <ContinueWith files={() => done.map((item) => new File([item.result.blob], name(item), { type: item.result.blob.type }))} />
       )}
-      <ImageGallery
-        items={galleryItems}
-        index={previewIndex >= 0 ? previewIndex : null}
-        onIndexChange={(next) => setPreviewId(next === null ? null : (previewable[next]?.id ?? null))}
-      />
-    </div>
+    </PanelGroup>
+  );
+}
+
+function Summary({ done, waiting, busy, locale }: { done: Done[]; waiting: boolean; busy: boolean; locale: string }) {
+  const t = useMessages().tools["image-compress"].ui;
+  if (waiting) return <p className="text-sm text-muted-foreground">{t.typeSize}</p>;
+  if (busy || done.length === 0) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+        {t.working}
+      </p>
+    );
+  }
+  const before = done.reduce((sum, item) => sum + item.file.size, 0);
+  const after = done.reduce((sum, item) => sum + item.result.blob.size, 0);
+  return (
+    <>
+      <p className="text-[15px] font-medium tabular-nums">
+        {formatBytes(before, locale)} → {formatBytes(after, locale)}
+      </p>
+      <p className="text-sm text-muted-foreground tabular-nums">
+        {after < before ? t.saved(formatBytes(before - after, locale), savedPercent(before, after)) : t.nothingSaved}
+      </p>
+      {done.some((item) => item.result.fits === false) ? (
+        <p className="mt-1 text-sm text-pretty text-destructive">{t.missed}</p>
+      ) : (
+        done.some((item) => item.result.scaled) && <p className="mt-1 text-sm text-pretty text-muted-foreground">{t.scaled}</p>
+      )}
+    </>
   );
 }

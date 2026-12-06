@@ -1,7 +1,7 @@
 import "katex/dist/katex.min.css";
 import { cn } from "cn";
 import { DownloadIcon, PrinterIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { OpenFile } from "~/components/open-file";
 import { Button } from "~/components/ui/button";
@@ -9,6 +9,7 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
+import { takeAllFiles } from "~/lib/handoff";
 import type { Lang } from "~/lib/paths";
 import { buildPrintableHtml, renderMarkdownLatex } from "./logic";
 
@@ -23,13 +24,16 @@ const snippetDefs = [
   { key: "table", insert: "\n| A | B |\n|---|---|\n| 1 | 2 |\n" },
 ] as const;
 
-export const layout = "workspace" as const;
-
 export default function MarkdownLatex({ lang }: { lang: Lang }) {
   const t = useMessages().tools["markdown-latex"].ui;
   const [source, setSource] = useState(() => t.sample);
   const [mode, setMode] = useState<ViewMode>("split");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const [handed] = takeAllFiles();
+    if (handed) void handed.text().then(setSource);
+  }, []);
 
   const html = useMemo(() => renderMarkdownLatex(source), [source]);
 

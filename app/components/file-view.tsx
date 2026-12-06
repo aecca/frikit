@@ -3,8 +3,10 @@ import {
   FileCodeIcon,
   FileIcon,
   FileMusicIcon,
+  FileSpreadsheetIcon,
   FileTextIcon,
   FileVideoCameraIcon,
+  FolderArchiveIcon,
   ImageIcon,
   SparklesIcon,
   UploadIcon,
@@ -13,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { Ask } from "~/components/ask";
 import { ToolIcon } from "~/components/tool-icon";
 import { ToolList } from "~/components/tool-list";
 import { useLang, useMessages } from "~/i18n/context";
@@ -52,6 +55,12 @@ function findingText(finding: Finding, size: string, texts: Messages["home"]["su
       return texts.pdf(size, finding.pages);
     case "invoice":
       return texts.invoice(finding.count, finding.standard);
+    case "zipArchive":
+      return texts.zipArchive(finding.count);
+    case "spreadsheet":
+      return texts.spreadsheet(finding.format);
+    case "markdown":
+      return texts.markdown;
     case "manyVideos":
       return texts.manyVideos(finding.count);
     case "largeVideo":
@@ -72,7 +81,25 @@ function detailLine(size: string, diagnosis: Diagnosis | null, texts: Messages["
   if (facts?.camera) parts.push(facts.camera);
   if (facts?.invoice) parts.push(facts.invoice);
   if (facts?.xmlCount) parts.push(texts.xmls(facts.xmlCount));
+  if (facts?.zipFiles) parts.push(texts.zipFiles(facts.zipFiles));
+  if (facts?.format) parts.push(texts.formats[facts.format]);
   return parts.join(" · ");
+}
+
+function extraToolsFor(finding: Finding | null): ToolInfo[] {
+  if (!finding) return [];
+  if (finding.reason === "spreadsheet") {
+    return finding.format === "csv"
+      ? [toolById("table-viewer"), toolById("csv-json"), toolById("zip-files")]
+      : [toolById("table-viewer"), toolById("zip-files")];
+  }
+  if (finding.reason === "markdown") {
+    return [toolById("markdown-latex"), toolById("word-counter"), toolById("zip-files")];
+  }
+  if (finding.reason === "zipArchive") {
+    return [toolById("zip-files")];
+  }
+  return [];
 }
 
 function sectionsFor(files: File[]) {
@@ -116,7 +143,9 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
 
   const diagnosis = diagnosed?.files === files ? diagnosed.result : null;
   const finding = diagnosis?.finding ?? null;
-  const sections = sectionsFor(files);
+  const rawSections = sectionsFor(files);
+  const sections = finding?.reason === "zipArchive" ? rawSections.filter((section) => section.kind !== "xml") : rawSections;
+  const extraTools = extraToolsFor(finding);
   const open = () => handOff(files);
 
   return (
@@ -146,27 +175,47 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
         </div>
         {finding && <Suggestion id={finding.id} text={findingText(finding, size, t.suggest)} onOpen={open} />}
       </div>
-      {sections.length === 0 ? (
+      <Ask files={files} className="mt-4 max-w-none" />
+      {sections.length === 0 && extraTools.length === 0 ? (
         <p className="mt-10 px-2 text-muted-foreground">{t.unknown}</p>
       ) : (
-        sections.map((section) => (
-          <section key={section.kind} className="px-2 pt-8 sm:px-4">
-            <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
-              {t.forKind[section.kind][section.count === 1 ? 0 : 1]}
-              <span className="text-sm font-normal text-muted-foreground tabular-nums">{section.tools.length}</span>
-            </h2>
-            <ToolList tools={section.tools} onOpen={open} />
-          </section>
-        ))
+        <>
+          {extraTools.length > 0 && (
+            <section className="px-2 pt-8 sm:px-4">
+              <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
+                {t.forFile[files.length === 1 ? 0 : 1]}
+                <span className="text-sm font-normal text-muted-foreground tabular-nums">{extraTools.length}</span>
+              </h2>
+              <ToolList tools={extraTools} onOpen={open} />
+            </section>
+          )}
+          {sections.map((section) => (
+            <section key={section.kind} className="px-2 pt-8 sm:px-4">
+              <h2 className="mb-3.5 flex items-baseline gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
+                {t.forKind[section.kind][section.count === 1 ? 0 : 1]}
+                <span className="text-sm font-normal text-muted-foreground tabular-nums">{section.tools.length}</span>
+              </h2>
+              <ToolList tools={section.tools} onOpen={open} />
+            </section>
+          ))}
+        </>
       )}
     </div>
   );
 }
 
+function iconForFile(file: File): LucideIcon {
+  const ext = extensionOf(file.name);
+  if (ext === "zip") return FolderArchiveIcon;
+  if (ext === "xlsx" || ext === "csv" || ext === "tsv") return FileSpreadsheetIcon;
+  if (ext === "md" || ext === "markdown" || ext === "tex") return FileTextIcon;
+  return kindsOf([file]).map((kind) => kindIcons[kind])[0] ?? FileIcon;
+}
+
 function Thumb({ file }: { file: File }) {
   const showable = isKind(file, "image") && !["heic", "heif"].includes(extensionOf(file.name));
   const url = useObjectUrl(showable ? file : null);
-  const Icon = kindsOf([file]).map((kind) => kindIcons[kind])[0] ?? FileIcon;
+  const Icon = iconForFile(file);
   return (
     <span className="grid h-24 w-20 shrink-0 place-items-center overflow-hidden rounded-lg border bg-background shadow-[0_10px_24px_-12px_oklch(0_0_0/30%)] max-sm:hidden">
       {url ? <img src={url} alt="" className="size-full object-cover" /> : <Icon aria-hidden className="size-8 text-muted-foreground" />}

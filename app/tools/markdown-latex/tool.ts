@@ -6,4 +6,5 @@ export const tool = {
   category: "text",
   icon: Sigma,
   slug: { es: "editor-markdown-latex", pt: "editor-markdown-latex", en: "markdown-latex-editor" },
+  layout: "workspace",
 } satisfies ToolInfo;

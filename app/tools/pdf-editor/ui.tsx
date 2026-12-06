@@ -3,7 +3,10 @@ import {
   DownloadIcon,
   EraserIcon,
   FilePlus2Icon,
+  FileUpIcon,
   HighlighterIcon,
+  HistoryIcon,
+  ImagePlusIcon,
   MousePointer2Icon,
   PenToolIcon,
   Redo2Icon,
@@ -22,11 +25,12 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffe
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { MemoryWarning } from "~/components/memory-warning";
-import { PageThumbnail, PdfHeader, type PdfPages, usePagePreview, usePdfPages } from "~/components/pdf-pages";
+import { loadPdfPages, PageThumbnail, PdfHeader, type PdfPages, usePagePreview, usePdfPages } from "~/components/pdf-pages";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { Slider } from "~/components/ui/slider";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
@@ -34,6 +38,7 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { renderPage } from "~/lib/pdf";
 import { editProblem, normalizeRotation, pdfBlob, pdfName } from "~/lib/pdf-edit";
+import { clearDraft, loadDraft, saveDraft, type SavedDraft } from "./draft";
 import {
   type Annotation,
   type BoxAnnotation,
@@ -44,6 +49,7 @@ import {
   emptyMeta,
   exportEditedPdf,
   type FlattenedPage,
+  type ImageAnnotation,
   type PageItem,
   type PdfMeta,
   readPdfMeta,
@@ -51,8 +57,9 @@ import {
   zeroCrop,
 } from "./logic";
 
-type Source = { id: string; file: File };
+type Source = { id: string; file: File; draft?: SavedDraft };
 type Snapshot = { pages: PageItem[]; annotations: Annotation[]; meta: PdfMeta };
+type PdfSourceEntry = { data: Uint8Array; pages: PdfPages; close?: () => void };
 
 const colors = ["#111111", "#dc2626", "#2563eb", "#16a34a", "#ffffff"];
 const highlightColors = ["#fde047", "#86efac", "#f9a8d4", "#93c5fd"];
@@ -61,18 +68,54 @@ function ptToMm(pt: number) {
   return Math.round((pt * 25.4) / 72);
 }
 
-function visualPageSize(page: PageItem, pages: PdfPages) {
-  const base = page.source.kind === "blank" ? page.source : pages.sizes[page.source.pageIndex];
+function visualPageSize(page: PageItem, sources: PdfSourceEntry[]) {
+  const base =
+    page.source.kind === "blank"
+      ? page.source
+      : (sources[page.source.sourceIndex ?? 0]?.pages.sizes[page.source.pageIndex] ?? { width: 595, height: 842 });
   const turned = normalizeRotation(page.rotation) % 180 !== 0;
   return turned ? { width: base.height, height: base.width } : { width: base.width, height: base.height };
 }
 
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Image load failed"));
+    img.src = src;
+  });
+}
+
+async function encodeImageFile(file: File): Promise<{ dataUrl: string; mime: "image/png" | "image/jpeg"; width: number; height: number }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadHtmlImage(objectUrl);
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    ctx.drawImage(img, 0, 0, width, height);
+    const mime: "image/png" | "image/jpeg" = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+    const dataUrl = canvas.toDataURL(mime, 0.9);
+    canvas.width = 0;
+    canvas.height = 0;
+    return { dataUrl, mime, width, height };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 async function renderFlattenedPage(
-  pages: PdfPages,
+  sources: PdfSourceEntry[],
   item: PageItem,
   annotations: Annotation[],
 ): Promise<FlattenedPage> {
-  const size = visualPageSize(item, pages);
+  const size = visualPageSize(item, sources);
   const crop = clampCrop(item.crop, size.width, size.height);
   const outWidthPt = size.width - crop.left - crop.right;
   const outHeightPt = size.height - crop.top - crop.bottom;
@@ -89,18 +132,28 @@ async function renderFlattenedPage(
   ctx.fillRect(0, 0, fullW, fullH);
 
   if (item.source.kind === "base") {
-    const raw = await renderPage(pages.document, item.source.pageIndex + 1, { scale: dpiScale });
-    ctx.save();
-    ctx.translate(fullW / 2, fullH / 2);
-    ctx.rotate((normalizeRotation(item.rotation) * Math.PI) / 180);
-    ctx.drawImage(raw, -raw.width / 2, -raw.height / 2);
-    ctx.restore();
-    raw.width = 0;
-    raw.height = 0;
+    const entry = sources[item.source.sourceIndex ?? 0];
+    if (entry) {
+      const raw = await renderPage(entry.pages.document, item.source.pageIndex + 1, { scale: dpiScale });
+      ctx.save();
+      ctx.translate(fullW / 2, fullH / 2);
+      ctx.rotate((normalizeRotation(item.rotation) * Math.PI) / 180);
+      ctx.drawImage(raw, -raw.width / 2, -raw.height / 2);
+      ctx.restore();
+      raw.width = 0;
+      raw.height = 0;
+    }
   }
 
   for (const ann of annotations) {
-    if (ann.kind === "highlight") {
+    if (ann.kind === "image") {
+      try {
+        const img = await loadHtmlImage(ann.dataUrl);
+        ctx.drawImage(img, ann.x * fullW, ann.y * fullH, ann.width * fullW, ann.height * fullH);
+      } catch {
+        // Skip unreadable image annotation during rasterization.
+      }
+    } else if (ann.kind === "highlight") {
       ctx.save();
       ctx.globalAlpha = 0.35;
       ctx.fillStyle = ann.color;
@@ -172,34 +225,85 @@ async function renderFlattenedPage(
   return { jpegBytes: new Uint8Array(await blob.arrayBuffer()), width: outWidthPt, height: outHeightPt };
 }
 
-export const layout = "workspace" as const;
-
 export default function PdfEditor({ lang }: { lang: Lang }) {
+  const t = useMessages().tools["pdf-editor"].ui;
   const [source, setSource] = useState<Source | null>(null);
+  const [savedDraft, setSavedDraft] = useState<SavedDraft | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void loadDraft().then((found) => {
+      if (active && found) setSavedDraft(found);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function open(files: File[]) {
     const file = files[0];
-    if (file) setSource({ id: crypto.randomUUID(), file });
+    if (!file) return;
+    void clearDraft();
+    setSavedDraft(null);
+    setSource({ id: crypto.randomUUID(), file });
+  }
+
+  function restoreDraft() {
+    if (!savedDraft) return;
+    const restoredFile = new File([savedDraft.baseBytes.slice()], savedDraft.fileName, { type: "application/pdf" });
+    setSource({ id: crypto.randomUUID(), file: restoredFile, draft: savedDraft });
+    setSavedDraft(null);
+  }
+
+  function discardDraft() {
+    void clearDraft();
+    setSavedDraft(null);
   }
 
   if (!source) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-5 pt-6 pb-16 sm:px-8 sm:pt-8">
+      <div className="mx-auto grid w-full max-w-5xl gap-4 px-5 pt-6 pb-16 sm:px-8 sm:pt-8">
+        {savedDraft && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
+            <HistoryIcon aria-hidden className="size-4 shrink-0 text-brand" />
+            <p className="min-w-0 flex-1 text-pretty">
+              {t.draftFound(savedDraft.fileName, savedDraft.pages.length, savedDraft.annotations.length)}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={restoreDraft}>
+                {t.draftRestore}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={discardDraft}>
+                {t.draftDiscard}
+              </Button>
+            </div>
+          </div>
+        )}
         <FileDrop lang={lang} kind="pdf" onFiles={open} />
       </div>
     );
   }
-  return <Loader key={source.id} lang={lang} file={source.file} onFiles={open} />;
+  return <Loader key={source.id} lang={lang} file={source.file} restoredDraft={source.draft} onFiles={open} />;
 }
 
-function Loader({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
+function Loader({
+  lang,
+  file,
+  restoredDraft,
+  onFiles,
+}: {
+  lang: Lang;
+  file: File;
+  restoredDraft?: SavedDraft;
+  onFiles: (files: File[]) => void;
+}) {
   const messages = useMessages();
   const t = messages.tools["pdf-editor"].ui;
   const state = usePdfPages(file, editProblem);
-  const [initialMeta, setInitialMeta] = useState<PdfMeta>(emptyMeta);
+  const [initialMeta, setInitialMeta] = useState<PdfMeta>(restoredDraft?.meta ?? emptyMeta);
 
   useEffect(() => {
-    if (state.status !== "ready") return;
+    if (state.status !== "ready" || restoredDraft) return;
     let active = true;
     void readPdfMeta(state.data).then((meta) => {
       if (active) setInitialMeta(meta);
@@ -207,7 +311,7 @@ function Loader({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
     return () => {
       active = false;
     };
-  }, [state]);
+  }, [state, restoredDraft]);
 
   if (state.status === "ready") {
     return (
@@ -218,6 +322,7 @@ function Loader({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (fil
         data={state.data}
         pages={state.pages}
         initialMeta={initialMeta}
+        restoredDraft={restoredDraft}
       />
     );
   }
@@ -242,6 +347,7 @@ function Studio({
   data,
   pages,
   initialMeta,
+  restoredDraft,
 }: {
   lang: Lang;
   file: File;
@@ -249,23 +355,27 @@ function Studio({
   data: Uint8Array;
   pages: PdfPages;
   initialMeta: PdfMeta;
+  restoredDraft?: SavedDraft;
 }) {
   const t = useMessages().tools["pdf-editor"].ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const initialPages = useMemo<PageItem[]>(
     () =>
-      pages.sizes.map((_, index) => ({
-        id: `base-${index}`,
-        source: { kind: "base", pageIndex: index },
-        rotation: 0,
-        crop: zeroCrop,
-      })),
-    [pages.sizes],
+      restoredDraft?.pages.length
+        ? restoredDraft.pages
+        : pages.sizes.map((_, index) => ({
+            id: `base-${index}`,
+            source: { kind: "base", sourceIndex: 0, pageIndex: index },
+            rotation: 0,
+            crop: zeroCrop,
+          })),
+    [pages.sizes, restoredDraft],
   );
 
+  const [extraEntries, setExtraEntries] = useState<PdfSourceEntry[]>([]);
   const [docPages, setDocPages] = useState<PageItem[]>(initialPages);
-  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [annotations, setAnnotations] = useState<Annotation[]>(restoredDraft?.annotations ?? []);
   const [meta, setMeta] = useState<PdfMeta>(initialMeta);
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [future, setFuture] = useState<Snapshot[]>([]);
@@ -281,11 +391,52 @@ function Studio({
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState<{ file: File; size: number } | null>(null);
   const [exportFailed, setExportFailed] = useState(false);
+  const [appendError, setAppendError] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(Boolean(restoredDraft));
   const [draft, setDraft] = useState<BoxAnnotation | DrawAnnotation | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const appendPdfInputRef = useRef<HTMLInputElement>(null);
+  const extraEntriesRef = useRef<PdfSourceEntry[]>([]);
   const dragMove = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const syncedMeta = useRef(false);
+  const syncedMeta = useRef(Boolean(restoredDraft));
+  const dirtyRef = useRef(Boolean(restoredDraft));
+
+  const sources = useMemo<PdfSourceEntry[]>(() => [{ data, pages }, ...extraEntries], [data, pages, extraEntries]);
+
+  useEffect(() => {
+    extraEntriesRef.current = extraEntries;
+  }, [extraEntries]);
+
+  useEffect(
+    () => () => {
+      for (const entry of extraEntriesRef.current) entry.close?.();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!restoredDraft || restoredDraft.extraSources.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      restoredDraft.extraSources.map(async (bytes) => {
+        const opened = await loadPdfPages(bytes);
+        return { data: bytes, pages: opened.pages, close: opened.close };
+      }),
+    )
+      .then((loaded) => {
+        if (cancelled) {
+          for (const entry of loaded) entry.close?.();
+          return;
+        }
+        setExtraEntries(loaded);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [restoredDraft]);
 
   useEffect(() => {
     if (syncedMeta.current) return;
@@ -295,19 +446,40 @@ function Studio({
     }
   }, [initialMeta]);
 
+  useEffect(() => {
+    if (!dirtyRef.current) return;
+    const timer = setTimeout(() => {
+      void saveDraft({
+        savedAt: Date.now(),
+        fileName: file.name,
+        baseBytes: data,
+        extraSources: extraEntries.map((entry) => entry.data),
+        pages: docPages,
+        annotations,
+        meta,
+      }).then((saved) => {
+        if (saved) setDraftSaved(true);
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [file.name, data, extraEntries, docPages, annotations, meta]);
+
   const activePage = docPages.find((item) => item.id === activePageId) ?? docPages[0];
+  const activeSourcePages =
+    activePage?.source.kind === "base" ? sources[activePage.source.sourceIndex ?? 0]?.pages : undefined;
   const pageAnnotations = annotations.filter((ann) => ann.pageId === activePage?.id);
   const selected = annotations.find((ann) => ann.id === selectedId);
-  const activeVisual = activePage ? visualPageSize(activePage, pages) : { width: 595, height: 842 };
+  const activeVisual = activePage ? visualPageSize(activePage, sources) : { width: 595, height: 842 };
   const basePreviewWidth = Math.round(560 * zoom);
   const previewUrl = usePagePreview(
-    activePage?.source.kind === "base" ? pages : undefined,
+    activeSourcePages,
     activePage?.source.kind === "base" ? activePage.source.pageIndex : 0,
-    activePage?.source.kind === "base" ? basePreviewWidth : undefined,
+    activeSourcePages ? basePreviewWidth : undefined,
   );
 
   const commit = useCallback(
     (nextPages: PageItem[], nextAnnotations: Annotation[], nextMeta: PdfMeta = meta) => {
+      dirtyRef.current = true;
       setHistory((prev) => [...prev.slice(-39), { pages: docPages, annotations, meta }]);
       setFuture([]);
       setDocPages(nextPages);
@@ -480,11 +652,67 @@ function Studio({
     setDraft(null);
   }
 
-  function updateAnnotation(targetId: string, patch: Partial<TextAnnotation> | Partial<BoxAnnotation>) {
+  function updateAnnotation(targetId: string, patch: Partial<TextAnnotation> | Partial<BoxAnnotation> | Partial<ImageAnnotation>) {
+    dirtyRef.current = true;
     setAnnotations((current) =>
       current.map((ann) => (ann.id === targetId ? ({ ...ann, ...patch } as Annotation) : ann)),
     );
     setExported(null);
+  }
+
+  async function handleInsertImage(chosen: File | undefined) {
+    if (!chosen || !activePage) return;
+    try {
+      const encoded = await encodeImageFile(chosen);
+      const normWidth = 0.34;
+      const aspectRatio = (encoded.height / encoded.width) * (activeVisual.width / activeVisual.height);
+      const width = Math.min(0.85, normWidth);
+      const height = Math.min(0.85, width * aspectRatio);
+      const fittedWidth = height === 0.85 ? height / aspectRatio : width;
+      const ann: ImageAnnotation = {
+        id: crypto.randomUUID(),
+        kind: "image",
+        pageId: activePage.id,
+        x: Math.max(0.04, (1 - fittedWidth) / 2),
+        y: Math.max(0.04, (1 - height) / 2),
+        width: fittedWidth,
+        height,
+        dataUrl: encoded.dataUrl,
+        mime: encoded.mime,
+      };
+      commit(docPages, [...annotations, ann]);
+      setSelectedId(ann.id);
+      setTool("select");
+    } catch {
+      // Ignore unreadable image selections.
+    }
+  }
+
+  async function handleAppendPdf(chosen: File | undefined) {
+    if (!chosen) return;
+    setAppendError(false);
+    try {
+      const bytes = new Uint8Array(await chosen.arrayBuffer());
+      const problem = await editProblem(bytes);
+      if (problem) {
+        setAppendError(true);
+        return;
+      }
+      const opened = await loadPdfPages(bytes);
+      const sourceIndex = sources.length;
+      const newEntry: PdfSourceEntry = { data: bytes, pages: opened.pages, close: opened.close };
+      const addedPages: PageItem[] = opened.pages.sizes.map((_, pageIndex) => ({
+        id: `extra-${sourceIndex}-${pageIndex}-${crypto.randomUUID()}`,
+        source: { kind: "base", sourceIndex, pageIndex },
+        rotation: 0,
+        crop: zeroCrop,
+      }));
+      setExtraEntries((prev) => [...prev, newEntry]);
+      commit([...docPages, ...addedPages], annotations);
+      if (addedPages[0]) setActivePageId(addedPages[0].id);
+    } catch {
+      setAppendError(true);
+    }
   }
 
   function rotatePage(delta: number) {
@@ -552,10 +780,11 @@ function Studio({
     try {
       const bytes = await exportEditedPdf({
         baseBytes: data,
+        extraSources: extraEntries.map((entry) => entry.data),
         pages: docPages,
         annotations,
         meta,
-        flattenPage: (item, pageAnns) => renderFlattenedPage(pages, item, pageAnns),
+        flattenPage: (item, pageAnns) => renderFlattenedPage(sources, item, pageAnns),
       });
       const outName = pdfName(file.name, t.suffix);
       const outFile = new File([pdfBlob(bytes)], outName, { type: "application/pdf" });
@@ -569,7 +798,7 @@ function Studio({
   }
 
   const renderedBoxes: (BoxAnnotation | DrawAnnotation)[] = [
-    ...pageAnnotations.filter((ann): ann is BoxAnnotation | DrawAnnotation => ann.kind !== "text"),
+    ...pageAnnotations.filter((ann): ann is BoxAnnotation | DrawAnnotation => ann.kind !== "text" && ann.kind !== "image"),
     ...(draft ? [draft as BoxAnnotation | DrawAnnotation] : []),
   ];
   const activeCrop = activePage ? clampCrop(activePage.crop, activeVisual.width, activeVisual.height) : zeroCrop;
@@ -625,6 +854,27 @@ function Studio({
               <span className="max-sm:hidden">{label}</span>
             </Button>
           ))}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => imageInputRef.current?.click()}
+            className="gap-1.5"
+          >
+            <ImagePlusIcon className="size-4" />
+            <span className="max-sm:hidden">{t.tools.image}</span>
+          </Button>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label={t.tools.image}
+            onChange={(event) => {
+              const chosen = event.target.files?.[0];
+              event.target.value = "";
+              void handleInsertImage(chosen);
+            }}
+            className="hidden"
+          />
         </div>
 
         {(tool === "text" || tool === "highlight" || tool === "rect" || tool === "draw") && (
@@ -728,6 +978,31 @@ function Studio({
               </Label>
             </>
           )}
+          {selected.kind === "image" && (
+            <div className="flex items-center gap-3">
+              <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{t.imageSize}</span>
+              <Slider
+                aria-label={t.imageSize}
+                min={8}
+                max={90}
+                value={[Math.round(selected.width * 100)]}
+                onValueChange={(val) => {
+                  const pct = (Array.isArray(val) ? val[0] : val) / 100;
+                  const ratio = selected.height / Math.max(0.01, selected.width);
+                  const nextHeight = Math.min(0.95, pct * ratio);
+                  const nextWidth = nextHeight / ratio;
+                  updateAnnotation(selected.id, {
+                    width: nextWidth,
+                    height: nextHeight,
+                    x: Math.min(selected.x, Math.max(0, 1 - nextWidth)),
+                    y: Math.min(selected.y, Math.max(0, 1 - nextHeight)),
+                  });
+                }}
+                className="w-36"
+              />
+              <span className="text-xs text-muted-foreground tabular-nums">{Math.round(selected.width * 100)}%</span>
+            </div>
+          )}
           <Button variant="destructive" size="sm" onClick={deleteSelected} className="ml-auto gap-1.5">
             <Trash2Icon />
             {t.deleteItem}
@@ -764,12 +1039,19 @@ function Studio({
                     )}
                   >
                     <div className="w-full">
-                      {page.source.kind === "base" ? (
-                        <PageThumbnail pages={pages} index={page.source.pageIndex} rotation={page.rotation} />
+                      {page.source.kind === "base" && sources[page.source.sourceIndex ?? 0] ? (
+                        <PageThumbnail
+                          pages={sources[page.source.sourceIndex ?? 0].pages}
+                          index={page.source.pageIndex}
+                          rotation={page.rotation}
+                        />
                       ) : (
                         <div
                           className="w-full rounded-sm border bg-white"
-                          style={{ aspectRatio: page.source.width / page.source.height }}
+                          style={{
+                            aspectRatio:
+                              page.source.kind === "blank" ? page.source.width / page.source.height : 595 / 842,
+                          }}
                         />
                       )}
                     </div>
@@ -782,10 +1064,38 @@ function Studio({
               );
             })}
           </ul>
-          <Button variant="outline" size="sm" onClick={addBlankPage} className="mt-auto w-full gap-1.5 text-xs">
-            <FilePlus2Icon />
-            {t.addBlank}
-          </Button>
+          <div className="mt-auto grid gap-1.5">
+            <Button variant="outline" size="sm" onClick={addBlankPage} className="w-full gap-1.5 text-xs">
+              <FilePlus2Icon />
+              {t.addBlank}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => appendPdfInputRef.current?.click()}
+              className="w-full gap-1.5 text-xs"
+            >
+              <FileUpIcon />
+              {t.addPdf}
+            </Button>
+            <input
+              ref={appendPdfInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              aria-label={t.addPdf}
+              onChange={(event) => {
+                const chosen = event.target.files?.[0];
+                event.target.value = "";
+                void handleAppendPdf(chosen);
+              }}
+              className="hidden"
+            />
+            {appendError && (
+              <p role="alert" className="text-[11px] leading-snug text-destructive">
+                {t.appendError}
+              </p>
+            )}
+          </div>
         </aside>
 
         {/* Center: Interactive Canvas */}
@@ -894,7 +1204,7 @@ function Studio({
                       />
                     );
                   }
-                  if (ann.kind === "text") return null;
+                  if (ann.kind === "text" || ann.kind === "image") return null;
                   return (
                     <button
                       key={ann.id}
@@ -917,6 +1227,39 @@ function Studio({
                         isSelected ? "ring-2 ring-brand" : "hover:ring-1 hover:ring-foreground/30",
                       )}
                     />
+                  );
+                })}
+
+              {/* Image / signature annotations */}
+              {pageAnnotations
+                .filter((ann): ann is ImageAnnotation => ann.kind === "image")
+                .map((ann) => {
+                  const isSelected = ann.id === selectedId;
+                  return (
+                    <button
+                      key={ann.id}
+                      type="button"
+                      aria-label={t.tools.image}
+                      onPointerDown={(event) => {
+                        if (tool !== "select") return;
+                        event.stopPropagation();
+                        setSelectedId(ann.id);
+                        const pt = pointerPoint(event as unknown as ReactPointerEvent<HTMLDivElement>);
+                        dragMove.current = { id: ann.id, startX: pt.x, startY: pt.y, origX: ann.x, origY: ann.y };
+                      }}
+                      style={{
+                        left: `${ann.x * 100}%`,
+                        top: `${ann.y * 100}%`,
+                        width: `${ann.width * 100}%`,
+                        height: `${ann.height * 100}%`,
+                      }}
+                      className={cn(
+                        "absolute cursor-move overflow-hidden rounded-xs",
+                        isSelected ? "ring-2 ring-brand" : "hover:ring-1 hover:ring-foreground/30",
+                      )}
+                    >
+                      <img src={ann.dataUrl} alt="" draggable={false} className="pointer-events-none size-full object-contain" />
+                    </button>
                   );
                 })}
 
@@ -1040,6 +1383,7 @@ function Studio({
                     id={`${id}-meta-${field}`}
                     value={meta[field]}
                     onChange={(event) => {
+                      dirtyRef.current = true;
                       setMeta((prev) => ({ ...prev, [field]: event.target.value }));
                       setExported(null);
                     }}
@@ -1061,13 +1405,16 @@ function Studio({
         </aside>
       </div>
 
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        {exportFailed ? (
-          <span className="text-destructive">{t.failed}</span>
-        ) : exported ? (
-          t.done(docPages.length, formatBytes(exported.size, locale))
-        ) : null}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+        <p aria-live="polite">
+          {exportFailed ? (
+            <span className="text-destructive">{t.failed}</span>
+          ) : exported ? (
+            t.done(docPages.length, formatBytes(exported.size, locale))
+          ) : null}
+        </p>
+        {draftSaved && <span className="text-xs text-muted-foreground">{t.draftSaved}</span>}
+      </div>
       {exported && <ContinueWith files={() => [exported.file]} />}
     </div>
   );

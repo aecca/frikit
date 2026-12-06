@@ -49,7 +49,7 @@ function regionName(locale: string, code: string) {
   return names.of(code);
 }
 
-export function Wave({ range, played = 0, className }: { range?: [number, number]; played?: number; className?: string }) {
+function Wave({ range, played = 0, className }: { range?: [number, number]; played?: number; className?: string }) {
   const bars = range ? wave.slice(range[0], range[1]) : wave;
   return (
     <svg viewBox={`0 0 ${bars.length * 5} 40`} preserveAspectRatio="none" aria-hidden className={className}>
@@ -68,7 +68,7 @@ export function Wave({ range, played = 0, className }: { range?: [number, number
   );
 }
 
-export function PageSheet({ className }: { className?: string }) {
+function PageSheet({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 60 80" aria-hidden className={className}>
       <rect width="60" height="80" rx="3" className="fill-card" />

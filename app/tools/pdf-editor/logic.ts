@@ -1,5 +1,5 @@
-import { degrees, type PDFPage, rgb, StandardFonts } from "pdf-lib";
-import type { Box } from "~/lib/geometry";
+import { degrees, type PDFDocument, type PDFPage, rgb, StandardFonts } from "pdf-lib";
+import type { Box, Point } from "~/lib/geometry";
 import { loadPdf, newPdf, normalizeRotation, pageFrame, rotationOf, shownSize } from "~/lib/pdf-edit";
 
 export type EditorTool = "select" | "text" | "highlight" | "redact" | "rect" | "draw";
@@ -9,7 +9,7 @@ export type CropMargins = { top: number; right: number; bottom: number; left: nu
 export type PdfMeta = { title: string; author: string; subject: string; keywords: string };
 
 export type PageSource =
-  | { kind: "base"; pageIndex: number }
+  | { kind: "base"; sourceIndex?: number; pageIndex: number }
   | { kind: "blank"; width: number; height: number };
 
 export type PageItem = {
@@ -51,7 +51,19 @@ export type DrawAnnotation = {
   strokeWidth: number;
 };
 
-export type Annotation = TextAnnotation | BoxAnnotation | DrawAnnotation;
+export type ImageAnnotation = {
+  id: string;
+  kind: "image";
+  pageId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  dataUrl: string;
+  mime: "image/png" | "image/jpeg";
+};
+
+export type Annotation = TextAnnotation | BoxAnnotation | DrawAnnotation | ImageAnnotation;
 
 export type FlattenedPage = { jpegBytes: Uint8Array; width: number; height: number };
 
@@ -91,6 +103,22 @@ function pdfRectFromVisual(x: number, y: number, width: number, height: number, 
   return { x: minX, y: minY, width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
 }
 
+function toUserSpace(box: Box, turn: number, point: Point): Point {
+  if (turn === 90) return { x: box.x + box.width - point.y, y: box.y + point.x };
+  if (turn === 180) return { x: box.x + box.width - point.x, y: box.y + box.height - point.y };
+  if (turn === 270) return { x: box.x + point.y, y: box.y + box.height - point.x };
+  return { x: box.x + point.x, y: box.y + point.y };
+}
+
+export function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const comma = dataUrl.indexOf(",");
+  const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 function safeWinAnsi(text: string) {
   return text.replace(/[^\u0020-\u00FF\n]/g, "?");
 }
@@ -105,7 +133,8 @@ export async function readPdfMeta(bytes: Uint8Array): Promise<PdfMeta> {
   };
 }
 
-function drawAnnotationsVector(
+async function drawAnnotationsVector(
+  output: PDFDocument,
   page: PDFPage,
   annotations: Annotation[],
   font: Awaited<ReturnType<Awaited<ReturnType<typeof newPdf>>["embedFont"]>>,
@@ -115,6 +144,25 @@ function drawAnnotationsVector(
   const visual = shownSize(box, normAngle);
 
   for (const ann of annotations) {
+    if (ann.kind === "image") {
+      const bytes = dataUrlToBytes(ann.dataUrl);
+      const embedded = ann.mime === "image/jpeg" ? await output.embedJpg(bytes) : await output.embedPng(bytes);
+      const width = ann.width * visual.width;
+      const height = ann.height * visual.height;
+      const corner = toUserSpace(box, normAngle, {
+        x: ann.x * visual.width,
+        y: (1 - ann.y) * visual.height - height,
+      });
+      page.drawImage(embedded, {
+        x: corner.x,
+        y: corner.y,
+        width,
+        height,
+        rotate: degrees(normAngle),
+      });
+      continue;
+    }
+
     if (ann.kind === "highlight" || ann.kind === "redact" || ann.kind === "rect") {
       const rect = pdfRectFromVisual(ann.x, ann.y, ann.width, ann.height, box, normAngle);
       if (ann.kind === "highlight") {
@@ -201,18 +249,20 @@ function drawAnnotationsVector(
 
 export async function exportEditedPdf({
   baseBytes,
+  extraSources = [],
   pages,
   annotations,
   meta,
   flattenPage,
 }: {
   baseBytes: Uint8Array;
+  extraSources?: Uint8Array[];
   pages: PageItem[];
   annotations: Annotation[];
   meta: PdfMeta;
   flattenPage?: (page: PageItem, pageAnnotations: Annotation[]) => Promise<FlattenedPage>;
 }) {
-  const [source, output] = await Promise.all([loadPdf(baseBytes), newPdf()]);
+  const [sources, output] = await Promise.all([Promise.all([baseBytes, ...extraSources].map(loadPdf)), newPdf()]);
   const font = await output.embedFont(StandardFonts.Helvetica);
 
   for (const item of pages) {
@@ -232,7 +282,9 @@ export async function exportEditedPdf({
       page = output.addPage([item.source.width, item.source.height]);
       if (item.rotation) page.setRotation(degrees(normalizeRotation(item.rotation)));
     } else {
-      const [copied] = await output.copyPages(source, [item.source.pageIndex]);
+      const doc = sources[item.source.sourceIndex ?? 0];
+      if (!doc) continue;
+      const [copied] = await output.copyPages(doc, [item.source.pageIndex]);
       page = output.addPage(copied);
       const baseRot = rotationOf(page);
       const totalRot = normalizeRotation(baseRot + item.rotation);
@@ -255,7 +307,7 @@ export async function exportEditedPdf({
     }
 
     if (pageAnnotations.length > 0) {
-      drawAnnotationsVector(page, pageAnnotations, font);
+      await drawAnnotationsVector(output, page, pageAnnotations, font);
     }
   }
 

@@ -148,4 +148,36 @@ describe("diagnose", () => {
     const a2 = new File([new Uint8Array(10)], "p2.mp3", { type: "audio/mpeg" });
     expect((await diagnoseFiles([a1, a2])).finding).toEqual({ id: "audio-merge", reason: "manyAudios", count: 2 });
   });
+
+  it("diagnoses spreadsheets, Markdown/LaTeX files, and non-invoice ZIP archives", async () => {
+    const csv = new File([strToU8("a,b\n1,2")], "ventas.csv", { type: "text/csv" });
+    expect(await diagnoseFiles([csv])).toEqual({
+      facts: { format: "csv" },
+      finding: { id: "table-viewer", reason: "spreadsheet", format: "csv" },
+    });
+
+    const xlsx = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], "reporte.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    expect(await diagnoseFiles([xlsx])).toEqual({
+      facts: { format: "xlsx" },
+      finding: { id: "table-viewer", reason: "spreadsheet", format: "xlsx" },
+    });
+
+    const md = new File([strToU8("# Notas\n$$E=mc^2$$")], "apuntes.md", { type: "text/markdown" });
+    expect(await diagnoseFiles([md])).toEqual({
+      facts: { format: "markdown" },
+      finding: { id: "markdown-latex", reason: "markdown" },
+    });
+
+    const zip = new File(
+      [zipSync({ "foto.png": strToU8("png"), "notas/leeme.txt": strToU8("hola"), "__MACOSX/._foto.png": strToU8("junk") })],
+      "paquete.zip",
+      { type: "application/zip" },
+    );
+    expect(await diagnoseFiles([zip])).toEqual({
+      facts: { zipFiles: 2 },
+      finding: { id: "zip-files", reason: "zipArchive", count: 2 },
+    });
+  });
 });

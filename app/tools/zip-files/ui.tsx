@@ -1,6 +1,6 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { DownloadIcon, EyeIcon, FileIcon, FileTextIcon, FolderArchiveIcon, ImageIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { FileList, FileRow } from "~/components/file-list";
 import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
 import { Button, buttonVariants } from "~/components/ui/button";
@@ -8,6 +8,7 @@ import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
+import { takeAllFiles } from "~/lib/handoff";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
@@ -64,6 +65,15 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
       setProblem(true);
     }
   }
+
+  const receiveHanded = useEffectEvent((files: File[]) => {
+    void addFiles(files);
+  });
+
+  useEffect(() => {
+    const handed = takeAllFiles();
+    if (handed.length > 0) receiveHanded(handed);
+  }, []);
 
   function removeEntry(id: string) {
     setEntries((current) => current.filter((entry) => entry.id !== id));

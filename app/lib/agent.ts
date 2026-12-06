@@ -1,5 +1,7 @@
 import { fileKinds, type FileKind } from "./file-kinds";
+import { createIntentIndex, type IntentEntry, understand } from "./intent";
 import { langFromPath, type Lang } from "./paths";
+import { isToolId } from "./registry";
 import { matchesAll, queryWords } from "./search";
 import { loadToolEntries, searchText, type ToolEntry } from "./tool-entries";
 
@@ -20,15 +22,20 @@ type ModelContext = {
       description: string;
       inputSchema: Schema;
       annotations: { readOnlyHint: boolean };
-      execute: (input: Record<string, unknown>, options: { signal: AbortSignal }) => Promise<unknown>;
+      execute: (input: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<unknown>;
     },
     options: { signal: AbortSignal },
-  ) => Promise<void>;
+  ) => Promise<void> | void;
 };
 
+type WithModelContext = { modelContext?: ModelContext };
+
 function modelContext() {
-  const context = (globalThis.document as (Document & { modelContext?: ModelContext }) | undefined)?.modelContext;
-  return typeof context?.registerTool === "function" ? context : undefined;
+  const candidates = [
+    (globalThis.navigator as (Navigator & WithModelContext) | undefined)?.modelContext,
+    (globalThis.document as (Document & WithModelContext) | undefined)?.modelContext,
+  ];
+  return candidates.find((context) => typeof context?.registerTool === "function");
 }
 
 export function agentReady() {
@@ -43,22 +50,24 @@ export function registerAgentTools(tools: AgentTool[], signal: AbortSignal) {
   const context = modelContext();
   if (!context || signal.aborted) return;
   for (const tool of tools) {
-    context
-      .registerTool(
-        {
-          name: tool.name,
-          description: tool.description,
-          inputSchema: tool.input ?? { type: "object", properties: {} },
-          annotations: { readOnlyHint: tool.readOnly ?? false },
-          execute: async (input, options) => {
-            try {
-              return await tool.run(input ?? {}, options.signal);
-            } catch (error) {
-              return { error: messageOf(error) };
-            }
+    Promise.resolve()
+      .then(() =>
+        context.registerTool(
+          {
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.input ?? { type: "object", properties: {} },
+            annotations: { readOnlyHint: tool.readOnly ?? false },
+            execute: async (input, options) => {
+              try {
+                return await tool.run(input ?? {}, options?.signal ?? signal);
+              } catch (error) {
+                return { error: messageOf(error) };
+              }
+            },
           },
-        },
-        { signal },
+          { signal },
+        ),
       )
       .catch(() => undefined);
   }
@@ -77,6 +86,33 @@ function findTools(entries: ToolEntry[], lang: Lang, query = "", takes?: FileKin
       gives: entry.gives,
       path: entry.path[lang],
     }));
+}
+
+function planTask(entries: ToolEntry[], lang: Lang, request: string, takes?: FileKind) {
+  const known = entries.flatMap((entry): IntentEntry[] =>
+    isToolId(entry.id)
+      ? [
+          {
+            tool: { id: entry.id, input: entry.takes, output: entry.gives ?? undefined },
+            name: entry.name[lang],
+            description: entry.description[lang],
+            keywords: entry.keywords[lang],
+          },
+        ]
+      : [],
+  );
+  const intent = understand(createIntentIndex(known), request, takes ? [takes] : []);
+  const describe = (id: string) => {
+    const entry = entries.find((candidate) => candidate.id === id);
+    return { id, name: entry?.name[lang], path: entry?.path[lang] };
+  };
+  return {
+    steps: intent.steps.map(describe),
+    closest: intent.steps.length === 0 && !intent.kindOnly ? intent.matches.map(describe) : [],
+    sameFileType: intent.kindOnly ? intent.matches.map(describe) : [],
+    sizeLimit: intent.size ? `${intent.size.value} ${intent.size.unit}` : null,
+    pages: intent.pages ?? null,
+  };
 }
 
 function isFileKind(value: unknown): value is FileKind {
@@ -111,6 +147,24 @@ export function startAgent(navigate: (path: string) => void) {
             typeof input.query === "string" ? input.query : "",
             isFileKind(input.takes) ? input.takes : undefined,
           ),
+      },
+      {
+        name: "plan_task",
+        description:
+          "Turns what the person wants, written in plain words in Spanish, Portuguese or English, into the frikit tools that do it, in order: 'merge these PDFs and compress them' gives two steps. It also reads a size limit such as 'under 2 MB' and pages such as 'pages 2 to 5'. Returns the steps with each tool's id, name and path, the closest tools when no step is clear, and the limit and pages it read. When no tool does what was asked, steps and closest are empty and sameFileType lists the tools for the same kind of file: tell the person frikit can't do it instead of picking one. Open each step with open_tool.",
+        input: {
+          type: "object",
+          properties: {
+            request: { type: "string", description: "The request in plain words, such as: junta estos PDF y que pese menos de 2 MB." },
+            takes: { type: "string", enum: fileKinds, description: "The kind of file the person already has, if known." },
+          },
+          required: ["request"],
+        },
+        readOnly: true,
+        run: async (input) => {
+          if (typeof input.request !== "string" || input.request.trim() === "") return { error: "Send the request in plain words." };
+          return planTask(await loadToolEntries(), lang(), input.request, isFileKind(input.takes) ? input.takes : undefined);
+        },
       },
       {
         name: "open_tool",

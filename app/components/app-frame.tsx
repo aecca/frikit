@@ -81,7 +81,7 @@ function Frame({ children }: { children: ReactNode }) {
 
   return (
     <OpenFilesContext value={openFilesValue}>
-      <div className="min-h-dvh bg-desk md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:gap-2 md:p-2 lg:grid-cols-[17.25rem_minmax(0,1fr)]">
+      <div className="min-h-dvh bg-desk md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:gap-2 md:p-2 md:rail:grid-cols-[3.5rem_minmax(0,1fr)]">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-background/90 pr-2 pl-4 backdrop-blur md:hidden">
           <Link to={homePath(lang)} aria-label="frikit" className="mr-auto rounded-md">
             <Logo />

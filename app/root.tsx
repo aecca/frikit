@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { startAgent } from "~/lib/agent";
 import { htmlLang, langFromPath, localPath } from "~/lib/paths";
+import { syncColorSchemeOnStorage, themeStorageKey } from "~/lib/theme";
 import type { Route } from "./+types/root";
 import "./app.css";
 
@@ -12,12 +13,18 @@ export const links: Route.LinksFunction = () => [
 
 const agentTrial: string | undefined = import.meta.env.VITE_WEBMCP_TRIAL;
 
+const railScript = `try{if(localStorage.getItem("frikit:sidebar")==="rail")document.documentElement.dataset.sidebar="rail"}catch(e){}`;
+const themeScript = `try{var s=localStorage.getItem(${JSON.stringify(themeStorageKey)});if(s==="light"||s==="dark")document.querySelector('meta[name="color-scheme"]').content=s;}catch(e){}`;
+
 export function Layout({ children }: { children: ReactNode }) {
   const lang = langFromPath(useLocation().pathname);
   return (
-    <html lang={htmlLang[lang]}>
+    <html lang={htmlLang[lang]} suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
+        <meta name="color-scheme" content="light dark" suppressHydrationWarning />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: railScript }} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110" />
@@ -37,6 +44,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
 export default function App() {
   const navigate = useNavigate();
+
+  useEffect(() => syncColorSchemeOnStorage(), []);
 
   useEffect(() => {
     startAgent((path) => navigate(path));

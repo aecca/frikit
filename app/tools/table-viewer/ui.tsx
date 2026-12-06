@@ -1,6 +1,6 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, DownloadIcon, FileSpreadsheetIcon, SearchIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { FileList, FileRow } from "~/components/file-list";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -9,6 +9,7 @@ import { Label } from "~/components/ui/label";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
+import { takeAllFiles } from "~/lib/handoff";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import {
@@ -57,6 +58,15 @@ export default function TableViewer({ lang }: { lang: Lang }) {
       setProblem(true);
     }
   }
+
+  const receiveHanded = useEffectEvent((files: File[]) => {
+    void openFile(files);
+  });
+
+  useEffect(() => {
+    const handed = takeAllFiles();
+    if (handed.length > 0) receiveHanded(handed);
+  }, []);
 
   const sheet = source?.data.sheets[sheetIndex] ?? source?.data.sheets[0];
 

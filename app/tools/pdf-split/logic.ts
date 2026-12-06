@@ -51,8 +51,28 @@ export function pagesIn(ranges: PageRange[]) {
   return ranges.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, index) => from + index));
 }
 
-function rangeText(ranges: PageRange[]) {
+export function rangeText(ranges: PageRange[]) {
   return ranges.map(({ from, to }) => (from === to ? `${from}` : `${from}-${to}`)).join(", ");
+}
+
+export function rangesOf(pages: Iterable<number>): PageRange[] {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  const ranges: PageRange[] = [];
+  for (const page of sorted) {
+    const last = ranges.at(-1);
+    if (last && last.to === page - 1) last.to = page;
+    else ranges.push({ from: page, to: page });
+  }
+  return ranges;
+}
+
+export type Quick = "all" | "none" | "odd" | "even";
+
+export function quickPages(quick: Quick, pageCount: number) {
+  const pages = Array.from({ length: pageCount }, (_, index) => index + 1);
+  if (quick === "none") return [];
+  if (quick === "all") return pages;
+  return pages.filter((page) => page % 2 === (quick === "odd" ? 1 : 0));
 }
 
 export function partName(fileName: string, ranges: PageRange[], words: NameWords) {

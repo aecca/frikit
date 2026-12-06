@@ -28,7 +28,7 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2">
       <PetMark className="size-7" />
-      <span className="text-[18px] font-semibold tracking-[-0.02em]">frikit</span>
+      <span className="text-[18px] font-semibold tracking-[-0.02em] md:rail:hidden">frikit</span>
     </span>
   );
 }

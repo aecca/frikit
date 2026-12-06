@@ -56,7 +56,7 @@ class LoadFailure extends Component<{ children: ReactNode }, { failed: boolean }
   }
 }
 
-type ToolPage = { next: ToolInfo[] };
+type ToolPage = { id?: ToolId; next: ToolInfo[] };
 
 const ToolPageContext = createContext<ToolPage>({ next: [] });
 
@@ -81,7 +81,7 @@ export function ToolHost({ id, next }: { id: ToolId; next: ToolInfo[] }) {
   const lang = useLang();
   const messages = useMessages();
   const Ui = toolUi(id);
-  const page = useMemo(() => ({ next }), [next]);
+  const page = useMemo(() => ({ id, next }), [id, next]);
   const Body = toolById(id).layout === "workspace" ? Fill : Column;
   useToolAgent(id, lang, messages);
   return (

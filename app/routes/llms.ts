@@ -15,7 +15,7 @@ export function loader() {
     "",
     `La lista completa, con el tipo de archivo que abre y entrega cada herramienta, está en ${siteUrl}/tools.json.`,
     "",
-    "En navegadores con WebMCP, cada página registra find_tools y open_tool, y cada herramienta agrega las suyas.",
+    "En navegadores con WebMCP, cada página registra find_tools, plan_task y open_tool, y cada herramienta agrega las suyas. plan_task convierte un pedido en palabras, como «junta estos PDF y que pese menos de 2 MB», en las herramientas que lo hacen, en orden.",
     ...groups.flatMap((group) => [
       "",
       `## [${t.categories[group.category]}](${siteUrl}${categoryPath("es", group.category)})`,

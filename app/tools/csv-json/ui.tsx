@@ -1,5 +1,5 @@
 import { DownloadIcon, FileSpreadsheetIcon, XIcon } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
 import { OpenFile } from "~/components/open-file";
@@ -12,6 +12,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import { takeAllFiles } from "~/lib/handoff";
 import { describeJsonError } from "~/lib/json-problems";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
@@ -91,6 +92,15 @@ export default function CsvJson({ lang }: { lang: Lang }) {
     setHeader(null);
     setFile({ name: chosen.name, size: chosen.size, editable });
   }
+
+  const receiveHanded = useEffectEvent((chosen: File) => {
+    void open(chosen);
+  });
+
+  useEffect(() => {
+    const [handed] = takeAllFiles();
+    if (handed) receiveHanded(handed);
+  }, []);
 
   function download() {
     if (!written) return;

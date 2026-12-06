@@ -6,6 +6,7 @@ const modules = import.meta.glob<ToolInfo>("../tools/*/tool.ts", { eager: true, 
 
 export const toolOrder = [
   "pdf-editor",
+  "pdf-compare",
   "pdf-merge",
   "pdf-split",
   "pdf-compress",
@@ -25,6 +26,7 @@ export const toolOrder = [
   "image-convert",
   "heic-to-jpg",
   "image-crop",
+  "photo-blur",
   "id-photo",
   "image-upscale",
   "image-watermark",
