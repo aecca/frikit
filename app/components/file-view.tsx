@@ -1,5 +1,6 @@
 import { FileInputTrigger } from "@ui-sdk/react/file-input";
 import {
+  DatabaseIcon,
   FileCodeIcon,
   FileIcon,
   FileMusicIcon,
@@ -8,6 +9,7 @@ import {
   FileVideoCameraIcon,
   FolderArchiveIcon,
   ImageIcon,
+  MapIcon,
   SparklesIcon,
   UploadIcon,
   XIcon,
@@ -67,6 +69,10 @@ function findingText(finding: Finding, size: string, texts: Messages["home"]["su
       return texts.markdown;
     case "sql":
       return texts.sql;
+    case "sqlite":
+      return texts.sqlite;
+    case "map":
+      return texts.map;
     case "json":
       return texts.json;
     case "config":
@@ -100,14 +106,20 @@ function extraToolsFor(finding: Finding | null): ToolInfo[] {
   if (!finding) return [];
   if (finding.reason === "spreadsheet") {
     return finding.format === "csv"
-      ? [toolById("table-viewer"), toolById("csv-json"), toolById("zip-files")]
-      : [toolById("table-viewer"), toolById("zip-files")];
+      ? [toolById("table-viewer"), toolById("data-classifier"), toolById("sql-playground"), toolById("csv-json"), toolById("zip-files")]
+      : [toolById("table-viewer"), toolById("data-classifier"), toolById("sql-playground"), toolById("zip-files")];
   }
   if (finding.reason === "markdown") {
     return [toolById("markdown-latex"), toolById("word-counter"), toolById("zip-files")];
   }
   if (finding.reason === "sql") {
-    return [toolById("sql-formatter"), toolById("text-diff"), toolById("zip-files")];
+    return [toolById("sql-formatter"), toolById("sql-playground"), toolById("diagram-editor"), toolById("zip-files")];
+  }
+  if (finding.reason === "sqlite") {
+    return [toolById("sql-playground"), toolById("zip-files")];
+  }
+  if (finding.reason === "map") {
+    return [toolById("map-viewer"), toolById("json-formatter"), toolById("zip-files")];
   }
   if (finding.reason === "json") {
     return [toolById("json-formatter"), toolById("data-converter"), toolById("csv-json"), toolById("zip-files")];
@@ -231,7 +243,9 @@ function iconForFile(file: File): LucideIcon {
   if (ext === "zip") return FolderArchiveIcon;
   if (ext === "xlsx" || ext === "csv" || ext === "tsv") return FileSpreadsheetIcon;
   if (ext === "md" || ext === "markdown" || ext === "tex" || ext === "docx") return FileTextIcon;
-  if (ext === "sql" || ext === "json" || ext === "geojson" || ext === "yaml" || ext === "yml" || ext === "toml") return FileCodeIcon;
+  if (ext === "sqlite" || ext === "db" || ext === "sqlite3") return DatabaseIcon;
+  if (ext === "geojson" || ext === "gpx" || ext === "kml") return MapIcon;
+  if (ext === "sql" || ext === "json" || ext === "yaml" || ext === "yml" || ext === "toml") return FileCodeIcon;
   return kindsOf([file]).map((kind) => kindIcons[kind])[0] ?? FileIcon;
 }
 

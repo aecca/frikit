@@ -1,13 +1,16 @@
 import { cn } from "cn";
-import { ArrowRightIcon, CheckIcon, ChevronRightIcon, LockKeyholeIcon, StarIcon, XIcon } from "lucide-react";
-import { Fragment, useEffect } from "react";
+import { ArrowRightIcon, CheckIcon, ChevronRightIcon, Code2Icon, LockKeyholeIcon, StarIcon, XIcon } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import { data, Link } from "react-router";
+import { CodeView } from "~/components/code-view";
+import { CopyButton } from "~/components/copy-button";
 import { FaqSection } from "~/components/faq-section";
 import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
 import { recordToolView } from "~/lib/analytics";
+import { useEmbedMode } from "~/lib/embed";
 import { faqsForTool } from "~/lib/faq";
 import { keyed } from "~/lib/keys";
 import { categoryPath, homePath, langFromRequest } from "~/lib/paths";
@@ -60,11 +63,14 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const lang = useLang();
   const messages = useMessages();
+  const embedded = useEmbedMode();
+  const [showEmbed, setShowEmbed] = useState(false);
   const tool = toolById(loaderData.id);
   const texts = messages.tools[tool.id];
   const group = groups.find((item) => item.category === tool.category);
   const related = relatedTools(tool, 6);
   const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
+  const embedSnippet = `<iframe src="https://frikit.app${toolHref(tool, lang)}?embed=1" title="${texts.name.replace(/"/g, "&quot;")} · frikit" width="100%" height="640" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy"></iframe>`;
 
   useEffect(() => {
     rememberVisit(tool.id);
@@ -75,38 +81,77 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
     <div data-tool-page="" className="flex flex-1 flex-col">
       <header className="flex items-start gap-3 border-b px-5 py-3 sm:px-6 working:items-center working:py-1.5">
         <div className="min-w-0 flex-1 working:flex working:items-center working:gap-1">
-          <nav
-            aria-label={messages.app.nav.breadcrumb}
-            className="mb-0.5 flex shrink-0 items-center gap-1 text-xs text-muted-foreground working:mb-0 working:text-[13px] working:max-sm:hidden"
-          >
-            <Link to={homePath(lang)} className="transition-colors hover:text-foreground">
-              {messages.app.nav.home}
-            </Link>
-            <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
-            <Link to={categoryPath(lang, tool.category)} className="transition-colors hover:text-foreground">
-              {messages.app.categories[tool.category]}
-            </Link>
-            <ChevronRightIcon aria-hidden className="hidden size-3 shrink-0 working:block" />
-          </nav>
+          {!embedded && (
+            <nav
+              aria-label={messages.app.nav.breadcrumb}
+              className="mb-0.5 flex shrink-0 items-center gap-1 text-xs text-muted-foreground working:mb-0 working:text-[13px] working:max-sm:hidden"
+            >
+              <Link to={homePath(lang)} className="transition-colors hover:text-foreground">
+                {messages.app.nav.home}
+              </Link>
+              <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
+              <Link to={categoryPath(lang, tool.category)} className="transition-colors hover:text-foreground">
+                {messages.app.categories[tool.category]}
+              </Link>
+              <ChevronRightIcon aria-hidden className="hidden size-3 shrink-0 working:block" />
+            </nav>
+          )}
           <div className="flex min-w-0 items-center gap-0.5">
             <h1 className="truncate text-[17px] leading-7 font-semibold tracking-[-0.01em] working:text-[14px] working:font-medium">{texts.name}</h1>
-            <Star id={tool.id} />
+            {!embedded && <Star id={tool.id} />}
           </div>
           <p className="line-clamp-2 text-[13.5px] text-pretty text-muted-foreground sm:line-clamp-1 working:hidden" title={texts.description}>
             {texts.description}
           </p>
         </div>
-        <span className="mt-1 flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground max-sm:hidden working:mt-0 working:py-0.5">
-          <LockKeyholeIcon aria-hidden className="size-3.5" />
-          {messages.app.frame.local}
-        </span>
+        {!embedded && (
+          <div className="mt-1 flex shrink-0 items-center gap-1.5 working:mt-0">
+            <button
+              type="button"
+              aria-expanded={showEmbed}
+              aria-label={messages.app.frame.embed}
+              title={messages.app.frame.embed}
+              onClick={() => setShowEmbed((prev) => !prev)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground working:py-0.5",
+                showEmbed && "border-foreground/30 bg-accent text-foreground",
+              )}
+            >
+              <Code2Icon aria-hidden className="size-3.5" />
+              <span className="max-md:hidden">{messages.app.frame.embed}</span>
+            </button>
+            <span className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground max-sm:hidden working:py-0.5">
+              <LockKeyholeIcon aria-hidden className="size-3.5" />
+              {messages.app.frame.local}
+            </span>
+          </div>
+        )}
       </header>
-      <PlanBar id={tool.id} />
-      <div className={cn("flex flex-1 flex-col", tool.layout === "workspace" && "min-h-[calc(100dvh-6.25rem)] working:min-h-[calc(100dvh-3.625rem)]")}>
+      {!embedded && showEmbed && (
+        <div className="grid gap-2 border-b bg-muted/35 px-5 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">{messages.app.frame.embedHint}</p>
+            <div className="flex items-center gap-1.5">
+              <CopyButton value={embedSnippet} size="sm" />
+              <button
+                type="button"
+                aria-label={messages.app.dismissPlan}
+                onClick={() => setShowEmbed(false)}
+                className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </div>
+          </div>
+          <CodeView code={embedSnippet} language="html" wrap className="max-h-24 p-2.5 text-xs" />
+        </div>
+      )}
+      {!embedded && <PlanBar id={tool.id} />}
+      <div className={cn("flex flex-1 flex-col", tool.layout === "workspace" && !embedded && "min-h-[calc(100dvh-6.25rem)] working:min-h-[calc(100dvh-3.625rem)]")}>
         <ToolHost key={tool.id} id={tool.id} next={nextTools(tool)} />
       </div>
-      {related.length > 0 && <RelatedTools tool={tool} related={related} totalInCategory={group?.tools.length ?? related.length} />}
-      <FaqSection items={faqs} className="border-t px-5 py-8 sm:px-8" />
+      {!embedded && related.length > 0 && <RelatedTools tool={tool} related={related} totalInCategory={group?.tools.length ?? related.length} />}
+      {!embedded && <FaqSection items={faqs} className="border-t px-5 py-8 sm:px-8" />}
     </div>
   );
 }

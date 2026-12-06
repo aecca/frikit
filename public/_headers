@@ -3,7 +3,6 @@
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  X-Frame-Options: SAMEORIGIN
   Link: </.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"
 
 /.well-known/agent-skills/*

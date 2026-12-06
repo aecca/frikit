@@ -1,5 +1,6 @@
 import { ArrowLeftRightIcon, DownloadIcon, SparklesIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
+import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { OpenFile } from "~/components/open-file";
 import { Button } from "~/components/ui/button";
@@ -140,9 +141,14 @@ export default function DataConverter({ lang: _lang }: { lang: Lang }) {
         <div className="flex min-h-[24rem] flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">{t.outputLabel(to.toUpperCase())}</span>
           {result.ok ? (
-            <pre className="min-h-[24rem] flex-1 overflow-auto rounded-lg border bg-card p-3.5 font-mono text-[13.5px] leading-relaxed text-foreground">
-              {result.output || <span className="font-sans text-muted-foreground">{t.emptyOutput}</span>}
-            </pre>
+            <CodeView
+              ariaLabel={t.outputLabel(to.toUpperCase())}
+              code={result.output}
+              language={to}
+              lineNumbers
+              placeholder={t.emptyOutput}
+              className="min-h-[24rem] max-h-[34rem] flex-1"
+            />
           ) : (
             <div role="alert" className="min-h-[24rem] flex-1 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
               <p className="font-medium">{t.invalid(from.toUpperCase())}</p>

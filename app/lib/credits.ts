@@ -102,6 +102,8 @@ export const creditGroups: { id: CreditGroup; credits: Credit[] }[] = [
       { name: "node-qrcode", url: "https://github.com/soldair/node-qrcode", license: "MIT", packages: ["qrcode"] },
       { name: "hash-wasm", url: "https://github.com/Daninet/hash-wasm", license: "MIT", packages: ["hash-wasm"] },
       { name: "fflate", url: "https://github.com/101arrowz/fflate", license: "MIT", packages: ["fflate"] },
+      { name: "sql.js", url: "https://sql.js.org", license: "MIT", packages: ["sql.js"], vendor: ["sql.js"] },
+      { name: "SQLite", url: "https://sqlite.org", license: "Public Domain" },
     ],
   },
   {

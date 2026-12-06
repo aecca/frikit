@@ -74,7 +74,7 @@ export const formatTools: Record<Format, ToolId[]> = {
     "id-photo",
     "image-rotate",
   ],
-  svg: ["svg-converter", "favicon-generator", "qr-code", "barcode-generator", "whatsapp-link"],
+  svg: ["svg-converter", "diagram-editor", "map-viewer", "favicon-generator", "qr-code", "barcode-generator", "whatsapp-link"],
   mp4: [
     "video-compress",
     "video-to-mp3",
@@ -87,8 +87,8 @@ export const formatTools: Record<Format, ToolId[]> = {
     "screen-recorder",
   ],
   mp3: ["video-to-mp3", "audio-convert", "audio-trim", "audio-merge", "audio-transcribe", "audio-denoise", "voice-recorder"],
-  json: ["json-formatter", "csv-json", "data-converter", "table-viewer", "jwt-decoder"],
-  csv: ["table-viewer", "pdf-to-excel", "csv-json"],
+  json: ["json-formatter", "csv-json", "data-converter", "table-viewer", "jwt-decoder", "map-viewer", "schema-robots"],
+  csv: ["table-viewer", "data-classifier", "sql-playground", "pdf-to-excel", "csv-json"],
   qr: ["qr-code", "qr-scanner", "whatsapp-link", "barcode-generator"],
   word: ["pdf-word", "pdf-ocr", "pdf-editor", "pdf-to-text", "markdown-latex", "word-counter"],
 };
@@ -109,11 +109,11 @@ export const categoryPopular: Record<Category, ToolId[]> = {
   images: ["remove-background", "image-compress", "heic-to-jpg", "image-resize"],
   media: ["video-to-mp3", "video-compress", "audio-transcribe", "video-trim"],
   text: ["word-counter", "image-to-text", "case-converter", "text-diff"],
-  data: ["table-viewer", "csv-json", "zip-files", "data-converter"],
+  data: ["table-viewer", "data-classifier", "map-viewer", "csv-json"],
   calculators: ["percentage", "vat-calculator", "loan-calculator", "rule-of-three"],
   documents: ["invoice-generator", "number-to-words", "curp", "ruc"],
   generators: ["qr-code", "password-generator", "whatsapp-link", "barcode-generator"],
-  dev: ["json-formatter", "base64", "jwt-decoder", "uuid-generator"],
+  dev: ["json-formatter", "sql-playground", "diagram-editor", "seo-preview"],
 };
 
 export const popularCount = 4;

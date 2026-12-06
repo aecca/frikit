@@ -13,6 +13,14 @@
       ]
     },
     {
+      "id": "sql.js@1.17.0",
+      "npm": "sql.js",
+      "folder": "dist",
+      "files": [
+        "sql-wasm.wasm"
+      ]
+    },
+    {
       "id": "isnet-general-use-int8@71eff23",
       "url": "https://huggingface.co/xrds/isnet-general-onnx-int8/resolve/71eff2372ec9c8edbc6ca637ded591423d23b65a/onnx/",
       "license": "Apache-2.0 (DIS, xuebinqin/DIS)",

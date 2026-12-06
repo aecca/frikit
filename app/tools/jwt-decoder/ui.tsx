@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { StatusMark } from "~/components/status-mark";
 import { Textarea } from "~/components/ui/textarea";
@@ -44,9 +45,7 @@ function Block({ title, decoded }: { title: string; decoded: Decoded }) {
         </h2>
         <CopyButton size="sm" value={decoded.text} />
       </div>
-      <pre className="overflow-x-auto rounded-lg border bg-card p-4 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all">
-        {decoded.text}
-      </pre>
+      <CodeView code={decoded.text} language="json" wrap />
     </section>
   );
 }

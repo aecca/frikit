@@ -1,5 +1,6 @@
 import { DownloadIcon, FileSpreadsheetIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
+import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
 import { OpenFile } from "~/components/open-file";
@@ -222,13 +223,12 @@ function Output({
       </div>
       {display && (
         <>
-          <Textarea
-            readOnly
-            aria-label={t.result}
-            value={display.text}
-            wrap="off"
-            spellCheck={false}
-            className="max-h-96 min-h-24 resize-y p-4 font-mono text-[13px] leading-relaxed [tab-size:4] md:text-[13px]"
+          <CodeView
+            ariaLabel={t.result}
+            code={display.text}
+            language={written?.to === "json" ? "json" : "plain"}
+            lineNumbers
+            className="max-h-96 min-h-24"
           />
           {display.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
         </>

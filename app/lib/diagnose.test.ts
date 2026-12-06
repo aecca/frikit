@@ -217,5 +217,23 @@ describe("diagnose", () => {
       facts: { format: "docx" },
       finding: { id: "pdf-word", reason: "docx" },
     });
+
+    const sqlite = new File([strToU8("SQLite format 3\0")], "ventas.sqlite", { type: "application/x-sqlite3" });
+    expect(await diagnoseFiles([sqlite])).toEqual({
+      facts: { format: "sqlite" },
+      finding: { id: "sql-playground", reason: "sqlite" },
+    });
+
+    const geojson = new File([strToU8('{"type":"FeatureCollection","features":[]}')], "ruta.geojson", { type: "application/geo+json" });
+    expect(await diagnoseFiles([geojson])).toEqual({
+      facts: { format: "map" },
+      finding: { id: "map-viewer", reason: "map" },
+    });
+
+    const gpx = new File([strToU8("<gpx/>")], "sendero.gpx", { type: "application/gpx+xml" });
+    expect(await diagnoseFiles([gpx])).toEqual({
+      facts: { format: "map" },
+      finding: { id: "map-viewer", reason: "map" },
+    });
   });
 });

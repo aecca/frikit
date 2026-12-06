@@ -28,6 +28,10 @@ const opens = {
   "text/yaml": [".yaml", ".yml"],
   "application/toml": [".toml"],
   "application/sql": [".sql"],
+  "application/x-sqlite3": [".sqlite", ".sqlite3", ".db"],
+  "application/geo+json": [".geojson"],
+  "application/gpx+xml": [".gpx"],
+  "application/vnd.google-earth.kml+xml": [".kml"],
   "text/markdown": [".md", ".markdown"],
 };
 
@@ -87,6 +91,11 @@ export function loader({ request }: Route.LoaderArgs) {
               ".yml",
               ".toml",
               ".sql",
+              ".sqlite",
+              ".db",
+              ".geojson",
+              ".gpx",
+              ".kml",
               ".md",
             ],
           },

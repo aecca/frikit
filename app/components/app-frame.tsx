@@ -5,6 +5,7 @@ import { Logo } from "~/components/logo";
 import { Sidebar } from "~/components/sidebar";
 import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { useEmbedMode } from "~/lib/embed";
 import { formatAlternates, formatFromPath } from "~/lib/formats";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
 import { cheer, watchDrags } from "~/lib/pet";
@@ -34,6 +35,7 @@ function Frame({ children }: { children: ReactNode }) {
   const t = useMessages().app;
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const embedded = useEmbedMode();
   const current = findTool(lang, useParams().slug);
   const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
   const currentFormat = current || currentCategory ? undefined : formatFromPath(pathname);
@@ -86,6 +88,30 @@ function Frame({ children }: { children: ReactNode }) {
   }, [lang, navigate]);
 
   const openFilesValue = useMemo(() => ({ files, setFiles }), [files]);
+
+  if (embedded) {
+    return (
+      <OpenFilesContext value={openFilesValue}>
+        <div className="@container/main flex min-h-dvh flex-col bg-background">
+          <main className="flex flex-1 flex-col">{children}</main>
+          <footer className="flex items-center justify-between gap-3 border-t px-4 py-2 text-xs text-muted-foreground">
+            <a
+              href={`https://frikit.app${pathname}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-foreground/80 transition-colors hover:text-foreground"
+            >
+              <span className="inline-flex origin-left scale-75">
+                <Logo />
+              </span>
+              <span>{t.frame.poweredBy}</span>
+            </a>
+            <span>{t.frame.local}</span>
+          </footer>
+        </div>
+      </OpenFilesContext>
+    );
+  }
 
   return (
     <OpenFilesContext value={openFilesValue}>

@@ -1,5 +1,6 @@
 import { DownloadIcon, FileUpIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -112,9 +113,15 @@ export default function SqlFormatter() {
 
         <div className="grid content-start gap-2">
           <span className="text-xs font-medium text-muted-foreground">{t.outputLabel}</span>
-          <pre className="min-h-[24rem] overflow-auto rounded-lg border bg-card px-3.5 py-3 font-mono text-[13.5px] leading-relaxed whitespace-pre text-foreground">
-            {output || <span className="font-sans text-muted-foreground">{t.emptyOutput}</span>}
-          </pre>
+          <CodeView
+            ariaLabel={t.outputLabel}
+            code={output}
+            language="sql"
+            lineNumbers={mode === "format"}
+            wrap={mode === "minify"}
+            placeholder={t.emptyOutput}
+            className="min-h-[24rem] max-h-[34rem]"
+          />
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ export type FileFacts = {
   invoice?: InvoiceStandard;
   xmlCount?: number;
   zipFiles?: number;
-  format?: "xlsx" | "csv" | "markdown" | "svg" | "sql" | "json" | "yaml" | "toml" | "docx";
+  format?: "xlsx" | "csv" | "markdown" | "svg" | "sql" | "json" | "yaml" | "toml" | "docx" | "sqlite" | "map";
 };
 
 export type Finding =
@@ -32,6 +32,8 @@ export type Finding =
   | { id: "table-viewer"; reason: "spreadsheet"; format: "xlsx" | "csv" }
   | { id: "markdown-latex"; reason: "markdown" }
   | { id: "sql-formatter"; reason: "sql" }
+  | { id: "sql-playground"; reason: "sqlite" }
+  | { id: "map-viewer"; reason: "map" }
   | { id: "json-formatter"; reason: "json" }
   | { id: "data-converter"; reason: "config"; format: "yaml" | "toml" }
   | { id: "video-merge"; reason: "manyVideos"; count: number }
@@ -196,7 +198,13 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
     if (ext === "sql") {
       return { facts: { format: "sql" }, finding: { id: "sql-formatter", reason: "sql" } };
     }
-    if (ext === "json" || ext === "geojson") {
+    if (ext === "sqlite" || ext === "db" || ext === "sqlite3") {
+      return { facts: { format: "sqlite" }, finding: { id: "sql-playground", reason: "sqlite" } };
+    }
+    if (ext === "geojson" || ext === "gpx" || ext === "kml") {
+      return { facts: { format: "map" }, finding: { id: "map-viewer", reason: "map" } };
+    }
+    if (ext === "json") {
       return { facts: { format: "json" }, finding: { id: "json-formatter", reason: "json" } };
     }
     if (ext === "yaml" || ext === "yml") {
