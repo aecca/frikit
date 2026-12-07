@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ClockIcon, DownloadIcon, FileUpIcon, PlusIcon, ReplaceIcon, Trash2Icon } from "~/components/icons";
+import { cn } from "cn";
+import { memo, type SyntheticEvent, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { ClockIcon, DownloadIcon, FileUpIcon, FileVideoCameraIcon, PlayIcon, PlusIcon, ReplaceIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -7,43 +8,311 @@ import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
+import { fileAccept, isKind } from "~/lib/file-kinds";
 import { baseName } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
+import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import {
+  activeCues,
+  decodeSubtitles,
   formatPlainText,
   formatSrt,
   formatTimestampMs,
   formatVtt,
   parseSubtitles,
-  parseTimestampMs,
+  parseTimeInput,
   replaceSubtitleText,
-  sampleSrt,
   shiftSubtitles,
   type SubtitleCue,
+  type SubtitleDoc,
 } from "./logic";
 
-export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
+type Texts = ReturnType<typeof useMessages>["tools"]["subtitle-editor"]["ui"];
+
+type Edge = "start" | "end";
+
+type Actions = {
+  change: (id: string, patch: Partial<SubtitleCue>) => void;
+  remove: (id: string) => void;
+  seek: (ms: number) => void;
+  mark: (cue: SubtitleCue, edge: Edge) => string | null;
+};
+
+const subtitleAccept = ".srt,.vtt,text/vtt,application/x-subrip,text/plain";
+
+const mediaAccept = `${fileAccept.video},${fileAccept.audio}`;
+
+function isSubtitle(file: File) {
+  return /\.(srt|vtt)$/i.test(file.name) || file.type === "text/vtt" || file.type === "application/x-subrip";
+}
+
+function timeProblem(t: Texts, cue: SubtitleCue, edge: Edge, ms: number) {
+  if (edge === "end" && ms <= cue.startMs) return t.endBeforeStart;
+  return null;
+}
+
+function retime(cue: SubtitleCue, edge: Edge, ms: number): Partial<SubtitleCue> {
+  if (edge === "end") return { endMs: ms };
+  return { startMs: ms, endMs: ms < cue.endMs ? cue.endMs : ms + Math.max(1000, cue.endMs - cue.startMs) };
+}
+
+function applySettings(target: VTTCue, settings: string | undefined) {
+  if (!settings) return;
+  for (const part of settings.split(/\s+/)) {
+    const [name, raw = ""] = part.split(":");
+    const [value, alignment] = raw.split(",");
+    try {
+      if (name === "align") target.align = value as AlignSetting;
+      if (name === "vertical") target.vertical = value as DirectionSetting;
+      if (name === "size") target.size = Number.parseFloat(value);
+      if (name === "position") target.position = Number.parseFloat(value);
+      if (name === "line") {
+        target.snapToLines = !value.endsWith("%");
+        target.line = Number.parseFloat(value);
+        if (alignment) target.lineAlign = alignment as LineAlignSetting;
+      }
+    } catch {
+      continue;
+    }
+  }
+}
+
+const CueRow = memo(function CueRow({
+  t,
+  cue,
+  index,
+  active,
+  hasMedia,
+  actions,
+}: {
+  t: Texts;
+  cue: SubtitleCue;
+  index: number;
+  active: boolean;
+  hasMedia: boolean;
+  actions: Actions;
+}) {
+  const errorId = useId();
+  const [drafts, setDrafts] = useState<Partial<Record<Edge, string>>>({});
+  const [problem, setProblem] = useState<{ edge: Edge | null; text: string } | null>(null);
+  const number = index + 1;
+
+  function commit(edge: Edge) {
+    const draft = drafts[edge];
+    if (draft === undefined) return;
+    const ms = parseTimeInput(draft);
+    if (ms === null) {
+      setProblem({ edge, text: t.badTime });
+      return;
+    }
+    const issue = timeProblem(t, cue, edge, ms);
+    if (issue) {
+      setProblem({ edge, text: issue });
+      return;
+    }
+    actions.change(cue.id, retime(cue, edge, ms));
+    setDrafts((current) => ({ ...current, [edge]: undefined }));
+    setProblem(null);
+  }
+
+  function field(edge: Edge) {
+    const value = edge === "start" ? cue.startMs : cue.endMs;
+    const invalid = problem?.edge === edge;
+    return (
+      <Input
+        aria-label={edge === "start" ? t.start(number) : t.end(number)}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errorId : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        value={drafts[edge] ?? formatTimestampMs(value, ",")}
+        onChange={(event) => {
+          const text = event.target.value;
+          setDrafts((current) => ({ ...current, [edge]: text }));
+          if (problem?.edge === edge) setProblem(null);
+        }}
+        onFocus={(event) => event.target.select()}
+        onBlur={() => commit(edge)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit(edge);
+          if (event.key === "Escape") {
+            setDrafts((current) => ({ ...current, [edge]: undefined }));
+            setProblem(null);
+          }
+        }}
+        className="h-8 w-[6.75rem] px-2 font-mono text-xs sm:w-[8.5rem] sm:px-3 md:text-xs"
+      />
+    );
+  }
+
+  function mark(edge: Edge) {
+    const issue = actions.mark(cue, edge);
+    setDrafts((current) => ({ ...current, [edge]: undefined }));
+    setProblem(issue ? { edge: null, text: issue } : null);
+  }
+
+  return (
+    <div className={cn("grid gap-2 rounded-xl border bg-card p-3 transition-colors", active && "border-brand/60 bg-brand/5")}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {hasMedia ? (
+            <Button variant="ghost" size="xs" className="font-mono" aria-label={t.goTo(number)} onClick={() => actions.seek(cue.startMs)}>
+              <PlayIcon />#{number}
+            </Button>
+          ) : (
+            <span className="font-mono text-xs font-semibold text-muted-foreground">#{number}</span>
+          )}
+          {field("start")}
+          <span aria-hidden className="text-xs text-muted-foreground">
+            →
+          </span>
+          {field("end")}
+        </div>
+        {hasMedia && (
+          <div className="flex gap-1">
+            <Button variant="outline" size="xs" aria-label={t.markStartOf(number)} onClick={() => mark("start")}>
+              {t.markStart}
+            </Button>
+            <Button variant="outline" size="xs" aria-label={t.markEndOf(number)} onClick={() => mark("end")}>
+              {t.markEnd}
+            </Button>
+          </div>
+        )}
+        <Button variant="ghost" size="icon-xs" aria-label={t.removeCue(number)} className="ml-auto" onClick={() => actions.remove(cue.id)}>
+          <Trash2Icon className="size-3.5" />
+        </Button>
+      </div>
+      {problem && (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {problem.text}
+        </p>
+      )}
+      <Textarea
+        aria-label={t.text(number)}
+        rows={2}
+        value={cue.text}
+        onChange={(event) => actions.change(cue.id, { text: event.target.value })}
+        className="min-h-12 text-sm leading-snug"
+      />
+    </div>
+  );
+});
+
+export default function SubtitleEditor({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["subtitle-editor"];
   const t = texts.ui;
   const fileInput = useRef<HTMLInputElement>(null);
-  const [fileName, setFileName] = useState("ejemplo.srt");
-  const [cues, setCues] = useState<SubtitleCue[]>(() => parseSubtitles(sampleSrt));
+  const mediaInput = useRef<HTMLInputElement>(null);
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
+  const track = useRef<{ element: HTMLMediaElement; track: TextTrack; cues: Map<string, VTTCue> } | null>(null);
+  const loads = useRef(0);
+  const [fileName, setFileName] = useState(t.sampleName);
+  const [doc, setDoc] = useState<SubtitleDoc>(() => parseSubtitles(t.sample));
+  const [cues, setCues] = useState<SubtitleCue[]>(() => doc.cues);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [media, setMedia] = useState<File | null>(null);
+  const [mediaFailed, setMediaFailed] = useState(false);
+  const [playhead, setPlayhead] = useState(0);
   const [shiftMsText, setShiftMsText] = useState("500");
   const [findText, setFindText] = useState("");
   const [replaceText, setReplaceText] = useState("");
+  const mediaUrl = useObjectUrl(media);
 
-  const loadFile = useEffectEvent(async (file: File) => {
-    const content = await file.text();
-    const parsed = parseSubtitles(content);
+  const loadSubtitles = useEffectEvent(async (file: File) => {
+    let parsed: SubtitleDoc;
+    try {
+      parsed = parseSubtitles(decodeSubtitles(new Uint8Array(await file.arrayBuffer())), `f${++loads.current}`);
+    } catch {
+      setProblem(t.unreadable);
+      return;
+    }
+    if (parsed.cues.length === 0) {
+      setProblem(t.noCues(file.name));
+      return;
+    }
+    setProblem(null);
     setFileName(file.name);
-    if (parsed.length > 0) setCues(parsed);
+    setDoc(parsed);
+    setCues(parsed.cues);
+  });
+
+  const openMedia = useEffectEvent((file: File) => {
+    setMediaFailed(false);
+    setPlayhead(0);
+    setMedia(file);
+  });
+
+  const receive = useEffectEvent((files: File[]) => {
+    const subtitle = files.find(isSubtitle);
+    const clip = files.find((file) => isKind(file, "video") || isKind(file, "audio"));
+    if (subtitle) void loadSubtitles(subtitle);
+    if (clip) openMedia(clip);
   });
 
   useEffect(() => {
-    const [handed] = takeAllFiles();
-    if (handed) void loadFile(handed);
+    const handed = takeAllFiles();
+    if (handed.length > 0) receive(handed);
   }, []);
+
+  useEffect(() => {
+    const element = mediaRef.current;
+    if (!element || !mediaUrl || typeof VTTCue === "undefined") return;
+    if (track.current?.element !== element) {
+      const created = element.addTextTrack("subtitles", t.trackLabel, lang);
+      created.mode = "showing";
+      track.current = { element, track: created, cues: new Map() };
+    }
+    const state = track.current;
+    const seen = new Set<string>();
+    for (const cue of cues) {
+      seen.add(cue.id);
+      const start = cue.startMs / 1000;
+      const end = Math.max(cue.endMs, cue.startMs + 1) / 1000;
+      const shown = state.cues.get(cue.id);
+      if (shown && shown.startTime === start && shown.endTime === end && shown.text === cue.text) continue;
+      if (shown) state.track.removeCue(shown);
+      const made = new VTTCue(start, end, cue.text);
+      applySettings(made, cue.settings);
+      state.track.addCue(made);
+      state.cues.set(cue.id, made);
+    }
+    for (const [id, shown] of state.cues) {
+      if (seen.has(id)) continue;
+      state.track.removeCue(shown);
+      state.cues.delete(id);
+    }
+  }, [cues, mediaUrl, lang, t.trackLabel]);
+
+  const change = useCallback((id: string, patch: Partial<SubtitleCue>) => {
+    setCues((current) => current.map((cue) => (cue.id === id ? { ...cue, ...patch } : cue)));
+  }, []);
+
+  const remove = useCallback((id: string) => {
+    setCues((current) => current.filter((cue) => cue.id !== id));
+  }, []);
+
+  const seek = useCallback((ms: number) => {
+    const element = mediaRef.current;
+    if (!element) return;
+    element.currentTime = ms / 1000;
+    setPlayhead(ms);
+  }, []);
+
+  const mark = useCallback(
+    (cue: SubtitleCue, edge: Edge) => {
+      const element = mediaRef.current;
+      if (!element) return null;
+      const ms = Math.round(element.currentTime * 1000);
+      const issue = timeProblem(t, cue, edge, ms);
+      if (issue) return issue;
+      change(cue.id, retime(cue, edge, ms));
+      return null;
+    },
+    [change, t],
+  );
+
+  const actions = useMemo<Actions>(() => ({ change, remove, seek, mark }), [change, remove, seek, mark]);
 
   function applyShift(sign: 1 | -1) {
     const delta = Math.abs(Number(shiftMsText) || 0) * sign;
@@ -52,28 +321,62 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
   }
 
   function addCue() {
+    const element = mediaRef.current;
+    if (media && element) {
+      const startMs = Math.round(element.currentTime * 1000);
+      const added = { id: crypto.randomUUID(), startMs, endMs: startMs + 2000, text: "" };
+      setCues((prev) => {
+        const at = prev.findIndex((cue) => cue.startMs > startMs);
+        return at < 0 ? [...prev, added] : [...prev.slice(0, at), added, ...prev.slice(at)];
+      });
+      return;
+    }
     const lastEnd = cues.at(-1)?.endMs ?? 0;
-    setCues((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), startMs: lastEnd + 300, endMs: lastEnd + 3300, text: "" },
-    ]);
+    setCues((prev) => [...prev, { id: crypto.randomUUID(), startMs: lastEnd + 300, endMs: lastEnd + 3300, text: "" }]);
   }
 
-  const stem = baseName(fileName) || "subtitulos";
+  function closeMedia() {
+    mediaRef.current?.pause();
+    track.current = null;
+    setMedia(null);
+    setMediaFailed(false);
+    setPlayhead(0);
+  }
+
+  const stem = baseName(fileName) || t.fileStem;
+  const shown = media ? activeCues(cues, playhead) : [];
+  const shownIds = new Set(shown.map((cue) => cue.id));
+  const audioOnly = media !== null && !isKind(media, "video");
+  const mediaEvents = {
+    onTimeUpdate: (event: SyntheticEvent<HTMLMediaElement>) => setPlayhead(Math.round(event.currentTarget.currentTime * 1000)),
+    onSeeked: (event: SyntheticEvent<HTMLMediaElement>) => setPlayhead(Math.round(event.currentTarget.currentTime * 1000)),
+    onError: () => setMediaFailed(true),
+  };
 
   return (
     <Workspace>
       <Canvas aria-label={texts.name} className="gap-3">
-        <CanvasBar title={fileName} meta={t.cuesCount(cues.length)}>
+        <CanvasBar
+          title={fileName}
+          meta={
+            problem ? (
+              <span role="alert" className="text-destructive">
+                {problem}
+              </span>
+            ) : (
+              t.cuesCount(cues.length)
+            )
+          }
+        >
           <input
             ref={fileInput}
             type="file"
-            accept=".srt,.vtt,text/vtt,text/plain"
+            accept={subtitleAccept}
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
-              if (f) void loadFile(f);
+              if (f) void loadSubtitles(f);
             }}
           />
           <Button variant="outline" size="sm" onClick={addCue}>
@@ -86,49 +389,76 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
           </Button>
         </CanvasBar>
 
-        <div className="grid max-h-[min(68dvh,38rem)] gap-2.5 overflow-y-auto pr-1">
-          {cues.map((cue, idx) => (
-            <div key={cue.id} className="grid gap-2 rounded-xl border bg-card p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs font-semibold text-muted-foreground">#{idx + 1}</span>
-                <Input
-                  aria-label={`Inicio ${idx + 1}`}
-                  defaultValue={formatTimestampMs(cue.startMs, ",")}
-                  key={`${cue.id}-s-${cue.startMs}`}
-                  onBlur={(e) => {
-                    const next = parseTimestampMs(e.target.value);
-                    setCues((prev) => prev.map((c) => (c.id === cue.id ? { ...c, startMs: next, endMs: Math.max(next + 100, c.endMs) } : c)));
-                  }}
-                  className="h-7 w-36 font-mono text-xs"
-                />
-                <span className="text-xs text-muted-foreground">→</span>
-                <Input
-                  aria-label={`Fin ${idx + 1}`}
-                  defaultValue={formatTimestampMs(cue.endMs, ",")}
-                  key={`${cue.id}-e-${cue.endMs}`}
-                  onBlur={(e) => {
-                    const next = parseTimestampMs(e.target.value);
-                    setCues((prev) => prev.map((c) => (c.id === cue.id ? { ...c, endMs: Math.max(c.startMs + 100, next) } : c)));
-                  }}
-                  className="h-7 w-36 font-mono text-xs"
-                />
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t.removeCue}
-                  className="ml-auto"
-                  onClick={() => setCues((prev) => prev.filter((c) => c.id !== cue.id))}
-                >
-                  <Trash2Icon className="size-3.5" />
-                </Button>
-              </div>
-              <Textarea
-                rows={2}
-                value={cue.text}
-                onChange={(e) => setCues((prev) => prev.map((c) => (c.id === cue.id ? { ...c, text: e.target.value } : c)))}
-                className="min-h-12 text-sm leading-snug"
+        <input
+          ref={mediaInput}
+          type="file"
+          accept={mediaAccept}
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) openMedia(f);
+          }}
+        />
+        {media && mediaUrl ? (
+          <div className="grid gap-2 rounded-xl border bg-card p-2">
+            {mediaFailed ? (
+              <p role="alert" className="px-2 py-6 text-center text-sm text-pretty text-destructive">
+                {t.mediaFailed}
+              </p>
+            ) : audioOnly ? (
+              <audio
+                key={mediaUrl}
+                ref={(element) => {
+                  mediaRef.current = element;
+                }}
+                src={mediaUrl}
+                controls
+                preload="metadata"
+                className="w-full"
+                {...mediaEvents}
               />
+            ) : (
+              <video
+                key={mediaUrl}
+                ref={(element) => {
+                  mediaRef.current = element;
+                }}
+                src={mediaUrl}
+                controls
+                playsInline
+                preload="metadata"
+                className="max-h-[min(42dvh,24rem)] w-full rounded-lg bg-black"
+                {...mediaEvents}
+              />
+            )}
+            {audioOnly && !mediaFailed && (
+              <p aria-live="off" className="min-h-[3.25rem] rounded-lg bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
+                {shown.map((cue) => cue.text.replace(/<[^>]*>/g, "")).join("\n")}
+              </p>
+            )}
+            <div className="flex items-center gap-2 px-1 text-xs">
+              <FileVideoCameraIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{media.name}</span>
+              <span className="font-mono tabular-nums">{formatTimestampMs(playhead, ",")}</span>
+              <Button variant="ghost" size="icon-xs" aria-label={t.closeMedia} onClick={closeMedia}>
+                <XIcon />
+              </Button>
             </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3">
+            <p className="min-w-0 flex-1 basis-56 text-sm text-pretty text-muted-foreground">{t.mediaHint}</p>
+            <Button variant="outline" size="sm" onClick={() => mediaInput.current?.click()}>
+              <FileVideoCameraIcon />
+              {t.openMedia}
+            </Button>
+          </div>
+        )}
+
+        <div className="grid max-h-[min(68dvh,38rem)] gap-2.5 overflow-y-auto pr-1">
+          {cues.map((cue, index) => (
+            <CueRow key={cue.id} t={t} cue={cue} index={index} active={shownIds.has(cue.id)} hasMedia={media !== null && !mediaFailed} actions={actions} />
           ))}
         </div>
       </Canvas>
@@ -139,6 +469,7 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
             <ClockIcon className="size-4 shrink-0 text-muted-foreground" />
             <Input
               type="number"
+              aria-label={t.shiftAmount}
               value={shiftMsText}
               onChange={(e) => setShiftMsText(e.target.value)}
               className="h-8 font-mono text-xs"
@@ -157,8 +488,20 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
 
         <PanelGroup label={t.replaceHeading}>
           <div className="grid gap-2">
-            <Input placeholder={t.findPlaceholder} value={findText} onChange={(e) => setFindText(e.target.value)} className="h-8 text-xs" />
-            <Input placeholder={t.replacePlaceholder} value={replaceText} onChange={(e) => setReplaceText(e.target.value)} className="h-8 text-xs" />
+            <Input
+              aria-label={t.findPlaceholder}
+              placeholder={t.findPlaceholder}
+              value={findText}
+              onChange={(e) => setFindText(e.target.value)}
+              className="h-8 text-xs"
+            />
+            <Input
+              aria-label={t.replacePlaceholder}
+              placeholder={t.replacePlaceholder}
+              value={replaceText}
+              onChange={(e) => setReplaceText(e.target.value)}
+              className="h-8 text-xs"
+            />
             <Button
               variant="outline"
               size="sm"
@@ -176,7 +519,7 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
             size="lg"
             className="w-full"
             disabled={cues.length === 0}
-            onClick={() => saveBlob(new Blob([formatSrt(cues)], { type: "text/plain;charset=utf-8" }), `${stem}.srt`)}
+            onClick={() => saveBlob(new Blob([`﻿${formatSrt(cues)}`], { type: "application/x-subrip;charset=utf-8" }), `${stem}.srt`)}
           >
             <DownloadIcon />
             {t.downloadSrt}
@@ -186,7 +529,7 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
               variant="outline"
               size="sm"
               disabled={cues.length === 0}
-              onClick={() => saveBlob(new Blob([formatVtt(cues)], { type: "text/vtt;charset=utf-8" }), `${stem}.vtt`)}
+              onClick={() => saveBlob(new Blob([formatVtt(doc, cues)], { type: "text/vtt;charset=utf-8" }), `${stem}.vtt`)}
             >
               <DownloadIcon />
               WebVTT

@@ -1,47 +1,102 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { DownloadIcon, FileUpIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
+import { type MouseEvent, useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, FileUpIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { decodeBytes } from "~/lib/csv";
 import { saveBlob } from "~/lib/download";
+import { baseName, formatBytes } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
+import { describeJsonError, type JsonProblemTexts } from "~/lib/json-problems";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { buildShapes, drawLayers, filePalette, fitView, hitTest, mapHeight, mapWidth, screenPalette, svgDocument } from "./draw";
 import {
-  computeMapStats,
-  type LngLat,
   type MapFeature,
-  mercatorY,
-  parseMapText,
+  type MapProblem,
+  measureFeature,
+  parseMap,
   sampleGeoJson,
+  summarize,
   toCoordsCsv,
   toGeoJsonString,
   toGpxString,
   toKmlString,
 } from "./logic";
 
-const SVG_W = 800;
-const SVG_H = 520;
-const PAD = 48;
+type Texts = Messages["tools"]["map-viewer"]["ui"];
+
+const noFeatures: MapFeature[] = [];
+
+const editableLimit = 500_000;
+
+const previewLength = 20_000;
+
+function formatLength(meters: number, locale: string) {
+  return meters < 1000 ? `${formatNumber(meters, locale, 0)} m` : `${formatNumber(meters / 1000, locale, 2)} km`;
+}
+
+function formatArea(squareMeters: number, locale: string) {
+  if (squareMeters < 1_000_000) return `${formatNumber(squareMeters, locale, 0)} m²`;
+  return `${formatNumber(squareMeters / 1_000_000, locale, squareMeters >= 1e9 ? 1 : 2)} km²`;
+}
+
+function describeProblem(problem: MapProblem, t: Texts, jsonProblems: JsonProblemTexts, locale: string) {
+  switch (problem.kind) {
+    case "json":
+      return t.problems.json(describeJsonError(jsonProblems, problem.error));
+    case "geometry":
+      return t.problems.geometry(problem.feature);
+    case "coordinate":
+      return t.problems.coordinate(problem.feature);
+    case "latitude":
+      return t.problems.latitude(problem.feature, formatNumber(problem.value, locale, 6));
+    case "longitude":
+      return t.problems.longitude(problem.feature, formatNumber(problem.value, locale, 6));
+    default:
+      return t.problems[problem.kind];
+  }
+}
+
+function propertyText(value: unknown) {
+  if (value === null) return "null";
+  if (typeof value === "object") {
+    const text = JSON.stringify(value);
+    return text.length > 120 ? `${text.slice(0, 117)}…` : text;
+  }
+  return String(value);
+}
 
 export default function MapViewer({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["map-viewer"];
+  const messages = useMessages();
+  const texts = messages.tools["map-viewer"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
   const fileInput = useRef<HTMLInputElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [sourceName, setSourceName] = useState("peru-ruta.geojson");
   const [rawText, setRawText] = useState(sampleGeoJson);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [readProblem, setReadProblem] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ features: MapFeature[]; index: number } | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [frame, setFrame] = useState({ width: mapWidth, height: mapHeight });
+  const deferredText = useDeferredValue(rawText);
 
   const openFile = useEffectEvent(async (file: File) => {
-    const content = await file.text();
+    let text: string;
+    try {
+      text = decodeBytes(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      setReadProblem(t.problems.unreadable);
+      return;
+    }
+    setReadProblem(null);
     setSourceName(file.name);
-    setRawText(content);
-    setSelectedId(null);
+    setRawText(text);
+    setSelection(null);
     setZoom(1);
   });
 
@@ -50,53 +105,75 @@ export default function MapViewer({ lang }: { lang: Lang }) {
     if (handed) void openFile(handed);
   }, []);
 
-  const parsed = useMemo(() => {
-    try {
-      const features = parseMapText(rawText, sourceName);
-      return { ok: true as const, features };
-    } catch {
-      return { ok: false as const, features: [] as MapFeature[] };
-    }
-  }, [rawText, sourceName]);
+  useEffect(() => {
+    const element = svgRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      const height = Math.round(entry.contentRect.height);
+      if (width > 0 && height > 0) setFrame((current) => (current.width === width && current.height === height ? current : { width, height }));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
-  const stats = useMemo(() => computeMapStats(parsed.features), [parsed.features]);
-  const selected = parsed.features.find((f) => f.id === selectedId) ?? parsed.features[0] ?? null;
+  const parsed = useMemo(() => parseMap(deferredText), [deferredText]);
+  const features = parsed.ok ? parsed.features : noFeatures;
+  const measures = useMemo(() => features.map(measureFeature), [features]);
+  const summary = useMemo(() => summarize(features, measures), [features, measures]);
+  const shapes = useMemo(() => buildShapes(features), [features]);
+  const view = useMemo(() => fitView(summary.bounds, zoom, frame.width, frame.height), [summary.bounds, zoom, frame]);
+  const selected = selection && selection.features === features ? selection.index : features.length > 0 ? 0 : null;
+  const formatDegrees = useCallback((value: number, digits: number) => `${formatNumber(Number(value.toFixed(digits)) || 0, locale, digits)}°`, [locale]);
+  const layers = useMemo(() => drawLayers(features, shapes, view, screenPalette, selected, formatDegrees), [features, shapes, view, selected, formatDegrees]);
 
-  const project = useMemo(() => {
-    const { minLon, maxLon, minLat, maxLat } = stats.bounds;
-    const minY = mercatorY(minLat);
-    const maxY = mercatorY(maxLat);
-    const spanX = Math.max(0.002, maxLon - minLon);
-    const spanY = Math.max(0.002, maxY - minY);
-    const innerW = SVG_W - PAD * 2;
-    const innerH = SVG_H - PAD * 2;
-    const baseScale = Math.min(innerW / spanX, innerH / spanY) * zoom;
-    const cx = (minLon + maxLon) / 2;
-    const cy = (minY + maxY) / 2;
-    return ([lon, lat]: LngLat): [number, number] => [
-      SVG_W / 2 + (lon - cx) * baseScale,
-      SVG_H / 2 - (mercatorY(lat) - cy) * baseScale,
-    ];
-  }, [stats.bounds, zoom]);
+  const problem = readProblem ?? (parsed.ok ? null : describeProblem(parsed.problem, t, messages.jsonProblems, locale));
+  const stem = baseName(sourceName) || "mapa";
+  const large = rawText.length > editableLimit;
+  const largeSize = useMemo(() => (large ? new Blob([rawText]).size : 0), [large, rawText]);
+  const feature = selected === null ? null : features[selected];
+  const measure = selected === null ? null : measures[selected];
+
+  function pick(event: MouseEvent<SVGSVGElement>) {
+    const matrix = svgRef.current?.getScreenCTM();
+    if (!matrix) return;
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    const hit = hitTest(shapes, view, point.x, point.y);
+    if (hit !== null) setSelection({ features, index: hit });
+  }
+
+  function step(delta: number) {
+    if (selected === null || features.length === 0) return;
+    setSelection({ features, index: (selected + delta + features.length) % features.length });
+  }
+
+  function save(content: string, type: string, extension: string) {
+    saveBlob(new Blob([content], { type }), `${stem}.${extension}`);
+  }
 
   function downloadSvg() {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const xml = new XMLSerializer().serializeToString(svg);
-    saveBlob(new Blob([xml], { type: "image/svg+xml;charset=utf-8" }), "mapa.svg");
+    const exported = drawLayers(features, shapes, fitView(summary.bounds, zoom), filePalette, null, formatDegrees);
+    save(svgDocument(exported.svg, sourceName), "image/svg+xml;charset=utf-8", "svg");
   }
+
+  const meta = problem ? (
+    <span role="alert" className="text-destructive">
+      {problem}
+    </span>
+  ) : (
+    [t.elementsCount(features.length), summary.lengthM > 0 && formatLength(summary.lengthM, locale), summary.areaM2 > 0 && formatArea(summary.areaM2, locale)]
+      .filter(Boolean)
+      .join(" · ")
+  );
 
   return (
     <Workspace>
       <Canvas aria-label={texts.name} className="gap-3">
-        <CanvasBar
-          title={sourceName}
-          meta={`${stats.features} ${t.elements} · ${formatNumber(stats.distanceKm, locale, 1)} km${stats.areaKm2 > 0 ? ` · ${formatNumber(stats.areaKm2, locale, 1)} km²` : ""}`}
-        >
+        <CanvasBar title={sourceName} meta={meta}>
           <input
             ref={fileInput}
             type="file"
-            accept=".geojson,.json,.gpx,.kml,application/geo+json,application/json,application/xml,text/xml"
+            accept=".geojson,.json,.gpx,.kml,application/geo+json,application/json,application/gpx+xml,application/vnd.google-earth.kml+xml,application/xml,text/xml"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -107,7 +184,7 @@ export default function MapViewer({ lang }: { lang: Lang }) {
           <Button variant="ghost" size="icon-sm" aria-label={t.zoomOut} onClick={() => setZoom((z) => Math.max(0.5, Number((z / 1.35).toFixed(2))))}>
             <MinusIcon />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={t.zoomIn} onClick={() => setZoom((z) => Math.min(12, Number((z * 1.35).toFixed(2))))}>
+          <Button variant="ghost" size="icon-sm" aria-label={t.zoomIn} onClick={() => setZoom((z) => Math.min(40, Number((z * 1.35).toFixed(2))))}>
             <PlusIcon />
           </Button>
           <Button variant="ghost" size="icon-sm" aria-label={t.resetZoom} onClick={() => setZoom(1)}>
@@ -122,112 +199,60 @@ export default function MapViewer({ lang }: { lang: Lang }) {
         <div className="relative overflow-hidden rounded-xl border bg-card">
           <svg
             ref={svgRef}
-            viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+            viewBox={`0 0 ${frame.width} ${frame.height}`}
             role="img"
             aria-label={texts.name}
-            className="block h-[min(56dvh,32rem)] w-full bg-[oklch(0.97_0.008_220)] dark:bg-[oklch(0.21_0.01_240)]"
+            onClick={pick}
+            className="block h-[min(56dvh,32rem)] w-full bg-[oklch(0.97_0.008_220)] font-sans text-foreground dark:bg-[oklch(0.21_0.01_240)]"
           >
-            {/* Coordinate graticule */}
-            <g stroke="currentColor" strokeOpacity="0.1" strokeWidth="1">
-              {[0.2, 0.4, 0.6, 0.8].map((tPos) => (
-                <g key={tPos}>
-                  <line x1={SVG_W * tPos} y1={0} x2={SVG_W * tPos} y2={SVG_H} />
-                  <line x1={0} y1={SVG_H * tPos} x2={SVG_W} y2={SVG_H * tPos} />
-                </g>
-              ))}
-            </g>
-
-            {/* Polygons */}
-            {parsed.features.map((f) => {
-              if (f.geometry.type !== "Polygon") return null;
-              const isSelected = selected?.id === f.id;
-              const pathD = f.geometry.coordinates
-                .map((ring) =>
-                  ring
-                    .map((c, i) => {
-                      const [x, y] = project(c);
-                      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(" ") + " Z",
-                )
-                .join(" ");
-              return (
-                <path
-                  key={f.id}
-                  d={pathD}
-                  fill="var(--chart-3)"
-                  fillOpacity={isSelected ? 0.35 : 0.2}
-                  stroke="var(--chart-3)"
-                  strokeWidth={isSelected ? 2.8 : 1.8}
-                  className="cursor-pointer transition-opacity"
-                  onClick={() => setSelectedId(f.id)}
-                />
-              );
-            })}
-
-            {/* Lines */}
-            {parsed.features.map((f) => {
-              if (f.geometry.type !== "LineString") return null;
-              const isSelected = selected?.id === f.id;
-              const d = f.geometry.coordinates
-                .map((c, i) => {
-                  const [x, y] = project(c);
-                  return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-                })
-                .join(" ");
-              return (
-                <path
-                  key={f.id}
-                  d={d}
-                  fill="none"
-                  stroke="var(--chart-1)"
-                  strokeWidth={isSelected ? 4 : 2.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="cursor-pointer"
-                  onClick={() => setSelectedId(f.id)}
-                />
-              );
-            })}
-
-            {/* Points */}
-            {parsed.features.map((f) => {
-              if (f.geometry.type !== "Point") return null;
-              const [x, y] = project(f.geometry.coordinates);
-              const isSelected = selected?.id === f.id;
-              return (
-                <g key={f.id} className="cursor-pointer" onClick={() => setSelectedId(f.id)}>
-                  <circle cx={x} cy={y} r={isSelected ? 8 : 6} fill="var(--brand)" stroke="#ffffff" strokeWidth="2.2" />
-                  <text
-                    x={x + 10}
-                    y={y + 4}
-                    fontSize="12"
-                    fontWeight="600"
-                    fill="currentColor"
-                    className="select-none"
-                  >
-                    {f.name}
-                  </text>
-                </g>
-              );
-            })}
+            <g dangerouslySetInnerHTML={{ __html: layers.svg }} />
           </svg>
+          {problem && !parsed.ok && (
+            <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-lg border bg-card px-4 py-3 text-center text-sm text-pretty text-destructive">
+              {problem}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-background/90 px-3 py-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
             <span>
-              Lat {stats.bounds.minLat.toFixed(3)}° → {stats.bounds.maxLat.toFixed(3)}° · Lon {stats.bounds.minLon.toFixed(3)}° → {stats.bounds.maxLon.toFixed(3)}°
+              {summary.bounds
+                ? `Lat ${formatDegrees(summary.bounds.minLat, 4)} → ${formatDegrees(summary.bounds.maxLat, 4)} · Lon ${formatDegrees(summary.bounds.minLon, 4)} → ${formatDegrees(summary.bounds.maxLon, 4)}`
+                : "—"}
             </span>
             <span>{Math.round(zoom * 100)}%</span>
           </div>
         </div>
+        {layers.total > 20_000 && layers.drawn < layers.total && (
+          <p className="text-xs text-pretty text-muted-foreground">
+            {t.simplified(formatNumber(layers.drawn, locale, 0), formatNumber(layers.total, locale, 0))}
+          </p>
+        )}
 
-        <Textarea
-          aria-label={t.sourceLabel}
-          rows={6}
-          spellCheck={false}
-          value={rawText}
-          onChange={(e) => setRawText(e.target.value)}
-          className="font-mono text-xs leading-relaxed"
-        />
+        {large ? (
+          <div className="grid gap-1.5">
+            <p className="text-xs text-pretty text-muted-foreground">{t.largeSource(formatBytes(largeSize, locale))}</p>
+            <Textarea
+              aria-label={t.sourceLabel}
+              rows={6}
+              readOnly
+              spellCheck={false}
+              value={`${rawText.slice(0, previewLength)}…`}
+              className="font-mono text-xs leading-relaxed"
+            />
+          </div>
+        ) : (
+          <Textarea
+            aria-label={t.sourceLabel}
+            aria-invalid={problem ? true : undefined}
+            rows={6}
+            spellCheck={false}
+            value={rawText}
+            onChange={(e) => {
+              setReadProblem(null);
+              setRawText(e.target.value);
+            }}
+            className="font-mono text-xs leading-relaxed"
+          />
+        )}
       </Canvas>
 
       <Panel aria-label={texts.name}>
@@ -235,26 +260,70 @@ export default function MapViewer({ lang }: { lang: Lang }) {
           <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums">
             <div className="rounded-lg border bg-background p-2">
               <dt className="text-muted-foreground">{t.distance}</dt>
-              <dd className="mt-0.5 text-sm font-semibold">{formatNumber(stats.distanceKm, locale, 2)} km</dd>
+              <dd className="mt-0.5 text-sm font-semibold">{summary.lengthM > 0 ? formatLength(summary.lengthM, locale) : "—"}</dd>
             </div>
             <div className="rounded-lg border bg-background p-2">
               <dt className="text-muted-foreground">{t.area}</dt>
-              <dd className="mt-0.5 text-sm font-semibold">{formatNumber(stats.areaKm2, locale, 2)} km²</dd>
+              <dd className="mt-0.5 text-sm font-semibold">{summary.areaM2 > 0 ? formatArea(summary.areaM2, locale) : "—"}</dd>
             </div>
           </dl>
-          {!parsed.ok && <p className="text-xs text-destructive">{t.parseError}</p>}
+          <p className="text-xs text-pretty text-muted-foreground">{t.geodesic}</p>
         </PanelGroup>
 
-        {selected && (
+        {feature && measure && selected !== null && (
           <PanelGroup label={t.inspectorLabel}>
-            <p className="text-sm font-medium">{selected.name}</p>
-            <p className="text-xs text-muted-foreground">{selected.geometry.type}</p>
-            {Object.keys(selected.properties).length > 0 && (
+            <div className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{feature.name ?? t.untitled(selected + 1)}</p>
+                <p className="text-xs text-muted-foreground">
+                  {feature.geometry ? t.types[feature.geometry.type] : t.types.none}
+                  {measure.positions > 0 && ` · ${t.vertices(measure.positions, formatNumber(measure.positions, locale, 0))}`}
+                </p>
+              </div>
+              {features.length > 1 && (
+                <>
+                  <Button variant="ghost" size="icon-xs" aria-label={t.previous} onClick={() => step(-1)}>
+                    <ChevronLeftIcon />
+                  </Button>
+                  <span className="text-xs text-muted-foreground tabular-nums">{t.position(selected + 1, features.length)}</span>
+                  <Button variant="ghost" size="icon-xs" aria-label={t.next} onClick={() => step(1)}>
+                    <ChevronRightIcon />
+                  </Button>
+                </>
+              )}
+            </div>
+            {(measure.segments.length > 0 || measure.areaM2 > 0) && (
+              <dl className="grid gap-1 text-xs tabular-nums">
+                {measure.segments.length > 1 &&
+                  measure.segments.map((length, index) => (
+                    <div key={index} className="flex justify-between gap-2">
+                      <dt className="text-muted-foreground">{t.segment(index + 1)}</dt>
+                      <dd className="font-mono">{formatLength(length, locale)}</dd>
+                    </div>
+                  ))}
+                {measure.segments.length > 0 && (
+                  <div className="flex justify-between gap-2 font-medium">
+                    <dt>{measure.segments.length > 1 ? t.total : t.lengthLabel}</dt>
+                    <dd className="font-mono">{formatLength(measure.lengthM, locale)}</dd>
+                  </div>
+                )}
+                {measure.areaM2 > 0 && (
+                  <div className="flex justify-between gap-2 font-medium">
+                    <dt>{t.areaLabel}</dt>
+                    <dd className="font-mono">{formatArea(measure.areaM2, locale)}</dd>
+                  </div>
+                )}
+                {measure.holes > 0 && <p className="text-muted-foreground">{t.holes(measure.holes)}</p>}
+              </dl>
+            )}
+            {feature.properties && Object.keys(feature.properties).length > 0 && (
               <dl className="grid gap-1 text-xs">
-                {Object.entries(selected.properties).map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-2 border-b pb-1 last:border-b-0">
-                    <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="truncate font-mono">{String(v)}</dd>
+                {Object.entries(feature.properties).map(([key, value]) => (
+                  <div key={key} className="flex justify-between gap-2 border-b pb-1 last:border-b-0">
+                    <dt className="shrink-0 text-muted-foreground">{key}</dt>
+                    <dd className="min-w-0 truncate font-mono" title={propertyText(value)}>
+                      {propertyText(value)}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -264,44 +333,29 @@ export default function MapViewer({ lang }: { lang: Lang }) {
 
         <PanelResult>
           <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={parsed.features.length === 0}
-              onClick={() => saveBlob(new Blob([toGeoJsonString(parsed.features)], { type: "application/geo+json" }), "mapa.geojson")}
-            >
+            <Button variant="outline" size="sm" disabled={features.length === 0} onClick={() => save(toGeoJsonString(features), "application/geo+json", "geojson")}>
               <DownloadIcon />
               GeoJSON
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={parsed.features.length === 0}
-              onClick={() => saveBlob(new Blob([toGpxString(parsed.features)], { type: "application/gpx+xml" }), "ruta.gpx")}
-            >
+            <Button variant="outline" size="sm" disabled={features.length === 0} onClick={() => save(toGpxString(features), "application/gpx+xml", "gpx")}>
               <DownloadIcon />
               GPX
             </Button>
             <Button
               variant="outline"
               size="sm"
-              disabled={parsed.features.length === 0}
-              onClick={() => saveBlob(new Blob([toKmlString(parsed.features)], { type: "application/vnd.google-earth.kml+xml" }), "mapa.kml")}
+              disabled={features.length === 0}
+              onClick={() => save(toKmlString(features), "application/vnd.google-earth.kml+xml", "kml")}
             >
               <DownloadIcon />
               KML
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={parsed.features.length === 0}
-              onClick={() => saveBlob(new Blob([`\uFEFF${toCoordsCsv(parsed.features)}`], { type: "text/csv;charset=utf-8" }), "coordenadas.csv")}
-            >
+            <Button variant="outline" size="sm" disabled={features.length === 0} onClick={() => save(`﻿${toCoordsCsv(features)}`, "text/csv;charset=utf-8", "csv")}>
               <DownloadIcon />
               CSV
             </Button>
           </div>
-          <MainButton size="lg" className="w-full" disabled={parsed.features.length === 0} onClick={downloadSvg}>
+          <MainButton size="lg" className="w-full" disabled={features.length === 0} onClick={downloadSvg}>
             <DownloadIcon />
             {t.downloadSvg}
           </MainButton>
