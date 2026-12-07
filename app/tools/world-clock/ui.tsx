@@ -1,124 +1,291 @@
 import { cn } from "cn";
-import { useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
-import { ChevronRightIcon, XIcon } from "~/components/icons";
+import { ChevronRightIcon, DownloadIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { saveBlob } from "~/lib/download";
+import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { buildMeetingSummary, inspectZoneAt, worldCities } from "./logic";
+import {
+  canonicalZone,
+  cityName,
+  columnAt,
+  countryOf,
+  defaultZones,
+  flagOf,
+  hourColumns,
+  invitation,
+  meetingIcs,
+  rowCells,
+  searchZones,
+  sharedHours,
+  utcLabel,
+  type ZoneMatch,
+  wallTime,
+  zonedInstant,
+  zoneKey,
+  zoneOptions,
+} from "./logic";
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i);
+type Texts = Messages["tools"]["world-clock"]["ui"];
 
-export default function WorldClockTool({ lang: _lang }: { lang: Lang }) {
-  const texts = useMessages().tools["world-clock"];
-  const t = texts.ui;
-  const [dateIso, setDateIso] = useState("2026-12-06");
-  const [utcHour, setUtcHour] = useState(15);
-  const [utcMinute, setUtcMinute] = useState(0);
-  const [selectedIds, setSelectedIds] = useState<string[]>(["lima", "cdmx", "saopaulo", "madrid", "newyork"]);
+type Pick = { zone: string; alias: string | null };
 
-  const selectedCities = useMemo(
-    () => selectedIds.map((id) => worldCities.find((c) => c.id === id)).filter((c): c is (typeof worldCities)[number] => Boolean(c)),
-    [selectedIds],
+const minuteSteps = ["0", "15", "30", "45"] as const;
+
+const durations = ["15", "30", "45", "60", "90", "120"] as const;
+
+type Duration = (typeof durations)[number];
+
+const pad = (value: number) => String(value).padStart(2, "0");
+
+function ZoneSearch({ lang, locale, t, onPick }: { lang: Lang; locale: string; t: Texts; onPick: (pick: Pick) => void }) {
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const options = useMemo(() => zoneOptions(lang, locale), [lang, locale]);
+  const results = useMemo(() => searchZones(options, query), [options, query]);
+  const now = Date.now();
+  const showing = open && query.trim() !== "";
+
+  function choose(match: ZoneMatch) {
+    onPick({ zone: match.option.zone, alias: match.alias });
+    setQuery("");
+    setActive(0);
+    setOpen(false);
+  }
+
+  return (
+    <div className="relative w-full sm:w-72">
+      <Input
+        type="search"
+        role="combobox"
+        aria-label={t.searchLabel}
+        aria-autocomplete="list"
+        aria-expanded={showing && results.length > 0}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={showing && results[active] ? `${id}-${active}` : undefined}
+        placeholder={t.searchLabel}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActive(0);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setOpen(true);
+            setActive((index) => Math.min(results.length - 1, index + 1));
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setActive((index) => Math.max(0, index - 1));
+          } else if (event.key === "Enter" && showing && results[active]) {
+            event.preventDefault();
+            choose(results[active]);
+          } else if (event.key === "Escape") {
+            setOpen(false);
+          }
+        }}
+      />
+      {showing && (
+        <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
+          {results.length === 0 ? (
+            <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+              {t.noMatches}
+            </p>
+          ) : (
+            <ul id={`${id}-list`} role="listbox" aria-label={t.searchLabel} className="max-h-72 overflow-y-auto p-1">
+              {results.map((match, index) => {
+                const { option } = match;
+                const flag = flagOf(option.country);
+                return (
+                  <li
+                    key={option.zone}
+                    id={`${id}-${index}`}
+                    role="option"
+                    aria-selected={index === active}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => choose(match)}
+                    className={cn(
+                      "flex cursor-default items-baseline justify-between gap-3 rounded-md px-2 py-1.5 text-[15px]",
+                      index === active && "bg-accent text-accent-foreground",
+                    )}
+                  >
+                    <span className="min-w-0 truncate">
+                      {flag && <span aria-hidden>{flag} </span>}
+                      {match.alias ? `${match.alias} (${option.city})` : option.city}
+                      {option.countryName && <span className="text-muted-foreground"> · {option.countryName}</span>}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{utcLabel(wallTime(now, option.zone).offset)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
-  const remainingCities = worldCities.filter((c) => !selectedIds.includes(c.id));
-  const addItems = remainingCities.map((c) => ({ value: c.id, label: `${c.city} (${c.country})` }));
+}
 
-  const instant = useMemo(
-    () => new Date(`${dateIso}T${String(utcHour).padStart(2, "0")}:${String(utcMinute).padStart(2, "0")}:00Z`),
-    [dateIso, utcHour, utcMinute],
-  );
+export default function WorldClockTool({ lang }: { lang: Lang }) {
+  const t = useMessages().tools["world-clock"].ui;
+  const locale = useNumberLocale(lang);
+  const [picks, setPicks] = useState<Pick[] | null>(null);
+  const [instant, setInstant] = useState<number | null>(null);
+  const [duration, setDuration] = useState<Duration>("60");
 
-  const goldenHours = useMemo(() => {
-    return new Set(
-      HOURS.filter((h) => {
-        const probe = new Date(`${dateIso}T${String(h).padStart(2, "0")}:00:00Z`);
-        return selectedCities.length > 0 && selectedCities.every((c) => inspectZoneAt(probe, c.tz, dateIso).isWorkHour);
-      }),
-    );
-  }, [selectedCities, dateIso]);
+  useEffect(() => {
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const zones = [own, ...defaultZones].filter((zone) => zone && canonicalZone(zone));
+    const unique = zones.filter((zone, index) => zones.findIndex((other) => zoneKey(other) === zoneKey(zone)) === index);
+    setPicks(unique.slice(0, 5).map((zone) => ({ zone, alias: null })));
+    setInstant(Math.floor(Date.now() / 900000) * 900000);
+  }, []);
 
-  const summary = useMemo(() => buildMeetingSummary(selectedCities, dateIso, utcHour, utcMinute), [selectedCities, dateIso, utcHour, utcMinute]);
+  const view = useMemo(() => {
+    if (!picks || picks.length === 0 || instant === null) return null;
+    const reference = picks[0].zone;
+    const now = wallTime(instant, reference);
+    const columns = hourColumns(now.date, reference);
+    const rows = picks.map((pick) => ({
+      pick,
+      label: pick.alias ?? cityName(pick.zone, lang),
+      country: countryOf(pick.zone),
+      wall: wallTime(instant, pick.zone),
+      cells: rowCells(columns, pick.zone, now.date),
+    }));
+    const overlap = sharedHours(rows.map((row) => row.cells));
+    return { now, columns, rows, overlap, active: columnAt(columns, instant) };
+  }, [picks, instant, lang]);
+
+  if (!picks || instant === null || !view) return <div aria-busy="true" className="min-h-[28rem]" />;
+
+  const { now, columns, rows, overlap, active } = view;
+  const minutes = Number(duration);
+  const places = rows.map((row) => ({ zone: row.pick.zone, label: row.label, country: row.country }));
+  const summary = invitation(places, instant, minutes, locale);
+  const durationItems = durations.map((value) => ({ value, label: t.durations[value] }));
+
+  function choose(index: number) {
+    setInstant(columns[index] + now.minute * 60000);
+  }
+
+  function add(pick: Pick) {
+    setPicks((current) => (current && !current.some((item) => zoneKey(item.zone) === zoneKey(pick.zone)) ? [...current, pick] : current));
+  }
+
+  function downloadIcs() {
+    if (instant === null) return;
+    const body = meetingIcs({
+      start: instant,
+      minutes,
+      title: t.eventTitle,
+      description: summary,
+      uid: `${crypto.randomUUID()}@frikit.app`,
+      stamp: Date.now(),
+    });
+    saveBlob(new Blob([body], { type: "text/calendar;charset=utf-8" }), `${t.icsFileName}-${now.date}.ics`);
+  }
 
   return (
     <div className="grid gap-6">
-      {/* Compact Single-Row Toolbar */}
       <div className="flex flex-wrap items-center gap-2.5">
         <Input
           type="date"
-          aria-label={t.dateLabel}
-          value={dateIso}
-          onChange={(e) => e.target.value && setDateIso(e.target.value)}
+          aria-label={t.dateLabel(rows[0].label)}
+          value={now.date}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(next)) setInstant(zonedInstant(next, now.hour, now.minute, rows[0].pick.zone));
+          }}
           className="w-40"
         />
         <SegmentedControl
-          aria-label="Minutos"
-          value={String(utcMinute)}
-          onValueChange={(v) => setUtcMinute(Number(v))}
-          options={[
-            { value: "0", label: ":00" },
-            { value: "15", label: ":15" },
-            { value: "30", label: ":30" },
-            { value: "45", label: ":45" },
-          ]}
+          aria-label={t.minuteLabel}
+          value={String(now.minute)}
+          onValueChange={(value) => active >= 0 && setInstant(columns[active] + Number(value) * 60000)}
+          options={minuteSteps.map((value) => ({ value, label: `:${pad(Number(value))}` }))}
         />
-        {remainingCities.length > 0 && (
-          <Select
-            items={addItems}
-            value={null}
-            onValueChange={(next) => {
-              if (next && !selectedIds.includes(next)) setSelectedIds((prev) => [...prev, next]);
-            }}
-          >
-            <SelectTrigger aria-label={t.addCityHeading} className="w-48">
-              <SelectValue placeholder={`+ ${t.addCityHeading}`} />
-            </SelectTrigger>
-            <SelectContent>
-              {addItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        <div className="ml-auto">
+        <Select items={durationItems} value={duration} onValueChange={(next) => next && setDuration(next)}>
+          <SelectTrigger aria-label={t.durationLabel} className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {durationItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <ZoneSearch lang={lang} locale={locale} t={t} onPick={add} />
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
           <CopyButton value={summary} label={t.copySummary} size="sm" />
+          <Button variant="outline" size="sm" onClick={downloadIcs}>
+            <DownloadIcon />
+            {t.downloadIcs}
+          </Button>
         </div>
       </div>
 
-      {/* Unified Calm 24h Matrix Card */}
       <div className="divide-y overflow-hidden rounded-xl border bg-card">
-        {selectedCities.map((city) => {
-          const current = inspectZoneAt(instant, city.tz, dateIso);
+        {rows.map((row, rowIndex) => {
+          const flag = flagOf(row.country);
+          const dayLabel = new Intl.DateTimeFormat(locale, { timeZone: row.pick.zone, weekday: "short", day: "numeric", month: "short" });
+          const cellLabel = new Intl.DateTimeFormat(locale, {
+            timeZone: row.pick.zone,
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          });
           return (
-            <div key={city.id} className="grid gap-2.5 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-sm font-semibold">{city.city}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {city.country} · {current.offsetLabel}
+            <div key={row.pick.zone} className="grid gap-2.5 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-sm font-semibold">
+                    {flag && <span aria-hidden>{flag} </span>}
+                    {row.label}
                   </span>
+                  <span className="text-xs text-muted-foreground">{utcLabel(row.wall.offset)}</span>
+                  {rowIndex === 0 ? (
+                    <span className="text-xs font-medium text-brand">{t.reference}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setPicks((current) => (current ? [row.pick, ...current.filter((item) => item !== row.pick)] : current))}
+                      className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    >
+                      {t.makeReference}
+                    </button>
+                  )}
                 </div>
                 <div className="flex items-center gap-3 tabular-nums">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-mono text-base font-semibold">
-                      {current.time24}
-                      {current.dayDelta !== 0 && (
-                        <span className="ml-1 text-xs font-medium text-brand">{current.dayDelta > 0 ? "+1d" : "-1d"}</span>
-                      )}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{current.time12}</span>
-                  </div>
-                  {selectedCities.length > 2 && (
+                  <span className={cn("text-xs", row.wall.date === now.date ? "text-muted-foreground" : "font-medium text-brand")}>
+                    {dayLabel.format(instant)}
+                  </span>
+                  <span className="font-mono text-base font-semibold">
+                    {pad(row.wall.hour)}:{pad(row.wall.minute)}
+                  </span>
+                  {rows.length > 1 && (
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={t.removeCity}
-                      onClick={() => setSelectedIds((prev) => prev.filter((id) => id !== city.id))}
+                      aria-label={`${t.removeCity}: ${row.label}`}
+                      onClick={() => setPicks((current) => (current ? current.filter((item) => item !== row.pick) : current))}
                     >
                       <XIcon className="size-3.5" />
                     </Button>
@@ -126,46 +293,50 @@ export default function WorldClockTool({ lang: _lang }: { lang: Lang }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-12 gap-0.5 sm:grid-cols-24">
-                {HOURS.map((h) => {
-                  const probe = new Date(`${dateIso}T${String(h).padStart(2, "0")}:00:00Z`);
-                  const slot = inspectZoneAt(probe, city.tz, dateIso);
-                  const active = h === utcHour;
-                  const golden = goldenHours.has(h);
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setUtcHour(h)}
-                      title={`${city.city} ${slot.time24}`}
-                      className={cn(
-                        "h-7 rounded text-[11px] font-mono tabular-nums transition-colors",
-                        active
-                          ? "bg-foreground font-semibold text-background"
-                          : golden
-                            ? "bg-success/15 font-medium text-foreground hover:bg-success/25"
-                            : slot.isWorkHour
-                              ? "bg-muted/75 text-foreground/85 hover:bg-accent"
-                              : "bg-muted/25 text-muted-foreground/75 hover:bg-muted/60",
-                      )}
-                    >
-                      {slot.hour}
-                    </button>
-                  );
-                })}
+              <div
+                className="grid grid-cols-12 gap-0.5 sm:grid-cols-(--hours)"
+                style={{ "--hours": `repeat(${columns.length}, minmax(0, 1fr))` } as CSSProperties}
+              >
+                {row.cells.map((cell, index) => (
+                  <button
+                    key={cell.instant}
+                    type="button"
+                    onClick={() => choose(index)}
+                    aria-pressed={index === active}
+                    aria-label={`${row.label}, ${cellLabel.format(cell.instant)}`}
+                    title={cellLabel.format(cell.instant)}
+                    className={cn(
+                      "h-7 rounded font-mono text-[11px] tabular-nums transition-colors",
+                      index === active
+                        ? "bg-foreground font-semibold text-background"
+                        : overlap[index]
+                          ? "bg-success/15 font-medium text-foreground hover:bg-success/25"
+                          : cell.work
+                            ? "bg-muted/75 text-foreground/85 hover:bg-accent"
+                            : "bg-muted/25 text-muted-foreground/75 hover:bg-muted/60",
+                      cell.shift !== 0 && index !== active && "shadow-[inset_0_2px_0_var(--brand)]",
+                    )}
+                  >
+                    {cell.hour}
+                    {cell.minute > 0 && <span className="text-[8px] align-super">{pad(cell.minute)}</span>}
+                  </button>
+                ))}
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Quiet Legend + Collapsible Invite Text */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
         <span>{t.clickHint}</span>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs bg-success/25" />
             {t.workHoursLegend}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-xs bg-muted/75 shadow-[inset_0_2px_0_var(--brand)]" />
+            {t.otherDayLegend}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-xs bg-foreground" />
@@ -179,9 +350,7 @@ export default function WorldClockTool({ lang: _lang }: { lang: Lang }) {
           <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-150 group-open:rotate-90" />
           <span>{t.summaryTitle}</span>
         </summary>
-        <pre className="mt-3 overflow-auto whitespace-pre-wrap rounded-xl border bg-card p-4 font-mono text-xs leading-relaxed">
-          {summary}
-        </pre>
+        <pre className="mt-3 overflow-auto rounded-xl border bg-card p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">{summary}</pre>
       </details>
     </div>
   );

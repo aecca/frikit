@@ -1,276 +1,424 @@
 import { cn } from "cn";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Chart, GridY, gutter, TicksX, tickCount } from "~/components/chart";
 import { CopyButton } from "~/components/copy-button";
-import { ArrowLeftRightIcon, ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, RefreshCwIcon } from "~/components/icons";
+import { ArrowLeftRightIcon, ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, LoaderCircleIcon } from "~/components/icons";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { niceScale, tickFormat } from "~/lib/chart";
 import { saveBlob } from "~/lib/download";
-import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
+import { type ArsKind, arsKinds, type FxBoard, type FxQuote, loadFxBoard, savedBoard, savedFx } from "~/lib/fx-client";
+import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import {
-  buildFallbackHistory,
   computeSeriesStats,
-  convertAmount,
-  fallbackLatest,
-  featuredCurrencies,
-  type FxHistoryData,
-  type FxLatestData,
+  convert,
+  currencies,
+  type FxHistory,
+  formatRate,
   type HistoryKey,
-  historyOptions,
+  type HistoryPoint,
+  historyKeyFor,
+  historyKeys,
   historyToCsv,
   historyToXlsx,
+  minorUnits,
+  type QuoteMode,
+  readHistory,
+  references,
 } from "./logic";
 
-const CHART_W = 760;
-const CHART_H = 240;
-const PAD_L = 56;
-const PAD_R = 16;
-const PAD_T = 16;
-const PAD_B = 30;
+type Texts = Messages["tools"]["currency-converter"]["ui"];
 
-export default function CurrencyConverter({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["currency-converter"];
-  const t = texts.ui;
+type Days = "7" | "30" | "90" | "365";
+
+const currencyItems = currencies.map((currency) => ({ value: currency.code, label: `${currency.code} · ${currency.symbol}` }));
+
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) {
+  const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+  return (date: string) => format.format(new Date(`${date}T00:00:00Z`));
+}
+
+function CurrencySelect({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (code: string) => void }) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Select items={currencyItems} value={value} onValueChange={(next) => next && onChange(next)}>
+        <SelectTrigger id={id} className="w-full [contain:inline-size]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {currencyItems.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function quoteDetail(quote: FxQuote, t: Texts, locale: string) {
+  const day = dateFormat(locale)(quote.date);
+  const prices = quote.buy !== undefined && quote.sell !== undefined ? ` (${t.buySell(formatRate(quote.buy, locale), formatRate(quote.sell, locale))})` : "";
+  return `${t.sources[quote.source]}${prices}, ${day}`;
+}
+
+function HistoryChart({
+  points,
+  label,
+  locale,
+  wide,
+  hover,
+  onHover,
+}: {
+  points: HistoryPoint[];
+  label: string;
+  locale: string;
+  wide: boolean;
+  hover: number | null;
+  onHover: (index: number | null) => void;
+}) {
+  const height = 240;
+  const top = 10;
+  const bottom = height - 24;
+  const tickDate = dateFormat(locale, wide ? { month: "short", year: "2-digit" } : { day: "numeric", month: "short" });
+  return (
+    <Chart label={label} height={height}>
+      {(width) => {
+        const values = points.map((point) => point.rate);
+        const scale = niceScale(Math.min(...values), Math.max(...values), 4);
+        const format = tickFormat(scale.ticks, locale);
+        const left = gutter(scale.ticks.map(format));
+        const right = width - 12;
+        const last = Math.max(1, points.length - 1);
+        const sx = (index: number) => (points.length === 1 ? (left + right) / 2 : left + (index / last) * (right - left));
+        const sy = (value: number) => bottom - ((value - scale.min) / (scale.max - scale.min)) * (bottom - top);
+        const count = Math.min(points.length, tickCount(right - left, 110));
+        const ticks = count < 2 ? [points.length - 1] : Array.from({ length: count }, (_, index) => Math.round((index * last) / (count - 1)));
+        const path = points.map((point, index) => `${index === 0 ? "M" : "L"}${sx(index).toFixed(1)},${sy(point.rate).toFixed(1)}`).join(" ");
+        const active = hover === null ? undefined : points[hover];
+        return (
+          <g>
+            <GridY ticks={scale.ticks} y={sy} left={left} right={right} format={format} />
+            <TicksX ticks={ticks} x={sx} y={bottom + 6} format={(index) => tickDate(points[index].date)} />
+            <path d={path} fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {active && hover !== null && (
+              <g>
+                <line x1={sx(hover)} x2={sx(hover)} y1={top} y2={bottom} stroke="currentColor" strokeOpacity="0.25" strokeDasharray="3 3" />
+                <circle cx={sx(hover)} cy={sy(active.rate)} r="4.5" fill="var(--brand)" stroke="var(--card)" strokeWidth="2" />
+              </g>
+            )}
+            <rect
+              x={left}
+              y={top}
+              width={Math.max(0, right - left)}
+              height={bottom - top}
+              fill="transparent"
+              onPointerMove={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                const ratio = (event.clientX - box.left) / Math.max(1, box.width);
+                onHover(Math.min(points.length - 1, Math.max(0, Math.round(ratio * last))));
+              }}
+              onPointerLeave={() => onHover(null)}
+            />
+          </g>
+        );
+      }}
+    </Chart>
+  );
+}
+
+function History({
+  historyKey,
+  onKeyChange,
+  days,
+  onDaysChange,
+  t,
+  locale,
+}: {
+  historyKey: HistoryKey;
+  onKeyChange: (key: HistoryKey) => void;
+  days: Days;
+  onDaysChange: (days: Days) => void;
+  t: Texts;
+  locale: string;
+}) {
   const id = useId();
-  const locale = useNumberLocale(lang);
-
-  const [latest, setLatest] = useState<FxLatestData>(fallbackLatest);
-  const [loadingLatest, setLoadingLatest] = useState(true);
-  const [fromCode, setFromCode] = useState("USD");
-  const [toCode, setToCode] = useState(lang === "pt" ? "BRL" : lang === "en" ? "EUR" : "PEN");
-  const [amountText, setAmountText] = useState("100");
-  const [quoteMode, setQuoteMode] = useState<"mid" | "buy" | "sell">("mid");
-
-  const [histKey, setHistKey] = useState<HistoryKey>(lang === "pt" ? "BRL" : lang === "en" ? "EUR" : "PEN");
-  const [days, setDays] = useState<"7" | "30" | "90" | "365">("90");
-  const [history, setHistory] = useState<FxHistoryData>(() => buildFallbackHistory(lang === "pt" ? "BRL" : lang === "en" ? "EUR" : "PEN", 90));
-  const [loadingHist, setLoadingHist] = useState(true);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const request = `${historyKey}:${days}`;
+  const [loaded, setLoaded] = useState<{ request: string; data: FxHistory | null } | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
-    setLoadingLatest(true);
-    fetch("/api/fx?mode=latest")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("offline"))))
-      .then((data: FxLatestData) => {
-        if (active && data?.rates && Object.keys(data.rates).length > 3) {
-          setLatest({ ...data, offline: false });
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingLatest(false);
+    setHover(null);
+    fetch(`/api/fx?mode=history&currency=${historyKey}&days=${days}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: unknown) => readHistory(historyKey, payload))
+      .catch(() => null)
+      .then((data) => {
+        if (active) setLoaded({ request: `${historyKey}:${days}`, data });
       });
+    return () => {
+      active = false;
+    };
+  }, [historyKey, days]);
+
+  const loading = !loaded || loaded.request !== request;
+  const data = loaded && loaded.request === request ? loaded.data : null;
+  const stats = data ? computeSeriesStats(data.points) : null;
+  const active = data ? (data.points[hover ?? data.points.length - 1] ?? data.points[data.points.length - 1]) : null;
+  const code = historyKey.slice(0, 3);
+  const day = dateFormat(locale);
+  const change = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2, signDisplay: "exceptZero" });
+  const twoSided = data?.points.some((point) => point.buy !== undefined) ?? false;
+  const seriesItems = historyKeys.map((key) => ({ value: key, label: t.series[key] }));
+  const fileName = `USD-${historyKey}-${days}d`;
+
+  function exportCsv() {
+    if (!data) return;
+    saveBlob(new Blob([`﻿${historyToCsv(data.points, t.columns)}`], { type: "text/csv;charset=utf-8" }), `${fileName}.csv`);
+  }
+
+  function exportXlsx() {
+    if (!data) return;
+    const bytes = historyToXlsx(historyKey, data.points, t.columns);
+    saveBlob(new Blob([bytes.slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${fileName}.xlsx`);
+  }
+
+  return (
+    <section aria-labelledby={`${id}-history`} className="grid gap-4">
+      <h2 id={`${id}-history`} className="sr-only">
+        {t.historyTitle}
+      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Select items={seriesItems} value={historyKey} onValueChange={(next) => next && onKeyChange(next)}>
+            <SelectTrigger aria-label={t.seriesLabel} className="w-60">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {seriesItems.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <SegmentedControl
+            aria-label={t.rangeLabel}
+            value={days}
+            onValueChange={onDaysChange}
+            options={(["7", "30", "90", "365"] as const).map((value) => ({ value, label: t.ranges[value] }))}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" disabled={!data} onClick={exportXlsx}>
+            <FileSpreadsheetIcon />
+            {t.downloadXlsx}
+          </Button>
+          <Button variant="outline" size="sm" disabled={!data} onClick={exportCsv}>
+            <DownloadIcon />
+            CSV
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid min-h-80 gap-4 rounded-xl border bg-card p-5">
+        {loading ? (
+          <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircleIcon className="size-4 animate-spin motion-reduce:animate-none" />
+            {t.historyLoading}
+          </p>
+        ) : !data || !active || !stats ? (
+          <p className="flex items-center justify-center text-sm text-muted-foreground">{t.noHistory}</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <span className="text-2xl font-semibold tracking-tight">
+                  1 USD = {formatRate(active.rate, locale)} {code}
+                </span>
+                <span className={cn("text-sm font-medium", active.rate >= stats.first ? "text-success" : "text-destructive")}>
+                  {change.format(active.rate / stats.first - 1)}
+                </span>
+                {active.buy !== undefined && active.sell !== undefined && (
+                  <span className="text-xs text-muted-foreground">
+                    {t.buy} {formatRate(active.buy, locale)} · {t.sell} {formatRate(active.sell, locale)}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-muted-foreground">{day(active.date)}</span>
+            </div>
+            <HistoryChart points={data.points} label={t.historyTitle} locale={locale} wide={days === "365"} hover={hover} onHover={setHover} />
+            <div className="grid gap-2 border-t pt-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 tabular-nums">
+                <span>
+                  {t.minLabel}: <strong className="font-medium text-foreground">{formatRate(stats.min, locale)}</strong> ({day(stats.minDate)})
+                </span>
+                <span>
+                  {t.avgLabel}: <strong className="font-medium text-foreground">{formatRate(stats.avg, locale)}</strong>
+                </span>
+                <span>
+                  {t.maxLabel}: <strong className="font-medium text-foreground">{formatRate(stats.max, locale)}</strong> ({day(stats.maxDate)})
+                </span>
+              </div>
+              <p className="text-pretty">{t.historySource(t.sources[data.source], day(data.points[data.points.length - 1].date))}</p>
+            </div>
+          </>
+        )}
+      </div>
+
+      {data && (
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-150 group-open:rotate-90" />
+            <span>
+              {t.historyTitle} ({data.points.length} {t.daysUnit})
+            </span>
+          </summary>
+          <div tabIndex={0} role="region" aria-label={t.historyTitle} className="mt-3 max-h-72 overflow-auto rounded-xl border bg-card">
+            <table className="w-full text-sm tabular-nums">
+              <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
+                <tr>
+                  <th scope="col" className="px-3.5 py-2.5 text-left font-medium">
+                    {t.columns.date}
+                  </th>
+                  {twoSided && (
+                    <>
+                      <th scope="col" className="px-3.5 py-2.5 text-right font-medium">
+                        {t.columns.buy}
+                      </th>
+                      <th scope="col" className="px-3.5 py-2.5 text-right font-medium">
+                        {t.columns.sell}
+                      </th>
+                    </>
+                  )}
+                  <th scope="col" className="px-3.5 py-2.5 text-right font-medium">
+                    {twoSided ? t.columns.mid : t.columns.rate}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {[...data.points].reverse().map((point) => (
+                  <tr key={point.date} className="hover:bg-muted/35">
+                    <td className="px-3.5 py-2 text-muted-foreground">{day(point.date)}</td>
+                    {twoSided && (
+                      <>
+                        <td className="px-3.5 py-2 text-right">{point.buy !== undefined ? formatRate(point.buy, locale) : "—"}</td>
+                        <td className="px-3.5 py-2 text-right">{point.sell !== undefined ? formatRate(point.sell, locale) : "—"}</td>
+                      </>
+                    )}
+                    <td className="px-3.5 py-2 text-right font-medium">{!twoSided || point.buy !== undefined ? formatRate(point.rate, locale) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export default function CurrencyConverter({ lang }: { lang: Lang }) {
+  const t = useMessages().tools["currency-converter"].ui;
+  const id = useId();
+  const locale = useNumberLocale(lang);
+  const start = lang === "pt" ? "BRL" : lang === "en" ? "EUR" : "PEN";
+
+  const [board, setBoard] = useState<FxBoard | null>(null);
+  const [fromCode, setFromCode] = useState("USD");
+  const [toCode, setToCode] = useState<string>(start);
+  const [amountText, setAmountText] = useState("100");
+  const [mode, setMode] = useState<QuoteMode>("mid");
+  const [arsKind, setArsKind] = useState<ArsKind>("oficial");
+  const [historyKey, setHistoryKey] = useState<HistoryKey>(start);
+  const [days, setDays] = useState<Days>("90");
+
+  useEffect(() => {
+    let active = true;
+    void loadFxBoard().then((next) => {
+      if (active) setBoard(next ?? savedBoard());
+    });
     return () => {
       active = false;
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    setLoadingHist(true);
-    setHoverIdx(null);
-    const numDays = Number(days);
-    fetch(`/api/fx?mode=history&currency=${encodeURIComponent(histKey)}&days=${numDays}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("offline"))))
-      .then((data: FxHistoryData) => {
-        if (active && Array.isArray(data?.points) && data.points.length > 0) {
-          setHistory({ ...data, offline: false });
-        } else if (active) {
-          setHistory(buildFallbackHistory(histKey, numDays));
-        }
-      })
-      .catch(() => {
-        if (active) setHistory(buildFallbackHistory(histKey, numDays));
-      })
-      .finally(() => {
-        if (active) setLoadingHist(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [histKey, days]);
+  const amount = parseNumber(amountText, locale) ?? 0;
+  const conversion = board ? convert(board, amount, fromCode, toCode, mode, arsKind) : null;
+  const kinds = board ? arsKinds.filter((kind) => board.ars[kind]) : [];
+  const kindItems = kinds.map((kind) => ({ value: kind, label: t.argentinaKinds[kind] }));
+  const usesArs = fromCode === "ARS" || toCode === "ARS";
+  const twoSided = conversion?.legs.some((leg) => leg.quote.buy !== undefined) ?? false;
+  const shortcuts = board?.live ? references(board) : [];
+  const digits = minorUnits(toCode);
+  const money = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const shownAmount = new Intl.NumberFormat(locale, { maximumFractionDigits: Math.max(2, minorUnits(fromCode)) }).format(amount);
+  const result = conversion?.result ?? null;
+  const day = dateFormat(locale);
+  const currencyName = (code: string) => (code === "ARS" && kinds.length > 0 ? `ARS ${t.argentinaKinds[arsKind]}` : code);
 
-  const effectiveRates = useMemo(() => {
-    const next = { ...latest.rates };
-    if (latest.official.pen) {
-      next.PEN =
-        quoteMode === "buy"
-          ? latest.official.pen.buy
-          : quoteMode === "sell"
-            ? latest.official.pen.sell
-            : (latest.official.pen.buy + latest.official.pen.sell) / 2;
-    }
-    if (latest.official.brl) {
-      next.BRL =
-        quoteMode === "buy"
-          ? latest.official.brl.buy
-          : quoteMode === "sell"
-            ? latest.official.brl.sell
-            : (latest.official.brl.buy + latest.official.brl.sell) / 2;
-    }
-    return next;
-  }, [latest, quoteMode]);
-
-  const parsedAmount = parseNumber(amountText, locale) ?? 0;
-  const converted = useMemo(() => convertAmount(parsedAmount, fromCode, toCode, effectiveRates), [parsedAmount, fromCode, toCode, effectiveRates]);
-  const unitRate = useMemo(() => convertAmount(1, fromCode, toCode, effectiveRates), [fromCode, toCode, effectiveRates]);
-  const inverseRate = useMemo(() => convertAmount(1, toCode, fromCode, effectiveRates), [fromCode, toCode, effectiveRates]);
-
-  const stats = useMemo(() => computeSeriesStats(history.points), [history.points]);
-  const toMeta = featuredCurrencies.find((c) => c.code === toCode);
-  const histDecimals = histKey === "COP" || histKey === "CLP" || histKey.startsWith("ARS") ? 2 : 3;
-
-  const currencyItems = useMemo(
-    () => featuredCurrencies.map((c) => ({ value: c.code, label: `${c.code} · ${c.symbol}` })),
-    [],
-  );
-  const seriesItems = useMemo(
-    () => historyOptions.map((o) => ({ value: o.key, label: `USD → ${o.label}` })),
-    [],
-  );
-
-  const chart = useMemo(() => {
-    const pts = history.points;
-    if (pts.length === 0 || !stats) return null;
-    const minVal = stats.min;
-    const maxVal = stats.max;
-    const padY = Math.max((maxVal - minVal) * 0.14, maxVal * 0.004 || 0.01);
-    const yLo = minVal - padY;
-    const yHi = maxVal + padY;
-    const innerW = CHART_W - PAD_L - PAD_R;
-    const innerH = CHART_H - PAD_T - PAD_B;
-    const coords = pts.map((p, i) => {
-      const x = PAD_L + (pts.length === 1 ? innerW / 2 : (i / (pts.length - 1)) * innerW);
-      const y = PAD_T + innerH - ((p.rate - yLo) / Math.max(1e-9, yHi - yLo)) * innerH;
-      return { x, y, point: p };
-    });
-    const lineD = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
-    const areaD = `${lineD} L${coords[coords.length - 1].x.toFixed(1)},${(PAD_T + innerH).toFixed(1)} L${coords[0].x.toFixed(1)},${(PAD_T + innerH).toFixed(1)} Z`;
-    const yTicks = [0, 0.33, 0.66, 1].map((f) => ({
-      y: PAD_T + innerH * (1 - f),
-      val: yLo + (yHi - yLo) * f,
-    }));
-    const xTicks =
-      pts.length >= 3
-        ? [0, Math.floor((pts.length - 1) / 2), pts.length - 1].map((idx) => ({
-            x: coords[idx].x,
-            label: pts[idx].date,
-          }))
-        : coords.map((c) => ({ x: c.x, label: c.point.date }));
-    return { coords, lineD, areaD, yTicks, xTicks, innerH };
-  }, [history.points, stats]);
-
-  const activePoint = hoverIdx !== null ? history.points[hoverIdx] : history.points.at(-1);
-  const up = (stats?.changePct ?? 0) >= 0;
+  function follow(code: string, kind: ArsKind) {
+    const key = historyKeyFor(code, kind);
+    if (key) setHistoryKey(key);
+  }
 
   function swap() {
     setFromCode(toCode);
     setToCode(fromCode);
+    follow(fromCode, arsKind);
   }
-
-  function exportCsv() {
-    const csv = historyToCsv(history, t.columns);
-    saveBlob(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }), `tipo-cambio-USD-${histKey}-${days}d.csv`);
-  }
-
-  function exportXlsx() {
-    const bytes = historyToXlsx(history, t.columns);
-    saveBlob(
-      new Blob([bytes.slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-      `tipo-cambio-USD-${histKey}-${days}d.xlsx`,
-    );
-  }
-
-  const officialRefs = [
-    latest.official.pen && {
-      key: "PEN" as HistoryKey,
-      code: "PEN",
-      label: "PE BCRP",
-      value: `${formatNumber(latest.official.pen.buy, locale, 3)} / ${formatNumber(latest.official.pen.sell, locale, 3)}`,
-    },
-    latest.official.brl && {
-      key: "BRL" as HistoryKey,
-      code: "BRL",
-      label: "BR PTAX",
-      value: formatNumber(latest.official.brl.sell, locale, 3),
-    },
-    latest.official.cop && {
-      key: "COP" as HistoryKey,
-      code: "COP",
-      label: "CO TRM",
-      value: formatNumber(latest.official.cop.rate, locale, 2),
-    },
-    latest.official.clp && {
-      key: "CLP" as HistoryKey,
-      code: "CLP",
-      label: "CL Obs.",
-      value: formatNumber(latest.official.clp.rate, locale, 2),
-    },
-    ...(latest.official.ars ?? []).slice(0, 3).map((q) => ({
-      key: (q.casa === "blue" ? "ARS_BLUE" : q.casa === "bolsa" ? "ARS_MEP" : "ARS") as HistoryKey,
-      code: "ARS",
-      label: `AR ${q.nombre}`,
-      value: formatNumber(q.sell, locale, 0),
-    })),
-  ].filter((item): item is NonNullable<typeof item> => Boolean(item));
-
-  const formattedConverted = `${toMeta?.symbol ?? ""} ${formatNumber(converted, locale, toMeta?.decimals ?? 2)}`.trim();
 
   return (
     <div className="grid gap-10">
-      {/* Top 2-Column Converter (Frikit Native Rhythm) */}
       <div className="grid gap-10 md:grid-cols-2 md:gap-12">
         <div className="grid content-start gap-5">
           <div className="grid gap-2">
             <Label htmlFor={`${id}-amount`}>{t.amountLabel}</Label>
-            <NumberField
-              id={`${id}-amount`}
-              value={amountText}
-              onChange={setAmountText}
-              className="w-full text-left"
-            />
+            <NumberField id={`${id}-amount`} value={amountText} onChange={setAmountText} className="w-full text-left" />
           </div>
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
-            <div className="grid gap-2">
-              <Label htmlFor={`${id}-from`}>{t.fromLabel}</Label>
-              <Select items={currencyItems} value={fromCode} onValueChange={(v) => v && setFromCode(v)}>
-                <SelectTrigger id={`${id}-from`} className="w-full [contain:inline-size]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {currencyItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <CurrencySelect id={`${id}-from`} label={t.fromLabel} value={fromCode} onChange={setFromCode} />
             <Button variant="outline" size="icon" aria-label={t.swap} onClick={swap}>
               <ArrowLeftRightIcon className="size-4" />
             </Button>
+            <CurrencySelect
+              id={`${id}-to`}
+              label={t.toLabel}
+              value={toCode}
+              onChange={(next) => {
+                setToCode(next);
+                follow(next, arsKind);
+              }}
+            />
+          </div>
+
+          {usesArs && kindItems.length > 0 && (
             <div className="grid gap-2">
-              <Label htmlFor={`${id}-to`}>{t.toLabel}</Label>
+              <Label htmlFor={`${id}-ars`}>{t.argentinaLabel}</Label>
               <Select
-                items={currencyItems}
-                value={toCode}
+                items={kindItems}
+                value={arsKind}
                 onValueChange={(next) => {
                   if (!next) return;
-                  setToCode(next);
-                  if (historyOptions.some((o) => o.key === next)) setHistKey(next as HistoryKey);
+                  setArsKind(next);
+                  follow("ARS", next);
                 }}
               >
-                <SelectTrigger id={`${id}-to`} className="w-full [contain:inline-size]">
+                <SelectTrigger id={`${id}-ars`} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {currencyItems.map((item) => (
+                  {kindItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>
@@ -278,15 +426,15 @@ export default function CurrencyConverter({ lang }: { lang: Lang }) {
                 </SelectContent>
               </Select>
             </div>
-          </div>
+          )}
 
-          {(fromCode === "PEN" || toCode === "PEN" || fromCode === "BRL" || toCode === "BRL") && (
+          {twoSided && (
             <div className="grid gap-2">
               <Label>{t.quoteModeLabel}</Label>
               <SegmentedControl
                 aria-label={t.quoteModeLabel}
-                value={quoteMode}
-                onValueChange={setQuoteMode}
+                value={mode}
+                onValueChange={setMode}
                 options={[
                   { value: "buy", label: t.buy },
                   { value: "mid", label: t.mid },
@@ -296,261 +444,99 @@ export default function CurrencyConverter({ lang }: { lang: Lang }) {
             </div>
           )}
 
-          {officialRefs.length > 0 && (
+          {shortcuts.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
-              {officialRefs.map((ref) => (
-                <button
-                  key={`${ref.key}-${ref.label}`}
-                  type="button"
-                  onClick={() => {
-                    setFromCode("USD");
-                    setToCode(ref.code);
-                    setHistKey(ref.key);
-                  }}
-                  className={cn(
-                    "inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1 text-xs tabular-nums transition-colors",
-                    histKey === ref.key
-                      ? "border-foreground/30 bg-card font-medium text-foreground"
-                      : "border-transparent bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <span>{ref.label}</span>
-                  <span className="font-medium text-foreground">{ref.value}</span>
-                </button>
-              ))}
+              {shortcuts.map((shortcut) => {
+                const selected = fromCode === "USD" && toCode === shortcut.code && (!shortcut.kind || shortcut.kind === arsKind);
+                const { buy, sell, rate } = shortcut.quote;
+                return (
+                  <button
+                    key={`${shortcut.code}-${shortcut.kind ?? ""}`}
+                    type="button"
+                    title={quoteDetail(shortcut.quote, t, locale)}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      const kind = shortcut.kind ?? arsKind;
+                      setFromCode("USD");
+                      setToCode(shortcut.code);
+                      setArsKind(kind);
+                      follow(shortcut.code, kind);
+                    }}
+                    className={cn(
+                      "inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1 text-xs tabular-nums transition-colors",
+                      selected
+                        ? "border-foreground/30 bg-card font-medium text-foreground"
+                        : "border-transparent bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <span>
+                      {shortcut.code} {shortcut.kind ? t.argentinaKinds[shortcut.kind] : shortcut.name}
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {buy !== undefined && sell !== undefined ? `${formatRate(buy, locale)} / ${formatRate(sell, locale)}` : formatRate(rate, locale)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Calm Summary Card */}
         <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
             <div className="grid min-w-0 gap-1">
               <span className="text-sm text-muted-foreground tabular-nums">
-                {formatNumber(parsedAmount, locale, 2)} {fromCode} =
+                {shownAmount} {fromCode} =
               </span>
-              <output className="text-4xl font-semibold tracking-tight break-all tabular-nums">
-                {formattedConverted} <span className="text-2xl font-normal text-muted-foreground">{toCode}</span>
+              <output htmlFor={`${id}-amount`} className="text-4xl font-semibold tracking-tight break-all tabular-nums">
+                {result === null ? "—" : money.format(result)} <span className="text-2xl font-normal text-muted-foreground">{toCode}</span>
               </output>
             </div>
-            <CopyButton value={formatNumber(converted, locale, toMeta?.decimals ?? 2)} />
+            <CopyButton value={result === null ? "" : money.format(result)} />
           </div>
 
-          <dl className="grid gap-2 border-t pt-4 text-sm tabular-nums">
-            <div className="flex items-baseline justify-between gap-4">
-              <dt className="text-muted-foreground">1 {fromCode}</dt>
-              <dd className="font-medium">{formatNumber(unitRate, locale, 4)} {toCode}</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4">
-              <dt className="text-muted-foreground">1 {toCode}</dt>
-              <dd className="font-medium">{formatNumber(inverseRate, locale, 4)} {fromCode}</dd>
-            </div>
-          </dl>
+          {conversion && conversion.result !== null && (
+            <dl className="grid gap-2 border-t pt-4 text-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">1 {fromCode}</dt>
+                <dd className="font-medium">
+                  {formatRate(conversion.unit, locale)} {toCode}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">1 {toCode}</dt>
+                <dd className="font-medium">
+                  {formatRate(conversion.inverse, locale)} {fromCode}
+                </dd>
+              </div>
+            </dl>
+          )}
 
-          <p className="text-xs text-pretty text-muted-foreground">
-            {latest.offline ? t.offlineNote : t.liveNote(latest.updatedAt.slice(0, 10))}
-          </p>
+          {!board ? (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <LoaderCircleIcon className="size-3.5 animate-spin motion-reduce:animate-none" />
+              {t.loading}
+            </p>
+          ) : conversion && conversion.result === null ? (
+            <p className="text-sm text-pretty">{t.missingRate(conversion.missing.map(currencyName).join(", "))}</p>
+          ) : !board.live ? (
+            <p className="text-xs text-pretty text-muted-foreground">{t.savedNote(day(savedFx.date))}</p>
+          ) : (
+            conversion &&
+            conversion.legs.length > 0 && (
+              <ul className="grid gap-1 text-xs text-pretty text-muted-foreground">
+                {conversion.legs.map((leg) => (
+                  <li key={leg.code}>
+                    {currencyName(leg.code)}: {quoteDetail(leg.quote, t, locale)}
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
         </div>
       </div>
 
-      {/* Historical Chart Section */}
-      <section aria-labelledby={`${id}-history`} className="grid gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id={`${id}-history`} className="sr-only">{t.historyTitle}</h2>
-            <Select items={seriesItems} value={histKey} onValueChange={(v) => v && setHistKey(v as HistoryKey)}>
-              <SelectTrigger aria-label={t.seriesLabel} className="w-60">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {seriesItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <SegmentedControl
-              aria-label={t.rangeLabel}
-              value={days}
-              onValueChange={setDays}
-              options={[
-                { value: "7", label: "7D" },
-                { value: "30", label: "1M" },
-                { value: "90", label: "3M" },
-                { value: "365", label: "1A" },
-              ]}
-            />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={exportXlsx}>
-              <FileSpreadsheetIcon />
-              {t.downloadXlsx}
-            </Button>
-            <Button variant="outline" size="sm" onClick={exportCsv}>
-              <DownloadIcon />
-              CSV
-            </Button>
-          </div>
-        </div>
-
-        <div className="grid gap-4 rounded-xl border bg-card p-5">
-          {activePoint && (
-            <div className="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <span className="text-2xl font-semibold tracking-tight">
-                  1 USD = {formatNumber(activePoint.rate, locale, histDecimals)} {histKey.replace(/_.*$/, "")}
-                </span>
-                {stats && (
-                  <span className={cn("text-sm font-medium", up ? "text-success" : "text-destructive")}>
-                    {up ? "+" : ""}
-                    {formatNumber(stats.changePct, locale, 2)}%
-                  </span>
-                )}
-                {activePoint.buy !== undefined && activePoint.sell !== undefined && (
-                  <span className="text-xs text-muted-foreground">
-                    {t.buy} {formatNumber(activePoint.buy, locale, histDecimals)} · {t.sell} {formatNumber(activePoint.sell, locale, histDecimals)}
-                  </span>
-                )}
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                {(loadingHist || loadingLatest) && <RefreshCwIcon className="size-3 animate-spin" />}
-                {activePoint.date} · {history.source}
-              </span>
-            </div>
-          )}
-
-          {chart && (
-            <svg
-              viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-              role="img"
-              aria-label={t.historyTitle}
-              className="block h-56 w-full select-none"
-              onMouseLeave={() => setHoverIdx(null)}
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const relX = ((e.clientX - rect.left) / rect.width) * CHART_W;
-                let best = 0;
-                let bestDist = Infinity;
-                chart.coords.forEach((c, idx) => {
-                  const dist = Math.abs(c.x - relX);
-                  if (dist < bestDist) {
-                    bestDist = dist;
-                    best = idx;
-                  }
-                });
-                setHoverIdx(best);
-              }}
-            >
-              <defs>
-                <linearGradient id={`${id}-fx-area`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.16" />
-                  <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              {chart.yTicks.map((tick, idx) => (
-                <g key={`yt-${idx}`}>
-                  <line
-                    x1={PAD_L}
-                    y1={tick.y}
-                    x2={CHART_W - PAD_R}
-                    y2={tick.y}
-                    stroke="currentColor"
-                    strokeOpacity="0.08"
-                  />
-                  <text x={PAD_L - 8} y={tick.y + 4} textAnchor="end" fontSize="11" fill="currentColor" fillOpacity="0.5">
-                    {formatNumber(tick.val, locale, histDecimals)}
-                  </text>
-                </g>
-              ))}
-              {chart.xTicks.map((tick, idx) => (
-                <text
-                  key={`xt-${idx}`}
-                  x={tick.x}
-                  y={CHART_H - 8}
-                  textAnchor={idx === 0 ? "start" : idx === chart.xTicks.length - 1 ? "end" : "middle"}
-                  fontSize="11"
-                  fill="currentColor"
-                  fillOpacity="0.5"
-                >
-                  {tick.label}
-                </text>
-              ))}
-              <path d={chart.areaD} fill={`url(#${id}-fx-area)`} />
-              <path d={chart.lineD} fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-              {hoverIdx !== null && chart.coords[hoverIdx] && (
-                <g>
-                  <line
-                    x1={chart.coords[hoverIdx].x}
-                    y1={PAD_T}
-                    x2={chart.coords[hoverIdx].x}
-                    y2={PAD_T + chart.innerH}
-                    stroke="currentColor"
-                    strokeOpacity="0.2"
-                    strokeDasharray="3 3"
-                  />
-                  <circle cx={chart.coords[hoverIdx].x} cy={chart.coords[hoverIdx].y} r="4.5" fill="var(--brand)" stroke="var(--card)" strokeWidth="2" />
-                </g>
-              )}
-            </svg>
-          )}
-
-          {stats && (
-            <div className="flex flex-wrap gap-x-6 gap-y-1 border-t pt-3 text-xs text-muted-foreground tabular-nums">
-              <span>
-                {t.minLabel}: <strong className="font-medium text-foreground">{formatNumber(stats.min, locale, histDecimals)}</strong> ({stats.minDate})
-              </span>
-              <span>
-                {t.avgLabel}: <strong className="font-medium text-foreground">{formatNumber(stats.avg, locale, histDecimals)}</strong>
-              </span>
-              <span>
-                {t.maxLabel}: <strong className="font-medium text-foreground">{formatNumber(stats.max, locale, histDecimals)}</strong> ({stats.maxDate})
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Collapsible Daily History Table */}
-        <details className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted-foreground select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <ChevronRightIcon aria-hidden className="size-4 transition-transform duration-150 group-open:rotate-90" />
-            <span>
-              {t.historyTitle} ({history.points.length} {t.daysUnit})
-            </span>
-          </summary>
-          <div tabIndex={0} role="region" aria-label={t.historyTitle} className="mt-3 max-h-72 overflow-auto rounded-xl border bg-card">
-            <table className="w-full text-sm tabular-nums">
-              <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
-                <tr>
-                  <th scope="col" className="px-3.5 py-2.5 text-left font-medium">{t.columns.date}</th>
-                  {history.points.some((p) => p.buy !== undefined) && (
-                    <>
-                      <th scope="col" className="px-3.5 py-2.5 text-right font-medium">{t.columns.buy}</th>
-                      <th scope="col" className="px-3.5 py-2.5 text-right font-medium">{t.columns.sell}</th>
-                    </>
-                  )}
-                  <th scope="col" className="px-3.5 py-2.5 text-right font-medium">{t.columns.rate}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {[...history.points].reverse().slice(0, 60).map((p) => (
-                  <tr key={p.date} className="hover:bg-muted/35">
-                    <td className="px-3.5 py-2 text-muted-foreground">{p.date}</td>
-                    {history.points.some((pt) => pt.buy !== undefined) && (
-                      <>
-                        <td className="px-3.5 py-2 text-right">{p.buy !== undefined ? formatNumber(p.buy, locale, histDecimals) : "—"}</td>
-                        <td className="px-3.5 py-2 text-right">{p.sell !== undefined ? formatNumber(p.sell, locale, histDecimals) : "—"}</td>
-                      </>
-                    )}
-                    <td className="px-3.5 py-2 text-right font-medium">{formatNumber(p.rate, locale, histDecimals)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </section>
+      <History historyKey={historyKey} onKeyChange={setHistoryKey} days={days} onDaysChange={setDays} t={t} locale={locale} />
     </div>
   );
 }

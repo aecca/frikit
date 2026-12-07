@@ -1,13 +1,14 @@
 import type { Messages } from "~/i18n/es";
 import type { AgentTool } from "~/lib/agent";
 import type { Lang } from "~/lib/paths";
-import { computeDescriptiveStats, computeLinearRegression } from "./logic";
+import { regress, summarize } from "./logic";
 
 export function agentTools(_lang: Lang, _messages: Messages): AgentTool[] {
   return [
     {
       name: "descriptive_statistics",
-      description: "Compute mean, median, mode, quartiles, variance, and standard deviation for a list of numbers.",
+      description:
+        "Compute what Excel's descriptive statistics gives for a list of numbers: mean, median, mode, sample and population variance and standard deviation, standard error, skewness, kurtosis, quartiles (QUARTILE.INC), range, sum and count. Values that need more data come back as null.",
       input: {
         type: "object",
         properties: { values: { type: "array", items: { type: "number" } } },
@@ -15,14 +16,14 @@ export function agentTools(_lang: Lang, _messages: Messages): AgentTool[] {
       },
       readOnly: true,
       run: (input) => {
-        const nums = Array.isArray(input.values) ? input.values.map(Number).filter(Number.isFinite) : [];
-        const stats = computeDescriptiveStats(nums);
-        return stats ?? { error: "Provide at least one numeric value." };
+        const values = Array.isArray(input.values) ? input.values.map(Number).filter(Number.isFinite) : [];
+        return summarize(values) ?? { error: "Provide at least one numeric value." };
       },
     },
     {
       name: "linear_regression",
-      description: "Fit ordinary least-squares linear regression returning slope, intercept, Pearson r, and R².",
+      description:
+        "Fit an ordinary least-squares line y = intercept + slope·x. Returns each coefficient with its standard error, t statistic, two-tailed p-value and 95% confidence interval, plus r, R², adjusted R², the standard error of the estimate, F and the residuals. r and R² are null when every y is equal.",
       input: {
         type: "object",
         properties: {
@@ -35,9 +36,15 @@ export function agentTools(_lang: Lang, _messages: Messages): AgentTool[] {
       },
       readOnly: true,
       run: (input) => {
-        const pts = Array.isArray(input.points) ? (input.points as Array<{ x: number; y: number }>) : [];
-        const reg = computeLinearRegression(pts);
-        return reg ?? { error: "Provide at least 2 numeric (x, y) points." };
+        const points = Array.isArray(input.points)
+          ? (input.points as { x: unknown; y: unknown }[])
+              .map((point) => ({ x: Number(point?.x), y: Number(point?.y) }))
+              .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
+          : [];
+        const result = regress(points);
+        if (result === "count") return { error: "Provide at least 2 numeric (x, y) points." };
+        if (result === "flatX") return { error: "All x values are equal, so no line can be fitted." };
+        return result;
       },
     },
   ];

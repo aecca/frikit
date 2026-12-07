@@ -1,4 +1,4 @@
-import { DEFAULT_FX_RATES } from "./fx-client";
+import { type FxBoard, sourceNames } from "./fx-client";
 import { tryEvaluateMath } from "./math-eval";
 import { formatNumber } from "./numbers";
 import { normalize } from "./search";
@@ -152,11 +152,33 @@ export function looksLikeFxQuery(rawQuery: string): boolean {
   return Boolean(m && CURRENCY_ALIASES[m[2]] && CURRENCY_ALIASES[m[3]]);
 }
 
+function fxAnswer(value: number, fromCode: string, toCode: string, locale: string, fx: FxBoard): InstantAnswer | null {
+  const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const sources: string[] = [];
+  for (const code of [fromCode, toCode]) {
+    if (code === "USD") continue;
+    const quote = fx.quotes[code];
+    if (!quote || quote.source === "saved") return null;
+    sources.push(`${sourceNames[quote.source]}, ${day.format(new Date(`${quote.date}T00:00:00Z`))}`);
+  }
+  const rate = (code: string) => (code === "USD" ? 1 : fx.quotes[code].rate);
+  const unit = rate(toCode) / rate(fromCode);
+  const out = value * unit;
+  return {
+    kind: "fx",
+    expression: `${formatNumber(value, locale, 2)} ${fromCode} → ${toCode}`,
+    value: `${formatNumber(out, locale, 2)} ${toCode}`,
+    detail: `1 ${fromCode} = ${formatNumber(unit, locale, 4)} ${toCode} · ${sources.join(" · ")}`,
+    copyValue: out.toFixed(2),
+    toolId: "currency-converter",
+  };
+}
+
 /** Evaluates Spotlight-style instant answers directly inside the search bar (100% local + optional live FX). */
 export function evaluateInstantAnswer(
   rawQuery: string,
   locale: string,
-  fxRates: Record<string, number> = DEFAULT_FX_RATES,
+  fx: FxBoard | null = null,
 ): InstantAnswer | null {
   const trimmed = rawQuery.trim();
   if (trimmed.length < 2) return null;
@@ -252,25 +274,13 @@ export function evaluateInstantAnswer(
 
   // 5. Quick currency conversion: "100 usd a pen", "500 dolares a soles", "2000 pesos a dolares"
   const fxMatch = FX_QUERY_RE.exec(norm);
-  if (fxMatch) {
+  if (fxMatch && fx) {
     const val = Number(fxMatch[1].replace(",", "."));
     const fromCode = CURRENCY_ALIASES[fxMatch[2]];
     const toCode = CURRENCY_ALIASES[fxMatch[3]];
     if (fromCode && toCode && fromCode !== toCode && Number.isFinite(val)) {
-      const rFrom = fxRates[fromCode];
-      const rTo = fxRates[toCode];
-      if (rFrom > 0 && rTo > 0) {
-        const out = (val / rFrom) * rTo;
-        const unit = rTo / rFrom;
-        return {
-          kind: "fx",
-          expression: `${formatNumber(val, locale, 2)} ${fromCode} → ${toCode}`,
-          value: `${formatNumber(out, locale, 2)} ${toCode}`,
-          detail: `1 ${fromCode} = ${formatNumber(unit, locale, 4)} ${toCode}`,
-          copyValue: out.toFixed(2),
-          toolId: "currency-converter",
-        };
-      }
+      const answer = fxAnswer(val, fromCode, toCode, locale, fx);
+      if (answer) return answer;
     }
   }
 
@@ -343,7 +353,7 @@ export function evaluateInstantAnswer(
 const ALIAS_BOOSTS: Array<{ terms: string[]; tools: ToolId[] }> = [
   { terms: ["dolar", "dollar", "usd", "bcrp", "ptax", "trm", "blue", "mep", "ccl", "cambio", "divisa", "moneda", "soles", "pesos", "reales", "forex", "exchange", "currency"], tools: ["currency-converter"] },
   { terms: ["sueldo", "salario", "planilla", "nomina", "liquidacion", "afp", "onp", "cts", "gratificacion", "isr", "imss", "aguinaldo", "inss", "irrf", "salary", "payroll"], tools: ["salary-calculator"] },
-  { terms: ["margen", "markup", "equilibrio", "breakeven", "precio", "venta", "mercadolibre", "stripe", "niubiz", "comision", "ganancia", "utilidad", "margin"], tools: ["margin-calculator"] },
+  { terms: ["margen", "markup", "equilibrio", "breakeven", "precio", "venta", "comision", "ganancia", "utilidad", "margin"], tools: ["margin-calculator"] },
   { terms: ["cv", "curriculum", "curriculo", "hoja", "vida", "resume", "ats", "empleo", "trabajo"], tools: ["cv-builder"] },
   { terms: ["firma", "assinatura", "signature", "correo", "gmail", "outlook", "utm", "campana", "tracking"], tools: ["email-signature"] },
   { terms: ["dns", "spf", "dmarc", "ssl", "headers", "cabeceras", "redirecciones", "auditoria", "inspector", "inspect", "dominio"], tools: ["site-inspector", "seo-preview"] },

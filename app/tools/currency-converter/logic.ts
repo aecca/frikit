@@ -1,158 +1,147 @@
 import { writeCsv } from "~/lib/csv";
+import { type ArsKind, type FxBoard, type FxQuote, sourceNames } from "~/lib/fx-client";
 import { writeXlsx } from "~/lib/xlsx";
 
-export type HistoryPoint = {
-  date: string;
-  rate: number;
-  buy?: number;
-  sell?: number;
-};
-
-export type FxHistoryData = {
-  currency: string;
-  source: string;
-  updatedAt: string;
-  points: HistoryPoint[];
-  offline?: boolean;
-};
-
-export type ArgentinaQuote = {
-  casa: string;
-  nombre: string;
-  buy: number;
-  sell: number;
-  updatedAt: string;
-};
-
-export type FxLatestData = {
-  base: "USD";
-  updatedAt: string;
-  rates: Record<string, number>;
-  official: {
-    pen?: { buy: number; sell: number; date: string; source: string };
-    brl?: { buy: number; sell: number; date: string; source: string };
-    cop?: { rate: number; date: string; source: string };
-    clp?: { rate: number; date: string; source: string };
-    ars?: ArgentinaQuote[];
-  };
-  offline?: boolean;
-};
-
-export type CurrencyMeta = {
-  code: string;
-  symbol: string;
-  flag: string;
-  hasHistory: boolean;
-  decimals: number;
-};
-
-export const featuredCurrencies: CurrencyMeta[] = [
-  { code: "USD", symbol: "US$", flag: "🇺🇸", hasHistory: false, decimals: 2 },
-  { code: "PEN", symbol: "S/", flag: "🇵🇪", hasHistory: true, decimals: 3 },
-  { code: "MXN", symbol: "MX$", flag: "🇲🇽", hasHistory: true, decimals: 3 },
-  { code: "BRL", symbol: "R$", flag: "🇧🇷", hasHistory: true, decimals: 3 },
-  { code: "COP", symbol: "COP$", flag: "🇨🇴", hasHistory: true, decimals: 2 },
-  { code: "CLP", symbol: "CLP$", flag: "🇨🇱", hasHistory: true, decimals: 2 },
-  { code: "ARS", symbol: "ARS$", flag: "🇦🇷", hasHistory: true, decimals: 2 },
-  { code: "EUR", symbol: "€", flag: "🇪🇺", hasHistory: true, decimals: 4 },
-  { code: "GBP", symbol: "£", flag: "🇬🇧", hasHistory: true, decimals: 4 },
-  { code: "UYU", symbol: "$U", flag: "🇺🇾", hasHistory: false, decimals: 2 },
-  { code: "BOB", symbol: "Bs", flag: "🇧🇴", hasHistory: false, decimals: 2 },
-  { code: "PYG", symbol: "₲", flag: "🇵🇾", hasHistory: false, decimals: 0 },
-  { code: "DOP", symbol: "RD$", flag: "🇩🇴", hasHistory: false, decimals: 2 },
-  { code: "GTQ", symbol: "Q", flag: "🇬🇹", hasHistory: false, decimals: 2 },
-  { code: "CRC", symbol: "₡", flag: "🇨🇷", hasHistory: false, decimals: 2 },
-  { code: "JPY", symbol: "¥", flag: "🇯🇵", hasHistory: true, decimals: 2 },
-  { code: "CAD", symbol: "CA$", flag: "🇨🇦", hasHistory: true, decimals: 4 },
-  { code: "CHF", symbol: "CHF", flag: "🇨🇭", hasHistory: true, decimals: 4 },
+export const currencies = [
+  { code: "USD", symbol: "US$" },
+  { code: "PEN", symbol: "S/" },
+  { code: "MXN", symbol: "MX$" },
+  { code: "BRL", symbol: "R$" },
+  { code: "COP", symbol: "COP$" },
+  { code: "CLP", symbol: "CLP$" },
+  { code: "ARS", symbol: "ARS$" },
+  { code: "EUR", symbol: "€" },
+  { code: "GBP", symbol: "£" },
+  { code: "UYU", symbol: "$U" },
+  { code: "BOB", symbol: "Bs" },
+  { code: "PYG", symbol: "₲" },
+  { code: "DOP", symbol: "RD$" },
+  { code: "GTQ", symbol: "Q" },
+  { code: "CRC", symbol: "₡" },
+  { code: "JPY", symbol: "¥" },
+  { code: "CAD", symbol: "CA$" },
+  { code: "CHF", symbol: "CHF" },
 ];
 
-export const historyOptions = [
-  { key: "PEN", code: "PEN", label: "PEN · Perú (BCRP)" },
-  { key: "MXN", code: "MXN", label: "MXN · México (BCE)" },
-  { key: "BRL", code: "BRL", label: "BRL · Brasil (BCB PTAX)" },
-  { key: "COP", code: "COP", label: "COP · Colombia (TRM)" },
-  { key: "CLP", code: "CLP", label: "CLP · Chile (Observado)" },
-  { key: "ARS", code: "ARS", label: "ARS · Argentina Oficial" },
-  { key: "ARS_BLUE", code: "ARS", label: "ARS · Argentina Blue" },
-  { key: "ARS_MEP", code: "ARS", label: "ARS · Argentina MEP" },
-  { key: "EUR", code: "EUR", label: "EUR · Euro (BCE)" },
-  { key: "GBP", code: "GBP", label: "GBP · Libra (BCE)" },
-] as const;
+export type QuoteMode = "buy" | "mid" | "sell";
 
-export type HistoryKey = (typeof historyOptions)[number]["key"];
-
-export const fallbackLatest: FxLatestData = {
-  base: "USD",
-  updatedAt: "2026-12-06T00:00:00.000Z",
-  offline: true,
-  rates: {
-    USD: 1,
-    PEN: 3.44,
-    MXN: 19.65,
-    BRL: 5.69,
-    COP: 3523.12,
-    CLP: 1026.1,
-    ARS: 1645,
-    EUR: 0.915,
-    GBP: 0.766,
-    UYU: 42.1,
-    BOB: 6.91,
-    PYG: 7850,
-    DOP: 60.4,
-    GTQ: 7.72,
-    CRC: 512,
-    JPY: 151.4,
-    CAD: 1.39,
-    CHF: 0.88,
-  },
-  official: {
-    pen: { buy: 3.438, sell: 3.442, date: "2026-12-04", source: "BCRP (referencia offline)" },
-    brl: { buy: 5.689, sell: 5.693, date: "2026-12-04", source: "BCB PTAX (referencia offline)" },
-    cop: { rate: 3523.12, date: "2026-12-05", source: "TRM Colombia (referencia offline)" },
-    clp: { rate: 1026.1, date: "2026-12-04", source: "BCCh Observado (referencia offline)" },
-    ars: [
-      { casa: "oficial", nombre: "Oficial", buy: 1595, sell: 1645, updatedAt: "2026-12-04" },
-      { casa: "blue", nombre: "Blue", buy: 1640, sell: 1660, updatedAt: "2026-12-04" },
-      { casa: "bolsa", nombre: "MEP", buy: 1615, sell: 1625, updatedAt: "2026-12-04" },
-      { casa: "contadoconliqui", nombre: "CCL", buy: 1630, sell: 1642, updatedAt: "2026-12-04" },
-    ],
-  },
-};
-
-export function buildFallbackHistory(key: HistoryKey, days: number): FxHistoryData {
-  const baseCode = key.startsWith("ARS") ? "ARS" : key;
-  const anchor =
-    key === "ARS_BLUE"
-      ? 1660
-      : key === "ARS_MEP"
-        ? 1625
-        : (fallbackLatest.rates[baseCode] ?? 1);
-  const count = Math.min(days, 90);
-  const points: HistoryPoint[] = [];
-  const end = new Date("2026-12-05T12:00:00Z");
-  for (let i = count - 1; i >= 0; i -= 1) {
-    const d = new Date(end);
-    d.setUTCDate(end.getUTCDate() - i);
-    const wave = Math.sin(i * 0.23) * 0.012 + Math.cos(i * 0.08) * 0.008;
-    const rate = Number((anchor * (1 + wave)).toFixed(anchor >= 100 ? 2 : 4));
-    points.push({ date: d.toISOString().slice(0, 10), rate });
-  }
-  return {
-    currency: key,
-    source: "Referencia offline",
-    updatedAt: "2026-12-05",
-    points,
-    offline: true,
-  };
+function quoteOf(board: FxBoard, code: string, arsKind: ArsKind): FxQuote | null {
+  if (code === "ARS") return board.ars[arsKind] ?? (arsKind === "oficial" ? (board.quotes.ARS ?? null) : null);
+  return board.quotes[code] ?? null;
 }
 
-export function convertAmount(amount: number, from: string, to: string, rates: Record<string, number>): number {
-  if (!Number.isFinite(amount)) return 0;
-  const rFrom = from === "USD" ? 1 : rates[from];
-  const rTo = to === "USD" ? 1 : rates[to];
-  if (!rFrom || !rTo || rFrom <= 0 || rTo <= 0) return 0;
-  return (amount / rFrom) * rTo;
+function priceOf(quote: FxQuote, mode: QuoteMode) {
+  if (mode === "buy") return quote.buy ?? quote.rate;
+  if (mode === "sell") return quote.sell ?? quote.rate;
+  return quote.rate;
+}
+
+export type Leg = { code: string; quote: FxQuote };
+
+export type Conversion =
+  | { legs: Leg[]; missing: string[]; result: null }
+  | { legs: Leg[]; missing: []; result: number; unit: number; inverse: number };
+
+export function convert(board: FxBoard, amount: number, from: string, to: string, mode: QuoteMode, arsKind: ArsKind): Conversion {
+  const legs: Leg[] = [];
+  const missing: string[] = [];
+  const prices = new Map<string, number>([["USD", 1]]);
+  for (const code of new Set([from, to])) {
+    if (code === "USD") continue;
+    const quote = quoteOf(board, code, arsKind);
+    if (quote) {
+      legs.push({ code, quote });
+      prices.set(code, priceOf(quote, mode));
+    } else missing.push(code);
+  }
+  const fromPrice = prices.get(from);
+  const toPrice = prices.get(to);
+  if (missing.length > 0 || !fromPrice || !toPrice) return { legs, missing, result: null };
+  const unit = toPrice / fromPrice;
+  return { legs, missing: [], result: amount * unit, unit, inverse: 1 / unit };
+}
+
+export type Reference = { code: string; kind?: ArsKind; name?: string; quote: FxQuote };
+
+export function references(board: FxBoard): Reference[] {
+  const list: Reference[] = [];
+  for (const code of ["PEN", "BRL", "COP", "CLP"]) {
+    const quote = board.quotes[code];
+    if (quote && quote.source !== "saved" && quote.source !== "market") list.push({ code, name: sourceNames[quote.source], quote });
+  }
+  for (const kind of ["oficial", "blue", "bolsa"] as const) {
+    const quote = board.ars[kind];
+    if (quote) list.push({ code: "ARS", kind, quote });
+  }
+  return list;
+}
+
+export function minorUnits(code: string) {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
+}
+
+export function formatRate(value: number, locale: string) {
+  const options: Intl.NumberFormatOptions =
+    value >= 100 ? { maximumFractionDigits: 2 } : value >= 1 ? { maximumFractionDigits: 4 } : { maximumSignificantDigits: 4 };
+  return new Intl.NumberFormat(locale, options).format(value);
+}
+
+export const historyKeys = ["PEN", "MXN", "BRL", "COP", "CLP", "ARS", "ARS_BLUE", "ARS_MEP", "EUR", "GBP", "JPY", "CAD", "CHF"] as const;
+
+export type HistoryKey = (typeof historyKeys)[number];
+
+export type HistorySource = "bcrp" | "ptax" | "trm" | "observed" | "argentinadatos" | "ecb";
+
+export type HistoryPoint = { date: string; rate: number; buy?: number; sell?: number };
+
+export type FxHistory = { source: HistorySource; points: HistoryPoint[] };
+
+const historySources: Record<HistoryKey, HistorySource> = {
+  PEN: "bcrp",
+  MXN: "ecb",
+  BRL: "ptax",
+  COP: "trm",
+  CLP: "observed",
+  ARS: "argentinadatos",
+  ARS_BLUE: "argentinadatos",
+  ARS_MEP: "argentinadatos",
+  EUR: "ecb",
+  GBP: "ecb",
+  JPY: "ecb",
+  CAD: "ecb",
+  CHF: "ecb",
+};
+
+export function historyKeyFor(code: string, arsKind: ArsKind): HistoryKey | null {
+  if (code === "ARS") return arsKind === "oficial" ? "ARS" : arsKind === "blue" ? "ARS_BLUE" : arsKind === "bolsa" ? "ARS_MEP" : null;
+  return historyKeys.find((key) => key === code) ?? null;
+}
+
+const positive = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null);
+
+export function readHistory(key: HistoryKey, payload: unknown): FxHistory | null {
+  if (!payload || typeof payload !== "object") return null;
+  const { source, points } = payload as { source?: unknown; points?: unknown };
+  if (!Array.isArray(points)) return null;
+  const read: HistoryPoint[] = [];
+  for (const item of points as { date?: unknown; rate?: unknown; buy?: unknown; sell?: unknown }[]) {
+    const date = typeof item?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : null;
+    const buy = positive(item?.buy);
+    const sell = positive(item?.sell);
+    const rate = positive(item?.rate);
+    if (!date) continue;
+    if (buy && sell && buy !== sell) read.push({ date, buy, sell, rate: (buy + sell) / 2 });
+    else if (sell) read.push({ date, sell, rate: sell });
+    else if (rate) read.push({ date, rate });
+  }
+  if (read.length === 0) return null;
+  read.sort((a, b) => a.date.localeCompare(b.date));
+  const fallback = key === "BRL" && typeof source === "string" && /frankfurter/i.test(source);
+  return { source: fallback ? "ecb" : historySources[key], points: read };
 }
 
 export type SeriesStats = {
@@ -202,38 +191,29 @@ export function computeSeriesStats(points: HistoryPoint[]): SeriesStats | null {
   };
 }
 
-export function historyToCsv(data: FxHistoryData, headers: { date: string; rate: string; buy: string; sell: string }): string {
-  const hasBuySell = data.points.some((p) => p.buy !== undefined && p.sell !== undefined);
-  const rows = [
-    hasBuySell ? [headers.date, headers.buy, headers.sell, headers.rate] : [headers.date, headers.rate],
-    ...data.points.map((p) =>
-      hasBuySell
-        ? [p.date, p.buy !== undefined ? String(p.buy) : "", p.sell !== undefined ? String(p.sell) : "", String(p.rate)]
-        : [p.date, String(p.rate)],
-    ),
-  ];
-  return writeCsv(rows);
+export type HistoryHeaders = { date: string; buy: string; sell: string; mid: string; rate: string };
+
+function historyTable(points: HistoryPoint[], headers: HistoryHeaders) {
+  const twoSided = points.some((p) => p.buy !== undefined);
+  return {
+    twoSided,
+    header: twoSided ? [headers.date, headers.buy, headers.sell, headers.mid] : [headers.date, headers.rate],
+    rows: points.map((p) => (twoSided ? [p.date, p.buy, p.sell, p.buy !== undefined ? p.rate : undefined] : [p.date, p.rate])),
+  };
 }
 
-export function historyToXlsx(data: FxHistoryData, headers: { date: string; rate: string; buy: string; sell: string }): Uint8Array {
-  const hasBuySell = data.points.some((p) => p.buy !== undefined && p.sell !== undefined);
+export function historyToCsv(points: HistoryPoint[], headers: HistoryHeaders): string {
+  const table = historyTable(points, headers);
+  return writeCsv([table.header, ...table.rows.map((row) => row.map((cell) => (cell === undefined ? "" : String(cell))))]);
+}
+
+export function historyToXlsx(key: HistoryKey, points: HistoryPoint[], headers: HistoryHeaders): Uint8Array {
+  const table = historyTable(points, headers);
   return writeXlsx([
     {
-      name: `USD-${data.currency}`.slice(0, 31),
-      columns: hasBuySell
-        ? [
-            { header: headers.date, kind: "text", width: 14 },
-            { header: headers.buy, kind: "number", width: 14 },
-            { header: headers.sell, kind: "number", width: 14 },
-            { header: headers.rate, kind: "number", width: 14 },
-          ]
-        : [
-            { header: headers.date, kind: "text", width: 14 },
-            { header: headers.rate, kind: "number", width: 14 },
-          ],
-      rows: data.points.map((p) =>
-        hasBuySell ? [p.date, p.buy ?? p.rate, p.sell ?? p.rate, p.rate] : [p.date, p.rate],
-      ),
+      name: `USD-${key}`,
+      columns: table.header.map((header, index) => ({ header, kind: index === 0 ? "text" : "number", width: 14 })),
+      rows: table.rows,
     },
   ]);
 }

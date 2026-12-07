@@ -1,3 +1,11 @@
+import { niceScale } from "~/lib/chart";
+import { parseNumberList, parseNumberRows } from "~/lib/numbers";
+import { studentCritical, studentTwoTailed } from "./distribution";
+
+export type Point = { x: number; y: number };
+
+export type Bin = { start: number; end: number; count: number };
+
 export type DescriptiveStats = {
   count: number;
   sum: number;
@@ -5,139 +13,175 @@ export type DescriptiveStats = {
   median: number;
   modes: number[];
   min: number;
+  max: number;
+  range: number;
   q1: number;
   q3: number;
-  iqr: number;
-  max: number;
-  varianceSample: number;
-  stdSample: number;
+  varianceSample: number | null;
+  variancePopulation: number;
+  stdSample: number | null;
   stdPopulation: number;
-  bins: Array<{ start: number; end: number; count: number }>;
+  standardError: number | null;
+  skewness: number | null;
+  kurtosis: number | null;
+  bins: Bin[];
 };
 
-export type RegressionResult = {
+export type Coefficient = {
+  value: number;
+  standardError: number | null;
+  t: number | null;
+  p: number | null;
+  low: number | null;
+  high: number | null;
+};
+
+export type Residual = Point & { predicted: number; residual: number };
+
+export type Regression = {
   count: number;
-  slope: number;
-  intercept: number;
-  r: number;
-  r2: number;
-  points: Array<{ x: number; y: number }>;
+  slope: Coefficient;
+  intercept: Coefficient;
+  r: number | null;
+  r2: number | null;
+  adjustedR2: number | null;
+  standardError: number | null;
+  f: number | null;
+  exact: boolean;
+  flatY: boolean;
+  residuals: Residual[];
 };
 
-export function parseNumberSeries(text: string): number[] {
-  return text
-    .split(/[\s,;]+/)
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isFinite(n));
+export type RegressionProblem = "count" | "flatX";
+
+export function readSeries(text: string, locale: string) {
+  return parseNumberList(text, locale);
 }
 
-export function parsePairs(text: string): Array<{ x: number; y: number }> {
-  const out: Array<{ x: number; y: number }> = [];
-  for (const line of text.split(/\r?\n/)) {
-    const parts = line
-      .trim()
-      .split(/[\s,;]+/)
-      .filter(Boolean);
-    if (parts.length < 2) continue;
-    const x = Number(parts[0]);
-    const y = Number(parts[1]);
-    if (Number.isFinite(x) && Number.isFinite(y)) out.push({ x, y });
+export function readPairs(text: string, locale: string) {
+  const points: Point[] = [];
+  const skipped: number[] = [];
+  for (const row of parseNumberRows(text, locale, { columns: 2 })) {
+    const [x, y] = row.cells.map((cell) => cell.value);
+    if (row.cells.length === 2 && x !== null && y !== null && x !== undefined && y !== undefined) points.push({ x, y });
+    else skipped.push(row.line);
   }
-  return out;
+  return { points, skipped };
 }
 
-function quantile(sorted: number[], q: number): number {
-  const pos = (sorted.length - 1) * q;
-  const lo = Math.floor(pos);
-  const hi = Math.ceil(pos);
-  if (lo === hi) return sorted[lo];
-  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+function quantile(sorted: number[], q: number) {
+  const position = (sorted.length - 1) * q;
+  const low = Math.floor(position);
+  const high = Math.ceil(position);
+  return sorted[low] + (sorted[high] - sorted[low]) * (position - low);
 }
 
-export function computeDescriptiveStats(values: number[]): DescriptiveStats | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+function histogram(sorted: number[]): Bin[] {
   const n = sorted.length;
-  const sum = sorted.reduce((a, b) => a + b, 0);
-  const mean = sum / n;
-  const median = quantile(sorted, 0.5);
-  const q1 = quantile(sorted, 0.25);
-  const q3 = quantile(sorted, 0.75);
-  const iqr = q3 - q1;
   const min = sorted[0];
   const max = sorted[n - 1];
+  if (min === max) return [{ start: min, end: max, count: n }];
+  const { ticks } = niceScale(min, max, Math.max(4, Math.min(12, Math.ceil(Math.log2(n) + 1))));
+  const step = ticks[1] - ticks[0];
+  const bins = ticks.slice(0, -1).map((start, i) => ({ start, end: ticks[i + 1], count: 0 }));
+  for (const value of sorted) bins[Math.min(bins.length - 1, Math.floor((value - ticks[0]) / step + 1e-9))].count += 1;
+  return bins;
+}
 
-  // Mode(s)
-  const freq = new Map<number, number>();
-  let maxFreq = 0;
-  for (const v of sorted) {
-    const next = (freq.get(v) ?? 0) + 1;
-    freq.set(v, next);
-    if (next > maxFreq) maxFreq = next;
-  }
-  const modes = maxFreq > 1 ? [...freq.entries()].filter(([, c]) => c === maxFreq).map(([v]) => v) : [];
+export function summarize(values: number[]): DescriptiveStats | null {
+  const n = values.length;
+  if (n === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const sum = sorted.reduce((total, value) => total + value, 0);
+  const min = sorted[0];
+  const max = sorted[n - 1];
+  const constant = min === max;
+  const mean = constant ? min : sum / n;
+  const deviations = sorted.map((value) => value - mean);
+  const squares = constant ? 0 : deviations.reduce((total, d) => total + d * d, 0);
+  const varianceSample = n > 1 ? squares / (n - 1) : null;
+  const stdSample = varianceSample === null ? null : Math.sqrt(varianceSample);
+  const spread = !constant && stdSample !== null && stdSample > 0;
+  const moment = (power: number) => deviations.reduce((total, d) => total + (d / (stdSample ?? 1)) ** power, 0);
 
-  const sumSq = sorted.reduce((acc, v) => acc + (v - mean) ** 2, 0);
-  const varianceSample = n > 1 ? sumSq / (n - 1) : 0;
-  const stdSample = Math.sqrt(varianceSample);
-  const stdPopulation = Math.sqrt(sumSq / n);
-
-  // Sturges histogram bins
-  const binCount = Math.max(4, Math.min(12, Math.ceil(Math.log2(n) + 1)));
-  const span = Math.max(1e-9, max - min);
-  const width = span / binCount;
-  const bins = Array.from({ length: binCount }, (_, i) => ({
-    start: min + i * width,
-    end: min + (i + 1) * width,
-    count: 0,
-  }));
-  for (const v of sorted) {
-    const idx = Math.min(binCount - 1, Math.floor((v - min) / width));
-    bins[idx].count += 1;
-  }
+  const frequency = new Map<number, number>();
+  for (const value of sorted) frequency.set(value, (frequency.get(value) ?? 0) + 1);
+  const top = Math.max(...frequency.values());
+  const modes = top > 1 && frequency.size > 1 ? [...frequency].filter(([, count]) => count === top).map(([value]) => value) : constant && n > 1 ? [min] : [];
 
   return {
     count: n,
     sum,
     mean,
-    median,
+    median: quantile(sorted, 0.5),
     modes,
     min,
-    q1,
-    q3,
-    iqr,
     max,
+    range: max - min,
+    q1: quantile(sorted, 0.25),
+    q3: quantile(sorted, 0.75),
     varianceSample,
+    variancePopulation: squares / n,
     stdSample,
-    stdPopulation,
-    bins,
+    stdPopulation: Math.sqrt(squares / n),
+    standardError: stdSample === null ? null : stdSample / Math.sqrt(n),
+    skewness: spread && n > 2 ? (n / ((n - 1) * (n - 2))) * moment(3) : null,
+    kurtosis:
+      spread && n > 3
+        ? ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) * moment(4) - (3 * (n - 1) ** 2) / ((n - 2) * (n - 3))
+        : null,
+    bins: histogram(sorted),
   };
 }
 
-export function computeLinearRegression(points: Array<{ x: number; y: number }>): RegressionResult | null {
+function coefficient(value: number, standardError: number | null, degrees: number): Coefficient {
+  if (standardError === null || standardError === 0) return { value, standardError, t: null, p: null, low: null, high: null };
+  const t = value / standardError;
+  const margin = studentCritical(0.05, degrees) * standardError;
+  return { value, standardError, t, p: studentTwoTailed(t, degrees), low: value - margin, high: value + margin };
+}
+
+export function regress(points: Point[]): Regression | RegressionProblem {
   const n = points.length;
-  if (n < 2) return null;
-  let sumX = 0;
-  let sumY = 0;
-  for (const p of points) {
-    sumX += p.x;
-    sumY += p.y;
-  }
-  const meanX = sumX / n;
-  const meanY = sumY / n;
+  if (n < 2) return "count";
+  const meanX = points.reduce((total, p) => total + p.x, 0) / n;
+  const meanY = points.reduce((total, p) => total + p.y, 0) / n;
   let sxx = 0;
   let syy = 0;
   let sxy = 0;
   for (const p of points) {
-    const dx = p.x - meanX;
-    const dy = p.y - meanY;
-    sxx += dx * dx;
-    syy += dy * dy;
-    sxy += dx * dy;
+    sxx += (p.x - meanX) ** 2;
+    syy += (p.y - meanY) ** 2;
+    sxy += (p.x - meanX) * (p.y - meanY);
   }
-  if (sxx === 0) return null;
-  const slope = sxy / sxx;
-  const intercept = meanY - slope * meanX;
-  const r = syy > 0 ? sxy / Math.sqrt(sxx * syy) : 1;
-  return { count: n, slope, intercept, r, r2: r * r, points };
+  if (sxx === 0) return "flatX";
+  const flatY = points.every((p) => p.y === points[0].y);
+  const slope = flatY ? 0 : sxy / sxx;
+  const intercept = flatY ? points[0].y : meanY - slope * meanX;
+  const residuals = points.map((p) => {
+    const predicted = intercept + slope * p.x;
+    return { ...p, predicted, residual: p.y - predicted };
+  });
+  const sse = residuals.reduce((total, r) => total + r.residual ** 2, 0);
+  const exact = flatY || sse <= syy * 1e-24;
+  const degrees = n - 2;
+  const standardError = degrees > 0 ? (exact ? 0 : Math.sqrt(sse / degrees)) : null;
+  const slopeError = standardError === null ? null : standardError / Math.sqrt(sxx);
+  const interceptError = standardError === null ? null : standardError * Math.sqrt(1 / n + meanX ** 2 / sxx);
+  const r = flatY ? null : Math.max(-1, Math.min(1, sxy / Math.sqrt(sxx * syy)));
+  const r2 = r === null ? null : exact ? 1 : 1 - sse / syy;
+  const slopeCoefficient = coefficient(slope, slopeError, degrees);
+  return {
+    count: n,
+    slope: slopeCoefficient,
+    intercept: coefficient(intercept, interceptError, degrees),
+    r,
+    r2,
+    adjustedR2: r2 === null || degrees < 1 ? null : 1 - ((1 - r2) * (n - 1)) / degrees,
+    standardError,
+    f: slopeCoefficient.t === null ? null : slopeCoefficient.t ** 2,
+    exact,
+    flatY,
+    residuals,
+  };
 }

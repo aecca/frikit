@@ -35,10 +35,21 @@ describe("smart-search instant answers and fuzzy cross-language ranking", () => 
     expect(uuid?.kind).toBe("uuid");
     expect(uuid?.value).toMatch(/^[0-9a-f-]{36}$/);
 
-    const fx = evaluateInstantAnswer("100 dolares a soles", "es-PE", { USD: 1, PEN: 3.5 });
+    const board = {
+      live: true,
+      ars: {},
+      quotes: {
+        PEN: { rate: 3.5, buy: 3.49, sell: 3.51, source: "bcrp" as const, date: "2026-12-04" },
+        EUR: { rate: 0.875, source: "saved" as const, date: "2026-12-04" },
+      },
+    };
+    const fx = evaluateInstantAnswer("100 dolares a soles", "es-PE", board);
     expect(fx?.kind).toBe("fx");
     expect(fx?.copyValue).toBe("350.00");
+    expect(fx?.detail).toBe("1 USD = 3.5 PEN · BCRP, 4 dic. 2026");
     expect(fx?.toolId).toBe("currency-converter");
+    expect(evaluateInstantAnswer("100 dolares a soles", "es-PE")).toBeNull();
+    expect(evaluateInstantAnswer("100 euros a soles", "es-PE", board)).toBeNull();
 
     // Plain year/text should not trigger instant math
     expect(evaluateInstantAnswer("2026", "es-PE")).toBeNull();

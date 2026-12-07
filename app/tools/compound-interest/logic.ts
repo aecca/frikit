@@ -1,13 +1,21 @@
 import { writeCsv } from "~/lib/csv";
+import { parseNumberRows } from "~/lib/numbers";
 import { writeXlsx } from "~/lib/xlsx";
+
+export const rateKinds = ["effective", "nominal", "monthly"] as const;
+
+export type RateKind = (typeof rateKinds)[number];
+
+export type Compounding = 12 | 4 | 1;
 
 export type CompoundInput = {
   initial: number;
   monthlyContribution: number;
-  annualRatePct: number;
+  ratePct: number;
+  kind: RateKind;
+  compoundsPerYear: Compounding;
   years: number;
   inflationPct: number;
-  compoundsPerYear: 12 | 4 | 1;
 };
 
 export type CompoundYearRow = {
@@ -19,6 +27,8 @@ export type CompoundYearRow = {
 };
 
 export type CompoundResult = {
+  monthlyRate: number;
+  effectiveRate: number;
   finalBalance: number;
   realFinalBalance: number;
   totalContributed: number;
@@ -26,38 +36,49 @@ export type CompoundResult = {
   rows: CompoundYearRow[];
 };
 
-export function calculateCompound(input: CompoundInput): CompoundResult {
-  const initial = Math.max(0, Number.isFinite(input.initial) ? input.initial : 0);
-  const monthly = Math.max(0, Number.isFinite(input.monthlyContribution) ? input.monthlyContribution : 0);
-  const rAnnual = Math.max(0, Number.isFinite(input.annualRatePct) ? input.annualRatePct : 0) / 100;
-  const years = Math.max(1, Math.min(80, Math.floor(Number.isFinite(input.years) ? input.years : 10)));
-  const infl = Math.max(0, Number.isFinite(input.inflationPct) ? input.inflationPct : 0) / 100;
+const cents = (value: number) => Number(value.toFixed(2));
 
-  // Convert nominal annual rate compounded n times/year to effective monthly rate
-  const effAnnual = Math.pow(1 + rAnnual / input.compoundsPerYear, input.compoundsPerYear) - 1;
-  const effMonthly = Math.pow(1 + effAnnual, 1 / 12) - 1;
+const orZero = (value: number) => (Number.isFinite(value) ? Math.max(0, value) : 0);
+
+export function monthlyRate(ratePct: number, kind: RateKind, compoundsPerYear: Compounding = 12) {
+  const rate = ratePct / 100;
+  if (kind === "effective") return (1 + rate) ** (1 / 12) - 1;
+  if (kind === "monthly") return rate;
+  return (1 + rate / compoundsPerYear) ** (compoundsPerYear / 12) - 1;
+}
+
+export function effectiveAnnual(monthly: number) {
+  return (1 + monthly) ** 12 - 1;
+}
+
+export function calculateCompound(input: CompoundInput): CompoundResult {
+  const initial = orZero(input.initial);
+  const monthly = orZero(input.monthlyContribution);
+  const rate = monthlyRate(orZero(input.ratePct), input.kind, input.compoundsPerYear);
+  const years = Math.max(1, Math.min(80, Math.floor(Number.isFinite(input.years) ? input.years : 10)));
+  const inflation = orZero(input.inflationPct) / 100;
 
   let balance = initial;
   let contributed = initial;
   const rows: CompoundYearRow[] = [];
-
-  for (let y = 1; y <= years; y += 1) {
-    for (let m = 0; m < 12; m += 1) {
-      balance = balance * (1 + effMonthly) + monthly;
+  for (let year = 1; year <= years; year += 1) {
+    for (let month = 0; month < 12; month += 1) {
+      balance = balance * (1 + rate) + monthly;
       contributed += monthly;
     }
-    const realBalance = infl > 0 ? balance / Math.pow(1 + infl, y) : balance;
     rows.push({
-      year: y,
-      contributed: Number(contributed.toFixed(2)),
-      interest: Number(Math.max(0, balance - contributed).toFixed(2)),
-      balance: Number(balance.toFixed(2)),
-      realBalance: Number(realBalance.toFixed(2)),
+      year,
+      contributed: cents(contributed),
+      interest: cents(Math.max(0, balance - contributed)),
+      balance: cents(balance),
+      realBalance: cents(balance / (1 + inflation) ** year),
     });
   }
 
   const last = rows[rows.length - 1];
   return {
+    monthlyRate: rate,
+    effectiveRate: effectiveAnnual(rate),
     finalBalance: last.balance,
     realFinalBalance: last.realBalance,
     totalContributed: last.contributed,
@@ -66,96 +87,158 @@ export function calculateCompound(input: CompoundInput): CompoundResult {
   };
 }
 
-export type CashFlowEvaluation = {
+export type Flow = { amount: number; day: number | null };
+
+export type FlowProblem = "unread" | "mixed" | "dates";
+
+export type FlowReading = { flows: Flow[]; dated: boolean; unread: string[]; problem: FlowProblem | null };
+
+type DateParts = { year: number; first: number; second: number; iso: boolean };
+
+const dayMs = 86_400_000;
+
+function dateParts(text: string): DateParts | null {
+  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
+  if (iso) return { year: Number(iso[1]), first: Number(iso[2]), second: Number(iso[3]), iso: true };
+  const local = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(text);
+  if (!local) return null;
+  const year = local[3].length === 2 ? 2000 + Number(local[3]) : Number(local[3]);
+  return { year, first: Number(local[1]), second: Number(local[2]), iso: false };
+}
+
+function dayNumber(year: number, month: number, day: number) {
+  const time = Date.UTC(year, month - 1, day);
+  const check = new Date(time);
+  const valid = check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+  return valid ? time / dayMs : null;
+}
+
+function localDayFirst(locale: string) {
+  const parts = new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).formatToParts(Date.UTC(2024, 0, 15));
+  return parts.findIndex((part) => part.type === "day") < parts.findIndex((part) => part.type === "month");
+}
+
+export function readFlows(text: string, locale: string): FlowReading {
+  const plain: number[] = [];
+  const dated: { amount: number; date: DateParts; text: string }[] = [];
+  const unread: string[] = [];
+
+  for (const row of parseNumberRows(text, locale, { amounts: true })) {
+    const numbers = row.cells.filter((cell) => cell.value !== null);
+    const others = row.cells.filter((cell) => cell.value === null);
+    const date = others.length === 1 ? dateParts(others[0].text) : null;
+    if (others.length === 0) plain.push(...numbers.map((cell) => cell.value as number));
+    else if (date && numbers.length === 1 && row.cells.length === 2) dated.push({ amount: numbers[0].value as number, date, text: others[0].text });
+    else unread.push(...others.map((cell) => cell.text));
+  }
+
+  const none = (problem: FlowProblem | null, isDated = false): FlowReading => ({ flows: [], dated: isDated, unread, problem });
+  if (unread.length > 0) return none("unread", dated.length > 0);
+  if (dated.length === 0) return { flows: plain.map((amount) => ({ amount, day: null })), dated: false, unread, problem: null };
+  if (plain.length > 0) return none("mixed", true);
+
+  const local = dated.filter((flow) => !flow.date.iso);
+  const dayFirstSeen = local.some((flow) => flow.date.first > 12);
+  const monthFirstSeen = local.some((flow) => flow.date.second > 12);
+  if (dayFirstSeen && monthFirstSeen) return none("dates", true);
+  const dayFirst = dayFirstSeen || (!monthFirstSeen && localDayFirst(locale));
+
+  const flows: Flow[] = [];
+  for (const flow of dated) {
+    const { year, first, second, iso } = flow.date;
+    const day = iso ? dayNumber(year, first, second) : dayFirst ? dayNumber(year, second, first) : dayNumber(year, first, second);
+    if (day === null) unread.push(flow.text);
+    else flows.push({ amount: flow.amount, day });
+  }
+  if (unread.length > 0) return none("unread", true);
+  return { flows: flows.sort((a, b) => (a.day ?? 0) - (b.day ?? 0)), dated: true, unread, problem: null };
+}
+
+export type FlowRow = Flow & { cumulative: number; discounted: number; discountedCumulative: number };
+
+export type Recovery = { periods: number; day: number | null };
+
+export type FlowEvaluation = {
   npv: number;
-  irr: number | null; // annualized/period decimal (e.g. 0.184 = 18.4%)
-  paybackPeriod: number | null; // fractional period when cumulative >= 0
-  totalInflow: number;
-  totalOutflow: number;
-  cumulative: number[];
+  irrs: number[];
+  payback: Recovery | null;
+  discountedPayback: Recovery | null;
+  rows: FlowRow[];
 };
 
-export function parseCashFlows(text: string): number[] {
-  return text
-    .split(/[\s,;]+/)
-    .map((s) => Number(s.trim()))
-    .filter((n) => Number.isFinite(n));
+function timesOf(flows: Flow[]) {
+  const start = flows[0]?.day ?? 0;
+  return flows.map((flow, index) => (flow.day === null ? index : (flow.day - start) / 365));
 }
 
-export function calculateNpv(flows: number[], discountRatePct: number): number {
-  const r = discountRatePct / 100;
-  return flows.reduce((acc, cf, t) => acc + cf / Math.pow(1 + r, t), 0);
+function presentValue(amounts: number[], times: number[], growth: number) {
+  return amounts.reduce((total, amount, index) => total + amount * growth ** -times[index], 0);
 }
 
-export function calculateIrr(flows: number[]): number | null {
-  if (flows.length < 2) return null;
-  const hasNeg = flows.some((f) => f < 0);
-  const hasPos = flows.some((f) => f > 0);
-  if (!hasNeg || !hasPos) return null;
-
-  const npvAt = (r: number) => flows.reduce((acc, cf, t) => acc + cf / Math.pow(1 + r, t), 0);
-
-  // Bracket search from -0.95 to +10.0
-  const grid = [-0.95, -0.8, -0.5, -0.2, 0, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3, 6, 10];
-  let lo: number | null = null;
-  let hi: number | null = null;
-  for (let i = 0; i < grid.length - 1; i += 1) {
-    const v1 = npvAt(grid[i]);
-    const v2 = npvAt(grid[i + 1]);
-    if (Math.abs(v1) < 1e-9) return grid[i];
-    if ((v1 > 0 && v2 < 0) || (v1 < 0 && v2 > 0)) {
-      lo = grid[i];
-      hi = grid[i + 1];
-      break;
+function internalRates(amounts: number[], times: number[]) {
+  if (!amounts.some((amount) => amount < 0) || !amounts.some((amount) => amount > 0)) return [];
+  const value = (growth: number) => presentValue(amounts, times, growth);
+  const low = Math.log(0.01);
+  const high = Math.log(101);
+  const steps = 4000;
+  const roots: number[] = [];
+  let previous = Math.exp(low);
+  let previousValue = value(previous);
+  for (let step = 1; step <= steps; step += 1) {
+    const growth = Math.exp(low + ((high - low) * step) / steps);
+    const current = value(growth);
+    if (Number.isFinite(current) && Number.isFinite(previousValue)) {
+      if (current === 0) roots.push(growth - 1);
+      else if (previousValue !== 0 && Math.sign(current) !== Math.sign(previousValue)) {
+        let a = previous;
+        let b = growth;
+        const sign = Math.sign(previousValue);
+        for (let i = 0; i < 200 && b - a > 1e-15 * b; i += 1) {
+          const middle = (a + b) / 2;
+          if (Math.sign(value(middle)) === sign) a = middle;
+          else b = middle;
+        }
+        roots.push((a + b) / 2 - 1);
+      }
     }
+    previous = growth;
+    previousValue = current;
   }
-  if (lo === null || hi === null) return null;
-
-  let low: number = lo;
-  let high: number = hi;
-  let vLo = npvAt(low);
-  for (let iter = 0; iter < 80; iter += 1) {
-    const mid = (low + high) / 2;
-    const vMid = npvAt(mid);
-    if (Math.abs(vMid) < 1e-8) return mid;
-    if ((vLo > 0 && vMid > 0) || (vLo < 0 && vMid < 0)) {
-      low = mid;
-      vLo = vMid;
-    } else {
-      high = mid;
-    }
-  }
-  return (low + high) / 2;
+  return roots;
 }
 
-export function evaluateCashFlows(flows: number[], discountRatePct: number): CashFlowEvaluation {
-  const npv = calculateNpv(flows, discountRatePct);
-  const irr = calculateIrr(flows);
-  const cumulative: number[] = [];
-  let sum = 0;
-  let paybackPeriod: number | null = null;
-  let totalInflow = 0;
-  let totalOutflow = 0;
+function recovery(amounts: number[], cumulative: number[], flows: Flow[]): Recovery | null {
+  const last = cumulative.findLastIndex((value) => value < 0);
+  if (last === -1) return { periods: 0, day: flows[0]?.day ?? null };
+  if (last === cumulative.length - 1) return null;
+  const next = last + 1;
+  if (flows[next].day !== null) return { periods: next, day: flows[next].day };
+  return { periods: last + -cumulative[last] / amounts[next], day: null };
+}
 
-  for (let i = 0; i < flows.length; i += 1) {
-    const cf = flows[i];
-    if (cf >= 0) totalInflow += cf;
-    else totalOutflow += Math.abs(cf);
-    const prev = sum;
-    sum += cf;
-    cumulative.push(Number(sum.toFixed(2)));
-    if (paybackPeriod === null && i > 0 && prev < 0 && sum >= 0 && cf > 0) {
-      paybackPeriod = Number((i - 1 + Math.abs(prev) / cf).toFixed(2));
-    }
-  }
+function running(values: number[]) {
+  let total = 0;
+  return values.map((value) => (total += value));
+}
 
+export function evaluateFlows(flows: Flow[], ratePct: number): FlowEvaluation {
+  const amounts = flows.map((flow) => flow.amount);
+  const times = timesOf(flows);
+  const growth = 1 + ratePct / 100;
+  const discounted = amounts.map((amount, index) => amount * growth ** -times[index]);
+  const cumulative = running(amounts);
+  const discountedCumulative = running(discounted);
   return {
-    npv: Number(npv.toFixed(2)),
-    irr,
-    paybackPeriod,
-    totalInflow: Number(totalInflow.toFixed(2)),
-    totalOutflow: Number(totalOutflow.toFixed(2)),
-    cumulative,
+    npv: discountedCumulative[discountedCumulative.length - 1] ?? 0,
+    irrs: internalRates(amounts, times),
+    payback: recovery(amounts, cumulative, flows),
+    discountedPayback: recovery(discounted, discountedCumulative, flows),
+    rows: flows.map((flow, index) => ({
+      ...flow,
+      cumulative: cumulative[index],
+      discounted: discounted[index],
+      discountedCumulative: discountedCumulative[index],
+    })),
   };
 }
 

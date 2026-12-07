@@ -1,20 +1,100 @@
+import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
+import { Chart, GridY, gutter, LegendItem, TicksX, tickCount } from "~/components/chart";
 import { CopyButton } from "~/components/copy-button";
 import { NumberField } from "~/components/number-field";
-import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
+import { niceScale, tickFormat } from "~/lib/chart";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { calculateBreakeven, calculatePricing, channelPresets } from "./logic";
+import { type Breakeven, breakeven, priceForMargin, type Sale, saleAt } from "./logic";
+
+type Texts = Messages["tools"]["margin-calculator"]["ui"];
+
+function Field({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="grid content-end gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <NumberField id={id} value={value} onChange={onChange} className="w-full text-left" />
+    </div>
+  );
+}
+
+function Breakdown({ sale, t, locale }: { sale: Sale; t: Texts; locale: string }) {
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+  const total = sale.priceWithTax;
+  const parts = [
+    { label: t.productCostLabel, value: sale.productCost, color: "var(--chart-1)" },
+    { label: t.feesLabel, value: sale.fees, color: "var(--chart-4)" },
+    { label: t.taxLabel, value: sale.tax, color: "var(--muted-foreground)" },
+    { label: t.profitLabel, value: sale.profit, color: "var(--brand)" },
+  ];
+  let offset = 0;
+  return (
+    <div className="grid gap-2">
+      <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+        {parts.map((part) => {
+          const width = (part.value / total) * 100;
+          const x = offset;
+          offset += width;
+          return <rect key={part.label} x={x} y="0" width={width} height="4" fill={part.color} />;
+        })}
+      </svg>
+      <div className="grid gap-1 text-xs text-muted-foreground tabular-nums">
+        <span>{t.breakdownTitle}</span>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {parts.map((part) => (
+            <LegendItem key={part.label} color={part.color} mark="dot">
+              {part.label} {percent.format(part.value / total)}
+            </LegendItem>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BreakevenChart({ point, fixedCosts, price, variable, t, locale }: { point: Breakeven; fixedCosts: number; price: number; variable: number; t: Texts; locale: string }) {
+  const height = 260;
+  const bottom = height - 24;
+  return (
+    <Chart label={t.beChartTitle} height={height}>
+      {(width) => {
+        const units = niceScale(0, Math.max(1, point.exactUnits * 2), tickCount(width - 80));
+        const xMax = units.max;
+        const yScale = niceScale(0, Math.max(price * xMax, fixedCosts + variable * xMax, 1), 5);
+        const yFormat = tickFormat(yScale.ticks, locale);
+        const left = gutter(yScale.ticks.map(yFormat));
+        const right = width - 12;
+        const xFormat = tickFormat(units.ticks, locale);
+        const sx = (value: number) => left + (value / xMax) * (right - left);
+        const sy = (value: number) => bottom - (value / yScale.max) * (bottom - 10);
+        return (
+          <g>
+            <GridY ticks={yScale.ticks} y={sy} left={left} right={right} format={yFormat} />
+            <TicksX ticks={units.ticks} x={sx} y={bottom + 6} format={xFormat} />
+            <line x1={sx(0)} y1={sy(fixedCosts)} x2={sx(xMax)} y2={sy(fixedCosts)} stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="4 4" />
+            <line x1={sx(0)} y1={sy(fixedCosts)} x2={sx(xMax)} y2={sy(fixedCosts + variable * xMax)} stroke="var(--brand)" strokeWidth="2.2" />
+            <line x1={sx(0)} y1={sy(0)} x2={sx(xMax)} y2={sy(price * xMax)} stroke="var(--chart-1)" strokeWidth="2.2" />
+            <circle cx={sx(point.exactUnits)} cy={sy(point.revenue)} r="5" fill="var(--foreground)" stroke="var(--card)" strokeWidth="2">
+              <title>{`${formatNumber(point.exactUnits, locale, 2)} · ${formatNumber(point.revenue, locale, 2)}`}</title>
+            </circle>
+          </g>
+        );
+      }}
+    </Chart>
+  );
+}
 
 export default function MarginCalculator({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["margin-calculator"];
-  const t = texts.ui;
+  const t = useMessages().tools["margin-calculator"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
   const [tab, setTab] = useState<"pricing" | "breakeven">("pricing");
+  const [goal, setGoal] = useState<"price" | "margin">("price");
 
   const [costText, setCostText] = useState("45");
   const [packText, setPackText] = useState("5");
@@ -22,31 +102,35 @@ export default function MarginCalculator({ lang }: { lang: Lang }) {
   const [fixedFeeText, setFixedFeeText] = useState("0.30");
   const [taxText, setTaxText] = useState("18");
   const [marginText, setMarginText] = useState("30");
+  const [priceText, setPriceText] = useState("90.76");
 
   const [fixedCostsText, setFixedCostsText] = useState("12000");
   const [bePriceText, setBePriceText] = useState("120");
   const [beVarText, setBeVarText] = useState("65");
 
   const read = (s: string, fallback = 0) => parseNumber(s, locale) ?? fallback;
-  const pricing = useMemo(
-    () =>
-      calculatePricing({
-        unitCost: read(costText, 0),
-        shippingAndPack: read(packText, 0),
-        commissionPct: read(commText, 0),
-        fixedFee: read(fixedFeeText, 0),
-        taxPct: read(taxText, 0),
-        targetMarginPct: read(marginText, 30),
-      }),
-    [costText, packText, commText, fixedFeeText, taxText, marginText, locale],
+  const costs = {
+    unitCost: read(costText),
+    shippingAndPack: read(packText),
+    commissionPct: read(commText),
+    fixedFee: read(fixedFeeText),
+    taxPct: read(taxText),
+  };
+  const sale = useMemo(
+    () => (goal === "price" ? priceForMargin(costs, read(marginText)) : saleAt(costs, read(priceText))),
+    [goal, costText, packText, commText, fixedFeeText, taxText, marginText, priceText, locale],
   );
 
-  const be = useMemo(
-    () => calculateBreakeven(read(fixedCostsText, 0), read(bePriceText, 0), read(beVarText, 0)),
-    [fixedCostsText, bePriceText, beVarText, locale],
-  );
+  const fixedCosts = read(fixedCostsText);
+  const bePrice = read(bePriceText);
+  const beVariable = read(beVarText);
+  const point = useMemo(() => breakeven(fixedCosts, bePrice, beVariable), [fixedCosts, bePrice, beVariable]);
 
-  const totalCost = read(costText, 0) + read(packText, 0) + read(fixedFeeText, 0);
+  const amount = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = (value: number) => amount.format(value);
+  const percentFormat = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+  const percent = (value: number | null) => (value === null ? "—" : percentFormat.format(value / 100));
+  const loss = sale !== null && sale.profit < 0;
 
   return (
     <div className="grid gap-8">
@@ -64,128 +148,95 @@ export default function MarginCalculator({ lang }: { lang: Lang }) {
 
       {tab === "pricing" ? (
         <div className="grid gap-10 md:grid-cols-2 md:gap-12">
-          {/* Left: Clean Inputs */}
           <div className="grid content-start gap-5">
+            <div className="grid grid-cols-2 gap-4">
+              <Field id={`${id}-cost`} label={t.unitCostLabel} value={costText} onChange={setCostText} />
+              <Field id={`${id}-pack`} label={t.packLabel} value={packText} onChange={setPackText} />
+            </div>
             <div className="grid gap-2">
-              <Label>{t.channelLabel}</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {channelPresets.map((p) => (
-                  <Button
-                    key={p.id}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setCommText(String(p.commissionPct));
-                      setFixedFeeText(String(p.fixedFee));
-                    }}
-                  >
-                    {p.label}
-                  </Button>
-                ))}
+              <div className="grid grid-cols-2 gap-4">
+                <Field id={`${id}-comm`} label={t.commPctLabel} value={commText} onChange={setCommText} />
+                <Field id={`${id}-fee`} label={t.fixedFeeLabel} value={fixedFeeText} onChange={setFixedFeeText} />
               </div>
+              <p className="text-xs text-pretty text-muted-foreground">{t.feesHint}</p>
             </div>
+            <Field id={`${id}-tax`} label={t.taxPctLabel} value={taxText} onChange={setTaxText} />
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-cost`}>{t.unitCostLabel}</Label>
-                <NumberField id={`${id}-cost`} value={costText} onChange={setCostText} className="w-full text-left" />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-pack`}>{t.packLabel}</Label>
-                <NumberField id={`${id}-pack`} value={packText} onChange={setPackText} className="w-full text-left" />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-comm`}>{t.commPctLabel}</Label>
-                <NumberField id={`${id}-comm`} value={commText} onChange={setCommText} className="w-full text-left" />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-fee`}>{t.fixedFeeLabel}</Label>
-                <NumberField id={`${id}-fee`} value={fixedFeeText} onChange={setFixedFeeText} className="w-full text-left" />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-tax`}>{t.taxPctLabel}</Label>
-                <NumberField id={`${id}-tax`} value={taxText} onChange={setTaxText} className="w-full text-left" />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-margin`}>{t.targetMarginLabel}</Label>
-                <NumberField id={`${id}-margin`} value={marginText} onChange={setMarginText} className="w-full text-left" />
-              </div>
+            <div className="grid gap-3 border-t pt-5">
+              <SegmentedControl
+                aria-label={t.goalLabel}
+                value={goal}
+                onValueChange={(next) => {
+                  if (next === "margin" && sale && goal === "price") setPriceText(sale.priceWithTax.toFixed(2));
+                  setGoal(next);
+                }}
+                options={[
+                  { value: "price", label: t.goals.price },
+                  { value: "margin", label: t.goals.margin },
+                ]}
+              />
+              {goal === "price" ? (
+                <Field id={`${id}-margin`} label={t.targetMarginLabel} value={marginText} onChange={setMarginText} />
+              ) : (
+                <Field id={`${id}-price`} label={t.salePriceLabel} value={priceText} onChange={setPriceText} />
+              )}
             </div>
           </div>
 
-          {/* Right: Single Calm Summary Card */}
           <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
-            {pricing.valid ? (
+            {sale === null ? (
+              <p className="text-sm text-pretty text-destructive">{t.impossibleMargin}</p>
+            ) : (
               <>
-                <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-                  <div className="grid min-w-0 gap-1">
-                    <span className="text-sm text-muted-foreground">{t.suggestedPrice}</span>
-                    <output className="text-4xl font-semibold tracking-tight break-all tabular-nums">
-                      {formatNumber(pricing.sellingPriceWithTax, locale, 2)}
+                {goal === "price" ? (
+                  <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                    <div className="grid min-w-0 gap-1">
+                      <span className="text-sm text-muted-foreground">{t.suggestedPrice}</span>
+                      <output aria-live="polite" className="text-4xl font-semibold tracking-tight break-all tabular-nums">
+                        {money(sale.priceWithTax)}
+                      </output>
+                    </div>
+                    <CopyButton value={sale.priceWithTax.toFixed(2)} />
+                  </div>
+                ) : (
+                  <div className="grid gap-1">
+                    <span className="text-sm text-muted-foreground">{t.marginLabel}</span>
+                    <output aria-live="polite" className={cn("text-4xl font-semibold tracking-tight tabular-nums", loss && "text-destructive")}>
+                      {percent(sale.marginPct)}
                     </output>
                   </div>
-                  <CopyButton value={pricing.sellingPriceWithTax.toFixed(2)} />
-                </div>
+                )}
 
-                {(() => {
-                  const total = Math.max(0.01, pricing.sellingPriceWithTax);
-                  const costW = (totalCost / total) * 100;
-                  const commW = (pricing.commissionAmount / total) * 100;
-                  const taxW = (pricing.taxAmount / total) * 100;
-                  const profW = Math.max(0, 100 - costW - commW - taxW);
-                  return (
-                    <div className="grid gap-1.5">
-                      <svg viewBox="0 0 100 4" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-                        <rect x="0" y="0" width={costW} height="4" fill="var(--chart-1)" />
-                        <rect x={costW} y="0" width={commW} height="4" fill="var(--chart-4)" />
-                        <rect x={costW + commW} y="0" width={taxW} height="4" fill="var(--muted-foreground)" fillOpacity="0.45" />
-                        <rect x={costW + commW + taxW} y="0" width={profW} height="4" fill="var(--brand)" />
-                      </svg>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                        <span>{t.costLabel} {costW.toFixed(0)}%</span>
-                        <span>{t.netProfit} {profW.toFixed(0)}%</span>
-                      </div>
-                    </div>
-                  );
-                })()}
+                {loss ? <p className="text-sm text-pretty text-destructive">{t.lossNote}</p> : sale.priceWithTax > 0 && <Breakdown sale={sale} t={t} locale={locale} />}
 
                 <dl className="grid gap-2.5 border-t pt-4 text-sm tabular-nums">
-                  <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">{t.beforeTax}</dt>
-                    <dd className="font-medium">{formatNumber(pricing.priceBeforeTax, locale, 2)}</dd>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">{t.costLabel}</dt>
-                    <dd className="font-medium">{formatNumber(totalCost, locale, 2)}</dd>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">{t.commissionLabel}</dt>
-                    <dd className="font-medium">{formatNumber(pricing.commissionAmount, locale, 2)}</dd>
-                  </div>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <dt className="text-muted-foreground">{t.taxLabel}</dt>
-                    <dd className="font-medium">{formatNumber(pricing.taxAmount, locale, 2)}</dd>
-                  </div>
+                  {[
+                    { label: t.beforeTax, value: money(sale.priceBeforeTax) },
+                    { label: t.productCostLabel, value: money(sale.productCost) },
+                    { label: t.feesLabel, value: money(sale.fees) },
+                    { label: t.taxLabel, value: money(sale.tax) },
+                  ].map((row) => (
+                    <div key={row.label} className="flex items-baseline justify-between gap-4">
+                      <dt className="text-muted-foreground">{row.label}</dt>
+                      <dd className="font-medium">{row.value}</dd>
+                    </div>
+                  ))}
                   <div className="flex items-baseline justify-between gap-4 border-t pt-2.5 font-semibold">
-                    <dt>{t.netProfit}</dt>
-                    <dd className="text-success">+{formatNumber(pricing.netProfit, locale, 2)}</dd>
+                    <dt>{loss ? t.lossLabel : t.profitLabel}</dt>
+                    <dd className={loss ? "text-destructive" : "text-success"}>{money(sale.profit)}</dd>
                   </div>
-                  <div className="flex items-baseline justify-between gap-4 text-xs text-muted-foreground">
-                    <dt>{t.marginLabel} / {t.markupLabel}</dt>
-                    <dd>
-                      {formatNumber(pricing.netMarginPct, locale, 1)}% · {formatNumber(pricing.markupPct, locale, 1)}%
-                    </dd>
+                  {goal === "price" && (
+                    <div className="flex items-baseline justify-between gap-4">
+                      <dt className="text-muted-foreground">{t.marginLabel}</dt>
+                      <dd className="font-medium">{percent(sale.marginPct)}</dd>
+                    </div>
+                  )}
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted-foreground">{t.markupLabel}</dt>
+                    <dd className="font-medium">{percent(sale.markupPct)}</dd>
                   </div>
                 </dl>
               </>
-            ) : (
-              <p className="text-sm text-destructive">{t.impossibleMargin}</p>
             )}
           </div>
         </div>
@@ -193,75 +244,61 @@ export default function MarginCalculator({ lang }: { lang: Lang }) {
         <div className="grid gap-10">
           <div className="grid gap-10 md:grid-cols-2 md:gap-12">
             <div className="grid content-start gap-5">
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-fc`}>{t.fixedCostsLabel}</Label>
-                <NumberField id={`${id}-fc`} value={fixedCostsText} onChange={setFixedCostsText} className="w-full text-left" />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-bp`}>{t.unitPriceLabel}</Label>
-                <NumberField id={`${id}-bp`} value={bePriceText} onChange={setBePriceText} className="w-full text-left" />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-bv`}>{t.unitVarLabel}</Label>
-                <NumberField id={`${id}-bv`} value={beVarText} onChange={setBeVarText} className="w-full text-left" />
-              </div>
+              <Field id={`${id}-fc`} label={t.fixedCostsLabel} value={fixedCostsText} onChange={setFixedCostsText} />
+              <Field id={`${id}-bp`} label={t.unitPriceLabel} value={bePriceText} onChange={setBePriceText} />
+              <Field id={`${id}-bv`} label={t.unitVarLabel} value={beVarText} onChange={setBeVarText} />
             </div>
 
             <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
-              {be.valid ? (
+              {point ? (
                 <>
                   <div className="grid gap-1">
                     <span className="text-sm text-muted-foreground">{t.beUnits}</span>
-                    <output className="text-4xl font-semibold tracking-tight tabular-nums">
-                      {formatNumber(be.breakevenUnits, locale, 0)}
+                    <output aria-live="polite" className="text-4xl font-semibold tracking-tight tabular-nums">
+                      {formatNumber(point.units, locale, 0)}
                     </output>
+                    {point.units !== point.exactUnits && <p className="text-sm text-muted-foreground tabular-nums">{t.beExact(formatNumber(point.exactUnits, locale, 2))}</p>}
                   </div>
                   <dl className="grid gap-2.5 border-t pt-4 text-sm tabular-nums">
                     <div className="flex items-baseline justify-between gap-4">
                       <dt className="text-muted-foreground">{t.beRevenue}</dt>
-                      <dd className="font-medium">{formatNumber(be.breakevenRevenue, locale, 2)}</dd>
+                      <dd className="font-medium">{money(point.revenue)}</dd>
                     </div>
                     <div className="flex items-baseline justify-between gap-4">
                       <dt className="text-muted-foreground">{t.contributionLabel}</dt>
-                      <dd className="font-medium">
-                        {formatNumber(be.contributionMargin, locale, 2)} ({formatNumber(be.contributionRatioPct, locale, 1)}%)
+                      <dd className="text-right font-medium">
+                        {money(point.contribution)} ({percent(point.contributionPct)})
                       </dd>
                     </div>
                   </dl>
                 </>
               ) : (
-                <p className="text-sm text-destructive">{t.impossibleBreakeven}</p>
+                <p className="text-sm text-pretty text-destructive">{t.impossibleBreakeven}</p>
               )}
             </div>
           </div>
 
-          {be.valid && (
-            <section className="grid gap-3 rounded-xl border bg-card p-5">
-              <h2 className="text-sm font-medium text-muted-foreground">{t.beChartTitle}</h2>
-              <svg viewBox="0 0 680 230" role="img" aria-label={t.beChartTitle} className="h-52 w-full">
-                {(() => {
-                  const maxU = Math.max(10, be.breakevenUnits * 1.8);
-                  const fc = read(fixedCostsText, 0);
-                  const price = read(bePriceText, 0);
-                  const vc = read(beVarText, 0);
-                  const maxY = Math.max(1, maxU * price);
-                  const sx = (u: number) => 40 + (u / maxU) * 610;
-                  const sy = (v: number) => 204 - (v / maxY) * 182;
-                  return (
-                    <g>
-                      <line x1={40} y1={204} x2={650} y2={204} stroke="currentColor" strokeOpacity="0.18" />
-                      <line x1={40} y1={22} x2={40} y2={204} stroke="currentColor" strokeOpacity="0.18" />
-                      <line x1={sx(0)} y1={sy(fc)} x2={sx(maxU)} y2={sy(fc)} stroke="currentColor" strokeOpacity="0.22" strokeDasharray="4 4" />
-                      <line x1={sx(0)} y1={sy(fc)} x2={sx(maxU)} y2={sy(fc + maxU * vc)} stroke="var(--muted-foreground)" strokeWidth="2" />
-                      <line x1={sx(0)} y1={sy(0)} x2={sx(maxU)} y2={sy(maxU * price)} stroke="var(--chart-1)" strokeWidth="2.2" />
-                      <circle cx={sx(be.breakevenUnits)} cy={sy(be.breakevenRevenue)} r="5" fill="var(--brand)" stroke="var(--card)" strokeWidth="2" />
-                      <text x={sx(be.breakevenUnits) + 10} y={sy(be.breakevenRevenue) - 8} fontSize="11.5" fontWeight="600" fill="currentColor">
-                        {formatNumber(be.breakevenUnits, locale, 0)} u.
-                      </text>
-                    </g>
-                  );
-                })()}
-              </svg>
+          {point && (
+            <section className="grid gap-3 rounded-xl border bg-card p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-medium text-muted-foreground">{t.beChartTitle}</h2>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <LegendItem color="var(--chart-1)">{t.revenueLine}</LegendItem>
+                  <LegendItem color="var(--brand)">{t.totalCostLine}</LegendItem>
+                  <LegendItem color="currentColor" mark="dash">
+                    {t.fixedCostLine}
+                  </LegendItem>
+                </div>
+              </div>
+              <BreakevenChart
+                point={point}
+                fixedCosts={point.exactUnits * point.contribution}
+                price={bePrice}
+                variable={bePrice - point.contribution}
+                t={t}
+                locale={locale}
+              />
+              <p className="text-center text-xs text-muted-foreground">{t.unitsAxis}</p>
             </section>
           )}
         </div>
