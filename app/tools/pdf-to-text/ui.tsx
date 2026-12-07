@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileWarningIcon } from "~/components/icons";
-import { Button } from "~/components/ui/button";
+import { MainButton } from "~/components/main-button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -140,7 +140,7 @@ function TextResult({ lang, file, engine, pages }: { lang: Lang; file: File; eng
       <p aria-live="polite" className="min-h-5 text-sm text-muted-foreground tabular-nums">
         {pages ? t.words(words, formatNumber(words, locale)) : reading ? t.reading : null}
       </p>
-      <Button
+      <MainButton
         size="lg"
         className="w-full"
         disabled={!pages}
@@ -148,7 +148,7 @@ function TextResult({ lang, file, engine, pages }: { lang: Lang; file: File; eng
       >
         <DownloadIcon />
         {t.download}
-      </Button>
+      </MainButton>
       <CopyButton value={text} />
     </PanelResult>
   );

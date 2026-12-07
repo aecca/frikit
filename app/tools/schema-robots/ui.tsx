@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, PlusIcon, Trash2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -232,14 +233,14 @@ export default function SchemaRobots({ lang: _lang }: { lang: Lang }) {
               {t.blockAiCrawlers}
             </Label>
             <PanelResult>
-              <Button
+              <MainButton
                 size="lg"
                 className="w-full"
                 onClick={() => saveBlob(new Blob([robotsTxt], { type: "text/plain;charset=utf-8" }), "robots.txt")}
               >
                 <DownloadIcon />
                 {t.downloadRobots}
-              </Button>
+              </MainButton>
             </PanelResult>
           </>
         )}

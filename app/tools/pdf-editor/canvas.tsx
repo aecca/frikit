@@ -18,6 +18,7 @@ import { PageThumbnail, usePagePreview } from "~/components/pdf-pages";
 import { Button } from "~/components/ui/button";
 import { toggleVariants } from "~/components/ui/toggle-variants";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { Tip } from "~/components/ui/tooltip";
 import { CanvasBar } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { formatBytes } from "~/lib/files";
@@ -163,36 +164,29 @@ export function EditorBar({
     <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-2">
       <ToolRow tool={tool} onTool={onTool} onImage={onImage} />
       <div className="ml-auto flex items-center">
-        <Button variant="ghost" size="icon-sm" aria-label={t.undo} title={t.undo} disabled={!canUndo} onClick={onUndo}>
-          <Undo2Icon />
-        </Button>
-        <Button variant="ghost" size="icon-sm" aria-label={t.redo} title={t.redo} disabled={!canRedo} onClick={onRedo}>
-          <Redo2Icon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t.zoomOut}
-          title={t.zoomOut}
-          disabled={zoom === 0}
-          onClick={() => onZoom(zoom - 1)}
-          className="ml-1"
-        >
-          <ZoomOutIcon />
-        </Button>
+        <Tip label={t.undo} shortcut="mod+z">
+          <Button variant="ghost" size="icon-sm" aria-label={t.undo} disabled={!canUndo} onClick={onUndo}>
+            <Undo2Icon />
+          </Button>
+        </Tip>
+        <Tip label={t.redo} shortcut="mod+shift+z">
+          <Button variant="ghost" size="icon-sm" aria-label={t.redo} disabled={!canRedo} onClick={onRedo}>
+            <Redo2Icon />
+          </Button>
+        </Tip>
+        <Tip label={t.zoomOut}>
+          <Button variant="ghost" size="icon-sm" aria-label={t.zoomOut} disabled={zoom === 0} onClick={() => onZoom(zoom - 1)} className="ml-1">
+            <ZoomOutIcon />
+          </Button>
+        </Tip>
         <span className="w-10 text-center text-xs text-muted-foreground tabular-nums @max-md/canvas:hidden">
           {Math.round(zoomSteps[zoom] * 100)}%
         </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t.zoomIn}
-          title={t.zoomIn}
-          disabled={zoom === zoomSteps.length - 1}
-          onClick={() => onZoom(zoom + 1)}
-        >
-          <ZoomInIcon />
-        </Button>
+        <Tip label={t.zoomIn}>
+          <Button variant="ghost" size="icon-sm" aria-label={t.zoomIn} disabled={zoom === zoomSteps.length - 1} onClick={() => onZoom(zoom + 1)}>
+            <ZoomInIcon />
+          </Button>
+        </Tip>
       </div>
     </div>
   );

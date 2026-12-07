@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, PrinterIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { OpenFile } from "~/components/open-file";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -105,10 +106,10 @@ export default function MarkdownLatex({ lang }: { lang: Lang }) {
             <DownloadIcon />
             .html
           </Button>
-          <Button size="sm" onClick={printPdf}>
+          <MainButton size="sm" onClick={printPdf}>
             <PrinterIcon />
             {t.printPdf}
-          </Button>
+          </MainButton>
         </div>
       </div>
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, FileUpIcon, ImageOffIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
@@ -235,10 +236,10 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
               {t.exportFailed}
             </p>
           )}
-          <Button size="lg" className="w-full" disabled={!valid || busy} onClick={() => void downloadRaster()}>
+          <MainButton size="lg" className="w-full" disabled={!valid || busy} onClick={() => void downloadRaster()}>
             <DownloadIcon />
             {t.downloadRaster(format === "jpeg" ? "JPG" : format.toUpperCase())}
-          </Button>
+          </MainButton>
           {lastOutput && <ContinueWith className="w-full justify-center" files={() => [lastOutput]} />}
         </PanelResult>
       </Panel>

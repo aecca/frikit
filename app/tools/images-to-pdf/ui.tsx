@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, RotateCwIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MoveButtons } from "~/components/sortable";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -249,10 +250,10 @@ export default function ImagesToPdf({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="min-h-5 text-sm text-pretty text-muted-foreground tabular-nums">
             {note()}
           </div>
-          <Button size="lg" className="w-full" disabled={pending || ready.length === 0} onClick={create}>
+          <MainButton size="lg" className="w-full" disabled={pending || ready.length === 0} onClick={create}>
             <DownloadIcon />
             {t.create}
-          </Button>
+          </MainButton>
           {done && <ContinueWith className="w-full justify-center" files={() => [done.file]} />}
         </PanelResult>
       </Panel>

@@ -4,6 +4,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileList, FileRow } from "~/components/file-list";
 import { DownloadIcon, FileMusicIcon, MicIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { RecordingControls } from "~/components/recording-controls";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -89,10 +90,10 @@ function Result({
                 name={saved.name}
                 meta={`${formatTime(phase.length, locale)} · ${formatBytes(saved.file.size, locale)}`}
               >
-                <Button onClick={() => saveBlob(saved.file, saved.name)}>
+                <MainButton onClick={() => saveBlob(saved.file, saved.name)}>
                   <DownloadIcon />
                   {t.download}
-                </Button>
+                </MainButton>
               </FileRow>
             </FileList>
             {saved.kept && (
@@ -324,10 +325,10 @@ export default function VoiceRecorder({ lang }: { lang: Lang }) {
         </div>
       )}
       <div ref={actions} className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Button size="lg" disabled={phase.name === "starting"} onClick={() => void start()}>
+        <MainButton size="lg" disabled={phase.name === "starting"} onClick={() => void start()}>
           <MicIcon />
           {t.record}
-        </Button>
+        </MainButton>
         {(problem || !allowed) && (
           <p
             role={problem ? "alert" : undefined}

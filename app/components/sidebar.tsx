@@ -2,11 +2,12 @@ import { cn } from "cn";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Link } from "react-router";
 import { GitHubMark } from "~/components/github-mark";
-import { MoonIcon, PanelLeftIcon, SearchIcon, SunIcon, XIcon } from "~/components/icons";
+import { KeyboardIcon, MoonIcon, PanelLeftIcon, SearchIcon, SunIcon, XIcon } from "~/components/icons";
 import { LanguageMenu } from "~/components/language-menu";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
+import { useMac } from "~/lib/keyboard";
 import { categoryPath, creditsPath, homePath, type Localized } from "~/lib/paths";
 import { repoUrl } from "~/lib/project";
 import { groups, toolById, toolHref } from "~/lib/registry";
@@ -48,12 +49,6 @@ function setRail(rail: boolean) {
   }
 }
 
-const noSubscription = () => () => {};
-
-function useMac() {
-  return useSyncExternalStore(noSubscription, () => /Mac|iPhone|iPad/.test(navigator.userAgent), () => true);
-}
-
 function Section({ label, children, personal = false }: { label: string; children: ReactNode; personal?: boolean }) {
   return (
     <div className={cn(personal && "md:rail:hidden")}>
@@ -93,6 +88,7 @@ export function Sidebar({
   open,
   onClose,
   onSearch,
+  onShortcuts,
 }: {
   current?: ToolInfo;
   currentCategory?: Category;
@@ -101,6 +97,7 @@ export function Sidebar({
   open: boolean;
   onClose: () => void;
   onSearch: () => void;
+  onShortcuts: () => void;
 }) {
   const lang = useLang();
   const t = useMessages().app;
@@ -136,17 +133,32 @@ export function Sidebar({
           <Link viewTransition to={homePath(lang)} aria-label="frikit" onClick={onClose} className="rounded-md">
             <Logo />
           </Link>
-          <button
-            type="button"
-            aria-label={railLabel}
-            title={railLabel}
-            aria-expanded={!rail}
-            aria-controls="sidebar"
-            onClick={() => setRail(!rail)}
-            className={cn(quiet, "max-md:hidden")}
-          >
-            <PanelLeftIcon className="size-[18px]" />
-          </button>
+          <div className="flex items-center gap-0.5 max-md:hidden">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-keyshortcuts="?"
+              onClick={onShortcuts}
+              onPointerEnter={() => void import("~/components/shortcuts-dialog")}
+              onFocus={() => void import("~/components/shortcuts-dialog")}
+              title={`${t.shortcuts} (?)`}
+              className={cn(quiet, "md:rail:hidden")}
+            >
+              <KeyboardIcon className="size-[18px]" />
+              <span className="sr-only">{t.shortcuts}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={railLabel}
+              title={railLabel}
+              aria-expanded={!rail}
+              aria-controls="sidebar"
+              onClick={() => setRail(!rail)}
+              className={quiet}
+            >
+              <PanelLeftIcon className="size-[18px]" />
+            </button>
+          </div>
           <button type="button" aria-label={t.nav.closeMenu} onClick={onClose} className={cn(quiet, "size-9 md:hidden")}>
             <XIcon className="size-[18px]" />
           </button>
@@ -158,7 +170,7 @@ export function Sidebar({
           onPointerEnter={() => void import("~/components/tool-palette")}
           onFocus={() => void import("~/components/tool-palette")}
           onClick={onSearch}
-          title={rail ? t.search : undefined}
+          title={rail ? `${t.search} (${mac ? "⌘K" : "Ctrl K"})` : undefined}
           className="mb-3 flex h-9 shrink-0 items-center gap-2 rounded-full border border-foreground/[0.09] bg-background pr-3 pl-3 text-[13.5px] text-muted-foreground transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 md:rail:mx-auto md:rail:w-9 md:rail:justify-center md:rail:px-0"
         >
           <SearchIcon className="size-4 shrink-0" />

@@ -13,6 +13,7 @@ import {
   RotateCcwSquareIcon,
   RotateCwSquareIcon,
 } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
@@ -226,10 +227,10 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
           <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
             {failed ? t.failed : result ? t.done(dimensions(result), formatBytes(result.size, locale)) : null}
           </p>
-          <Button size="lg" className="w-full" disabled={!area || working} onClick={cut}>
+          <MainButton size="lg" className="w-full" disabled={!area || working} onClick={cut}>
             <DownloadIcon />
             {t.crop}
-          </Button>
+          </MainButton>
           {result && <ContinueWith className="w-full justify-center" files={() => [result.file]} />}
         </PanelResult>
       </Panel>

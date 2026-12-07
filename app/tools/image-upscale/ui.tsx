@@ -4,6 +4,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
@@ -337,10 +338,10 @@ function UpscaleResult({ lang, file, upscale, done }: { lang: Lang; file: File; 
           </p>
         ) : null}
       </div>
-      <Button size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done.blob, name)}>
+      <MainButton size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done.blob, name)}>
         <DownloadIcon />
         {t.download}
-      </Button>
+      </MainButton>
       {done && (
         <ContinueWith className="w-full justify-center" files={() => [new File([done.blob], name, { type: done.blob.type })]} />
       )}

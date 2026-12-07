@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Undo2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -84,9 +85,9 @@ export default function SortLines({ lang }: { lang: Lang }) {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={!text} onClick={sort}>
+        <MainButton disabled={!text} onClick={sort}>
           {t.sort}
-        </Button>
+        </MainButton>
         <div className="ml-auto flex items-center gap-2">
           {previous !== null && (
             <Button

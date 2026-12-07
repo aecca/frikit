@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, Trash2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -312,10 +313,10 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
           <p className="text-sm text-muted-foreground tabular-nums">
             {formatNumber(computed.width, locale)} × {formatNumber(computed.height, locale)} px
           </p>
-          <Button size="lg" className="w-full" disabled={exporting || items.length < 1} onClick={handleDownload}>
+          <MainButton size="lg" className="w-full" disabled={exporting || items.length < 1} onClick={handleDownload}>
             <DownloadIcon />
             {exporting ? t.exporting : t.download}
-          </Button>
+          </MainButton>
           {exported && (
             <>
               <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { DownloadIcon, PlusIcon, Trash2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -296,10 +297,10 @@ export default function CvBuilder({ lang: _lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelResult>
-          <Button size="lg" className="w-full" disabled={exporting} onClick={() => void downloadPdf()}>
+          <MainButton size="lg" className="w-full" disabled={exporting} onClick={() => void downloadPdf()}>
             <DownloadIcon />
             {t.downloadPdf}
-          </Button>
+          </MainButton>
         </PanelResult>
       </Panel>
     </Workspace>

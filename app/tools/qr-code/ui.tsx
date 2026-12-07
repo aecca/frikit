@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { DownloadIcon, QrCodeIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -211,13 +212,13 @@ export default function QrCodeGenerator({ lang }: { lang: Lang }) {
           )}
         </div>
         <div className="grid grid-cols-[1fr_auto] gap-2">
-          <Button
+          <MainButton
             disabled={code.state !== "ready"}
             onClick={() => (code.state === "ready" ? downloadPng(code.svg, code.size) : undefined)}
           >
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
           <Button
             variant="outline"
             disabled={code.state !== "ready"}

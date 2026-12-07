@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileTextIcon, FileWarningIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MoveButtons } from "~/components/sortable";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -203,10 +204,10 @@ export default function PdfMerge({ lang }: { lang: Lang }) {
           <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
             {note()}
           </p>
-          <Button size="lg" className="w-full" disabled={pending || ready.length < 2} onClick={merge}>
+          <MainButton size="lg" className="w-full" disabled={pending || ready.length < 2} onClick={merge}>
             <DownloadIcon />
             {t.merge}
-          </Button>
+          </MainButton>
           {done && <ContinueWith className="w-full justify-center" files={() => [done.file]} />}
         </PanelResult>
       </Panel>

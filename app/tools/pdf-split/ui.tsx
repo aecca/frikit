@@ -3,6 +3,7 @@ import { type MouseEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, CheckBoldIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -238,10 +239,10 @@ function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uin
           >
             {note()}
           </p>
-          <Button size="lg" className="w-full" disabled={parts.length === 0 || working} onClick={split}>
+          <MainButton size="lg" className="w-full" disabled={parts.length === 0 || working} onClick={split}>
             <DownloadIcon />
             {t.split}
-          </Button>
+          </MainButton>
           {done && <ContinueWith className="w-full justify-center" files={() => done.files} />}
         </PanelResult>
       </Panel>

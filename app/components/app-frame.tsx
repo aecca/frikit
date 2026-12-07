@@ -1,3 +1,4 @@
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { createContext, lazy, Suspense, use, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { MenuIcon, SearchIcon } from "~/components/icons";
@@ -7,12 +8,14 @@ import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { useEmbedMode } from "~/lib/embed";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
+import { mainActionLabel } from "~/lib/keyboard";
 import { keywordAlternates, keywordFromPath } from "~/lib/keywords";
 import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
 import { findTool, toolAlternates } from "~/lib/registry";
 
 const ToolPalette = lazy(() => import("~/components/tool-palette"));
+const ShortcutsDialog = lazy(() => import("~/components/shortcuts-dialog"));
 
 type OpenFiles = { files: File[]; setFiles: (files: File[]) => void };
 
@@ -53,11 +56,35 @@ function Frame({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
   const [paletteWanted, setPaletteWanted] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
+  const [shortcutsWanted, setShortcutsWanted] = useState(false);
+  const [mainLabel, setMainLabel] = useState<string | null>(null);
 
   function openPalette() {
     setPaletteWanted(true);
     setPalette(true);
   }
+
+  function togglePalette() {
+    setPaletteWanted(true);
+    setPalette((open) => !open);
+  }
+
+  function goToSearch() {
+    const input = atHome ? document.querySelector<HTMLInputElement>("[data-search]") : null;
+    if (input) input.focus();
+    else openPalette();
+  }
+
+  function openShortcuts() {
+    setMainLabel(mainActionLabel());
+    setShortcutsWanted(true);
+    setShortcuts(true);
+  }
+
+  useShortcut(embedded ? null : "mod+k", togglePalette);
+  useShortcut(embedded ? null : "/", goToSearch);
+  useShortcut(embedded ? null : "?", openShortcuts);
 
   function openFiles(opened: File[]) {
     cheer();
@@ -66,17 +93,6 @@ function Frame({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => watchDrags(), []);
-
-  useEffect(() => {
-    function toggle(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-      event.preventDefault();
-      setPaletteWanted(true);
-      setPalette((open) => !open);
-    }
-    window.addEventListener("keydown", toggle);
-    return () => window.removeEventListener("keydown", toggle);
-  }, []);
 
   useEffect(() => {
     receiveLaunchedFiles(setFiles);
@@ -135,6 +151,7 @@ function Frame({ children }: { children: ReactNode }) {
           open={menu}
           onClose={() => setMenu(false)}
           onSearch={openPalette}
+          onShortcuts={openShortcuts}
         />
         <div className="min-w-0 md:py-2 md:pr-2">
           <div className="@container/main flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col overflow-clip bg-background [view-transition-name:page] md:min-h-[calc(100dvh-1rem)] md:rounded-xl md:border md:border-foreground/[0.07] md:shadow-[0_1px_2px_oklch(0_0_0/4%)] dark:md:border-foreground/[0.06]">
@@ -146,6 +163,11 @@ function Frame({ children }: { children: ReactNode }) {
       {paletteWanted && (
         <Suspense>
           <ToolPalette open={palette} onOpenChange={setPalette} />
+        </Suspense>
+      )}
+      {shortcutsWanted && (
+        <Suspense>
+          <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} tool={current?.id} main={mainLabel} />
         </Suspense>
       )}
     </OpenFilesContext>

@@ -1,3 +1,4 @@
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { cn } from "cn";
 import {
   type KeyboardEvent,
@@ -26,9 +27,11 @@ import {
   Undo2Icon,
   CheckBoldIcon,
 } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
+import { Tip } from "~/components/ui/tooltip";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
@@ -217,10 +220,10 @@ function Organizer({ lang, file, onFiles, data, pages }: EditorProps & { data: U
           <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", note?.wrong ? "text-destructive" : "text-muted-foreground")}>
             {note ? note.text : <Hint t={t} />}
           </p>
-          <Button size="lg" className="w-full" disabled={!changed} onClick={download}>
+          <MainButton size="lg" className="w-full" disabled={!changed} onClick={download}>
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
           {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
         </PanelResult>
       </Panel>
@@ -239,28 +242,22 @@ function Hint({ t }: { t: Texts }) {
 
 function HistoryButtons({ t, state, onChange }: { t: Texts; state: PlanState; onChange: (change: PlanChange) => void }) {
   const moving = state.lifted !== null;
+  const canUndo = !moving && state.past.length > 0;
+  const canRedo = !moving && state.future.length > 0;
+  useShortcut("mod+z", () => onChange({ type: "undo" }), { allowInInput: false, when: () => canUndo });
+  useShortcut("mod+shift+z mod+y", () => onChange({ type: "redo" }), { allowInInput: false, when: () => canRedo });
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t.undo}
-        title={t.undo}
-        disabled={moving || state.past.length === 0}
-        onClick={() => onChange({ type: "undo" })}
-      >
-        <Undo2Icon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t.redo}
-        title={t.redo}
-        disabled={moving || state.future.length === 0}
-        onClick={() => onChange({ type: "redo" })}
-      >
-        <Redo2Icon />
-      </Button>
+      <Tip label={t.undo} shortcut="mod+z">
+        <Button variant="ghost" size="icon-sm" aria-label={t.undo} disabled={!canUndo} onClick={() => onChange({ type: "undo" })}>
+          <Undo2Icon />
+        </Button>
+      </Tip>
+      <Tip label={t.redo} shortcut="mod+shift+z">
+        <Button variant="ghost" size="icon-sm" aria-label={t.redo} disabled={!canRedo} onClick={() => onChange({ type: "redo" })}>
+          <Redo2Icon />
+        </Button>
+      </Tip>
     </>
   );
 }

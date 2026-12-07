@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ClockIcon, DownloadIcon, FileUpIcon, PlusIcon, ReplaceIcon, Trash2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -171,7 +172,7 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelResult>
-          <Button
+          <MainButton
             size="lg"
             className="w-full"
             disabled={cues.length === 0}
@@ -179,7 +180,7 @@ export default function SubtitleEditor({ lang: _lang }: { lang: Lang }) {
           >
             <DownloadIcon />
             {t.downloadSrt}
-          </Button>
+          </MainButton>
           <div className="grid grid-cols-2 gap-2">
             <Button
               variant="outline"

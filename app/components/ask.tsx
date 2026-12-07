@@ -157,6 +157,7 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
       <div className="rounded-[16px] border border-foreground/[0.12] bg-card text-left shadow-[0_1px_2px_oklch(0_0_0/4%)] transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/25 focus-within:shadow-[0_1px_2px_oklch(0_0_0/4%),0_0_0_4px_oklch(0_0_0/4%)] group-data-dragging/drop:border-foreground/40 group-data-dragging/drop:shadow-[0_0_0_4px_oklch(0_0_0/6%)] dark:focus-within:shadow-[0_0_0_4px_oklch(1_0_0/6%)]">
         <CommandInput
           ref={input}
+          data-search=""
           aria-label={files ? t.fileLabel : t.label}
           placeholder={placeholder(t, files, kinds)}
           enterKeyHint="go"

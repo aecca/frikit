@@ -4,6 +4,7 @@ import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { CaptionsIcon, DownloadIcon, FilmIcon, Trash2Icon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -463,10 +464,10 @@ function BurnSubtitlesButton({ file, segments }: { file: File; segments: Segment
       {busy ? (
         <JobProgress label={t.burning} value={progress} onCancel={cancelBurn} />
       ) : (
-        <Button size="sm" className="w-full" onClick={() => void burn()}>
+        <MainButton size="sm" className="w-full" onClick={() => void burn()}>
           <FilmIcon />
           {t.burnVideo}
-        </Button>
+        </MainButton>
       )}
       {failed && (
         <p role="alert" className="text-xs text-pretty text-destructive">

@@ -13,6 +13,7 @@ import {
   RotateCwSquareIcon,
   XIcon,
 } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -194,10 +195,10 @@ export default function ImageRotate({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
             <Summary readable={readable.length} changed={changed} busy={busy} done={done} locale={locale} />
           </div>
-          <Button size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+          <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
             <DownloadIcon />
             {done.length > 1 ? t.downloadAll : t.download}
-          </Button>
+          </MainButton>
           {ready && (
             <ContinueWith
               className="w-full justify-center"

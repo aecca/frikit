@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileSpreadsheetIcon, FileWarningIcon, LoaderCircleIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -248,10 +249,10 @@ export default function PdfToExcel({ lang }: { lang: Lang }) {
         </Label>
 
         <PanelResult>
-          <Button size="lg" className="w-full" disabled={tables.length === 0} onClick={downloadXlsx}>
+          <MainButton size="lg" className="w-full" disabled={tables.length === 0} onClick={downloadXlsx}>
             <FileSpreadsheetIcon />
             {t.downloadXlsx}
-          </Button>
+          </MainButton>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" size="sm" disabled={tables.length === 0} onClick={downloadCsv}>
               <DownloadIcon />

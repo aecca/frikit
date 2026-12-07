@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -292,10 +293,10 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelResult>
-          <Button size="lg" className="w-full" onClick={downloadSvg}>
+          <MainButton size="lg" className="w-full" onClick={downloadSvg}>
             <DownloadIcon />
             {t.downloadSvg}
-          </Button>
+          </MainButton>
         </PanelResult>
       </Panel>
     </Workspace>

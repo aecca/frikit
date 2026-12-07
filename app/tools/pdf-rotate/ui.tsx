@@ -3,6 +3,7 @@ import { memo, useCallback, useId, useMemo, useReducer, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, RotateCcwIcon, RotateCwIcon, RotateCwBoldIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -143,10 +144,10 @@ function Rotator({ lang, file, onFiles, data, pages }: EditorProps & { data: Uin
           >
             {note ? note.text : <Hint t={t} />}
           </p>
-          <Button size="lg" className="w-full" disabled={rotated === 0} onClick={download}>
+          <MainButton size="lg" className="w-full" disabled={rotated === 0} onClick={download}>
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
           {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
         </PanelResult>
       </Panel>

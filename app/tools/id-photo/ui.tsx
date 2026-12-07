@@ -3,10 +3,10 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { ModelStatus } from "~/components/model-status";
 import { NumberField } from "~/components/number-field";
 import { PhotoCropper } from "~/components/photo-cropper";
-import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
@@ -574,10 +574,10 @@ function PhotoResult({
       <div aria-live="polite" className="grid gap-1 text-sm text-pretty tabular-nums">
         <Outcome status={status} blurry={blurry} output={output} locale={locale} />
       </div>
-      <Button size="lg" className="w-full" disabled={!ready} onClick={onDownload}>
+      <MainButton size="lg" className="w-full" disabled={!ready} onClick={onDownload}>
         <DownloadIcon />
         {t.download}
-      </Button>
+      </MainButton>
       {image && <ContinueWith className="w-full justify-center" files={() => [image]} />}
     </PanelResult>
   );

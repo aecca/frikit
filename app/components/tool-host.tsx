@@ -1,9 +1,11 @@
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { Component, createContext, lazy, memo, Suspense, use, useEffect, useMemo, type LazyExoticComponent, type ReactNode } from "react";
 import { PetMark } from "~/components/logo";
 import { Button } from "~/components/ui/button";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { type AgentTool, agentReady, registerAgentTools } from "~/lib/agent";
+import { mainAction, pressMainAction } from "~/lib/keyboard";
 import type { Lang } from "~/lib/paths";
 import { toolById } from "~/lib/registry";
 import { loadToolUi, readyToolUi, type ToolUi } from "~/lib/tool-ui";
@@ -99,6 +101,7 @@ export const ToolHost = memo(function ToolHost({ id, next }: { id: ToolId; next:
   const page = useMemo(() => ({ id, next }), [id, next]);
   const Body = toolById(id).layout === "workspace" ? Fill : Column;
   useToolAgent(id, lang, messages);
+  useShortcut("mod+enter", pressMainAction, { allowInInput: true, when: () => mainAction() !== null });
   return (
     <ToolPageContext value={page}>
       <Body>

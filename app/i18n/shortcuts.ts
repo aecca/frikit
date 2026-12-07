@@ -1,0 +1,125 @@
+import type { Localized } from "~/lib/paths";
+import type { ToolId } from "~/lib/types";
+
+type Action = "undo" | "redo" | "remove" | "deselect" | "move" | "resize" | "selectAll" | "movePage" | "removePage" | "play";
+
+export type ShortcutTexts = {
+  title: string;
+  close: string;
+  general: string;
+  search: string;
+  focusSearch: string;
+  help: string;
+  escape: string;
+  run: string;
+  or: string;
+  space: string;
+  delete: string;
+  actions: Record<Action, string>;
+};
+
+export const shortcutTexts: Localized<ShortcutTexts> = {
+  es: {
+    title: "Atajos de teclado",
+    close: "Cerrar",
+    general: "En todo el sitio",
+    search: "Buscar herramientas",
+    focusSearch: "Ir a la búsqueda",
+    help: "Ver estos atajos",
+    escape: "Cerrar o borrar la búsqueda",
+    run: "Acción principal",
+    or: "o",
+    space: "Espacio",
+    delete: "Supr",
+    actions: {
+      undo: "Deshacer",
+      redo: "Rehacer",
+      remove: "Borrar lo elegido",
+      deselect: "Quitar la selección",
+      move: "Mover lo elegido",
+      resize: "Agrandar o achicar la firma",
+      selectAll: "Elegir todas las páginas",
+      movePage: "Mover la página elegida",
+      removePage: "Quitar la página elegida",
+      play: "Reproducir o pausar",
+    },
+  },
+  pt: {
+    title: "Atalhos de teclado",
+    close: "Fechar",
+    general: "Em todo o site",
+    search: "Buscar ferramentas",
+    focusSearch: "Ir para a busca",
+    help: "Ver estes atalhos",
+    escape: "Fechar ou apagar a busca",
+    run: "Ação principal",
+    or: "ou",
+    space: "Espaço",
+    delete: "Del",
+    actions: {
+      undo: "Desfazer",
+      redo: "Refazer",
+      remove: "Apagar o selecionado",
+      deselect: "Tirar a seleção",
+      move: "Mover o selecionado",
+      resize: "Aumentar ou diminuir a assinatura",
+      selectAll: "Selecionar todas as páginas",
+      movePage: "Mover a página selecionada",
+      removePage: "Remover a página selecionada",
+      play: "Tocar ou pausar",
+    },
+  },
+  en: {
+    title: "Keyboard shortcuts",
+    close: "Close",
+    general: "Anywhere",
+    search: "Search tools",
+    focusSearch: "Go to search",
+    help: "Show these shortcuts",
+    escape: "Close or clear the search",
+    run: "Main action",
+    or: "or",
+    space: "Space",
+    delete: "Del",
+    actions: {
+      undo: "Undo",
+      redo: "Redo",
+      remove: "Delete the selection",
+      deselect: "Clear the selection",
+      move: "Move the selection",
+      resize: "Make the signature bigger or smaller",
+      selectAll: "Select all pages",
+      movePage: "Move the selected page",
+      removePage: "Remove the selected page",
+      play: "Play or pause",
+    },
+  },
+};
+
+export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: string, action: Action])[]>> = {
+  "audio-trim": [["space", "play"]],
+  "pdf-editor": [
+    ["mod+z", "undo"],
+    ["mod+shift+z", "redo"],
+    ["delete", "remove"],
+    ["arrows", "move"],
+    ["escape", "deselect"],
+  ],
+  "pdf-organize": [
+    ["mod+z", "undo"],
+    ["mod+shift+z", "redo"],
+    ["mod+a", "selectAll"],
+    ["alt+arrowleft alt+arrowright", "movePage"],
+    ["delete", "removePage"],
+  ],
+  "pdf-sign": [
+    ["delete", "remove"],
+    ["arrows", "move"],
+    ["plus minus", "resize"],
+  ],
+  "photo-blur": [
+    ["mod+z", "undo"],
+    ["mod+shift+z", "redo"],
+    ["delete", "remove"],
+  ],
+};

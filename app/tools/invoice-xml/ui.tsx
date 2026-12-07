@@ -11,6 +11,7 @@ import {
   ReceiptTextIcon,
   XIcon,
 } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -274,10 +275,10 @@ function InvoiceDetails({
           )}
           {view.warning && <p className="mt-3 text-sm text-destructive">{view.warning}</p>}
         </div>
-        <Button disabled={busy} onClick={onPdf}>
+        <MainButton disabled={busy} onClick={onPdf}>
           <DownloadIcon />
           {t.pdf}
-        </Button>
+        </MainButton>
       </header>
       <div className="grid grid-cols-1 gap-8 p-5 sm:p-6">
         {view.facts.length > 0 && (
@@ -545,10 +546,10 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
             </p>
           )}
           {selected && (
-            <Button size="lg" className="w-full" disabled={busy} onClick={() => downloadPdf(selected)}>
+            <MainButton size="lg" className="w-full" disabled={busy} onClick={() => downloadPdf(selected)}>
               <DownloadIcon />
               {t.pdf}
-            </Button>
+            </MainButton>
           )}
           {unique.length > 1 && (
             <Button variant="outline" size="sm" className="w-full" disabled={busy} onClick={downloadAllPdf}>

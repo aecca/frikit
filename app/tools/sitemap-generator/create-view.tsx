@@ -1,8 +1,8 @@
 import { useDeferredValue, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { SeverityMark } from "~/components/severity-mark";
-import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -98,10 +98,10 @@ function Output({ files, count, hosts, locale }: { files: SitemapFile[]; count: 
         <p className="text-sm font-medium">{t.summary(count, formatNumber(count, locale), parts, formatNumber(parts, locale))}</p>
         <div className="flex gap-2">
           {files.length === 1 && <CopyButton size="sm" value={main.xml} />}
-          <Button size="sm" onClick={download}>
+          <MainButton size="sm" onClick={download}>
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
         </div>
       </div>
       {hosts > 1 && (

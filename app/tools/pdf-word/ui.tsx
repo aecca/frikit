@@ -3,8 +3,8 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { DropStage } from "~/components/file-drop";
 import { DownloadIcon, FileTextIcon, FileWarningIcon, LoaderCircleIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
-import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -245,10 +245,10 @@ export default function PdfWord({ lang }: { lang: Lang }) {
           </PanelGroup>
         )}
         <PanelResult>
-          <Button size="lg" className="w-full" disabled={state.status !== "ready" || busy} onClick={() => void convert()}>
+          <MainButton size="lg" className="w-full" disabled={state.status !== "ready" || busy} onClick={() => void convert()}>
             <DownloadIcon />
             {state.status === "ready" && state.direction === "docx-to-pdf" ? t.downloadPdf : t.downloadDocx}
-          </Button>
+          </MainButton>
           {exportedPdf && <ContinueWith className="w-full justify-center" files={() => [exportedPdf]} />}
         </PanelResult>
       </Panel>

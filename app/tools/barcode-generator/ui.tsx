@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { BarcodeIcon, DownloadIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -327,10 +328,10 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!pngReady} onClick={() => pngReady && saveBlob(pngReady, `${name}.png`)}>
+          <MainButton disabled={!pngReady} onClick={() => pngReady && saveBlob(pngReady, `${name}.png`)}>
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
           <Button
             variant="outline"
             disabled={!svg}

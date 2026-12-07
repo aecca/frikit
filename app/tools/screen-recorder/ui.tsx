@@ -3,6 +3,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileList, FileRow } from "~/components/file-list";
 import { DownloadIcon, FileVideoCameraIcon, MonitorIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { RecordingControls } from "~/components/recording-controls";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -221,10 +222,10 @@ export default function ScreenRecorder({ lang }: { lang: Lang }) {
               name={saved.name}
               meta={`${formatTime(phase.length, locale)} · ${formatBytes(saved.file.size, locale)}`}
             >
-              <Button onClick={() => saveBlob(saved.file, saved.name)}>
+              <MainButton onClick={() => saveBlob(saved.file, saved.name)}>
                 <DownloadIcon />
                 {t.download}
-              </Button>
+              </MainButton>
             </FileRow>
           </FileList>
           {saved.kept && (
@@ -251,10 +252,10 @@ export default function ScreenRecorder({ lang }: { lang: Lang }) {
       </Label>
       <div ref={actions} className="grid gap-3">
         <div>
-          <Button size="lg" disabled={phase.name === "starting"} onClick={() => void start()}>
+          <MainButton size="lg" disabled={phase.name === "starting"} onClick={() => void start()}>
             <MonitorIcon />
             {t.record}
-          </Button>
+          </MainButton>
         </div>
         {problem ? (
           <p role="alert" className="max-w-xl text-sm text-pretty text-destructive">

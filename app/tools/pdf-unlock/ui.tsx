@@ -3,10 +3,10 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileTextIcon, FileWarningIcon, LockIcon, LockOpenIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { PasswordField } from "~/components/password-field";
 import { usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, CanvasPages } from "~/components/pdf-workspace";
-import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -173,10 +173,10 @@ function UnlockResult({ info, engine, done }: { info: Info | null; engine: Engin
         {note}
       </p>
       {info?.lock === "restrictions" && (
-        <Button size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done, done.name)}>
+        <MainButton size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done, done.name)}>
           <DownloadIcon />
           {t.download}
-        </Button>
+        </MainButton>
       )}
       {done && <ContinueWith className="w-full justify-center" files={() => [done]} />}
     </PanelResult>
@@ -248,10 +248,10 @@ function PasswordForm({ file, engine, done, onDone, onProblem }: PasswordFormPro
         <p id={`${id}-note`} aria-live="polite" className={cn("min-h-5 text-sm text-pretty", wrong ? "text-destructive" : "text-muted-foreground")}>
           {wrong ? t.wrong : done ? t.unlocked : t.local}
         </p>
-        <Button type="submit" size="lg" className="w-full" disabled={!done && (!password || working)}>
+        <MainButton type="submit" size="lg" className="w-full" disabled={!done && (!password || working)}>
           {done ? <DownloadIcon /> : <LockOpenIcon />}
           {done ? t.download : t.apply}
-        </Button>
+        </MainButton>
         {done && <ContinueWith className="w-full justify-center" files={() => [done]} />}
       </PanelResult>
     </form>

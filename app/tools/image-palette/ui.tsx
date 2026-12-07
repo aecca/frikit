@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { CheckIcon, CopyIcon, DownloadIcon, ImageOffIcon } from "~/components/icons";
-import { Button } from "~/components/ui/button";
+import { MainButton } from "~/components/main-button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -186,10 +186,10 @@ export default function ImagePalette({ lang }: { lang: Lang }) {
 
         <PanelResult>
           <p className="text-xs text-muted-foreground">{t.clickToCopy}</p>
-          <Button size="lg" className="w-full" disabled={swatches.length === 0} onClick={() => void downloadPng(swatches)}>
+          <MainButton size="lg" className="w-full" disabled={swatches.length === 0} onClick={() => void downloadPng(swatches)}>
             <DownloadIcon />
             {t.downloadCard}
-          </Button>
+          </MainButton>
         </PanelResult>
       </Panel>
     </Workspace>

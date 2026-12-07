@@ -3,8 +3,8 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, VolumeXIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
-import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -139,10 +139,10 @@ function Muter({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (file
                 <p className="text-sm text-muted-foreground tabular-nums">
                   {job.name} · {formatBytes(job.file.size, locale)}
                 </p>
-                <Button size="lg" className="w-full" onClick={() => saveBlob(job.file, job.name)}>
+                <MainButton size="lg" className="w-full" onClick={() => saveBlob(job.file, job.name)}>
                   <DownloadIcon />
                   {t.download}
-                </Button>
+                </MainButton>
                 <ContinueWith className="w-full justify-center" files={() => [keepMedia(job.file, job.name)]} />
               </>
             )}

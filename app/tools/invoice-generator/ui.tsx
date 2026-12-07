@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { DownloadIcon, ImagePlusIcon, PlusIcon, Trash2Icon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -221,10 +222,10 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
           <p className="text-sm font-medium tabular-nums">
             {t.total}: {formatMoney(totals.total, data.currency, locale)}
           </p>
-          <Button size="lg" className="w-full" disabled={invoice.busy} onClick={invoice.exportPdf}>
+          <MainButton size="lg" className="w-full" disabled={invoice.busy} onClick={invoice.exportPdf}>
             <DownloadIcon />
             {t.downloadPdf}
-          </Button>
+          </MainButton>
           {lastPdf && <ContinueWith className="w-full justify-center" files={() => [lastPdf]} />}
         </PanelResult>
       </Panel>

@@ -3,6 +3,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileWarningIcon, XIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { NumberField } from "~/components/number-field";
 import { usePdfPages } from "~/components/pdf-pages";
@@ -354,10 +355,10 @@ function CompressResult({ lang, engine, items, level, limit, limitText }: Compre
         done={done}
         warning={warning}
       />
-      <Button size="lg" className="w-full" disabled={busy || compressed.length === 0} onClick={download}>
+      <MainButton size="lg" className="w-full" disabled={busy || compressed.length === 0} onClick={download}>
         <DownloadIcon />
         {compressed.length > 1 ? t.downloadAll : t.download}
-      </Button>
+      </MainButton>
       {!busy && done.length > 0 && <ContinueWith className="w-full justify-center" files={() => done.map(outputFile)} />}
     </PanelResult>
   );

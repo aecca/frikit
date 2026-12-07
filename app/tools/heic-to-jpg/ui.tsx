@@ -3,6 +3,7 @@ import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -147,10 +148,10 @@ export default function HeicToJpg({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
             <Summary done={done} pending={pending.length} total={readable} locale={locale} />
           </div>
-          <Button size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+          <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
             <DownloadIcon />
             {done.length > 1 ? t.downloadAll : t.download}
-          </Button>
+          </MainButton>
           {ready && (
             <ContinueWith
               className="w-full justify-center"

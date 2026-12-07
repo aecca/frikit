@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, ImageIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
@@ -98,10 +99,10 @@ export default function DiagramEditor({ lang: _lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelResult>
-          <Button size="lg" className="w-full" disabled={!svg} onClick={downloadSvg}>
+          <MainButton size="lg" className="w-full" disabled={!svg} onClick={downloadSvg}>
             <DownloadIcon />
             {t.downloadSvg}
-          </Button>
+          </MainButton>
           <Button variant="outline" size="sm" className="w-full" disabled={!svg} onClick={() => void downloadPng()}>
             <ImageIcon />
             {t.downloadPng}

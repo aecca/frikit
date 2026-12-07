@@ -3,6 +3,7 @@ import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, CheckBoldIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -213,10 +214,10 @@ function Pages({ lang, file, onFiles, pages }: ConverterProps & { pages: PdfPage
               <p className={cn("text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>{note()}</p>
             )}
           </div>
-          <Button size="lg" className="w-full" disabled={selected.size === 0} onClick={convert}>
+          <MainButton size="lg" className="w-full" disabled={selected.size === 0} onClick={convert}>
             <DownloadIcon />
             {selected.size === 1 ? t.downloadOne : t.downloadMany}
-          </Button>
+          </MainButton>
           {done && <ContinueWith className="w-full justify-center" files={() => done.files} />}
         </PanelResult>
       </Panel>

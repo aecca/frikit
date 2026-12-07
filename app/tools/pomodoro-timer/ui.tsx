@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FlagIcon, PauseIcon, PlayIcon, RotateCcwIcon, Volume2Icon, VolumeXIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -135,10 +136,10 @@ export default function PomodoroTimer({ lang: _lang }: { lang: Lang }) {
             </div>
 
             <div className="flex flex-wrap justify-center gap-2">
-              <Button size="lg" onClick={() => setPomoRunning((r) => !r)}>
+              <MainButton size="lg" onClick={() => setPomoRunning((r) => !r)}>
                 {pomoRunning ? <PauseIcon /> : <PlayIcon />}
                 {pomoRunning ? t.pause : t.start}
-              </Button>
+              </MainButton>
               <Button
                 variant="outline"
                 size="lg"
@@ -158,10 +159,10 @@ export default function PomodoroTimer({ lang: _lang }: { lang: Lang }) {
           <div className="grid w-full max-w-md justify-items-center gap-5 py-4">
             <output className="font-mono text-6xl font-semibold tracking-tight tabular-nums">{formatStopwatch(swElapsed)}</output>
             <div className="flex flex-wrap justify-center gap-2">
-              <Button size="lg" onClick={() => setSwRunning((r) => !r)}>
+              <MainButton size="lg" onClick={() => setSwRunning((r) => !r)}>
                 {swRunning ? <PauseIcon /> : <PlayIcon />}
                 {swRunning ? t.pause : t.start}
-              </Button>
+              </MainButton>
               <Button variant="outline" size="lg" disabled={!swRunning} onClick={() => setLaps((prev) => [swElapsed, ...prev])}>
                 <FlagIcon />
                 {t.lap}
@@ -232,10 +233,10 @@ export default function PomodoroTimer({ lang: _lang }: { lang: Lang }) {
               ))}
             </div>
             <div className="flex gap-2">
-              <Button size="lg" disabled={timerLeft <= 0} onClick={() => setTimerRunning((r) => !r)}>
+              <MainButton size="lg" disabled={timerLeft <= 0} onClick={() => setTimerRunning((r) => !r)}>
                 {timerRunning ? <PauseIcon /> : <PlayIcon />}
                 {timerRunning ? t.pause : t.start}
-              </Button>
+              </MainButton>
               <Button
                 variant="outline"
                 size="lg"

@@ -1,6 +1,7 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { DownloadIcon, FileSpreadsheetIcon, PlusIcon, TagsIcon, Trash2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
@@ -306,10 +307,10 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelResult>
-          <Button size="lg" className="w-full" onClick={downloadXlsx}>
+          <MainButton size="lg" className="w-full" onClick={downloadXlsx}>
             <FileSpreadsheetIcon />
             {t.downloadXlsx}
-          </Button>
+          </MainButton>
           <Button variant="outline" size="sm" className="w-full" onClick={downloadCsv}>
             <DownloadIcon />
             CSV

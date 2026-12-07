@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CameraIcon, CameraOffIcon, ScanLineIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
 import { type Code, isConfirmed, nativeCode } from "./logic";
@@ -222,9 +223,9 @@ export function Camera({
         {(status === "idle" || status === "starting") && (
           <div className="relative grid justify-items-center gap-4 px-6 text-center">
             <CameraIcon className="size-8 stroke-[1.5] text-muted-foreground" />
-            <Button size="lg" disabled={status === "starting"} onClick={start}>
+            <MainButton size="lg" disabled={status === "starting"} onClick={start}>
               {status === "starting" ? t.starting : t.start}
-            </Button>
+            </MainButton>
           </div>
         )}
         {problem && (

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, FileUpIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
@@ -88,10 +89,10 @@ export default function SqlFormatter() {
             {t.openFile}
           </Button>
           {output && <CopyButton value={output} label={t.copy} />}
-          <Button type="button" size="sm" disabled={!output} onClick={download}>
+          <MainButton type="button" size="sm" disabled={!output} onClick={download}>
             <DownloadIcon />
             .sql
-          </Button>
+          </MainButton>
         </div>
       </div>
 

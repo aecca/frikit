@@ -3,12 +3,14 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileMusicIcon, ScissorsIcon, StopFillIcon, PlayFillIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { TimeField } from "~/components/time-range";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Tip } from "~/components/ui/tooltip";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -179,17 +181,19 @@ function Timing({
       <p className="self-center text-sm text-muted-foreground tabular-nums sm:self-end sm:pb-2.5">
         {t.length}: {formatTime(span[1] - span[0], locale, 1)}
       </p>
-      <Button
-        variant="outline"
-        size="lg"
-        disabled={!playable}
-        aria-keyshortcuts="Space"
-        onClick={onToggle}
-        className="w-32 justify-self-end sm:ml-auto"
-      >
-        {playing ? <StopFillIcon /> : <PlayFillIcon />}
-        {playing ? t.stop : t.play}
-      </Button>
+      <Tip label={t.playKey} describes>
+        <Button
+          variant="outline"
+          size="lg"
+          disabled={!playable}
+          aria-keyshortcuts="Space"
+          onClick={onToggle}
+          className="w-32 justify-self-end sm:ml-auto"
+        >
+          {playing ? <StopFillIcon /> : <PlayFillIcon />}
+          {playing ? t.stop : t.play}
+        </Button>
+      </Tip>
     </div>
   );
 }
@@ -459,10 +463,10 @@ function Action({
           <p className="text-sm text-muted-foreground tabular-nums">
             {job.result.name} · {formatTime(job.result.duration, locale, 1)} · {formatBytes(job.result.blob.size, locale)}
           </p>
-          <Button size="lg" className="w-full" onClick={() => saveBlob(job.result.blob, job.result.name)}>
+          <MainButton size="lg" className="w-full" onClick={() => saveBlob(job.result.blob, job.result.name)}>
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
           <Button size="sm" variant="outline" className="w-full" onClick={onReset}>
             <ScissorsIcon />
             {t.again}
@@ -471,10 +475,10 @@ function Action({
         </div>
       ) : (
         <>
-          <Button size="lg" className="w-full" disabled={job.status === "working"} onClick={onCut}>
+          <MainButton size="lg" className="w-full" disabled={job.status === "working"} onClick={onCut}>
             <ScissorsIcon />
             {t.cut}
-          </Button>
+          </MainButton>
           {job.status === "failed" && (
             <p role="alert" className="text-sm text-destructive">
               {mediaProblem(messages.mediaProblems, job.problem, "audio")}

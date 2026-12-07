@@ -4,10 +4,10 @@ import { useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
-import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -210,10 +210,10 @@ function Stamper({ lang, file, onFiles, data, pages }: EditorProps & { data: Uin
           >
             {note.text}
           </p>
-          <Button size="lg" className="w-full" disabled={!mark || choice.problem !== null} onClick={apply}>
+          <MainButton size="lg" className="w-full" disabled={!mark || choice.problem !== null} onClick={apply}>
             <DownloadIcon />
             {t.apply}
-          </Button>
+          </MainButton>
           {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
         </PanelResult>
       </Panel>

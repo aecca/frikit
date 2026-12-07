@@ -279,6 +279,10 @@
 }
 
 @layer components {
+  [data-main-action][data-pressing] {
+    translate: 0 1px;
+    opacity: 0.8;
+  }
   .pet-body,
   .pet-eye,
   .pet-joy {

@@ -4,6 +4,7 @@ import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileScanIcon, FileTextIcon, LoaderCircleIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
@@ -244,10 +245,10 @@ function OcrStudio({
         </PanelGroup>
 
         <PanelResult>
-          <Button size="lg" className="w-full" disabled={running || exporting || !hasAnyText} onClick={() => void downloadSearchablePdf()}>
+          <MainButton size="lg" className="w-full" disabled={running || exporting || !hasAnyText} onClick={() => void downloadSearchablePdf()}>
             <DownloadIcon />
             {exporting ? t.buildingPdf : t.downloadPdf}
-          </Button>
+          </MainButton>
           <div className="grid grid-cols-2 gap-2">
             {fullText && <CopyButton value={fullText} label={t.copyAll} />}
             <Button variant="outline" size="sm" disabled={!hasAnyText} onClick={downloadTxt}>

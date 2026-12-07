@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { ArrowLeftRightIcon, DownloadIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { OpenFile } from "~/components/open-file";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -101,9 +102,9 @@ export default function DataConverter({ lang: _lang }: { lang: Lang }) {
             onFile={(file) => void file.text().then((text) => load(text, formatOfFile(file.name, text)))}
           />
           {result.ok && result.output && <CopyButton value={result.output} size="sm" />}
-          <Button size="sm" disabled={!result.ok || !result.output} onClick={download}>
+          <MainButton size="sm" disabled={!result.ok || !result.output} onClick={download}>
             <DownloadIcon />.{target}
-          </Button>
+          </MainButton>
         </div>
       </div>
 

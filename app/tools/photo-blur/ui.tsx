@@ -3,9 +3,11 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffe
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, Redo2Icon, ScanFaceIcon, Trash2Icon, Undo2Icon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { Tip } from "~/components/ui/tooltip";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -417,10 +419,10 @@ function ExportControls({
 
       <PanelResult>
         <p className="text-xs text-pretty text-muted-foreground">{t.privacyNote}</p>
-        <Button size="lg" className="w-full" disabled={!ready || exporting} onClick={onDownload}>
+        <MainButton size="lg" className="w-full" disabled={!ready || exporting} onClick={onDownload}>
           <DownloadIcon />
           {exporting ? t.exporting : t.download}
-        </Button>
+        </MainButton>
         {exported && (
           <>
             <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
@@ -628,12 +630,16 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
               : formatBytes(file.size, locale)
           }
         >
-          <Button variant="ghost" size="icon-sm" aria-label={t.undo} disabled={history.length === 0} onClick={undo}>
-            <Undo2Icon />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={t.redo} disabled={future.length === 0} onClick={redo}>
-            <Redo2Icon />
-          </Button>
+          <Tip label={t.undo} shortcut="mod+z">
+            <Button variant="ghost" size="icon-sm" aria-label={t.undo} disabled={history.length === 0} onClick={undo}>
+              <Undo2Icon />
+            </Button>
+          </Tip>
+          <Tip label={t.redo} shortcut="mod+shift+z">
+            <Button variant="ghost" size="icon-sm" aria-label={t.redo} disabled={future.length === 0} onClick={redo}>
+              <Redo2Icon />
+            </Button>
+          </Tip>
           <Button
             variant="ghost"
             size="icon-sm"

@@ -3,8 +3,8 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { AudioLinesIcon, DownloadIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
-import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -159,10 +159,10 @@ export default function AudioDenoise({ lang }: { lang: Lang }) {
               <p className="text-sm text-muted-foreground tabular-nums">
                 {containers[source.target].extension.toUpperCase()} · {formatBytes(job.blob.size, locale)}
               </p>
-              <Button size="lg" className="w-full" onClick={() => saveBlob(job.blob, name)}>
+              <MainButton size="lg" className="w-full" onClick={() => saveBlob(job.blob, name)}>
                 <DownloadIcon />
                 {t.download}
-              </Button>
+              </MainButton>
               <ContinueWith className="w-full justify-center" files={() => [keepMedia(job.blob, name)]} />
             </>
           )}

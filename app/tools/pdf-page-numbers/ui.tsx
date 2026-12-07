@@ -3,10 +3,10 @@ import { useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
-import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -193,10 +193,10 @@ function Numberer({ lang, file, onFiles, data, pages }: EditorProps & { data: Ui
           >
             {note.text}
           </p>
-          <Button size="lg" className="w-full" disabled={start === null || choice.problem !== null} onClick={apply}>
+          <MainButton size="lg" className="w-full" disabled={start === null || choice.problem !== null} onClick={apply}>
             <DownloadIcon />
             {t.apply}
-          </Button>
+          </MainButton>
           {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
         </PanelResult>
       </Panel>

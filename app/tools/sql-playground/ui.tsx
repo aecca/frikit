@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Database, SqlJsStatic } from "sql.js";
 import { DatabaseIcon, DownloadIcon, FileSpreadsheetIcon, FileUpIcon, LoaderCircleIcon, PlayIcon, RotateCcwIcon, TableIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
@@ -248,10 +249,10 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">{t.queryLabel}</span>
-                <Button size="sm" onClick={() => executeQuery(query)}>
+                <MainButton size="sm" onClick={() => executeQuery(query)}>
                   <PlayIcon />
                   {t.run}
-                </Button>
+                </MainButton>
               </div>
               <Textarea
                 aria-label={t.queryLabel}

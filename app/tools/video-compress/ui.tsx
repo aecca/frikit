@@ -5,6 +5,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FilmIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -130,10 +131,10 @@ function Actions({
         />
       ) : job.status === "done" ? (
         <>
-          <Button size="lg" className="w-full" onClick={() => saveBlob(job.file, outputName(file.name, "mp4", t.suffix))}>
+          <MainButton size="lg" className="w-full" onClick={() => saveBlob(job.file, outputName(file.name, "mp4", t.suffix))}>
             <DownloadIcon />
             {t.download}
-          </Button>
+          </MainButton>
           <Button size="sm" variant="outline" className="w-full" onClick={onReset}>
             {t.again}
           </Button>
@@ -143,9 +144,9 @@ function Actions({
           {t.again}
         </Button>
       ) : (
-        <Button size="lg" className="w-full" disabled={!worthIt} onClick={onStart}>
+        <MainButton size="lg" className="w-full" disabled={!worthIt} onClick={onStart}>
           {t.compress}
-        </Button>
+        </MainButton>
       )}
     </div>
   );

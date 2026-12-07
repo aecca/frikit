@@ -4,6 +4,7 @@ import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { DownloadIcon, FileCodeIcon, FileImageIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -359,7 +360,7 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
             />
           </PanelGroup>
           <PanelResult>
-            <Button
+            <MainButton
               size="lg"
               className="w-full"
               disabled={outputs.length === 0}
@@ -367,7 +368,7 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
             >
               <DownloadIcon />
               {t.download}
-            </Button>
+            </MainButton>
           </PanelResult>
         </Panel>
       )}

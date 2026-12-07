@@ -6,6 +6,7 @@ import { CopyButton } from "~/components/copy-button";
 import { FaqSection } from "~/components/faq-section";
 import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, XIcon } from "~/components/icons";
 import { PageBar } from "~/components/page-bar";
+import { ToolFeedback } from "~/components/tool-feedback";
 import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
 import { ToolList } from "~/components/tool-list";
@@ -132,6 +133,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
       <div className="flex flex-col [view-transition-name:tool]">
         <ToolHost key={tool.id} id={tool.id} next={next} />
       </div>
+      {!embedded && <ToolFeedback tool={tool.id} />}
       {!embedded && related.length > 0 && <RelatedTools tool={tool} related={related} totalInCategory={group?.tools.length ?? related.length} />}
       {!embedded && <FaqSection items={faqs} className="px-(--gutter) pt-6 pb-20" />}
     </div>

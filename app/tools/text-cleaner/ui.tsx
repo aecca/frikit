@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Undo2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -70,9 +71,9 @@ export default function TextCleaner({ lang }: { lang: Lang }) {
         </div>
       </fieldset>
       <div className="flex flex-wrap items-center gap-2">
-        <Button disabled={!text} onClick={clean}>
+        <MainButton disabled={!text} onClick={clean}>
           {t.clean}
-        </Button>
+        </MainButton>
         <div className="ml-auto flex items-center gap-2">
           {previous !== null && (
             <Button

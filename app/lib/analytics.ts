@@ -102,6 +102,10 @@ export function recordToolView(tool: ToolId, lang: Lang) {
   sendCookieFreeBeacon({ type: "tool", lang, tool });
 }
 
+export function recordToolFeedback(tool: ToolId, lang: Lang, vote: "yes" | "no") {
+  sendCookieFreeBeacon({ type: "feedback", lang, tool, vote });
+}
+
 export function resetAnalyticsSessionForTests() {
   sentMisses.clear();
 }

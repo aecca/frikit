@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { ChevronDownIcon, DownloadIcon, FilePlus2Icon, FileUpIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -561,10 +562,10 @@ export function ExportResult({
         {resultNote(t, outcome, pages, notes, locale)}
       </p>
       {redacted && <p className="text-sm text-pretty text-muted-foreground">{t.redacted}</p>}
-      <Button size="lg" className="w-full" disabled={!ready || working} onClick={onExport}>
+      <MainButton size="lg" className="w-full" disabled={!ready || working} onClick={onExport}>
         <DownloadIcon />
         {working ? t.exporting : t.export}
-      </Button>
+      </MainButton>
       {outcome.status === "done" && <ContinueWith className="w-full justify-center" files={() => [outcome.file]} />}
       {saved && <p className="text-xs text-muted-foreground">{t.draftSaved}</p>}
     </PanelResult>

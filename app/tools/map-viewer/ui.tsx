@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { DownloadIcon, FileUpIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
@@ -300,10 +301,10 @@ export default function MapViewer({ lang }: { lang: Lang }) {
               CSV
             </Button>
           </div>
-          <Button size="lg" className="w-full" disabled={parsed.features.length === 0} onClick={downloadSvg}>
+          <MainButton size="lg" className="w-full" disabled={parsed.features.length === 0} onClick={downloadSvg}>
             <DownloadIcon />
             {t.downloadSvg}
-          </Button>
+          </MainButton>
         </PanelResult>
       </Panel>
     </Workspace>

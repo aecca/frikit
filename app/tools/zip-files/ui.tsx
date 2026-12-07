@@ -6,6 +6,7 @@ import { CopyButton } from "~/components/copy-button";
 import { DropStage } from "~/components/file-drop";
 import { ChevronRightIcon, CodeIcon, DownloadIcon, EyeIcon, FileCodeIcon, FileIcon, FileTextIcon, FolderArchiveIcon, FolderIcon, FolderOpenIcon, ImageIcon, Maximize2Icon, PlusIcon, SearchIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -370,10 +371,10 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
               {t.addFiles}
             </FileInputTrigger>
           </FileInput>
-          <Button size="sm" onClick={downloadArchive}>
+          <MainButton size="sm" onClick={downloadArchive}>
             <DownloadIcon />
             {t.downloadZip}
-          </Button>
+          </MainButton>
           <Button
             variant="ghost"
             size="sm"

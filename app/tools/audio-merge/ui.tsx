@@ -5,8 +5,8 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileMusicIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
-import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -56,10 +56,10 @@ function Actions({
         <p className="text-sm text-muted-foreground tabular-nums">
           {result.name} · {formatTime(result.duration, locale)} · {formatBytes(result.file.size, locale)}
         </p>
-        <Button size="lg" className="w-full" onClick={() => saveBlob(result.file, result.name)}>
+        <MainButton size="lg" className="w-full" onClick={() => saveBlob(result.file, result.name)}>
           <DownloadIcon />
           {t.download}
-        </Button>
+        </MainButton>
         <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.file, result.name)]} />
       </>
     );
@@ -76,9 +76,9 @@ function Actions({
           {hint}
         </p>
       )}
-      <Button size="lg" className="w-full" disabled={loading || marked || count < 2} onClick={onMerge}>
+      <MainButton size="lg" className="w-full" disabled={loading || marked || count < 2} onClick={onMerge}>
         {t.merge}
-      </Button>
+      </MainButton>
     </>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { DropStage } from "~/components/file-drop";
 import { DataTable } from "~/components/data-table";
 import { DownloadIcon, SearchIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -194,7 +195,7 @@ export default function TableViewer({ lang }: { lang: Lang }) {
           </div>
         </PanelGroup>
         <PanelResult>
-          <Button
+          <MainButton
             size="lg"
             className="w-full"
             disabled={headers.length === 0}
@@ -202,7 +203,7 @@ export default function TableViewer({ lang }: { lang: Lang }) {
           >
             <DownloadIcon />
             Excel (.xlsx)
-          </Button>
+          </MainButton>
           <div className="grid grid-cols-2 gap-2">
             <Button
               variant="outline"

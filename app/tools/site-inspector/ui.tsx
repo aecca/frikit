@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CheckCircle2Icon, ChevronRightIcon, LoaderCircleIcon, SearchIcon, XCircleIcon } from "~/components/icons";
-import { Button } from "~/components/ui/button";
+import { MainButton } from "~/components/main-button";
 import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n/context";
 import type { Lang } from "~/lib/paths";
@@ -55,10 +55,10 @@ export default function SiteInspector({ lang: _lang }: { lang: Lang }) {
           placeholder="https://tusitio.com"
           className="min-w-0 flex-1 font-mono text-sm"
         />
-        <Button type="submit" disabled={loading}>
+        <MainButton type="submit" disabled={loading}>
           {loading ? <LoaderCircleIcon className="animate-spin" /> : <SearchIcon />}
           {t.analyze}
-        </Button>
+        </MainButton>
       </form>
 
       {error && (

@@ -3,10 +3,10 @@ import { type FormEvent, useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileWarningIcon, LockIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { PasswordField } from "~/components/password-field";
 import { usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, CanvasPages } from "~/components/pdf-workspace";
-import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -186,10 +186,10 @@ function ProtectPanel({ file, engine, inspected }: { file: File; engine: Engine;
           >
             {note}
           </p>
-          <Button type="submit" size="lg" className="w-full" disabled={!canProtect}>
+          <MainButton type="submit" size="lg" className="w-full" disabled={!canProtect}>
             <LockIcon />
             {t.apply}
-          </Button>
+          </MainButton>
           {done && <ContinueWith className="w-full justify-center" files={() => [done]} />}
         </PanelResult>
       </form>

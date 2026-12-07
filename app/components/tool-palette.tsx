@@ -9,7 +9,8 @@ import {
   CommandList,
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { Fragment, useMemo, useState } from "react";
+import { useShortcut } from "@ui-sdk/react/shortcuts";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { CopyButton } from "~/components/copy-button";
 import { ToolIcon } from "~/components/tool-icon";
@@ -44,6 +45,8 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
   const navigate = useNavigate();
   const { starred, recent } = useShelf();
   const [query, setQuery] = useState("");
+  const content = useRef<HTMLDivElement>(null);
+  useShortcut("mod+k", () => onOpenChange(false), { layer: content });
 
   const trimmed = query.trim();
   const entries = useMemo(() => tools.map((tool) => ({ id: tool.id, ...messages.tools[tool.id] })), [messages]);
@@ -90,7 +93,7 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
       pendingAnnouncement={t.working}
     >
       <DialogBackdrop className="fixed inset-0 z-50 bg-black/20 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 dark:bg-black/50" />
-      <DialogContent className="fixed top-[min(12vh,7rem)] left-1/2 z-50 flex max-h-[min(34rem,calc(100dvh-2rem))] w-[min(40rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:opacity-0 data-starting-style:translate-y-1.5 data-starting-style:opacity-0 data-[keyboard]:top-3">
+      <DialogContent ref={content} className="fixed top-[min(12vh,7rem)] left-1/2 z-50 flex max-h-[min(34rem,calc(100dvh-2rem))] w-[min(40rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg transition-[opacity,translate] duration-150 ease-out outline-none data-ending-style:opacity-0 data-starting-style:translate-y-1.5 data-starting-style:opacity-0 data-[keyboard]:top-3">
         <DialogTitle className="sr-only">{t.search}</DialogTitle>
         <Command
           filter={false}

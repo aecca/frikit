@@ -3,6 +3,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { DownloadIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -259,10 +260,10 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
           <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
             {!busy && done.length > 0 ? t.done(done.length, bytes(total)) : ""}
           </p>
-          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={downloadAll}>
+          <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={downloadAll}>
             <DownloadIcon />
             {outputs > 1 ? t.downloadAll : t.download}
-          </Button>
+          </MainButton>
           {!busy && done.length > 0 && (
             <ContinueWith
               className="w-full justify-center"

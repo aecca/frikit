@@ -5,6 +5,7 @@ import { CopyButton } from "~/components/copy-button";
 import { DataTable } from "~/components/data-table";
 import { DropStage } from "~/components/file-drop";
 import { DownloadIcon, FileWarningIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -211,10 +212,10 @@ function Downloads({ source, reading }: { source: Source; reading: Read }) {
 
   return (
     <PanelResult>
-      <Button size="lg" className="w-full" onClick={() => download(main)}>
+      <MainButton size="lg" className="w-full" onClick={() => download(main)}>
         <DownloadIcon />
         {t.download(main)}
-      </Button>
+      </MainButton>
       <div className="grid grid-cols-2 gap-2">
         <CopyButton value={text} label={t.copy[main]} size="sm" />
         <Button variant="outline" size="sm" onClick={() => download("xlsx")}>

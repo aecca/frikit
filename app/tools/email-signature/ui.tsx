@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CheckIcon, CopyIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -162,10 +163,10 @@ export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
               </div>
             </PanelGroup>
             <PanelResult>
-              <Button size="lg" className="w-full" onClick={() => void copyRichSignature()}>
+              <MainButton size="lg" className="w-full" onClick={() => void copyRichSignature()}>
                 {richCopied ? <CheckIcon /> : <CopyIcon />}
                 {richCopied ? t.copiedRich : t.copyRich}
-              </Button>
+              </MainButton>
             </PanelResult>
           </>
         ) : (

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "rea
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -213,10 +214,10 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center">
             <Outcome marked={Boolean(mark)} busy={busy} done={done} locale={locale} />
           </div>
-          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => saveFiles(done.map((item) => item.result), t.zipName)}>
+          <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => saveFiles(done.map((item) => item.result), t.zipName)}>
             <DownloadIcon />
             {done.length > 1 ? t.downloadAll : t.download}
-          </Button>
+          </MainButton>
           {!busy && done.length > 0 && (
             <ContinueWith
               className="w-full justify-center"

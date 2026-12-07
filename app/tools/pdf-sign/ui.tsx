@@ -4,6 +4,7 @@ import { type PointerEvent, type RefObject, useId, useRef, useState } from "reac
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageUpIcon, PlusIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -193,10 +194,10 @@ function Signer({ lang, file, onFiles, data, pages }: EditorProps & { data: Uint
           <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", note.wrong ? "text-destructive" : "text-muted-foreground")}>
             {note.text}
           </p>
-          <Button size="lg" className="w-full" disabled={!signature || signed.length === 0} onClick={apply}>
+          <MainButton size="lg" className="w-full" disabled={!signature || signed.length === 0} onClick={apply}>
             <DownloadIcon />
             {t.apply}
-          </Button>
+          </MainButton>
           {output && <ContinueWith className="w-full justify-center" files={() => [output]} />}
           <p className="text-[13px] text-pretty text-muted-foreground">{t.note}</p>
         </PanelResult>

@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -170,7 +171,7 @@ export default function ImageMetadata({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
             <Summary ready={ready} reading={reading} cleaning={cleaner.cleaning} done={cleaner.done} locale={locale} />
           </div>
-          <Button
+          <MainButton
             size="lg"
             className="w-full"
             disabled={reading || cleaner.cleaning || ready.length === 0}
@@ -178,7 +179,7 @@ export default function ImageMetadata({ lang }: { lang: Lang }) {
           >
             <DownloadIcon />
             {t.action}
-          </Button>
+          </MainButton>
           {cleaner.done && <ContinueWith className="w-full justify-center" files={() => cleaner.done?.files ?? []} />}
         </PanelResult>
       </Panel>

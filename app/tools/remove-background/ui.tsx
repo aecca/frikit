@@ -3,6 +3,7 @@ import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { ModelStatus } from "~/components/model-status";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
@@ -235,10 +236,10 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
           <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
             {saveFailed ? <span className="text-destructive">{t.saveFailed}</span> : t.formats[background]}
           </p>
-          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => save(done)}>
+          <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => save(done)}>
             <DownloadIcon />
             {done.length > 1 ? t.downloadAll : t.download}
-          </Button>
+          </MainButton>
           {files && <ContinueWith className="w-full justify-center" files={() => files} />}
         </PanelResult>
       </Panel>
