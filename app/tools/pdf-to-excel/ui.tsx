@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { CopyButton } from "~/components/copy-button";
+import { DataTable } from "~/components/data-table";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, FileSpreadsheetIcon, FileWarningIcon, LoaderCircleIcon } from "~/components/icons";
+import { DownloadIcon, FileScanIcon, FileSpreadsheetIcon, FileWarningIcon } from "~/components/icons";
+import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
@@ -12,256 +15,330 @@ import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Works
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
+import { handOff } from "~/lib/handoff";
+import { faultOf } from "~/lib/mupdf/client";
+import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
+import type { LayoutPage } from "~/lib/mupdf/layout";
+import type { PdfFault } from "~/lib/mupdf/types";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { openPdf } from "~/lib/pdf";
-import {
-  buildPdfExcelBytes,
-  type ColumnSensitivity,
-  combineTables,
-  extractTableFromPageItems,
-  type PageTable,
-  type PdfCellItem,
-  tablesToCsv,
-  tablesToTsv,
-} from "./logic";
+import { toolById, toolHref } from "~/lib/registry";
+import { type Found, findTables, headersOf, type Names, previewRows, type SheetMode, type Table, tableCsv, tableTsv, workbook } from "./logic";
 
-type ExtractedRaw = { page: number; items: PdfCellItem[] };
-type State =
-  | { status: "idle" }
-  | { status: "reading"; file: File }
-  | { status: "ready"; file: File; rawPages: ExtractedRaw[] }
-  | { status: "problem"; file: File; reason: "unreadable" | "scanned" };
+type Source = { id: string; file: File };
+type Engine = ReturnType<typeof usePdfEngine>;
+type Reading = { progress: number } | { problem: PdfFault } | { layouts: LayoutPage[] };
+type Finding = { progress: number } | { failed: true } | { found: Found };
 
-async function readPdfItems(file: File): Promise<ExtractedRaw[]> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const doc = await openPdf(bytes);
-  try {
-    const pages: ExtractedRaw[] = [];
-    for (let i = 1; i <= doc.numPages; i += 1) {
-      const page = await doc.getPage(i);
-      const content = await page.getTextContent();
-      const items: PdfCellItem[] = [];
-      for (const raw of content.items) {
-        if (!("str" in raw)) continue;
-        const transform = raw.transform as number[];
-        items.push({
-          str: raw.str,
-          x: transform[4] ?? 0,
-          y: transform[5] ?? 0,
-          width: raw.width ?? 0,
-          height: Math.abs(transform[3] ?? transform[0] ?? 10) || 10,
-        });
-      }
-      pages.push({ page: i, items });
-    }
-    return pages;
-  } finally {
-    void doc.loadingTask.destroy();
-  }
+const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const skeleton = ["w-full", "w-11/12", "w-full", "w-10/12", "w-full", "w-9/12"];
+
+function problemKey(fault: PdfFault) {
+  return fault === "wrong-password" ? "password" : fault;
 }
 
 export default function PdfToExcel({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["pdf-to-excel"];
-  const t = texts.ui;
-  const locale = useNumberLocale(lang);
-  const [state, setState] = useState<State>({ status: "idle" });
-  const [sensitivity, setSensitivity] = useState<ColumnSensitivity>("balanced");
-  const [sheetMode, setSheetMode] = useState<"combined" | "per-page">("combined");
-  const [firstRowHeader, setFirstRowHeader] = useState(true);
-  const [selectedPage, setSelectedPage] = useState(0);
+  const [source, setSource] = useState<Source | null>(null);
+  const engine = usePdfEngine(source !== null);
 
-  async function openFiles(files: File[]) {
+  function choose(files: File[]) {
     const file = files[0];
-    if (!file) return;
-    setSelectedPage(0);
-    setState({ status: "reading", file });
-    try {
-      const rawPages = await readPdfItems(file);
-      const hasText = rawPages.some((p) => p.items.some((item) => item.str.trim().length > 0));
-      if (!hasText) {
-        setState({ status: "problem", file, reason: "scanned" });
-        return;
-      }
-      setState({ status: "ready", file, rawPages });
-    } catch {
-      setState({ status: "problem", file, reason: "unreadable" });
-    }
+    if (file) setSource({ id: crypto.randomUUID(), file });
   }
 
-  const tables: PageTable[] =
-    state.status === "ready"
-      ? state.rawPages
-          .map((p) => ({ page: p.page, rows: extractTableFromPageItems(p.items, sensitivity) }))
-          .filter((p) => p.rows.length > 0)
-      : [];
-
-  useEffect(() => {
-    if (selectedPage >= tables.length && tables.length > 0) setSelectedPage(0);
-  }, [selectedPage, tables.length]);
-
-  if (state.status === "idle") {
+  if (!source) {
     return (
       <WorkspaceEmpty>
-        <FileDrop lang={lang} kind="pdf" onFiles={(files) => void openFiles(files)} />
+        <FileDrop lang={lang} kind="pdf" onFiles={choose} />
       </WorkspaceEmpty>
     );
   }
+  return <Extractor key={source.id} lang={lang} file={source.file} engine={engine} onFiles={choose} />;
+}
 
-  const file = state.file;
-  const activeRows =
-    sheetMode === "combined" ? combineTables(tables) : (tables[selectedPage]?.rows ?? []);
-  const previewRows = activeRows.slice(0, 120);
-  const colCount = activeRows.reduce((max, row) => Math.max(max, row.length), 0);
-  const totalRows = tables.reduce((sum, p) => sum + p.rows.length, 0);
+function useLayouts(file: File, engine: Engine) {
+  const ready = engine.model.state === "ready";
+  const [reading, setReading] = useState<Reading>({ progress: 0 });
 
-  function downloadXlsx() {
-    if (tables.length === 0) return;
-    const bytes = buildPdfExcelBytes({
-      pages: tables,
-      mode: sheetMode,
-      firstRowHeader,
-      combinedName: t.combinedSheet,
-      pageSheetName: t.pageSheet,
-      columnLabel: t.column,
-    });
-    saveBlob(
-      new Blob([bytes.slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-      `${baseName(file.name)}.xlsx`,
+  useEffect(() => {
+    const pdf = engine.engine.current;
+    if (!ready || !pdf) return;
+    let cancelled = false;
+    pdf
+      .layout(file, (progress) => {
+        if (!cancelled) setReading({ progress });
+      })
+      .then(
+        (layouts) => {
+          if (!cancelled) setReading({ layouts });
+        },
+        (error: unknown) => {
+          if (!cancelled) setReading({ problem: faultOf(error) });
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, engine.engine, file]);
+
+  return reading;
+}
+
+function useTables(layouts: LayoutPage[] | null, locale: string) {
+  const [finding, setFinding] = useState<Finding>({ progress: 0 });
+
+  useEffect(() => {
+    if (!layouts) return;
+    let cancelled = false;
+    const pause = () => new Promise<void>((resolve, reject) => setTimeout(() => (cancelled ? reject(new Error("cancelled")) : resolve()), 0));
+    setFinding({ progress: 0 });
+    findTables(
+      layouts,
+      locale,
+      (progress) => {
+        if (!cancelled) setFinding({ progress });
+      },
+      pause,
+    ).then(
+      (found) => {
+        if (!cancelled) setFinding({ found });
+      },
+      () => {
+        if (!cancelled) setFinding({ failed: true });
+      },
     );
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, [layouts, locale]);
 
-  function downloadCsv() {
-    if (tables.length === 0) return;
-    saveBlob(new Blob([`\uFEFF${tablesToCsv(tables)}`], { type: "text/csv;charset=utf-8" }), `${baseName(file.name)}.csv`);
-  }
+  return finding;
+}
 
-  const tsv = tables.length > 0 ? tablesToTsv(tables) : "";
+function pageList(pages: number[], lang: Lang) {
+  return new Intl.ListFormat(lang, { type: "conjunction" }).format(pages.map((page) => String(page + 1)));
+}
+
+function Extractor({ lang, file, engine, onFiles }: { lang: Lang; file: File; engine: Engine; onFiles: (files: File[]) => void }) {
+  const texts = useMessages().tools["pdf-to-excel"];
+  const t = texts.ui;
+  const locale = useNumberLocale(lang);
+  const reading = useLayouts(file, engine);
+  const layouts = "layouts" in reading ? reading.layouts : null;
+  const finding = useTables(layouts, locale);
+  const found = layouts && "found" in finding ? finding.found : null;
+  const [active, setActive] = useState(0);
+  const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
+  const [mode, setMode] = useState<SheetMode>("sheets");
+  const shown = found ? Math.min(active, Math.max(0, found.tables.length - 1)) : 0;
+  const scanned = found !== null && found.pages > 0 && found.textless.length === found.pages;
+  const problem =
+    "problem" in reading
+      ? t.problems[problemKey(reading.problem)]
+      : layouts && "failed" in finding
+        ? t.problems.failed
+        : scanned
+          ? t.scanned
+          : found && found.tables.length === 0
+            ? t.noTables
+            : null;
+  const meta = ["PDF → Excel", layouts ? t.pages(layouts.length) : null, found && found.tables.length > 0 ? t.tableCount(found.tables.length) : null, formatBytes(file.size, locale)]
+    .filter(Boolean)
+    .join(" · ");
+  const progress = !layouts ? ("progress" in reading ? { label: t.reading, value: reading.progress } : null) : "progress" in finding ? { label: t.finding, value: finding.progress } : null;
 
   return (
     <Workspace>
-      <Canvas aria-label={file.name}>
-        <CanvasBar
-          title={file.name}
-          meta={
-            state.status === "ready"
-              ? `${t.stats(totalRows, colCount)} · ${formatBytes(file.size, locale)}`
-              : formatBytes(file.size, locale)
-          }
-        >
-          <FileDrop lang={lang} kind="pdf" compact onFiles={(files) => void openFiles(files)} />
+      <Canvas aria-label={file.name} className={problem ? "@2xl/main:col-span-2" : undefined}>
+        <CanvasBar title={file.name} meta={meta}>
+          <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
         </CanvasBar>
-
-        {state.status === "reading" ? (
-          <div className="grid min-h-60 flex-1 place-items-center text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-2">
-              <LoaderCircleIcon className="size-4 animate-spin" />
-              {t.reading}
-            </span>
-          </div>
-        ) : state.status === "problem" ? (
-          <CanvasProblem icon={<FileWarningIcon />}>
-            {state.reason === "scanned" ? t.scannedHint : t.unreadable}
-          </CanvasProblem>
-        ) : (
-          <div className="grid flex-1 content-start gap-3">
-            {sheetMode === "per-page" && tables.length > 1 && (
-              <div className="flex flex-wrap gap-1.5">
-                {tables.map((entry, idx) => (
-                  <Button
-                    key={entry.page}
-                    variant={idx === selectedPage ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setSelectedPage(idx)}
-                  >
-                    {t.pageSheet(entry.page)}
-                  </Button>
-                ))}
+        {problem ? (
+          <div className="grid justify-items-center pb-12">
+            <CanvasProblem icon={scanned ? <FileScanIcon /> : <FileWarningIcon />}>{problem}</CanvasProblem>
+            {found && found.textless.length > 0 && (
+              <div className="-mt-12 grid justify-items-center gap-4">
+                {!scanned && <p className="max-w-sm text-center text-sm text-pretty text-muted-foreground">{t.textless(pageList(found.textless, lang), found.textless.length)}</p>}
+                <OcrButton lang={lang} file={file} />
               </div>
             )}
-
-            <div className="overflow-auto rounded-xl border bg-card max-h-[min(64dvh,38rem)]">
-              <table className="w-full border-collapse text-xs">
-                {firstRowHeader && previewRows.length > 0 && (
-                  <thead className="sticky top-0 bg-muted/90 backdrop-blur">
-                    <tr>
-                      {previewRows[0].map((cell, cIdx) => (
-                        <th key={`h-${cIdx}`} className="border-b border-r px-2.5 py-2 text-left font-semibold last:border-r-0">
-                          {cell || t.column(cIdx + 1)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                )}
-                <tbody>
-                  {(firstRowHeader ? previewRows.slice(1) : previewRows).map((row, rIdx) => (
-                    <tr key={`r-${rIdx}`} className="border-b last:border-b-0 hover:bg-muted/35">
-                      {row.map((cell, cIdx) => (
-                        <td key={`c-${cIdx}`} className="border-r px-2.5 py-1.5 align-top last:border-r-0">
-                          {cell}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          </div>
+        ) : found ? (
+          <Tables lang={lang} found={found} active={shown} onActive={setActive} />
+        ) : (
+          <div className="grid content-start gap-5">
+            {engine.model.state === "ready" && progress && <JobProgress label={progress.label} value={progress.value} />}
+            <div aria-busy className="grid gap-3 rounded-xl border p-4">
+              {skeleton.map((width, index) => (
+                <div key={index} className={`h-3 animate-pulse rounded-full bg-muted ${width}`} />
+              ))}
             </div>
-            {activeRows.length > previewRows.length && (
-              <p className="text-xs text-muted-foreground tabular-nums">{t.previewCut(previewRows.length, activeRows.length)}</p>
-            )}
           </div>
         )}
       </Canvas>
+      {!problem && (
+        <Panel aria-label={texts.name}>
+          <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 6))} />
+          <PdfEngineStatus engine={engine} />
+          <Downloads lang={lang} file={file} found={found} active={shown} excluded={excluded} onExcluded={setExcluded} mode={mode} onMode={setMode} />
+        </Panel>
+      )}
+    </Workspace>
+  );
+}
 
-      <Panel aria-label={texts.name}>
-        <MemoryWarning neededMb={Math.max(60, Math.round((file.size / 1048576) * 4))} />
-        <PanelGroup label={t.sensitivityLabel}>
+function OcrButton({ lang, file }: { lang: Lang; file: File }) {
+  const messages = useMessages();
+  const navigate = useNavigate();
+  const t = messages.tools["pdf-to-excel"].ui;
+  return (
+    <Button
+      variant="outline"
+      className="w-fit"
+      onClick={() => {
+        handOff([file]);
+        navigate(toolHref(toolById("pdf-ocr"), lang), { viewTransition: true });
+      }}
+    >
+      <FileScanIcon />
+      {t.toOcr(messages.tools["pdf-ocr"].name)}
+    </Button>
+  );
+}
+
+function useNames(): Names {
+  const t = useMessages().tools["pdf-to-excel"].ui;
+  return useMemo(() => ({ table: t.table, all: t.allTables, column: t.column }), [t]);
+}
+
+function Tables({ lang, found, active, onActive }: { lang: Lang; found: Found; active: number; onActive: (index: number) => void }) {
+  const t = useMessages().tools["pdf-to-excel"].ui;
+  const locale = useNumberLocale(lang);
+  const names = useNames();
+  const table = found.tables[active];
+  const headers = useMemo(() => headersOf(table, names), [table, names]);
+  const rows = useMemo(() => previewRows(table, locale), [table, locale]);
+  const first = Math.min(...table.pages) + 1;
+  const last = Math.max(...table.pages) + 1;
+
+  return (
+    <div className="grid min-h-0 content-start gap-3">
+      {found.tables.length > 1 && (
+        <div role="tablist" aria-label={t.tables} className="flex flex-wrap gap-1.5">
+          {found.tables.map((item, index) => (
+            <Button
+              key={`${item.pages[0]}-${index}`}
+              variant={index === active ? "default" : "outline"}
+              size="sm"
+              role="tab"
+              aria-selected={index === active}
+              onClick={() => onActive(index)}
+            >
+              {t.table(index + 1)}
+            </Button>
+          ))}
+        </div>
+      )}
+      <p className="text-sm text-muted-foreground tabular-nums">
+        {t.pageSpan(first, last)} · {t.size(table.rows.length, headers.length)}
+      </p>
+      <DataTable key={active} headers={headers} rows={rows} label={t.table(active + 1)} className="max-h-(--stage-h) min-h-0" />
+    </div>
+  );
+}
+
+function Downloads({
+  lang,
+  file,
+  found,
+  active,
+  excluded,
+  onExcluded,
+  mode,
+  onMode,
+}: {
+  lang: Lang;
+  file: File;
+  found: Found | null;
+  active: number;
+  excluded: ReadonlySet<number>;
+  onExcluded: (excluded: ReadonlySet<number>) => void;
+  mode: SheetMode;
+  onMode: (mode: SheetMode) => void;
+}) {
+  const t = useMessages().tools["pdf-to-excel"].ui;
+  const locale = useNumberLocale(lang);
+  const names = useNames();
+  const table: Table | undefined = found?.tables[active];
+  const tsv = useMemo(() => (table ? tableTsv(table, names, locale) : ""), [table, names, locale]);
+  const tables = found?.tables ?? [];
+  const picked = tables.flatMap((item, index) => (excluded.has(index) ? [] : [{ table: item, number: index + 1 }]));
+  const several = tables.length > 1;
+  const base = baseName(file.name);
+
+  function downloadXlsx() {
+    saveBlob(new Blob([workbook(picked, mode, names) as Uint8Array<ArrayBuffer>], { type: xlsxType }), `${base}.xlsx`);
+  }
+
+  function downloadCsv() {
+    if (!table) return;
+    saveBlob(new Blob([tableCsv(table, names)], { type: "text/csv;charset=utf-8" }), several ? `${base}-${t.fileTable}-${active + 1}.csv` : `${base}.csv`);
+  }
+
+  function include(index: number, checked: boolean) {
+    const next = new Set(excluded);
+    if (checked) next.delete(index);
+    else next.add(index);
+    onExcluded(next);
+  }
+
+  return (
+    <>
+      {several && (
+        <PanelGroup label={t.include}>
+          <div className="grid gap-2.5">
+            {tables.map((item, index) => (
+              <Label key={`${item.pages[0]}-${index}`} className="flex items-center gap-2 text-sm font-normal">
+                <Checkbox checked={!excluded.has(index)} onCheckedChange={(checked) => include(index, checked === true)} />
+                <span className="min-w-0 truncate">{t.table(index + 1)}</span>
+                <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">{t.rows(item.rows.length)}</span>
+              </Label>
+            ))}
+          </div>
+        </PanelGroup>
+      )}
+      {picked.length > 1 && (
+        <PanelGroup label={t.sheetsLabel}>
           <SegmentedControl
-            aria-label={t.sensitivityLabel}
-            value={sensitivity}
-            onValueChange={setSensitivity}
+            aria-label={t.sheetsLabel}
+            value={mode}
+            onValueChange={onMode}
             options={[
-              { value: "tight", label: t.sensitivities.tight },
-              { value: "balanced", label: t.sensitivities.balanced },
-              { value: "wide", label: t.sensitivities.wide },
+              { value: "sheets", label: t.sheetModes.sheets },
+              { value: "single", label: t.sheetModes.single },
             ]}
           />
-          <p className="text-xs text-pretty text-muted-foreground">{t.sensitivityHint}</p>
         </PanelGroup>
-
-        {tables.length > 1 && (
-          <PanelGroup label={t.sheetsLabel}>
-            <SegmentedControl
-              aria-label={t.sheetsLabel}
-              value={sheetMode}
-              onValueChange={setSheetMode}
-              options={[
-                { value: "combined", label: t.sheetModes.combined },
-                { value: "per-page", label: t.sheetModes["per-page"] },
-              ]}
-            />
-          </PanelGroup>
-        )}
-
-        <Label className="flex w-fit items-center gap-2 text-sm font-normal">
-          <Checkbox checked={firstRowHeader} onCheckedChange={(next) => setFirstRowHeader(next === true)} />
-          {t.firstRowHeader}
-        </Label>
-
-        <PanelResult>
-          <MainButton size="lg" className="w-full" disabled={tables.length === 0} onClick={downloadXlsx}>
-            <FileSpreadsheetIcon />
-            {t.downloadXlsx}
-          </MainButton>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" size="sm" disabled={tables.length === 0} onClick={downloadCsv}>
-              <DownloadIcon />
-              CSV
-            </Button>
-            {tsv && <CopyButton value={tsv} label={t.copyTable} />}
-          </div>
-        </PanelResult>
-      </Panel>
-    </Workspace>
+      )}
+      {found && found.textless.length > 0 && (
+        <div className="grid gap-2.5">
+          <p className="text-sm text-pretty text-muted-foreground">{t.textless(pageList(found.textless, lang), found.textless.length)}</p>
+          <OcrButton lang={lang} file={file} />
+        </div>
+      )}
+      <PanelResult className={several || (found && found.textless.length > 0) ? undefined : "border-t-0 pt-0"}>
+        <MainButton size="lg" className="w-full" disabled={picked.length === 0} onClick={downloadXlsx}>
+          <FileSpreadsheetIcon />
+          {t.downloadXlsx}
+        </MainButton>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" disabled={!table} onClick={downloadCsv}>
+            <DownloadIcon />
+            {several ? t.csvOf(active + 1) : t.downloadCsv}
+          </Button>
+          <CopyButton value={tsv} label={several ? t.copyOf(active + 1) : t.copyTable} />
+        </div>
+      </PanelResult>
+    </>
   );
 }

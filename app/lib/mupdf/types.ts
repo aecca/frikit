@@ -1,3 +1,4 @@
+import type { LayoutPage } from "./layout";
 import type { SourceDocument } from "./word";
 
 export type CompressLevel = "recommended" | "strong";
@@ -15,6 +16,7 @@ export type EngineJobs = {
   word: { input: { file: Blob }; output: SourceDocument };
   render: { input: { file: Blob; page: number; longest: number }; output: Uint8Array };
   docx: { input: { file: Blob }; output: { data: Uint8Array; pages: number; fonts: string[] } };
+  layout: { input: { file: Blob }; output: LayoutPage[] };
 };
 
 export type JobType = keyof EngineJobs;

@@ -1,3 +1,4 @@
+import type { LayoutPage } from "./layout";
 import type { CompressLevel, EngineJobs, EngineReply, EngineRequest, JobType, PdfFault } from "./types";
 import type { SourceDocument } from "./word";
 
@@ -27,6 +28,7 @@ type PdfEngine = {
   word: (file: Blob, onProgress: (value: number) => void) => Promise<SourceDocument>;
   render: (file: Blob, page: number, longest: number) => Promise<Uint8Array>;
   docx: (file: Blob) => Promise<EngineJobs["docx"]["output"]>;
+  layout: (file: Blob, onProgress: (value: number) => void) => Promise<LayoutPage[]>;
   close: () => void;
 };
 
@@ -103,6 +105,7 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
     word: (file, onProgress) => run("word", { file }, onProgress),
     render: (file, page, longest) => run("render", { file, page, longest }),
     docx: (file) => run("docx", { file }),
+    layout: (file, onProgress) => run("layout", { file }, onProgress),
     close: stop,
   };
 }
