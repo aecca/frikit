@@ -23,10 +23,10 @@ export function localPath(lang: Lang, path: string) {
   return lang === "es" ? `/${path}` : `/${lang}/${path}`;
 }
 
-const creditsSlug: Localized<string> = { es: "creditos", pt: "creditos", en: "credits" };
+export const creditsSlugs: Localized<string> = { es: "creditos", pt: "creditos", en: "credits" };
 
 export function creditsPath(lang: Lang) {
-  return localPath(lang, creditsSlug[lang]);
+  return localPath(lang, creditsSlugs[lang]);
 }
 
 export const categorySlugs: Record<Category, Localized<string>> = {

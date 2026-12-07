@@ -44,7 +44,14 @@ export function toggleColorScheme() {
   } catch {
     // Storage can be blocked in strict privacy modes; still update the active page.
   }
-  applyColorScheme(next);
+  const root = document.documentElement;
+  if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    applyColorScheme(next);
+    return;
+  }
+  root.dataset.theming = "";
+  const transition = document.startViewTransition(() => applyColorScheme(next));
+  void transition.finished.finally(() => delete root.dataset.theming);
 }
 
 export function syncColorSchemeOnStorage() {

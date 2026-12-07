@@ -1,7 +1,7 @@
-import { CheckCircle2Icon, ChevronRightIcon, LoaderCircleIcon, SearchIcon, XCircleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
+import { CheckCircle2Icon, ChevronRightIcon, LoaderCircleIcon, SearchIcon, XCircleIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n/context";

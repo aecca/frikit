@@ -35,6 +35,7 @@ export function PageStrip({ pages, index, label, pageLabel, note, overlay, onSel
 
   return (
     <div
+      data-strip=""
       ref={list}
       role="tablist"
       aria-label={label}

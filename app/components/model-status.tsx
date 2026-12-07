@@ -1,4 +1,4 @@
-import { CheckIcon } from "lucide-react";
+import { CheckIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";

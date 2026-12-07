@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon, FileTextIcon, FileWarningIcon, LockIcon, LockOpenIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, FileTextIcon, FileWarningIcon, LockIcon, LockOpenIcon } from "~/components/icons";
 import { PasswordField } from "~/components/password-field";
 import { usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, CanvasPages } from "~/components/pdf-workspace";
@@ -140,7 +140,7 @@ function OpenFile({ shown, bar }: { shown: File; bar: BarProps }) {
 
 function ClosedFile({ icon }: { icon: ReactNode }) {
   return (
-    <div className="grid flex-1 place-items-center py-8 @2xl/main:min-h-[min(55dvh,26rem)]">
+    <div className="grid place-items-center py-10">
       <div className="grid aspect-[3/4] w-36 place-items-center rounded-sm border bg-background text-muted-foreground [&>svg]:size-8 [&>svg]:stroke-[1.5]">
         {icon}
       </div>

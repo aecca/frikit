@@ -1,0 +1,23 @@
+import { keywordPath, keywords } from "./keywords";
+import { categoryPath, creditsPath, homePath, langs, localPath, type Lang } from "./paths";
+import { toolHref, tools } from "./registry";
+import { categories } from "./types";
+
+export function pagePaths(lang: Lang): string[] {
+  return [
+    homePath(lang),
+    creditsPath(lang),
+    ...categories.map((category) => categoryPath(lang, category)),
+    ...keywords.map((keyword) => keywordPath(lang, keyword)),
+    ...tools.map((tool) => toolHref(tool, lang)),
+  ];
+}
+
+export const resourcePaths = [
+  ...langs.map((lang) => localPath(lang, "manifest.webmanifest")),
+  "/tools.json",
+  "/llms.txt",
+  "/_redirects",
+  "/.well-known/agent-skills/index.json",
+  "/.well-known/agent-skills/frikit/SKILL.md",
+];

@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { CheckIcon, DownloadIcon } from "lucide-react";
 import { type MouseEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, CheckBoldIcon } from "~/components/icons";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -161,7 +161,7 @@ function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uin
                       />
                       {picked && (
                         <span className="absolute top-1.5 right-1.5 grid size-5.5 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background tabular-nums">
-                          {groups.get(page) ?? <CheckIcon className="size-3.5" strokeWidth={3} />}
+                          {groups.get(page) ?? <CheckBoldIcon className="size-3.5" />}
                         </span>
                       )}
                     </span>

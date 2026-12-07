@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon, RotateCcwIcon, RotateCwIcon } from "lucide-react";
 import { memo, useCallback, useId, useMemo, useReducer, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, RotateCcwIcon, RotateCwIcon, RotateCwBoldIcon } from "~/components/icons";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -196,7 +196,7 @@ const RotateCell = memo(function RotateCell({
             aria-hidden
             className="absolute top-1.5 right-1.5 grid size-5.5 place-items-center rounded-full bg-foreground text-background opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:hidden"
           >
-            <RotateCwIcon className="size-3.5" strokeWidth={2.5} />
+            <RotateCwBoldIcon className="size-3.5" />
           </span>
         </span>
         <span className="text-center text-[13px] text-muted-foreground tabular-nums">{angle === 0 ? page + 1 : `${page + 1} · ${angle}°`}</span>

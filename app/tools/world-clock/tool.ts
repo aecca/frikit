@@ -1,13 +1,12 @@
-import { Globe } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "world-clock",
   category: "calculators",
-  icon: Globe,
+  icon: "globe-hemisphere-west",
   slug: {
     es: "zonas-horarias-reuniones",
     pt: "fusos-horarios-reunioes",
     en: "world-timezone-planner",
   },
-};
+} satisfies ToolInfo;

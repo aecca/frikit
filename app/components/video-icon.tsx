@@ -1,4 +1,4 @@
-import { FileVideoCameraIcon } from "lucide-react";
+import { FileVideoCameraIcon } from "~/components/icons";
 
 export function VideoIcon() {
   return (

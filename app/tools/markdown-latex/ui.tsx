@@ -1,8 +1,8 @@
 import "katex/dist/katex.min.css";
 import { cn } from "cn";
-import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, PrinterIcon } from "~/components/icons";
 import { OpenFile } from "~/components/open-file";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";

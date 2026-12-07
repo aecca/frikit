@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { ChevronRightIcon, XIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { ChevronRightIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";

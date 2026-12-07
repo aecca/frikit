@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { FileTextIcon } from "lucide-react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { FileTextIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import type { Size } from "~/lib/geometry";
 import { useObjectUrl } from "~/lib/object-url";

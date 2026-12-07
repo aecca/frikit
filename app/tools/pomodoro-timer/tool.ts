@@ -1,14 +1,13 @@
-import { Timer } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "pomodoro-timer",
   category: "generators",
-  icon: Timer,
+  icon: "timer",
   layout: "workspace",
   slug: {
     es: "pomodoro-y-cronometro",
     pt: "pomodoro-e-cronometro",
     en: "pomodoro-stopwatch-timer",
   },
-};
+} satisfies ToolInfo;

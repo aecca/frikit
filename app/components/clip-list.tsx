@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, XIcon } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
 import { useObjectUrl } from "~/lib/object-url";

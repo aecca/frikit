@@ -1,6 +1,6 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { DownloadIcon, FileSpreadsheetIcon, PlusIcon, SparklesIcon, TagsIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { DownloadIcon, FileSpreadsheetIcon, PlusIcon, TagsIcon, Trash2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
@@ -96,7 +96,6 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
             <div className="flex flex-wrap justify-center gap-2">
               <FileInputTrigger className={buttonVariants({ size: "lg" })}>{t.choose}</FileInputTrigger>
               <Button variant="outline" size="lg" onClick={loadSample}>
-                <SparklesIcon />
                 {t.loadSample}
               </Button>
             </div>

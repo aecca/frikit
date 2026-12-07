@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { CheckIcon, DownloadIcon } from "lucide-react";
 import { type MouseEvent, useEffect, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, CheckBoldIcon } from "~/components/icons";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -257,7 +257,7 @@ function PageChoice({
           />
           {picked && (
             <span className="absolute top-1.5 right-1.5 grid size-5.5 place-items-center rounded-full bg-foreground text-background">
-              <CheckIcon className="size-3.5" strokeWidth={3} />
+              <CheckBoldIcon className="size-3.5" />
             </span>
           )}
         </span>

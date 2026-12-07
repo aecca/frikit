@@ -1,6 +1,11 @@
 import type { HubCopy } from "./types";
 
 export const pt: HubCopy = {
+  home: {
+    title: "frikit: ferramentas online grátis, sem enviar arquivos",
+    description:
+      "Ferramentas grátis que funcionam no navegador: PDF, imagens, vídeo, áudio, texto, calculadoras e documentos da América Latina. Sem enviar seus arquivos.",
+  },
   formats: {
     jpg: {
       title: "JPG: converta, comprima e edite fotos grátis",
@@ -51,7 +56,7 @@ export const pt: HubCopy = {
     webp: {
       title: "WebP: converta para JPG ou PNG e vice-versa",
       description:
-        "Converta WebP para JPG ou PNG, e JPG ou PNG para WebP. Você também pode comprimir, recortar e redimensionar imagens WebP. Grátis e sem enviar seus arquivos.",
+        "Converta WebP para JPG ou PNG, e JPG ou PNG para WebP. Também dá para comprimir, recortar e redimensionar imagens WebP. Grátis e sem enviar arquivos.",
       h1: "Ferramentas para WebP",
       lead: "Passe imagens WebP para JPG ou PNG e abra em qualquer programa, ou converta suas fotos em WebP para seu site carregar mais rápido.",
       faqs: [
@@ -143,7 +148,7 @@ export const pt: HubCopy = {
     mp3: {
       title: "MP3: converta, corte e junte áudios grátis",
       description:
-        "Ferramentas grátis para MP3: vídeo para MP3, áudios do WhatsApp para MP3, cortar, juntar, remover ruído e transcrever áudio em texto. Sem enviar seus arquivos.",
+        "Ferramentas grátis para MP3: vídeo para MP3, áudios do WhatsApp para MP3, cortar, juntar, remover ruído e transcrever áudio em texto. Sem enviar arquivos.",
       h1: "Ferramentas para áudios MP3",
       lead: "Extraia o MP3 de um vídeo, passe áudios do WhatsApp para MP3, corte uma música ou transforme um áudio em texto.",
       faqs: [
@@ -165,7 +170,7 @@ export const pt: HubCopy = {
     json: {
       title: "JSON: formate, valide e converta grátis",
       description:
-        "Ferramentas grátis para JSON: formatar e validar, JSON para CSV, CSV para JSON, JSON para YAML ou TOML e decodificar JWT. Seus dados ficam no seu dispositivo.",
+        "Ferramentas grátis para JSON: formatar e validar, JSON para CSV, CSV para JSON, JSON para YAML ou TOML e decodificar JWT. Seus dados ficam no seu aparelho.",
       h1: "Ferramentas para JSON",
       lead: "Formate e valide JSON, converta em CSV para o Excel ou em YAML, ou veja o que diz um JWT. Seus dados não saem do seu navegador.",
       faqs: [
@@ -250,11 +255,147 @@ export const pt: HubCopy = {
       ],
     },
   },
+  topics: {
+    video: {
+      title: "Editar vídeo grátis: comprima, corte e converta",
+      description:
+        "Ferramentas grátis para vídeo: comprimir, cortar, juntar, converter para MP4, transformar em GIF ou MP3 e gravar a tela. No navegador, sem enviar nada.",
+      h1: "Ferramentas para vídeo",
+      lead: "Comprima um vídeo para o WhatsApp, corte, junte com outros ou tire o áudio. Tudo acontece no seu navegador, então seus vídeos não são enviados para lugar nenhum.",
+      faqs: [
+        {
+          question: "Posso editar vídeos sem instalar nada?",
+          answer:
+            "Sim. Abra a ferramenta que você precisa, solte o vídeo e baixe o resultado. Funciona no navegador do computador ou do celular.",
+        },
+        {
+          question: "Como junto vários vídeos em um só?",
+          answer: "Abra Juntar vídeos, solte os arquivos, coloque na ordem que quiser e baixe um único vídeo.",
+        },
+        {
+          question: "Posso gravar a tela com a minha voz?",
+          answer: "Sim. Gravar tela grava a tela inteira, uma janela ou uma aba, com ou sem o som do microfone.",
+        },
+      ],
+    },
+    audio: {
+      title: "Editar áudio grátis: converta, corte e junte áudios",
+      description:
+        "Ferramentas grátis para áudio: converter para MP3, cortar e juntar áudios, remover ruído, gravar sua voz e transformar áudio em texto. Tudo no navegador.",
+      h1: "Ferramentas para áudio",
+      lead: "Converta áudios do WhatsApp em MP3, corte uma música, junte vários áudios ou limpe o ruído. Seus áudios não saem do seu dispositivo.",
+      faqs: [
+        {
+          question: "Como removo o ruído de fundo de um áudio?",
+          answer:
+            "Abra Remover ruído de áudio e solte o arquivo. Um modelo de IA limpa o ruído no seu dispositivo e você baixa o áudio limpo.",
+        },
+        {
+          question: "Posso gravar minha voz e baixar em MP3?",
+          answer: "Sim. O gravador de voz usa o microfone do seu dispositivo e salva a gravação em MP3 ou M4A.",
+        },
+        {
+          question: "Meus áudios são enviados?",
+          answer: "Não. Tudo é processado no seu navegador e seus áudios nunca saem do seu dispositivo.",
+        },
+      ],
+    },
+    excel: {
+      title: "Excel online grátis: abra e converta planilhas",
+      description:
+        "Abra arquivos Excel e CSV sem instalar nada, passe as tabelas de um PDF para Excel e converta faturas XML em Excel. Grátis e sem enviar seus arquivos.",
+      h1: "Ferramentas para Excel",
+      lead: "Abra e filtre um Excel no navegador, extraia as tabelas de um PDF para Excel ou passe suas faturas XML para uma planilha.",
+      faqs: [
+        {
+          question: "Posso abrir um arquivo do Excel sem ter o Excel?",
+          answer:
+            "Sim. O visualizador de CSV e Excel abre arquivos XLSX no navegador, mesmo com várias abas, para filtrar, ordenar e exportar.",
+        },
+        {
+          question: "Como passo um extrato em PDF para Excel?",
+          answer: "Abra PDF para Excel e CSV e solte o PDF. Ele encontra as tabelas de cada página e você baixa um arquivo .xlsx ou CSV.",
+        },
+        {
+          question: "Meus arquivos são enviados?",
+          answer: "Não. As planilhas são abertas e convertidas no seu navegador, então seus dados não saem do seu dispositivo.",
+        },
+      ],
+    },
+    factura: {
+      title: "Faturas grátis: abra XML, crie orçamentos e recibos",
+      description:
+        "Abra faturas eletrônicas XML da SUNAT, do SAT (CFDI) e da DIAN e passe para PDF, crie orçamentos e recibos em PDF e escreva valores por extenso.",
+      h1: "Ferramentas para faturas",
+      lead: "Abra a fatura eletrônica em XML e passe para PDF ou Excel, crie um orçamento ou um recibo em PDF e escreva o valor por extenso.",
+      faqs: [
+        {
+          question: "Como passo uma fatura XML para PDF?",
+          answer:
+            "Abra Ver fatura eletrônica XML e solte o arquivo. Funciona com faturas da SUNAT, do SAT (CFDI) e da DIAN, e você baixa o PDF ou um Excel.",
+        },
+        {
+          question: "Posso criar um recibo em PDF?",
+          answer:
+            "Sim. Criar orçamento ou recibo PDF monta orçamentos, recibos e faturas com seu logo e impostos. Não substitui a nota fiscal eletrônica.",
+        },
+        {
+          question: "Como escrevo um valor por extenso?",
+          answer: "Use Número por extenso: digite o valor, escolha a moeda e copie o texto pronto para o recibo ou o cheque.",
+        },
+      ],
+    },
+    password: {
+      title: "Senhas: gere senhas fortes e proteja seus PDFs",
+      description:
+        "Crie senhas fortes e aleatórias, coloque senha em um PDF ou tire a senha de um PDF seu. Grátis e no seu navegador: nada é enviado para a internet.",
+      h1: "Ferramentas para senhas",
+      lead: "Gere uma senha forte do tamanho que quiser, proteja um PDF com senha ou tire a senha de um PDF seu.",
+      faqs: [
+        {
+          question: "As senhas que eu gero ficam salvas em algum lugar?",
+          answer:
+            "Não. Elas são criadas no seu navegador com um gerador aleatório seguro e não são enviadas nem salvas em nenhum servidor.",
+        },
+        {
+          question: "Como coloco senha em um PDF?",
+          answer: "Abra Proteger PDF, solte o arquivo e digite a senha duas vezes. O PDF que você baixa pede essa senha para abrir.",
+        },
+        {
+          question: "Posso tirar a senha de um PDF?",
+          answer:
+            "Sim, se você souber a senha. Desbloquear PDF remove a senha ou as restrições para copiar e imprimir, e a senha não sai do seu navegador.",
+        },
+      ],
+    },
+    whatsapp: {
+      title: "WhatsApp: crie links e converta áudio em MP3 grátis",
+      description:
+        "Crie um link direto e um QR do WhatsApp, converta áudios em MP3 ou em texto e comprima vídeos para enviar. Grátis e sem enviar seus arquivos.",
+      h1: "Ferramentas para WhatsApp",
+      lead: "Monte um link wa.me com mensagem, passe um áudio para MP3 ou para texto e diminua o tamanho de um vídeo antes de mandar.",
+      faqs: [
+        {
+          question: "Como crio um link direto para o meu WhatsApp?",
+          answer:
+            "Abra Link e QR do WhatsApp, escolha o país e digite seu número. Se quiser, adicione uma mensagem. Você copia o link wa.me ou baixa o QR code.",
+        },
+        {
+          question: "Posso transformar um áudio do WhatsApp em texto?",
+          answer: "Sim. Transcrever áudio em texto transforma áudios em texto com um modelo de IA que roda no seu dispositivo.",
+        },
+        {
+          question: "Como mando um vídeo pesado pelo WhatsApp?",
+          answer: "Abra Comprimir vídeo, solte o vídeo e baixe uma versão mais leve, que é enviada mais rápido.",
+        },
+      ],
+    },
+  },
   categories: {
     pdf: { title: "PDF: junte, comprima e edite PDF grátis", h1: "Ferramentas para PDF" },
     images: { title: "Imagens: comprima, recorte e remova o fundo grátis", h1: "Ferramentas para imagens" },
     media: { title: "Vídeo e áudio: comprima, corte e converta grátis", h1: "Ferramentas para vídeo e áudio" },
-    text: { title: "Texto: conte palavras, compare e limpe textos grátis", h1: "Ferramentas para texto" },
+    text: { title: "Texto: conte palavras, compare e limpe texto grátis", h1: "Ferramentas para texto" },
     data: { title: "Dados e arquivos: CSV, Excel, JSON e ZIP grátis", h1: "Ferramentas para dados e arquivos" },
     calculators: { title: "Calculadoras de porcentagem, IVA e empréstimos", h1: "Calculadoras online" },
     documents: { title: "Documentos: valide RUC, RFC, CURP e crie recibos", h1: "Documentos e validadores" },

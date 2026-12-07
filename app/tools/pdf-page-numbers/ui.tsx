@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon } from "~/components/icons";
 import { NumberField } from "~/components/number-field";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";

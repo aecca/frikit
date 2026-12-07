@@ -1,10 +1,9 @@
-import { FileUser } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "cv-builder",
   category: "documents",
-  icon: FileUser,
+  icon: "briefcase",
   layout: "workspace",
   output: "pdf",
   slug: {
@@ -12,4 +11,4 @@ export const tool: ToolInfo = {
     pt: "gerador-curriculo-pdf",
     en: "ats-resume-pdf-builder",
   },
-};
+} satisfies ToolInfo;

@@ -1,11 +1,11 @@
 import { cn } from "cn";
-import { ImageOffIcon } from "lucide-react";
+import { ImageOffIcon } from "~/components/icons";
 
 export type Thumb = { id: string; name: string; preview?: string; failed?: boolean; note?: string };
 
 export function ThumbStrip({ items, selectedId, onSelect }: { items: Thumb[]; selectedId?: string; onSelect: (id: string) => void }) {
   return (
-    <ul className="flex gap-2 overflow-x-auto p-0.5 pb-1 [scrollbar-width:thin] [&>li]:animate-in [&>li]:fill-mode-both [&>li]:duration-300 [&>li]:ease-out [&>li]:fade-in [&>li]:slide-in-from-bottom-1 [&>li]:[animation-delay:calc(min(sibling-index(),16)*30ms)] motion-reduce:[&>li]:animate-none">
+    <ul data-strip="" className="flex gap-2 overflow-x-auto p-0.5 pb-1 [scrollbar-width:thin] [&>li]:animate-in [&>li]:fill-mode-both [&>li]:duration-300 [&>li]:ease-out [&>li]:fade-in [&>li]:slide-in-from-bottom-1 [&>li]:[animation-delay:calc(min(sibling-index(),16)*30ms)] motion-reduce:[&>li]:animate-none">
       {items.map((item) => (
         <li key={item.id} className="shrink-0">
           <button

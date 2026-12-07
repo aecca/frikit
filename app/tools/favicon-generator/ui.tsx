@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { DownloadIcon, FileCodeIcon, FileImageIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileCodeIcon, FileImageIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";

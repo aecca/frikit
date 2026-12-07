@@ -1,4 +1,4 @@
-import { byLang, localPath, type Lang, type Localized } from "./paths";
+import { localPath, type Lang } from "./paths";
 import type { Category, ToolId } from "./types";
 
 export const formats = ["jpg", "png", "webp", "heic", "svg", "mp4", "mp3", "json", "csv", "qr", "word"] as const;
@@ -122,15 +122,6 @@ export function formatPath(lang: Lang, format: Format) {
   return localPath(lang, format);
 }
 
-export function formatAlternates(format: Format): Localized<string> {
-  return byLang((lang) => formatPath(lang, format));
-}
-
 export function isFormat(value: string | undefined): value is Format {
   return formats.some((format) => format === value);
-}
-
-export function formatFromPath(pathname: string): Format | undefined {
-  const last = pathname.replace(/\.data$/, "").replace(/\/+$/, "").split("/").pop();
-  return isFormat(last) ? last : undefined;
 }

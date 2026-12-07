@@ -1,10 +1,9 @@
-import { SquarePlay } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "video-convert",
   category: "media",
-  icon: SquarePlay,
+  icon: "video",
   slug: { es: "convertir-video", pt: "converter-video", en: "video-converter" },
   layout: "workspace",
   input: "video",

@@ -1,6 +1,6 @@
-import { HistoryIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { FileDrop } from "~/components/file-drop";
+import { HistoryIcon } from "~/components/icons";
 import { MemoryWarning } from "~/components/memory-warning";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
@@ -450,7 +450,7 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
         onRedo={history.redo}
         onZoom={view.setZoom}
       />
-      <div className="flex min-h-0 flex-col-reverse gap-3 @max-2xl/main:max-h-[calc(100dvh-7rem)] @xl/canvas:flex-row @2xl/main:min-h-80 @2xl/main:flex-1 @2xl/main:[contain:size]">
+      <div className="flex min-h-0 flex-col-reverse gap-3 @max-2xl/main:max-h-[calc(100dvh-7rem)] @xl/canvas:flex-row @2xl/main:h-(--stage-h) @2xl/main:[contain:size]">
         {doc.pages.length > 1 && (
           <PageRail
             pages={doc.pages}

@@ -1,14 +1,13 @@
-import { Captions } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "subtitle-editor",
   category: "media",
-  icon: Captions,
+  icon: "closed-captioning",
   layout: "workspace",
   slug: {
     es: "editor-subtitulos-srt",
     pt: "editor-legendas-srt",
     en: "srt-vtt-subtitle-editor",
   },
-};
+} satisfies ToolInfo;

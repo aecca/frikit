@@ -1,8 +1,8 @@
-import { CaptionsIcon, DownloadIcon, FilmIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
+import { CaptionsIcon, DownloadIcon, FilmIcon, Trash2Icon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";

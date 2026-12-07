@@ -1,5 +1,5 @@
 import { decodeBytes, detectDelimiter, parseCsv, writeCsv } from "~/lib/csv";
-import { isZipBytes, type ParsedSheet, readXlsx, writeXlsx } from "~/lib/xlsx";
+import { isZipBytes, type ParsedSheet, readXlsx } from "~/lib/xlsx";
 
 export type TableData = {
   sheets: ParsedSheet[];
@@ -103,19 +103,6 @@ export function transformRows({
 
 export function exportTableCsv(headers: string[], rows: string[][]) {
   return new Blob([writeCsv([headers, ...rows], ",", true)], { type: "text/csv;charset=utf-8" });
-}
-
-export function exportTableXlsx(name: string, headers: string[], rows: string[][]) {
-  const columns = headers.map((header, index) => {
-    const maxLen = rows
-      .slice(0, 200)
-      .reduce((max, row) => Math.max(max, (row[index] ?? "").length), header.length);
-    return { header, kind: "text" as const, width: Math.min(48, Math.max(12, maxLen + 2)) };
-  });
-  const bytes = writeXlsx([{ name, columns, rows }]);
-  return new Blob([bytes.slice()], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
 }
 
 export function exportTableJson(headers: string[], rows: string[][]) {

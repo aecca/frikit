@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { FileWarningIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { FileDrop } from "~/components/file-drop";
+import { FileWarningIcon } from "~/components/icons";
 import { PageThumbnail, type PdfPages } from "~/components/pdf-pages";
 import { Canvas, CanvasBar, CanvasProblem, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -25,7 +25,13 @@ export function CanvasPages({ pages, limit, narrowRow = false }: { pages: PdfPag
   return (
     <CanvasPageGrid>
       {shown.map((page) => (
-        <li key={page} className={narrowRow && page > 2 ? "hidden content-start gap-1.5 @2xl/main:grid" : "grid content-start gap-1.5"}>
+        <li
+          key={page}
+          className={cn(
+            "animate-in fill-mode-both duration-300 ease-out fade-in slide-in-from-bottom-1 [animation-delay:calc(min(sibling-index(),16)*30ms)] motion-reduce:animate-none",
+            narrowRow && page > 2 ? "hidden content-start gap-1.5 @2xl/main:grid" : "grid content-start gap-1.5",
+          )}
+        >
           <PageThumbnail pages={pages} index={page - 1} />
           <span className="text-center text-[13px] text-muted-foreground tabular-nums">{page}</span>
         </li>

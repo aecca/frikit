@@ -1,6 +1,6 @@
-import { DownloadIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";

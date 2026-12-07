@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Trash2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";

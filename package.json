@@ -34,8 +34,6 @@
     "hash-wasm": "4.13.0",
     "heic-to": "1.6.7",
     "katex": "^0.19.1",
-    "lucide": "^1.87.0",
-    "lucide-react": "^1.87.0",
     "mediabunny": "1.66.5",
     "mupdf": "1.28.6",
     "onnxruntime-web": "1.31.1",
@@ -51,6 +49,7 @@
     "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
+    "@phosphor-icons/core": "^2.1.1",
     "@react-router/dev": "^8.5.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/katex": "^0.16.8",

@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon, FileMusicIcon, MicIcon } from "lucide-react";
 import { type Ref, useEffect, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileMusicIcon, MicIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { RecordingControls } from "~/components/recording-controls";
 import { Button } from "~/components/ui/button";

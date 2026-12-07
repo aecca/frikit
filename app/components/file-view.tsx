@@ -1,4 +1,8 @@
 import { FileInputTrigger } from "@ui-sdk/react/file-input";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { ToolIcon } from "~/components/tool-icon";
+import { Ask } from "~/components/ask";
 import {
   DatabaseIcon,
   FileCodeIcon,
@@ -10,15 +14,10 @@ import {
   FolderArchiveIcon,
   ImageIcon,
   MapIcon,
-  SparklesIcon,
   UploadIcon,
   XIcon,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link } from "react-router";
-import { Ask } from "~/components/ask";
-import { ToolIcon } from "~/components/tool-icon";
+  type IconComponent,
+} from "~/components/icons";
 import { ToolList } from "~/components/tool-list";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
@@ -31,7 +30,7 @@ import { useObjectUrl } from "~/lib/object-url";
 import { toolById, toolHref, toolsTaking } from "~/lib/registry";
 import type { ToolId, ToolInfo } from "~/lib/types";
 
-const kindIcons: Record<FileKind, LucideIcon> = {
+const kindIcons: Record<FileKind, IconComponent> = {
   pdf: FileTextIcon,
   image: ImageIcon,
   video: FileVideoCameraIcon,
@@ -225,7 +224,7 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
                 {t.forFile[files.length === 1 ? 0 : 1]}
                 <span className="text-sm font-normal text-muted-foreground tabular-nums">{extraTools.length}</span>
               </h2>
-              <ToolList tools={extraTools} onOpen={open} />
+              <ToolList tools={extraTools} grow onOpen={open} />
             </section>
           )}
           {sections.map((section) => (
@@ -234,7 +233,7 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
                 {t.forKind[section.kind][section.count === 1 ? 0 : 1]}
                 <span className="text-sm font-normal text-muted-foreground tabular-nums">{section.tools.length}</span>
               </h2>
-              <ToolList tools={section.tools} onOpen={open} />
+              <ToolList tools={section.tools} grow onOpen={open} />
             </section>
           ))}
         </>
@@ -243,7 +242,7 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
   );
 }
 
-function iconForFile(file: File): LucideIcon {
+function iconForFile(file: File): IconComponent {
   const ext = extensionOf(file.name);
   if (ext === "zip") return FolderArchiveIcon;
   if (ext === "xlsx" || ext === "csv" || ext === "tsv") return FileSpreadsheetIcon;
@@ -270,9 +269,8 @@ function Suggestion({ id, text, onOpen }: { id: ToolId; text: string; onOpen: ()
   const messages = useMessages();
   const tool: ToolInfo = toolById(id);
   return (
-    <div className="glow flex flex-col items-start gap-3 self-stretch rounded-[14px] p-5 sm:col-span-full @5xl/main:col-span-1">
-      <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-foreground/65">
-        <SparklesIcon aria-hidden className="size-3.5" />
+    <div className="flex flex-col items-start gap-3 self-stretch rounded-2xl border bg-card p-5 sm:col-span-full @5xl/main:col-span-1">
+      <p className="text-[12.5px] font-medium text-muted-foreground">
         {messages.home.suggestion}
       </p>
       <p className="text-pretty">{text}</p>
@@ -281,7 +279,7 @@ function Suggestion({ id, text, onOpen }: { id: ToolId; text: string; onOpen: ()
         onClick={onOpen}
         className="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-4.5 font-medium text-background transition-opacity hover:opacity-90"
       >
-        <ToolIcon node={tool.icon} className="size-4" />
+        <ToolIcon tool={tool} className="size-4" />
         {messages.tools[id].name}
       </Link>
     </div>

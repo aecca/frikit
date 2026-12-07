@@ -3,6 +3,7 @@ import { GitHubMark } from "~/components/github-mark";
 import { PetMark } from "~/components/logo";
 import { StorageCard } from "~/components/storage-card";
 import { buttonVariants } from "~/components/ui/button-variants";
+import { XMark } from "~/components/x-mark";
 import { allMessages } from "~/i18n/all.server";
 import { useMessages } from "~/i18n/context";
 import { creditGroups } from "~/lib/credits";
@@ -79,11 +80,21 @@ function MadeBy() {
           <span className="sr-only"> {messages.app.newTab}</span>
         </a>
       </div>
-      <a href={repoUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary" })}>
-        <GitHubMark className="size-4" />
-        {t.code}
-        <span className="sr-only">{messages.app.newTab}</span>
-      </a>
+      <div className="flex flex-wrap gap-2">
+        <a href={author.x.url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary" })}>
+          <XMark className="size-3.5" />
+          {author.x.handle}
+          <span className="sr-only">
+            {" "}
+            {t.onX} {messages.app.newTab}
+          </span>
+        </a>
+        <a href={repoUrl} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary" })}>
+          <GitHubMark className="size-4" />
+          {t.code}
+          <span className="sr-only">{messages.app.newTab}</span>
+        </a>
+      </div>
     </section>
   );
 }

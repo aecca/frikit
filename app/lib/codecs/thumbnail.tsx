@@ -1,5 +1,5 @@
-import { ImageIcon, ImageOffIcon } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
+import { ImageIcon, ImageOffIcon } from "~/components/icons";
 import { decodeImage, encodeCanvas, fitWithin, paint } from "~/lib/image";
 import { isHeif } from "./types";
 

@@ -1,9 +1,9 @@
-import { DownloadIcon, FileMusicIcon, FileVideoCameraIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileMusicIcon, FileVideoCameraIcon, XIcon } from "~/components/icons";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Progress } from "~/components/ui/progress";

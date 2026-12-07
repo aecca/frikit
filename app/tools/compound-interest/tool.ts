@@ -1,13 +1,12 @@
-import { TrendingUp } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "compound-interest",
   category: "calculators",
-  icon: TrendingUp,
+  icon: "trend-up",
   slug: {
     es: "interes-compuesto-tir",
     pt: "juros-compostos-tir",
     en: "compound-interest-irr",
   },
-};
+} satisfies ToolInfo;

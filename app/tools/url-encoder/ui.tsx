@@ -1,6 +1,6 @@
-import { PlusIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { PlusIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";

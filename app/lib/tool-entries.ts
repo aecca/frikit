@@ -1,5 +1,5 @@
-import type { IconNode } from "lucide";
 import type { FileKind } from "./file-kinds";
+import type { ToolGlyph } from "./glyphs";
 import type { Lang, Localized } from "./paths";
 import { normalize } from "./search";
 import type { Category } from "./types";
@@ -7,7 +7,7 @@ import type { Category } from "./types";
 export type ToolEntry = {
   id: string;
   category: Category;
-  icon: IconNode;
+  icon: ToolGlyph;
   takes: FileKind[];
   gives: FileKind | null;
   name: Localized<string>;

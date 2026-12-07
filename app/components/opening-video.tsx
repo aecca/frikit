@@ -1,5 +1,5 @@
-import { FilmIcon } from "lucide-react";
 import { FileDrop } from "~/components/file-drop";
+import { FilmIcon } from "~/components/icons";
 import { Canvas, CanvasBar, CanvasProblem, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { formatBytes } from "~/lib/files";

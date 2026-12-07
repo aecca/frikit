@@ -1,10 +1,9 @@
-import { FileMusic } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "audio-convert",
   category: "media",
-  icon: FileMusic,
+  icon: "file-audio",
   slug: { es: "convertir-audio", pt: "converter-audio", en: "audio-converter" },
   layout: "workspace",
   input: "audio",

@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { ChevronsLeftRightIcon } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
+import { ChevronsLeftRightIcon } from "~/components/icons";
+import { fitStage, stage } from "~/lib/stage";
 
 const checkers = "bg-[repeating-conic-gradient(oklch(0_0_0/6%)_0_25%,transparent_0_50%)] bg-size-[16px_16px]";
 
@@ -42,17 +43,16 @@ export function CompareView({
   return (
     <div
       className={cn(
-        "relative grid min-h-[min(55dvh,26rem)] flex-1 place-items-center [container-type:size] @max-2xl/main:aspect-(--ratio) @max-2xl/main:max-h-[65dvh] @max-2xl/main:min-h-0 @max-2xl/main:flex-none",
+        stage,
         className,
       )}
-      style={{ "--ratio": ratio } as CSSProperties}
-    >
+          >
       <div
         className={cn(
           "relative overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring",
           checkers,
         )}
-        style={{ width: `min(100cqw, 100cqh * ${ratio})`, aspectRatio: ratio }}
+        style={fitStage(ratio)}
       >
         {single && (
           <img

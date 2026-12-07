@@ -1,7 +1,7 @@
-import { DownloadIcon, FileUpIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, FileUpIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
@@ -95,33 +95,35 @@ export default function SqlFormatter() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="grid content-start gap-2">
           <label htmlFor={`${id}-input`} className="text-xs font-medium text-muted-foreground">
             {t.inputLabel}
           </label>
           <Textarea
             id={`${id}-input`}
-            rows={16}
             spellCheck={false}
             placeholder={t.placeholder}
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            className="min-h-[24rem] font-mono text-[13.5px] leading-relaxed"
+            className="max-h-[min(70dvh,44rem)] min-h-40 resize-y font-mono text-[13px] leading-5 field-sizing-content md:text-[13px]"
           />
         </div>
 
         <div className="grid content-start gap-2">
           <span className="text-xs font-medium text-muted-foreground">{t.outputLabel}</span>
-          <CodeView
-            ariaLabel={t.outputLabel}
-            code={output}
-            language="sql"
-            lineNumbers={mode === "format"}
-            wrap={mode === "minify"}
-            placeholder={t.emptyOutput}
-            className="min-h-[24rem] max-h-[34rem]"
-          />
+          {output ? (
+            <CodeView
+              code={output}
+              language="sql"
+              ariaLabel={t.outputLabel}
+              lineNumbers={mode !== "minify"}
+              wrap={mode === "minify"}
+              className="max-h-[min(70dvh,44rem)]"
+            />
+          ) : (
+            <p className="rounded-xl border border-dashed px-4 py-10 text-center text-sm text-muted-foreground">{t.emptyOutput}</p>
+          )}
         </div>
       </div>
     </div>

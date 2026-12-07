@@ -1,7 +1,7 @@
-import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, Trash2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -175,13 +175,13 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
           <FileDrop lang={lang} kind="image" multiple compact onFiles={addFiles} />
         </CanvasBar>
 
-        <div className="grid min-h-[min(52dvh,24rem)] flex-1 place-items-center overflow-hidden rounded-lg bg-background/60 p-4">
+        <div className="grid place-items-center">
           <div className={`overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)] ${checkers}`}>
-            <canvas ref={canvasRef} className="block max-h-[min(58dvh,28rem)] max-w-full" />
+            <canvas ref={canvasRef} className="block max-h-(--stage-h) max-w-full" />
           </div>
         </div>
 
-        <ul className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+        <ul data-strip="" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
           {items.map((item, index) => (
             <li key={item.id} className="flex shrink-0 flex-col items-center gap-1 rounded-lg border bg-card p-1.5">
               <img src={item.url} alt={item.file.name} className="size-16 rounded-sm object-cover" />

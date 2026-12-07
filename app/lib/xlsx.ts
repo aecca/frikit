@@ -260,3 +260,13 @@ export function readXlsx(bytes: Uint8Array): ParsedSheet[] {
 
   return sheets;
 }
+
+export function tableXlsx(name: string, headers: readonly string[], rows: readonly (readonly (string | number | null | undefined)[])[]) {
+  const sample = rows.slice(0, 200);
+  const columns = headers.map((header, index): Column => {
+    const width = sample.reduce((widest, row) => Math.max(widest, String(row[index] ?? "").length), header.length);
+    return { header, kind: "text", width: Math.min(48, Math.max(12, width + 2)) };
+  });
+  const bytes = writeXlsx([{ name, columns, rows: rows.map((row) => row.map((cell) => cell ?? undefined)) }]);
+  return new Blob([bytes.slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}

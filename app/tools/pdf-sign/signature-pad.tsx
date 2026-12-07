@@ -1,5 +1,5 @@
-import { EraserIcon, Undo2Icon } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useEffectEvent, useRef } from "react";
+import { EraserIcon, Undo2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
 import { paint, type Stroke } from "./logic";

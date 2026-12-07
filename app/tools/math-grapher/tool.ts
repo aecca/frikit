@@ -1,14 +1,13 @@
-import { LineChart } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "math-grapher",
   category: "calculators",
-  icon: LineChart,
+  icon: "chart-line",
   layout: "workspace",
   slug: {
     es: "calculadora-cientifica-grafica",
     pt: "calculadora-cientifica-grafica",
     en: "scientific-graphing-calculator",
   },
-};
+} satisfies ToolInfo;

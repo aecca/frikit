@@ -1,5 +1,5 @@
-import { CheckIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
+import { CheckBoldIcon, XBoldIcon } from "~/components/icons";
 
 export function StatusMark({ ok, label }: { ok: boolean; label: string }) {
   return (
@@ -11,7 +11,7 @@ export function StatusMark({ ok, label }: { ok: boolean; label: string }) {
         ok ? "bg-success" : "bg-destructive",
       )}
     >
-      {ok ? <CheckIcon className="size-3" strokeWidth={3} /> : <XIcon className="size-3" strokeWidth={3} />}
+      {ok ? <CheckBoldIcon className="size-3" /> : <XBoldIcon className="size-3" />}
     </span>
   );
 }

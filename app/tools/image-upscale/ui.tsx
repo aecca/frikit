@@ -1,8 +1,8 @@
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";

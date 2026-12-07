@@ -1,18 +1,18 @@
 import { cn } from "cn";
+import { useEffect, useEffectEvent, useId, useState } from "react";
+import { ContinueWith } from "~/components/continue-with";
+import { FileDrop } from "~/components/file-drop";
 import {
-  CaretsToAxisDashedHorizontalIcon,
-  CaretsToAxisDashedVerticalIcon,
+  FlipVerticalIcon,
+  FlipHorizontalIcon,
   DownloadIcon,
   ImageOffIcon,
   LoaderCircleIcon,
-  type LucideIcon,
+  type IconComponent,
   RotateCcwSquareIcon,
   RotateCwSquareIcon,
   XIcon,
-} from "lucide-react";
-import { type CSSProperties, useEffect, useEffectEvent, useId, useState } from "react";
-import { ContinueWith } from "~/components/continue-with";
-import { FileDrop } from "~/components/file-drop";
+} from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -39,6 +39,7 @@ import {
   upright,
 } from "./logic";
 import { type TurnedThumb, TurnedStrip } from "./turned-strip";
+import { fitStage, stage } from "~/lib/stage";
 
 type Scope = "one" | "all";
 type Rotated = { blob: Blob; name: string };
@@ -50,11 +51,11 @@ const rotations: Step[] = ["left", "right"];
 const flips: Step[] = ["horizontal", "vertical"];
 const scopes: Scope[] = ["one", "all"];
 
-const icons: Record<Step, LucideIcon> = {
+const icons: Record<Step, IconComponent> = {
   left: RotateCcwSquareIcon,
   right: RotateCwSquareIcon,
-  horizontal: CaretsToAxisDashedVerticalIcon,
-  vertical: CaretsToAxisDashedHorizontalIcon,
+  horizontal: FlipHorizontalIcon,
+  vertical: FlipVerticalIcon,
 };
 
 const checkers = "bg-[repeating-conic-gradient(oklch(0_0_0/6%)_0_25%,transparent_0_50%)] bg-size-[16px_16px]";
@@ -264,7 +265,7 @@ function PhotoView({ item }: { item: Item }) {
   }
   if (!item.preview) {
     return (
-      <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 text-sm text-muted-foreground">
+      <div className="grid place-content-center justify-items-center gap-3 py-16 text-sm text-muted-foreground">
         <LoaderCircleIcon aria-hidden className="size-6 animate-spin" />
         <p>{t.working}</p>
       </div>
@@ -281,12 +282,10 @@ function TurnedPhoto({ preview, orientation, source }: { preview: string; orient
   const sideways = orientation.angle % 180 !== 0;
   return (
     <div
-      className="relative grid min-h-[min(55dvh,26rem)] flex-1 place-items-center [container-type:size] @max-2xl/main:aspect-(--ratio) @max-2xl/main:max-h-[65dvh] @max-2xl/main:min-h-0 @max-2xl/main:flex-none"
-      style={{ "--ratio": ratio } as CSSProperties}
-    >
+      className={stage}>
       <div
         className={cn("relative overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]", checkers, !shown && "invisible")}
-        style={{ width: `min(100cqw, 100cqh * ${ratio})`, aspectRatio: ratio }}
+        style={fitStage(ratio)}
       >
         <img
           src={preview}

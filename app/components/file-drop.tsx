@@ -1,15 +1,18 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
-import { FileUpIcon, PlusIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { useNavigate } from "react-router";
 import { Art, type ArtId } from "~/components/art";
+import { FileUpIcon, LockKeyholeIcon, PlusIcon } from "~/components/icons";
+import { useToolPage } from "~/components/tool-host";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { useMessages } from "~/i18n/context";
+import { useEntrance } from "~/lib/entrance";
 import { fileAccept, type FileKind, kindsOf } from "~/lib/file-kinds";
 import { handOff, hasFiles, takeAllFiles, takeFiles } from "~/lib/handoff";
 import { homePath, type Lang } from "~/lib/paths";
-import { cheer } from "~/lib/pet";
+import { cheer, followPointer } from "~/lib/pet";
+import { toolById } from "~/lib/registry";
 
 type DropKind = FileKind | "media" | "any";
 
@@ -27,6 +30,62 @@ const arts: Partial<Record<DropKind, ArtId>> = {
 };
 
 type Count = "one" | "many";
+
+const step = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
+
+export function DropStage({
+  title,
+  hint,
+  choose,
+  art,
+  pasteTarget,
+  extra,
+}: {
+  title: string;
+  hint?: string;
+  choose: string;
+  art?: ArtId;
+  pasteTarget?: "document";
+  extra?: ReactNode;
+}) {
+  const trust = useMessages().app.trust.body;
+  const page = useToolPage();
+  const enters = useEntrance();
+  const shown = art ?? (page.id ? toolById(page.id).category : undefined);
+  return (
+    <FileInputDropzone
+      target="document"
+      pasteTarget={pasteTarget}
+      onPointerMove={followPointer}
+      className="group relative flex flex-1 flex-col items-center justify-center rounded-2xl border border-transparent bg-muted/55 px-6 py-10 text-center transition-[border-color,background-color] duration-200 data-dragging:border-dashed data-dragging:border-foreground/35 data-dragging:bg-muted data-drag-reject:border-destructive/60 motion-reduce:transition-none"
+    >
+      {shown ? (
+        <Art
+          id={shown}
+          className="rise w-28 transition-[scale] duration-300 ease-out group-data-dragging:scale-[1.04] motion-reduce:transition-none"
+        />
+      ) : (
+        <FileUpIcon className="rise size-8 text-foreground/40" />
+      )}
+      <p style={step(60)} className={cn(enters && "rise", "mt-4 text-[19px] leading-snug font-medium tracking-[-0.015em] text-balance")}>
+        {title}
+      </p>
+      {hint && (
+        <p style={step(90)} className={cn(enters && "rise", "mt-1 text-[14px] text-pretty text-muted-foreground")}>
+          {hint}
+        </p>
+      )}
+      <div style={step(120)} className={cn(enters && "rise", "mt-6 flex flex-wrap justify-center gap-2")}>
+        <FileInputTrigger className={buttonVariants({ size: "lg" })}>{choose}</FileInputTrigger>
+        {extra}
+      </div>
+      <p style={step(170)} className={cn(enters && "rise", "mt-8 flex items-center gap-1.5 text-[12.5px] text-muted-foreground")}>
+        <LockKeyholeIcon aria-hidden className="size-3.5" />
+        {trust}
+      </p>
+    </FileInputDropzone>
+  );
+}
 
 export function FileDrop({
   lang,
@@ -48,7 +107,6 @@ export function FileDrop({
   const navigate = useNavigate();
   const receive = useEffectEvent(onFiles);
   const pasteTarget = kind === "image" ? "document" : undefined;
-  const art = arts[kind];
   const openable = kindsOf(rejected).length > 0;
 
   useEffect(() => {
@@ -72,7 +130,7 @@ export function FileDrop({
 
   return (
     <FileInput
-      className={cn(compact ? "grid justify-items-end" : "flex flex-1 flex-col items-center justify-center py-4")}
+      className={cn(compact ? "grid justify-items-end" : "flex flex-1 flex-col")}
       accept={kindsFor(kind)?.map((each) => fileAccept[each]).join(",")}
       multiple={multiple}
       value={[]}
@@ -99,27 +157,16 @@ export function FileDrop({
           </div>
         </FileInputDropzone>
       ) : (
-        <FileInputDropzone
-          target="document"
+        <DropStage
+          title={t.title[kind][count]}
+          hint={kind === "image" ? t.paste[count] : undefined}
+          choose={t.choose[count]}
+          art={arts[kind]}
           pasteTarget={pasteTarget}
-          className="group grid w-full max-w-lg justify-items-center gap-5 rounded-2xl border bg-card px-6 py-12 text-center shadow-[0_1px_2px_oklch(0_0_0/4%)] transition-[border-color,background-color,scale] duration-200 animate-in fade-in slide-in-from-bottom-2 data-dragging:scale-[1.01] data-dragging:border-foreground/30 data-dragging:bg-accent data-drag-reject:border-destructive/60 motion-reduce:animate-none motion-reduce:transition-none"
-        >
-          {art ? (
-            <Art id={art} className="-mt-4 -mb-1 w-44" />
-          ) : (
-            <span className="grid size-12 place-items-center rounded-xl border bg-background transition-transform duration-200 ease-out group-data-dragging:-translate-y-1 group-data-dragging:scale-110 motion-reduce:transition-none">
-              <FileUpIcon className="size-6 stroke-[1.5] text-muted-foreground" />
-            </span>
-          )}
-          <div className="grid gap-1">
-            <p className="text-lg font-semibold tracking-[-0.01em] text-balance">{t.title[kind][count]}</p>
-            {kind === "image" && <p className="text-sm text-muted-foreground">{t.paste[count]}</p>}
-          </div>
-          <FileInputTrigger className={cn(buttonVariants({ size: "lg" }))}>{t.choose[count]}</FileInputTrigger>
-        </FileInputDropzone>
+        />
       )}
       {rejected.length > 0 && kind !== "any" && (
-        <p role="alert" className={cn("mt-3 text-sm text-destructive", compact ? "text-right" : "max-w-lg text-center")}>
+        <p role="alert" className={cn("mt-3 text-sm text-destructive", compact ? "text-right" : "self-center text-center")}>
           {t.wrong[kind]}
           {openable && (
             <>

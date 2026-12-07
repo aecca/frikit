@@ -1,5 +1,5 @@
 import { AppFrame } from "~/components/app-frame";
-import { ErrorPage } from "~/components/error-page";
+import { RouteError } from "~/components/route-error";
 import messages from "~/i18n/pt";
 import type { Route } from "./+types/pt";
 
@@ -10,7 +10,7 @@ export default function Portuguese() {
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return (
     <AppFrame lang="pt" messages={messages}>
-      <ErrorPage error={error} />
+      <RouteError error={error} />
     </AppFrame>
   );
 }

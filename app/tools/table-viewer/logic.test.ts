@@ -1,7 +1,7 @@
 import { strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
-import { readXlsx, writeXlsx } from "~/lib/xlsx";
-import { exportTableCsv, exportTableJson, exportTableXlsx, parseTableBytes, splitHeader, transformRows } from "./logic";
+import { readXlsx, tableXlsx, writeXlsx } from "~/lib/xlsx";
+import { exportTableCsv, exportTableJson, parseTableBytes, splitHeader, transformRows } from "./logic";
 
 describe("table-viewer logic", () => {
   it("round-trips multi-sheet XLSX files without external dependencies", () => {
@@ -69,7 +69,7 @@ describe("table-viewer logic", () => {
     expect(await csvBlob.text()).toContain("A,B");
     const jsonBlob = exportTableJson(headers, rows);
     expect(JSON.parse(await jsonBlob.text())).toEqual([{ A: "x", B: "10" }]);
-    const xlsxBlob = exportTableXlsx("Datos", headers, rows);
+    const xlsxBlob = tableXlsx("Datos", headers, rows);
     const roundtrip = readXlsx(new Uint8Array(await xlsxBlob.arrayBuffer()));
     expect(roundtrip[0].rows).toEqual([
       ["A", "B"],

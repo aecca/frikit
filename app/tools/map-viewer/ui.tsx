@@ -1,5 +1,5 @@
-import { DownloadIcon, FileUpIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { DownloadIcon, FileUpIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";

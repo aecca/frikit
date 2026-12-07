@@ -1,6 +1,6 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
-import { FileUpIcon } from "lucide-react";
+import { FileUpIcon } from "~/components/icons";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { useMessages } from "~/i18n/context";
 

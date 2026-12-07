@@ -1,6 +1,11 @@
 import type { HubCopy } from "./types";
 
 export const en: HubCopy = {
+  home: {
+    title: "frikit: free online tools that never upload your files",
+    description:
+      "Free tools that run in your browser: PDF, images, video, audio, text, calculators and Latin American documents. Open source, and nothing gets uploaded.",
+  },
   formats: {
     jpg: {
       title: "JPG: convert, compress and edit photos for free",
@@ -76,7 +81,7 @@ export const en: HubCopy = {
     heic: {
       title: "HEIC: convert iPhone photos to JPG for free",
       description:
-        "Convert iPhone HEIC photos to JPG, PNG or PDF. You can also compress, crop and remove the background from HEIC photos. Free, with no account and no uploads.",
+        "Convert iPhone HEIC photos to JPG, PNG or PDF. You can also compress, crop and remove the background from HEIC photos. Free, no account, no uploads.",
       h1: "iPhone HEIC photos",
       lead: "Turn iPhone HEIC photos into JPG or PDF, compress them or crop them. They open in your browser, with nothing to install or upload.",
       faqs: [
@@ -250,14 +255,149 @@ export const en: HubCopy = {
       ],
     },
   },
+  topics: {
+    video: {
+      title: "Video tools: compress, trim and convert for free",
+      description:
+        "Free video tools in your browser: compress, trim, merge, convert to MP4, turn into a GIF or MP3, and record your screen. Nothing gets uploaded.",
+      h1: "Video tools",
+      lead: "Compress a video for WhatsApp, trim it, merge it with others or pull out the audio. It all happens in your browser, so your videos aren't uploaded anywhere.",
+      faqs: [
+        {
+          question: "Can I edit videos without installing anything?",
+          answer:
+            "Yes. Open the tool you need, drop in your video and download the result. It works in your computer's or phone's browser.",
+        },
+        {
+          question: "How do I combine several videos into one?",
+          answer: "Open Merge videos, drop in your files, put them in the order you want and download a single video.",
+        },
+        {
+          question: "Can I record my screen with my voice?",
+          answer: "Yes. Screen recorder records the whole screen, a window or a tab, with or without your microphone.",
+        },
+      ],
+    },
+    audio: {
+      title: "Audio tools: convert, trim and merge audio for free",
+      description:
+        "Free audio tools: convert to MP3, trim and merge audio, remove background noise, record your voice and turn audio into text. All in your browser.",
+      h1: "Audio tools",
+      lead: "Turn WhatsApp voice notes into MP3, trim a song, merge several clips or clean up the noise. Your audio never leaves your device.",
+      faqs: [
+        {
+          question: "How do I remove background noise from audio?",
+          answer:
+            "Open Remove noise from audio and drop in your file. An AI model cleans up the noise on your device, and you download the clean audio.",
+        },
+        {
+          question: "Can I record my voice and download it as MP3?",
+          answer: "Yes. Voice recorder uses your device's microphone and saves the recording as MP3 or M4A.",
+        },
+        {
+          question: "Is my audio uploaded?",
+          answer: "No. Everything is processed in your browser, and your audio never leaves your device.",
+        },
+      ],
+    },
+    excel: {
+      title: "Free Excel tools: open files and extract PDF tables",
+      description:
+        "Open Excel and CSV files without installing anything, pull tables from a PDF into Excel and turn XML e-invoices into spreadsheets. Free, no uploads.",
+      h1: "Excel tools",
+      lead: "Open and filter an Excel file in your browser, pull the tables out of a PDF into Excel, or turn your XML invoices into a spreadsheet.",
+      faqs: [
+        {
+          question: "Can I open an Excel file without Excel?",
+          answer:
+            "Yes. The CSV & Excel viewer opens XLSX files in your browser, even ones with several sheets, so you can filter, sort and export them.",
+        },
+        {
+          question: "How do I convert a PDF bank statement to Excel?",
+          answer: "Open PDF to Excel & CSV and drop in your PDF. It finds the tables on each page, and you download an .xlsx or CSV file.",
+        },
+        {
+          question: "Are my files uploaded?",
+          answer: "No. Spreadsheets are opened and converted in your browser, so your data never leaves your device.",
+        },
+      ],
+    },
+    factura: {
+      title: "Invoices: view XML e-invoices and make PDF invoices",
+      description:
+        "Open XML e-invoices from SUNAT, SAT (CFDI) and DIAN and save them as PDF, make quotes and receipts as PDF, and write amounts in words. Free.",
+      h1: "Invoice tools",
+      lead: "Open an XML e-invoice and save it as PDF or Excel, make a quote or a receipt as PDF, and write the amount in words.",
+      faqs: [
+        {
+          question: "How do I convert an XML invoice to PDF?",
+          answer:
+            "Open E-invoice XML viewer and drop in the file. It works with SUNAT, SAT (CFDI) and DIAN invoices, and you download a PDF or an Excel file.",
+        },
+        {
+          question: "Can I make an invoice as a PDF?",
+          answer:
+            "Yes. PDF invoice & quote maker builds quotes, receipts and invoices with your logo and taxes. It doesn't replace your country's official e-invoice.",
+        },
+        {
+          question: "How do I write an amount in words?",
+          answer: "Use Number to words: type the amount, pick the currency and copy the text, ready for an invoice or a check.",
+        },
+      ],
+    },
+    password: {
+      title: "Passwords: make strong passwords and protect PDFs",
+      description:
+        "Create strong, random passwords, add a password to a PDF or remove one you know. Free and in your browser: nothing is sent over the internet.",
+      h1: "Password tools",
+      lead: "Generate a strong password of any length, lock a PDF with a password, or remove the password from one of your own PDFs.",
+      faqs: [
+        {
+          question: "Are the passwords I generate saved anywhere?",
+          answer: "No. They're created in your browser with a secure random generator and are never sent to or stored on a server.",
+        },
+        {
+          question: "How do I add a password to a PDF?",
+          answer: "Open Protect PDF, drop in your file and type the password twice. The PDF you download asks for that password to open.",
+        },
+        {
+          question: "Can I remove the password from a PDF?",
+          answer:
+            "Yes, if you know it. Unlock PDF removes the password or the copy and print restrictions, and the password never leaves your browser.",
+        },
+      ],
+    },
+    whatsapp: {
+      title: "WhatsApp tools: links, voice notes to MP3 and more",
+      description:
+        "Create a direct WhatsApp link and QR code, turn voice notes into MP3 or text, and compress videos before sending them. Free, with no uploads.",
+      h1: "WhatsApp tools",
+      lead: "Build a wa.me link with a message, turn a voice note into MP3 or text, and shrink a video before you send it.",
+      faqs: [
+        {
+          question: "How do I create a direct link to my WhatsApp?",
+          answer:
+            "Open WhatsApp link & QR, pick your country and type your number. Add a message if you like. Copy the wa.me link or download the QR code.",
+        },
+        {
+          question: "Can I turn a WhatsApp voice note into text?",
+          answer: "Yes. Transcribe audio to text turns voice notes into text with an AI model that runs on your device.",
+        },
+        {
+          question: "How do I send a large video on WhatsApp?",
+          answer: "Open Compress video, drop in your video and download a lighter version that sends faster.",
+        },
+      ],
+    },
+  },
   categories: {
     pdf: { title: "PDF: merge, compress and edit PDFs for free", h1: "PDF tools" },
     images: { title: "Images: compress, crop, remove backgrounds for free", h1: "Image tools" },
-    media: { title: "Video and audio: compress, trim and convert for free", h1: "Video and audio tools" },
+    media: { title: "Video & audio: compress, trim and convert for free", h1: "Video and audio tools" },
     text: { title: "Text: count words, compare and clean up for free", h1: "Text tools" },
     data: { title: "Data and files: free CSV, Excel, JSON and ZIP tools", h1: "Data and file tools" },
     calculators: { title: "Calculators for percentages, VAT and loans", h1: "Online calculators" },
-    documents: { title: "Documents: validate RUC, RFC, CURP and make receipts", h1: "Documents and validators" },
+    documents: { title: "Documents: check RUC, RFC, CURP and make receipts", h1: "Documents and validators" },
     generators: { title: "Generators for QR codes, barcodes and passwords", h1: "Online generators" },
     dev: { title: "Developer tools: JSON, JWT, Base64", h1: "Developer tools" },
   },

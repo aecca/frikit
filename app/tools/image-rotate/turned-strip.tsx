@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ImageIcon, ImageOffIcon } from "lucide-react";
+import { ImageIcon, ImageOffIcon } from "~/components/icons";
 
 export type TurnedThumb = { id: string; name: string; preview?: string; transform?: string; failed?: boolean; note?: string };
 

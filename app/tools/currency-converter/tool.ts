@@ -1,13 +1,12 @@
-import { ArrowLeftRight } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "currency-converter",
   category: "calculators",
-  icon: ArrowLeftRight,
+  icon: "currency-dollar",
   slug: {
     es: "tipo-de-cambio-dolar",
     pt: "cambio-dolar-hoje",
     en: "usd-exchange-rate",
   },
-};
+} satisfies ToolInfo;

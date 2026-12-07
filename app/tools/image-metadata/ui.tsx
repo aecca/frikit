@@ -1,7 +1,7 @@
-import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";

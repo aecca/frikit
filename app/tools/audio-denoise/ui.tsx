@@ -1,7 +1,7 @@
-import { AudioLinesIcon, DownloadIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { AudioLinesIcon, DownloadIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";

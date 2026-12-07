@@ -1,8 +1,8 @@
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -189,7 +189,7 @@ function PhotoPreview({ item, quality, working, locale }: { item: Item; quality:
   const before = isHeif(item.file) ? undefined : item.preview;
   if (!before && !afterUrl) {
     return (
-      <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 text-sm text-muted-foreground">
+      <div className="grid place-content-center justify-items-center gap-3 py-16 text-sm text-muted-foreground">
         <LoaderCircleIcon aria-hidden className="size-6 animate-spin" />
         <p>{working ? t.working : t.queued}</p>
       </div>

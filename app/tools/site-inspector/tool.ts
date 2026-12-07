@@ -1,13 +1,12 @@
-import { ShieldCheck } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "site-inspector",
   category: "dev",
-  icon: ShieldCheck,
+  icon: "shield-check",
   slug: {
     es: "inspector-seo-dns",
     pt: "inspetor-seo-dns",
     en: "seo-dns-header-inspector",
   },
-};
+} satisfies ToolInfo;

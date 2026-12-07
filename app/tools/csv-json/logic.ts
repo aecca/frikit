@@ -26,6 +26,13 @@ export type Conversion =
   | { to: "csv"; text: string; rows: number; columns: number; list?: string }
   | { to: "csv"; problem: CsvProblem; error?: JsonError };
 
+export type Grid = { names: string[]; rows: Cell[][] };
+
+export type Reading =
+  | { from: "csv"; grid: Grid; json: string; delimiter: Delimiter; header: boolean }
+  | { from: "json"; grid: Grid; json: string; csv: string; list?: string }
+  | { from: "json"; problem: CsvProblem; error?: JsonError };
+
 type RawJson = { rawJSON: string };
 
 const json = JSON as JSON & { rawJSON?: (text: string) => RawJson; isRawJSON?: (value: unknown) => value is RawJson };
@@ -151,15 +158,25 @@ function cellText(value: unknown): string {
   return String(value);
 }
 
-function flatten(value: Record<string, unknown>, prefix: string, cells: Map<string, string>) {
+function gridCell(value: unknown): Cell {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") return value;
+  if (isRaw(value)) {
+    const number = Number(value.rawJSON);
+    return String(number) === value.rawJSON ? number : value.rawJSON;
+  }
+  return cellText(value);
+}
+
+function flatten(value: Record<string, unknown>, prefix: string, cells: Map<string, unknown>) {
   for (const [key, inner] of Object.entries(value)) {
     const name = prefix ? `${prefix}.${key}` : key;
     if (isObject(inner) && Object.keys(inner).length > 0) flatten(inner, name, cells);
-    else cells.set(name, cellText(inner));
+    else cells.set(name, inner);
   }
 }
 
-type Lines = { lines: string[][]; header: boolean; list?: string };
+type Lines = { names: string[]; values: unknown[][]; header: boolean; list?: string };
 
 function linesOf(value: unknown): Lines | CsvProblem {
   let items: unknown[];
@@ -175,19 +192,29 @@ function linesOf(value: unknown): Lines | CsvProblem {
     } else items = [value];
   } else return "shape";
   if (items.length === 0) return "empty";
-  if (items.every((item) => Array.isArray(item))) return { lines: items.map((item) => item.map(cellText)), header: false, list };
+  if (items.every((item) => Array.isArray(item))) {
+    const values = items.map((item) => [...item]);
+    return { names: columnNames([], widest(values)), values, header: false, list };
+  }
   if (items.every(isObject)) {
     const records = items.map((item) => {
-      const cells = new Map<string, string>();
+      const cells = new Map<string, unknown>();
       flatten(item, "", cells);
       return cells;
     });
     const names = [...new Set(records.flatMap((cells) => [...cells.keys()]))];
     if (names.length === 0) return "empty";
-    return { lines: [names, ...records.map((cells) => names.map((name) => cells.get(name) ?? ""))], header: true, list };
+    return { names, values: records.map((cells) => names.map((name) => cells.get(name) ?? "")), header: true, list };
   }
   if (items.some((item) => Array.isArray(item) || isObject(item))) return "mixed";
-  return { lines: items.map((item) => [cellText(item)]), header: false, list };
+  return { names: columnNames([], 1), values: items.map((item) => [item]), header: false, list };
+}
+
+function csvText(table: Lines, delimiter: Delimiter) {
+  const lines = table.values.map((line) => line.map(cellText));
+  return (table.header ? [table.names, ...lines] : lines)
+    .map((line) => line.map((cell) => quoteCsv(cell, delimiter)).join(delimiter))
+    .join("\r\n");
 }
 
 export function valueToCsv(value: unknown, delimiter: Delimiter): Conversion {
@@ -195,9 +222,9 @@ export function valueToCsv(value: unknown, delimiter: Delimiter): Conversion {
   if (typeof table === "string") return { to: "csv", problem: table };
   return {
     to: "csv",
-    text: table.lines.map((line) => line.map((cell) => quoteCsv(cell, delimiter)).join(delimiter)).join("\r\n"),
-    rows: table.lines.length - (table.header ? 1 : 0),
-    columns: widest(table.lines),
+    text: csvText(table, delimiter),
+    rows: table.values.length,
+    columns: table.header ? table.names.length : widest(table.values),
     ...(table.list ? { list: table.list } : {}),
   };
 }
@@ -213,8 +240,35 @@ export function jsonToCsv(text: string, delimiter: Delimiter): Conversion {
   return valueToCsv(value, delimiter);
 }
 
-export function convert(text: string, options: CsvOptions & { output: Delimiter }): Conversion {
-  return looksLikeJson(text) ? jsonToCsv(text, options.output) : csvToJson(text, options);
+export function readSource(text: string, options: CsvOptions & { output: Delimiter }): Reading {
+  if (!looksLikeJson(text)) {
+    const table = readCsv(text, options);
+    return {
+      from: "csv",
+      grid: { names: table.names, rows: table.rows },
+      json: tableJson(table),
+      delimiter: table.delimiter,
+      header: table.header,
+    };
+  }
+  const source = text.replace(/^\ufeff/, "");
+  let value: unknown;
+  try {
+    value = parseKeepingNumbers(source);
+  } catch {
+    const checked = formatJson(source, "none");
+    return { from: "json", problem: "json", ...(checked.valid ? {} : { error: checked.error }) };
+  }
+  const table = linesOf(value);
+  if (typeof table === "string") return { from: "json", problem: table };
+  const pretty = formatJson(source, "two");
+  return {
+    from: "json",
+    grid: { names: table.names, rows: table.values.map((line) => line.map(gridCell)) },
+    json: pretty.valid ? pretty.text : source,
+    csv: csvText(table, options.output),
+    ...(table.list ? { list: table.list } : {}),
+  };
 }
 
 export function outputDelimiter(locale: string): Delimiter {
@@ -222,6 +276,6 @@ export function outputDelimiter(locale: string): Delimiter {
   return decimal === "," ? ";" : ",";
 }
 
-export function outputName(source: string | null, to: "json" | "csv", fallback: string) {
+export function outputName(source: string | null, to: "json" | "csv" | "xlsx", fallback: string) {
   return `${source ? baseName(source) : fallback}.${to}`;
 }

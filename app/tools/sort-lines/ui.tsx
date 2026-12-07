@@ -1,6 +1,6 @@
-import { Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { Undo2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";

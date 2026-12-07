@@ -1,7 +1,8 @@
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { DownloadIcon, FileTextIcon, FileType2Icon, FileWarningIcon, LoaderCircleIcon } from "lucide-react";
+import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useEffect, useEffectEvent, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
+import { DropStage } from "~/components/file-drop";
+import { DownloadIcon, FileTextIcon, FileWarningIcon, LoaderCircleIcon } from "~/components/icons";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
@@ -130,19 +131,8 @@ export default function PdfWord({ lang }: { lang: Lang }) {
   if (state.status === "idle") {
     return (
       <WorkspaceEmpty className="gap-3">
-        <FileInput accept={accept} value={[]} onValueChange={(files) => void openFiles(files)}>
-          <FileInputDropzone
-            target="document"
-            pasteTarget="document"
-            className="grid justify-items-center gap-5 rounded-xl border border-dashed border-input bg-card px-6 py-14 text-center transition-colors data-dragging:border-foreground/30 data-dragging:bg-accent"
-          >
-            <FileType2Icon aria-hidden className="size-8 stroke-[1.5] text-muted-foreground" />
-            <div className="grid gap-1">
-              <p className="text-[17px] font-medium text-balance">{t.dropTitle}</p>
-              <p className="text-sm text-muted-foreground">{t.dropHint}</p>
-            </div>
-            <FileInputTrigger className={buttonVariants({ size: "lg" })}>{t.choose}</FileInputTrigger>
-          </FileInputDropzone>
+        <FileInput className="flex flex-1 flex-col" accept={accept} value={[]} onValueChange={(files) => void openFiles(files)}>
+          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" />
         </FileInput>
       </WorkspaceEmpty>
     );

@@ -1,8 +1,8 @@
-import { DownloadIcon, FileBracesIcon, TextCursorInputIcon, XIcon } from "lucide-react";
 import { type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileBracesIcon, TextCursorInputIcon, XIcon } from "~/components/icons";
 import { OpenFile } from "~/components/open-file";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
@@ -17,7 +17,7 @@ import { takeAllFiles } from "~/lib/handoff";
 import { type JsonError, type JsonResult, type Spacing, spacings } from "~/lib/json";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { preview, utf8Length } from "~/lib/text";
+import { utf8Length } from "~/lib/text";
 import { useWorkerJob } from "~/lib/worker-job";
 import { errorExcerpt, jsonName } from "./logic";
 import type { Job } from "./worker";
@@ -113,7 +113,7 @@ function SourceField({
         autoCapitalize="off"
         aria-invalid={invalid ? true : undefined}
         aria-describedby={invalid ? `${id}-status` : undefined}
-        className="h-64 resize-y p-4 font-mono text-[13px] leading-relaxed field-sizing-fixed [tab-size:4] md:text-[13px]"
+        className="max-h-[min(50dvh,28rem)] min-h-32 resize-y p-4 font-mono text-[13px] leading-relaxed field-sizing-content [tab-size:4] md:text-[13px]"
       />
     </div>
   );
@@ -182,7 +182,7 @@ function Output({
   const shownResult = useMemo(
     () =>
       shown.result.valid
-        ? { sizes: [utf8Length(shown.job.text), utf8Length(shown.result.text)], preview: preview(shown.result.text) }
+        ? { sizes: [utf8Length(shown.job.text), utf8Length(shown.result.text)] }
         : null,
     [shown],
   );
@@ -217,18 +217,15 @@ function Output({
           )
         )}
       </div>
-      {shownResult ? (
-        <>
-          <CodeView
-            ariaLabel={t.result}
-            code={shownResult.preview.text}
-            language="json"
-            lineNumbers={shown.job.spacing !== "none"}
-            wrap={shown.job.spacing === "none"}
-            className="max-h-96 min-h-24"
-          />
-          {shownResult.preview.cut && <p className="text-sm text-muted-foreground">{t.cut}</p>}
-        </>
+      {shownResult && result.valid ? (
+        <CodeView
+          code={result.text}
+          language="json"
+          ariaLabel={t.result}
+          lineNumbers={shown.job.spacing !== "none"}
+          wrap={shown.job.spacing === "none"}
+          className="max-h-[min(70dvh,44rem)]"
+        />
       ) : (
         !result.valid && <Excerpt text={shown.job.text} error={result.error} />
       )}

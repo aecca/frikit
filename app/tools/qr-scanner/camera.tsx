@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { CameraIcon, CameraOffIcon, ScanLineIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { CameraIcon, CameraOffIcon, ScanLineIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
 import { type Code, isConfirmed, nativeCode } from "./logic";

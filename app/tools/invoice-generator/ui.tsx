@@ -1,6 +1,6 @@
-import { DownloadIcon, ImagePlusIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
+import { DownloadIcon, ImagePlusIcon, PlusIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";

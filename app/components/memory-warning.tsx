@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { AlertTriangleIcon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { AlertTriangleIcon, XIcon } from "~/components/icons";
 import { useMessages } from "~/i18n/context";
 import { useMemoryCheck } from "~/lib/memory";
 

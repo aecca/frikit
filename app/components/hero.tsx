@@ -1,33 +1,58 @@
-import type { PointerEvent } from "react";
+import { cn } from "cn";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Ask } from "~/components/ask";
-import { PetMark } from "~/components/logo";
+import { ArrowUpIcon } from "~/components/icons";
+import { Kit } from "~/components/kit";
 import { useMessages } from "~/i18n/context";
-import { tools } from "~/lib/registry";
+import { useEntrance } from "~/lib/entrance";
+import { followPointer } from "~/lib/pet";
 
-function look(event: PointerEvent<HTMLElement>) {
-  const eyes = event.currentTarget.querySelector("[data-eyes]")?.getBoundingClientRect();
-  if (!eyes) return;
-  const dx = event.clientX - (eyes.left + eyes.width / 2);
-  const dy = event.clientY - (eyes.top + eyes.height / 2);
-  const length = Math.hypot(dx, dy) || 1;
-  const reach = Math.min(1, length / 240) * 2.2;
-  event.currentTarget.style.setProperty("--look-x", `${(dx / length) * reach}px`);
-  event.currentTarget.style.setProperty("--look-y", `${(dy / length) * reach}px`);
+function usePassed(target: RefObject<HTMLElement | null>) {
+  const [passed, setPassed] = useState(false);
+  useEffect(() => {
+    const element = target.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => setPassed(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [target]);
+  return passed;
 }
 
 export function Hero() {
   const t = useMessages().home.ask;
+  const composer = useRef<HTMLDivElement>(null);
+  const passed = usePassed(composer);
+  const enters = useEntrance();
+
+  function backToAsk() {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+    composer.current?.querySelector("input")?.focus({ preventScroll: true });
+  }
+
   return (
-    <section
-      onPointerMove={look}
-      className="glow grid justify-items-center overflow-hidden rounded-2xl px-5 pt-9 pb-7 text-center transition-shadow group-data-dragging/drop:shadow-[inset_0_0_0_2px_var(--foreground)] @xl/main:px-10 @xl/main:pt-12 @xl/main:pb-9"
-    >
-      <span data-eyes className="mb-5 block">
-        <PetMark watching className="size-13 drop-shadow-[0_6px_14px_oklch(0.5_0.15_45/25%)] sm:size-14" />
-      </span>
-      <h1 className="text-[2rem] leading-[1.05] font-semibold tracking-[-0.035em] text-balance @xl/main:text-[2.5rem]">{t.title}</h1>
-      <p className="mt-3 mb-7 max-w-lg text-[15.5px] text-pretty text-foreground/70">{t.body(tools.length)}</p>
-      <Ask />
+    <section onPointerMove={followPointer} className="grid grid-cols-[minmax(0,1fr)] justify-items-center px-5 pt-[clamp(3.5rem,12vh,7rem)] text-center">
+      <h1 className="text-[1.875rem] leading-[1.15] font-normal tracking-[-0.03em] text-balance @xl/main:text-[2.625rem]">
+        <span className={cn(enters && "rise", "block")}>{t.title}</span>
+        <span className={cn(enters && "rise", "block text-muted-foreground")} style={{ "--d": "90ms" } as CSSProperties}>
+          {t.lead}
+        </span>
+      </h1>
+      <div ref={composer} className={cn(enters && "rise", "mt-8 grid w-full justify-items-center")} style={{ "--d": "180ms" } as CSSProperties}>
+        <Ask />
+      </div>
+      <Kit className="mt-[clamp(4.5rem,11vh,6.5rem)]" />
+      {passed && (
+        <button
+          type="button"
+          onClick={backToAsk}
+          className="fixed bottom-5 left-1/2 z-30 inline-flex h-10 -translate-x-1/2 animate-in items-center gap-2 rounded-full bg-foreground pr-4 pl-3.5 text-[14px] text-background shadow-[0_10px_30px_-10px_oklch(0_0_0/45%)] duration-200 fade-in-0 slide-in-from-bottom-2 md:left-[calc(50%+7.5rem)] md:rail:left-[calc(50%+1.875rem)] motion-reduce:animate-none"
+        >
+          <ArrowUpIcon className="size-4" />
+          {t.title}
+        </button>
+      )}
     </section>
   );
 }

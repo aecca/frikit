@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { ArrowLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { FileDrop } from "~/components/file-drop";
+import { ArrowLeftRightIcon, ChevronLeftIcon, ChevronRightIcon, FileTextIcon, LoaderCircleIcon } from "~/components/icons";
 import { type PdfPages, usePagePreview, usePdfPages } from "~/components/pdf-pages";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -53,7 +53,7 @@ export default function PdfCompare({ lang }: { lang: Lang }) {
 
   if (!pair.left || !pair.right) {
     return (
-      <WorkspaceEmpty className="mx-auto w-full max-w-5xl justify-center gap-6">
+      <WorkspaceEmpty className="w-full max-w-5xl justify-center gap-6">
         <div className="grid gap-4 md:grid-cols-2">
           <SlotCard
             lang={lang}
@@ -148,7 +148,7 @@ function CompareLoader({
 
   if (leftState.status === "problem" || rightState.status === "problem") {
     return (
-      <WorkspaceEmpty className="mx-auto w-full max-w-5xl gap-4">
+      <WorkspaceEmpty className="w-full max-w-5xl gap-4">
         <div className="grid gap-3 rounded-xl border bg-card p-5">
           {leftState.status === "problem" && (
             <p role="alert" className="text-sm text-destructive">

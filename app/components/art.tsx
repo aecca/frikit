@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { useId, type ComponentType } from "react";
-import { catEars, catHead, catNose } from "~/components/logo";
+import { useId, type ComponentType, type CSSProperties } from "react";
+import { PetFace } from "~/components/logo";
 import type { Format } from "~/lib/formats";
 import type { Category } from "~/lib/types";
 
@@ -365,16 +365,7 @@ function Cat() {
   return (
     <g className="art-cat">
       <g transform="translate(98.96 11.68) scale(1.22)">
-        <path d={catHead} fill={brand} stroke={ink} strokeWidth="2.05" strokeLinejoin="round" />
-        <path d={catEars} fill="#1d1a18" opacity=".18" />
-        <rect x="9" y="27" width="20" height="17" rx="7" fill="#fff" />
-        <rect x="35" y="27" width="20" height="17" rx="7" fill="#fff" />
-        <path d="M29 32Q32 29 35 32" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
-        <g fill="#1d1a18" transform="translate(-0.8 1.6)">
-          <circle cx="20" cy="36" r="3.6" />
-          <circle cx="44" cy="36" r="3.6" />
-        </g>
-        <path d={catNose} fill="#1d1a18" stroke="#1d1a18" strokeWidth="2" strokeLinejoin="round" />
+        <PetFace outline={ink} gaze="translate(-0.8 1.6)" watching />
       </g>
     </g>
   );
@@ -382,14 +373,14 @@ function Cat() {
 
 function Paws() {
   return (
-    <>
+    <g className="art-paws">
       <path
         d="M108 84V80Q108 74 117 74Q126 74 126 80V84Q126 88 122 88H112Q108 88 108 84ZM150 84V80Q150 74 159 74Q168 74 168 80V84Q168 88 164 88H154Q150 88 150 84Z"
         fill={brand}
         {...outlined}
       />
       <path d="M114 83.5V87.5M120 83.5V87.5M156 83.5V87.5M162 83.5V87.5" stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
-    </>
+    </g>
   );
 }
 
@@ -404,11 +395,10 @@ function Tag({ label }: { label: string }) {
   );
 }
 
-export function Art({ id, className }: { id: ArtId; className?: string }) {
+export function Art({ id, className, style }: { id: ArtId; className?: string; style?: CSSProperties }) {
   const { Body, tag } = arts[id];
   return (
-    <svg viewBox="0 0 300 225" className={cn("art", className)} aria-hidden>
-      <rect x="24" y="64" width="252" height="150" rx="28" fill="var(--art-tile)" />
+    <svg viewBox="68 15 154 200" overflow="visible" className={cn("art", className)} style={style} aria-hidden>
       <Cat />
       <rect x="92" y="87" width="128" height="126" rx="11" fill={brand} />
       <path d="M97 80H192L214 102V195Q214 206 203 206H97Q86 206 86 195V91Q86 80 97 80Z" fill={paper} {...outlined} />

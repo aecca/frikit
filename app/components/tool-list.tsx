@@ -1,29 +1,39 @@
+import { cn } from "cn";
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
+import { useEntrance } from "~/lib/entrance";
+import { growIntoTool } from "~/lib/grow";
 import { toolHref } from "~/lib/registry";
+import { preloadToolUi } from "~/lib/tool-ui";
 import type { ToolInfo } from "~/lib/types";
 
-export function ToolList({ tools, onOpen }: { tools: ToolInfo[]; onOpen?: () => void }) {
+export function ToolList({ tools, className, grow = false, onOpen }: { tools: ToolInfo[]; className?: string; grow?: boolean; onOpen?: () => void }) {
   const lang = useLang();
   const messages = useMessages();
+  const enters = useEntrance();
   return (
-    <ul className="grid gap-2.5 @xl/main:grid-cols-2 @4xl/main:grid-cols-3">
-      {tools.map((tool) => {
+    <ul className={cn("grid gap-x-10 @3xl/main:grid-cols-2", className)}>
+      {tools.map((tool, index) => {
         const texts = messages.tools[tool.id];
         return (
-          <li key={tool.id}>
+          <li key={tool.id} className={enters ? "enter" : undefined} style={enters ? ({ "--i": index } as CSSProperties) : undefined}>
             <Link
+              viewTransition
               to={toolHref(tool, lang)}
               prefetch="intent"
-              onClick={onOpen}
-              className="flex h-full gap-3 rounded-[14px] border bg-card p-3.5 transition-[border-color,box-shadow] hover:border-input hover:shadow-[0_6px_18px_-10px_oklch(0_0_0/25%)]"
+              onClick={(event) => {
+                if (grow) growIntoTool(event);
+                onOpen?.();
+              }}
+              onPointerEnter={() => preloadToolUi(tool.id)}
+              onFocus={() => preloadToolUi(tool.id)}
+              className="group -mx-3 grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3.5 rounded-lg px-3 py-3 outline-none transition-colors duration-150 hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.04] focus-visible:ring-3 focus-visible:ring-ring/20"
             >
-              <ToolIcon node={tool.icon} className="mt-px size-5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0">
-                <span className="block leading-snug font-semibold">{texts.name}</span>
-                <span className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{texts.description}</span>
-              </span>
+              <ToolIcon tool={tool} className="mt-px size-5 text-(--tone)" />
+              <span className="text-[15px] leading-snug">{texts.name}</span>
+              <span className="col-start-2 mt-0.5 line-clamp-2 text-[13.5px] leading-snug text-pretty text-muted-foreground">{texts.description}</span>
             </Link>
           </li>
         );

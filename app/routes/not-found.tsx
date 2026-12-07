@@ -1,4 +1,4 @@
-import { ErrorPage } from "~/components/error-page";
+import { RouteError } from "~/components/route-error";
 
 export function meta() {
   return [
@@ -8,5 +8,5 @@ export function meta() {
 }
 
 export default function NotFound() {
-  return <ErrorPage />;
+  return <RouteError />;
 }

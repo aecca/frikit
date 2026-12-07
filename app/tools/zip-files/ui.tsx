@@ -1,26 +1,10 @@
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
-import {
-  ChevronRightIcon,
-  Code2Icon,
-  DownloadIcon,
-  EyeIcon,
-  FileCodeIcon,
-  FileIcon,
-  FileTextIcon,
-  FolderArchiveIcon,
-  FolderIcon,
-  FolderOpenIcon,
-  ImageIcon,
-  Maximize2Icon,
-  PlusIcon,
-  SearchIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
+import { DropStage } from "~/components/file-drop";
+import { ChevronRightIcon, CodeIcon, DownloadIcon, EyeIcon, FileCodeIcon, FileIcon, FileTextIcon, FolderArchiveIcon, FolderIcon, FolderOpenIcon, ImageIcon, Maximize2Icon, PlusIcon, SearchIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { ImageGallery, type GalleryItem } from "~/components/image-gallery";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
@@ -339,22 +323,11 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
   if (entries.length === 0) {
     return (
       <WorkspaceEmpty className="gap-3">
-        <FileInput multiple value={[]} onValueChange={addFiles}>
-          <FileInputDropzone
-            target="document"
-            pasteTarget="document"
-            className="grid justify-items-center gap-5 rounded-xl border border-dashed border-input bg-card px-6 py-14 text-center transition-colors data-dragging:border-foreground/30 data-dragging:bg-accent"
-          >
-            <FolderArchiveIcon aria-hidden className="size-8 stroke-[1.5] text-muted-foreground" />
-            <div className="grid gap-1">
-              <p className="text-[17px] font-medium text-balance">{t.dropTitle}</p>
-              <p className="text-sm text-muted-foreground">{t.dropHint}</p>
-            </div>
-            <FileInputTrigger className={buttonVariants({ size: "lg" })}>{t.choose}</FileInputTrigger>
-          </FileInputDropzone>
+        <FileInput className="flex flex-1 flex-col" multiple value={[]} onValueChange={addFiles}>
+          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" />
         </FileInput>
         {problem && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="self-center text-center text-sm text-destructive">
             {t.unreadable}
           </p>
         )}
@@ -509,7 +482,7 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
                           value: "code",
                           label: (
                             <span className="inline-flex items-center gap-1">
-                              <Code2Icon className="size-3.5" />
+                              <CodeIcon className="size-3.5" />
                               HTML
                             </span>
                           ),

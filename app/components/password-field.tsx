@@ -1,6 +1,6 @@
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/react/password-input";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
 import type { ComponentProps } from "react";
+import { EyeIcon, EyeOffIcon } from "~/components/icons";
 import { useMessages } from "~/i18n/context";
 
 const fieldClass =

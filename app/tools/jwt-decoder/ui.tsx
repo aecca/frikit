@@ -35,6 +35,14 @@ function claimText(value: unknown) {
   return JSON.stringify(value);
 }
 
+function readable(text: string) {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
 function Block({ title, decoded }: { title: string; decoded: Decoded }) {
   const id = useId();
   return (
@@ -45,7 +53,7 @@ function Block({ title, decoded }: { title: string; decoded: Decoded }) {
         </h2>
         <CopyButton size="sm" value={decoded.text} />
       </div>
-      <CodeView code={decoded.text} language="json" wrap />
+      <CodeView code={readable(decoded.text)} language="json" ariaLabel={title} wrap />
     </section>
   );
 }

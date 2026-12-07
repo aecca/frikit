@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { DownloadIcon, FilmIcon } from "lucide-react";
 import { type Ref, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, FilmIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";

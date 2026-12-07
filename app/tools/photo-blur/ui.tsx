@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon, ImageOffIcon, Redo2Icon, ScanFaceIcon, Trash2Icon, Undo2Icon, XIcon } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageOffIcon, Redo2Icon, ScanFaceIcon, Trash2Icon, Undo2Icon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
@@ -23,6 +23,7 @@ import {
   type RedactMode,
   type RedactRegion,
 } from "./logic";
+import { fitStage, stage } from "~/lib/stage";
 
 type DraftBox = { startX: number; startY: number; endX: number; endY: number };
 
@@ -196,7 +197,7 @@ function Preview({
 
   if (unreadable) {
     return (
-      <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 text-center">
+      <div className="grid place-content-center justify-items-center gap-3 py-16 text-center">
         <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
         <p className="text-sm text-destructive">{t.unreadable}</p>
       </div>
@@ -207,14 +208,14 @@ function Preview({
   const draftBox = draft ? normalizeBox(draft.startX, draft.startY, draft.endX, draft.endY) : null;
 
   return (
-    <div className="relative grid min-h-[min(55dvh,28rem)] flex-1 place-items-center [container-type:size]">
+    <div className={stage}>
       <div
         ref={stageRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        style={{ width: `min(100cqw, 100cqh * ${ratio})`, aspectRatio: ratio }}
+        style={fitStage(ratio)}
         className="relative cursor-crosshair overflow-hidden rounded-md bg-card shadow-[0_1px_3px_oklch(0_0_0/12%)] select-none touch-none"
       >
         <canvas ref={canvasRef} className="pointer-events-none block size-full" />

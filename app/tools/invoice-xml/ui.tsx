@@ -1,3 +1,7 @@
+import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { FileDrop } from "~/components/file-drop";
+import { FileList, FileRow } from "~/components/file-list";
 import {
   DownloadIcon,
   EyeIcon,
@@ -6,11 +10,7 @@ import {
   FileWarningIcon,
   ReceiptTextIcon,
   XIcon,
-} from "lucide-react";
-import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { FileDrop } from "~/components/file-drop";
-import { FileList, FileRow } from "~/components/file-list";
+} from "~/components/icons";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";

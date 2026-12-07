@@ -1,10 +1,9 @@
-import { FileLock } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "pdf-protect",
   category: "pdf",
-  icon: FileLock,
+  icon: "lock-key",
   slug: { es: "proteger-pdf", pt: "proteger-pdf", en: "protect-pdf" },
   input: "pdf",
   output: "pdf",

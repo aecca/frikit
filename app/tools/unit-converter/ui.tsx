@@ -1,5 +1,5 @@
-import { ArrowLeftRightIcon } from "lucide-react";
 import { useState } from "react";
+import { ArrowLeftRightIcon } from "~/components/icons";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";

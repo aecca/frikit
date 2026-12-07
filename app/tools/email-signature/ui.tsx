@@ -1,7 +1,7 @@
-import { CheckIcon, CopyIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
+import { CheckIcon, CopyIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";

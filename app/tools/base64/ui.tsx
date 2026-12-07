@@ -1,8 +1,8 @@
-import { DownloadIcon, FileIcon, XIcon } from "lucide-react";
 import { type ComponentProps, useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileIcon, XIcon } from "~/components/icons";
 import { OpenFile } from "~/components/open-file";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";

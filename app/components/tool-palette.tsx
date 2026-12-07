@@ -9,11 +9,11 @@ import {
   CommandList,
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { ArrowRightIcon, SearchIcon, SparklesIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { CopyButton } from "~/components/copy-button";
 import { ToolIcon } from "~/components/tool-icon";
+import { ArrowRightIcon, SearchIcon } from "~/components/icons";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { useLiveFxRates } from "~/lib/fx-client";
@@ -101,14 +101,14 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
             onOpenChange(false);
             if (value === "plan" && plan && intent) {
               startPlan({ steps: plan, size: intent.size, pages: intent.pages, width: intent.width, format: intent.format });
-              navigate(toolHref(toolById(plan[0]), lang));
+              navigate(toolHref(toolById(plan[0]), lang), { viewTransition: true });
               return;
             }
             const id = value.replace(/^(?:fav|recent):/, "") as ToolId;
             if (intent && (intent.size || intent.pages || intent.width || intent.format)) {
               startPlan({ steps: [id], size: intent.size, pages: intent.pages, width: intent.width, format: intent.format });
             }
-            navigate(toolHref(toolById(id), lang));
+            navigate(toolHref(toolById(id), lang), { viewTransition: true });
           }}
           className="flex min-h-0 flex-col"
         >
@@ -122,18 +122,20 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
           </div>
 
           {instant && (
-            <div className="flex items-center justify-between gap-3 border-b bg-brand/5 px-4 py-3">
+            <div className="flex animate-in items-center justify-between gap-3 border-b bg-muted/35 px-4 py-3 duration-200 fade-in-0">
               <div className="flex min-w-0 items-center gap-3">
                 {instant.swatch ? (
                   <span className="size-8 shrink-0 rounded-lg border shadow-xs" style={{ background: instant.swatch }} />
                 ) : (
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand/12 text-brand">
-                    <SparklesIcon className="size-4" />
-                  </span>
+                  instant.toolId && (
+                    <span className="grid size-8 shrink-0 place-items-center">
+                      <ToolIcon tool={toolById(instant.toolId)} className="size-5 text-(--tone)" />
+                    </span>
+                  )
                 )}
                 <div className="min-w-0">
                   <p className="truncate text-xs text-muted-foreground">{instant.expression}</p>
-                  <p className="truncate font-mono text-base font-semibold tabular-nums">{instant.value}</p>
+                  <p key={instant.value} className="truncate font-mono text-base font-semibold tabular-nums animate-in duration-200 fade-in-0 slide-in-from-bottom-1.5 motion-reduce:animate-none">{instant.value}</p>
                   {instant.detail && <p className="truncate text-xs text-muted-foreground tabular-nums">{instant.detail}</p>}
                 </div>
               </div>
@@ -208,7 +210,7 @@ function PaletteGroup({ label, tools: list, prefix = "" }: { label: string; tool
             className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-[15px] data-highlighted:bg-accent"
           >
             <CommandItemIcon className="flex shrink-0">
-              <ToolIcon node={tool.icon} className="size-[18px] text-muted-foreground" />
+              <ToolIcon tool={tool} className="size-[18px] text-(--tone)" />
             </CommandItemIcon>
             <span className="shrink-0">{texts.name}</span>
             <span className="min-w-0 truncate text-sm text-muted-foreground max-sm:hidden">{texts.description}</span>

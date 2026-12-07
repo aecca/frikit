@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { startAgent } from "~/lib/agent";
+import { markHydrated } from "~/lib/entrance";
 import { htmlLang, langFromPath, localPath } from "~/lib/paths";
 import { syncColorSchemeOnStorage, themeStorageKey } from "~/lib/theme";
 import type { Route } from "./+types/root";
@@ -59,6 +60,8 @@ export default function App() {
   const navigate = useNavigate();
 
   useEffect(() => syncColorSchemeOnStorage(), []);
+
+  useEffect(() => markHydrated(), []);
 
   useEffect(() => {
     startAgent((path) => navigate(path));

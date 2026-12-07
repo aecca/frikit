@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon, FileWarningIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, FileWarningIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";

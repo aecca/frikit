@@ -1,10 +1,9 @@
-import { ListMusic } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "audio-merge",
   category: "media",
-  icon: ListMusic,
+  icon: "playlist",
   slug: { es: "unir-audios", pt: "juntar-audios", en: "merge-audio" },
   layout: "workspace",
   input: "audio",

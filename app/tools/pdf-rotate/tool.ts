@@ -1,10 +1,9 @@
-import { RotateCw } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "pdf-rotate",
   category: "pdf",
-  icon: RotateCw,
+  icon: "arrows-clockwise",
   slug: { es: "rotar-pdf", pt: "girar-pdf", en: "rotate-pdf" },
   input: "pdf",
   output: "pdf",

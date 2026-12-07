@@ -1,7 +1,7 @@
-import { DownloadIcon, FileSpreadsheetIcon, FileWarningIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, FileSpreadsheetIcon, FileWarningIcon, LoaderCircleIcon } from "~/components/icons";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";

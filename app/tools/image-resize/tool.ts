@@ -1,10 +1,9 @@
-import { Scaling } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "image-resize",
   category: "images",
-  icon: Scaling,
+  icon: "resize",
   slug: { es: "redimensionar-imagen", pt: "redimensionar-imagem", en: "resize-image" },
   input: "image",
   output: "image",

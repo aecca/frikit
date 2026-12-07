@@ -1,6 +1,8 @@
-import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, DownloadIcon, FileSpreadsheetIcon, SearchIcon, XIcon } from "lucide-react";
+import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { DropStage } from "~/components/file-drop";
+import { DataTable } from "~/components/data-table";
+import { DownloadIcon, SearchIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -14,10 +16,10 @@ import { takeAllFiles } from "~/lib/handoff";
 import { keyed } from "~/lib/keys";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { tableXlsx } from "~/lib/xlsx";
 import {
   exportTableCsv,
   exportTableJson,
-  exportTableXlsx,
   parseTableBytes,
   type SortState,
   splitHeader,
@@ -25,7 +27,6 @@ import {
   transformRows,
 } from "./logic";
 
-const maxRenderedRows = 250;
 const accept = ".xlsx,.csv,.tsv,.txt,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export default function TableViewer({ lang }: { lang: Lang }) {
@@ -95,22 +96,11 @@ export default function TableViewer({ lang }: { lang: Lang }) {
   if (!source) {
     return (
       <WorkspaceEmpty className="gap-3">
-        <FileInput accept={accept} value={[]} onValueChange={openFile}>
-          <FileInputDropzone
-            target="document"
-            pasteTarget="document"
-            className="grid justify-items-center gap-5 rounded-xl border border-dashed border-input bg-card px-6 py-14 text-center transition-colors data-dragging:border-foreground/30 data-dragging:bg-accent"
-          >
-            <FileSpreadsheetIcon aria-hidden className="size-8 stroke-[1.5] text-muted-foreground" />
-            <div className="grid gap-1">
-              <p className="text-[17px] font-medium text-balance">{t.dropTitle}</p>
-              <p className="text-sm text-muted-foreground">{t.dropHint}</p>
-            </div>
-            <FileInputTrigger className={buttonVariants({ size: "lg" })}>{t.choose}</FileInputTrigger>
-          </FileInputDropzone>
+        <FileInput className="flex flex-1 flex-col" accept={accept} value={[]} onValueChange={openFile}>
+          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" />
         </FileInput>
         {problem && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="self-center text-center text-sm text-destructive">
             {t.unreadable}
           </p>
         )}
@@ -118,7 +108,6 @@ export default function TableViewer({ lang }: { lang: Lang }) {
     );
   }
 
-  const shownRows = result.rows.slice(0, maxRenderedRows);
   const exportBase = baseName(source.name);
 
   return (
@@ -166,62 +155,15 @@ export default function TableViewer({ lang }: { lang: Lang }) {
           </div>
         )}
 
-        <div className="max-h-[38rem] flex-1 overflow-auto rounded-xl border bg-card">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead className="sticky top-0 z-10 border-b bg-side">
-              <tr>
-                <th className="w-12 border-r px-2.5 py-2 text-right text-xs font-medium text-muted-foreground tabular-nums">#</th>
-                {keyed(headers, (header) => header).map(({ key, item: header }, index) => {
-                  const sorted = sort?.column === index ? sort.direction : null;
-                  return (
-                    <th key={key} className="border-r px-3 py-2 font-medium last:border-r-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort(index)}
-                        className="flex w-full items-center gap-1.5 text-left whitespace-nowrap hover:text-brand"
-                      >
-                        <span className="truncate">{header}</span>
-                        {sorted === "asc" ? (
-                          <ArrowUpIcon className="size-3.5 shrink-0 text-brand" />
-                        ) : sorted === "desc" ? (
-                          <ArrowDownIcon className="size-3.5 shrink-0 text-brand" />
-                        ) : (
-                          <ArrowUpDownIcon className="size-3.5 shrink-0 text-muted-foreground/50" />
-                        )}
-                      </button>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {shownRows.length === 0 ? (
-                <tr>
-                  <td colSpan={headers.length + 1} className="px-4 py-8 text-center text-muted-foreground">
-                    {t.noRows}
-                  </td>
-                </tr>
-              ) : (
-                shownRows.map((row, rowIndex) => (
-                  <tr key={rowIndex} className="hover:bg-muted/40">
-                    <td className="border-r px-2.5 py-1.5 text-right text-xs text-muted-foreground tabular-nums">{rowIndex + 1}</td>
-                    {headers.map((_, colIndex) => (
-                      <td key={colIndex} className="max-w-72 truncate border-r px-3 py-1.5 last:border-r-0" title={row[colIndex]}>
-                        {row[colIndex]}
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {result.rows.length > maxRenderedRows && (
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {t.truncated(showCount(maxRenderedRows), showCount(result.rows.length))}
-          </p>
-        )}
+        <DataTable
+          headers={headers}
+          rows={result.rows}
+          label={source.name}
+          empty={t.noRows}
+          sort={sort}
+          onSort={toggleSort}
+          className="max-h-(--stage-h) min-h-0"
+        />
       </Canvas>
       <Panel aria-label={t.filter}>
         <PanelGroup label={t.filter}>
@@ -256,7 +198,7 @@ export default function TableViewer({ lang }: { lang: Lang }) {
             size="lg"
             className="w-full"
             disabled={headers.length === 0}
-            onClick={() => saveBlob(exportTableXlsx(sheet?.name ?? "Datos", headers, result.rows), `${exportBase}.xlsx`)}
+            onClick={() => saveBlob(tableXlsx(sheet?.name ?? "Datos", headers, result.rows), `${exportBase}.xlsx`)}
           >
             <DownloadIcon />
             Excel (.xlsx)

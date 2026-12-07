@@ -1,6 +1,6 @@
-import { DownloadIcon, QrCodeIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
+import { DownloadIcon, QrCodeIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -55,6 +55,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+const sampleContent = "https://frikit.app";
+
 export default function QrCodeGenerator({ lang }: { lang: Lang }) {
   const t = useMessages().tools["qr-code"].ui;
   const id = useId();
@@ -75,6 +77,7 @@ export default function QrCodeGenerator({ lang }: { lang: Lang }) {
       return { state: "tooLong" as const };
     }
   }, [content, color, background]);
+  const sample = useMemo(() => qrSvg(sampleContent, { color, background }).svg, [color, background]);
   const [png, setPng] = useState<{ svg: string; blob: Blob }>();
   const pngReady = code.state === "ready" && png?.svg === code.svg ? png.blob : undefined;
 
@@ -193,10 +196,17 @@ export default function QrCodeGenerator({ lang }: { lang: Lang }) {
               alt={t.alt}
               className="size-full"
             />
+          ) : code.state === "empty" ? (
+            <div className="relative size-full">
+              <img aria-hidden alt="" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sample)}`} className="size-full opacity-15" />
+              <p className="absolute inset-x-0 top-1/2 mx-auto w-fit -translate-y-1/2 rounded-full bg-background px-3 py-1 text-[13px] text-muted-foreground shadow-xs">
+                {t.empty}
+              </p>
+            </div>
           ) : (
             <div className="grid justify-items-center gap-3 px-6 text-center text-sm text-muted-foreground">
               <QrCodeIcon className="size-8 stroke-[1.5]" />
-              <p>{code.state === "empty" ? t.empty : t.tooLong}</p>
+              <p>{t.tooLong}</p>
             </div>
           )}
         </div>

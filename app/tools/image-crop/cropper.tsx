@@ -9,11 +9,11 @@ import {
   ImageCropperViewport,
 } from "@ui-sdk/react/image-cropper";
 import { cn } from "cn";
-import type { CSSProperties } from "react";
 import { useMessages } from "~/i18n/context";
 import { type Crop, shownSize } from "~/lib/crop";
 import type { Size } from "~/lib/geometry";
 import { straightenScale } from "./logic";
+import { fitStage, stage } from "~/lib/stage";
 
 type Position = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -77,12 +77,11 @@ export function Cropper({
       maxZoom={100}
       minWidth={8}
       minHeight={8}
-      className="relative grid min-h-[min(60dvh,32rem)] flex-1 place-items-center [container-type:size] @max-2xl/main:aspect-(--ratio) @max-2xl/main:max-h-[65dvh] @max-2xl/main:min-h-0 @max-2xl/main:flex-none"
-      style={{ "--ratio": frameRatio } as CSSProperties}
+      className={stage}
     >
       <ImageCropperViewport
         className="[container-type:size] data-loading:animate-pulse data-loading:rounded-md data-loading:bg-muted"
-        style={{ width: `min(100cqw, 100cqh * ${frameRatio})`, aspectRatio: frameRatio }}
+        style={fitStage(frameRatio)}
       >
         <ImageCropperImage alt={name} className="opacity-0" />
         {crop && <Straightened url={url} crop={crop} angle={angle} frame={frame} />}

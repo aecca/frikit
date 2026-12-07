@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { FileWarningIcon, LockIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { FileWarningIcon, LockIcon } from "~/components/icons";
 import { PasswordField } from "~/components/password-field";
 import { usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, CanvasPages } from "~/components/pdf-workspace";

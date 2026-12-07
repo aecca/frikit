@@ -1,7 +1,7 @@
-import { DownloadIcon, FileSpreadsheetIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileSpreadsheetIcon, XIcon } from "~/components/icons";
 import { OpenFile } from "~/components/open-file";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";

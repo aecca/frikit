@@ -1,11 +1,18 @@
 import { allMessages } from "~/i18n/all.server";
-import { formatPath, formats } from "~/lib/formats";
-import { hubCopy } from "~/lib/hub-copy/index.server";
+import { formats } from "~/lib/formats";
+import { keywordCopy } from "~/lib/hub-copy/index.server";
+import { keywordPath, type Keyword } from "~/lib/keywords";
 import { categoryPath } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
 import { author, repoUrl } from "~/lib/project";
 import { siteUrl } from "~/lib/seo.server";
 import { skill } from "~/lib/skill.server";
+import { hubTopics } from "~/lib/topics";
+
+function keywordLine(keyword: Keyword) {
+  const page = keywordCopy("es", keyword);
+  return `- [${page.h1}](${siteUrl}${keywordPath("es", keyword)}): ${page.description}`;
+}
 
 export function loader() {
   const messages = allMessages.es;
@@ -27,10 +34,11 @@ export function loader() {
     "",
     "## Por formato",
     "",
-    ...formats.map((format) => {
-      const page = hubCopy.es.formats[format];
-      return `- [${page.h1}](${siteUrl}${formatPath("es", format)}): ${page.description}`;
-    }),
+    ...formats.map(keywordLine),
+    "",
+    "## Por tema",
+    "",
+    ...hubTopics.map(keywordLine),
     ...groups.flatMap((group) => [
       "",
       `## [${t.categories[group.category]}](${siteUrl}${categoryPath("es", group.category)})`,

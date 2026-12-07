@@ -1,13 +1,12 @@
-import { BadgePercent } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "margin-calculator",
   category: "calculators",
-  icon: BadgePercent,
+  icon: "seal-percent",
   slug: {
     es: "margen-y-punto-equilibrio",
     pt: "margem-e-ponto-equilibrio",
     en: "margin-breakeven-calculator",
   },
-};
+} satisfies ToolInfo;

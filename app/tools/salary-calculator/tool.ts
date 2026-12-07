@@ -1,13 +1,12 @@
-import { Wallet } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
-export const tool: ToolInfo = {
+export const tool = {
   id: "salary-calculator",
   category: "calculators",
-  icon: Wallet,
+  icon: "coins",
   slug: {
     es: "calculadora-sueldo-neto",
     pt: "calculadora-salario-liquido",
     en: "net-salary-calculator",
   },
-};
+} satisfies ToolInfo;

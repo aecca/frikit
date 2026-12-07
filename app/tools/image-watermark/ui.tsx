@@ -1,7 +1,7 @@
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -22,6 +22,7 @@ import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { isPosition, type Kind, outputFormat, outputName, type Position, positions, rotationWhenTiled } from "./logic";
 import { drawPicture, type Ink, type Look, loadFont, loadLogo, type Mark, previewImage, textMark, watermark } from "./render";
+import { fitStage, stage } from "~/lib/stage";
 
 type Result = { key: string; blob: Blob; name: string; format: ImageFormat };
 type Item = { id: string; file: File; preview?: string; size?: Size; result?: Result; unreadable?: boolean };
@@ -264,19 +265,17 @@ function Preview({ item, mark, look, onRead }: { item: Item; mark?: Mark; look: 
   const ratio = sample ? sample.size.width / sample.size.height : 4 / 3;
   return (
     <div
-      className="relative grid min-h-[min(55dvh,26rem)] flex-1 place-items-center [container-type:size] @max-2xl/main:aspect-(--ratio) @max-2xl/main:max-h-[65dvh] @max-2xl/main:min-h-0 @max-2xl/main:flex-none"
-      style={{ "--ratio": ratio } as CSSProperties}
-    >
+      className={stage}>
       {sample ? (
         <canvas
           ref={canvas}
           role="img"
           aria-label={t.preview(item.file.name)}
           className="rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]"
-          style={{ width: `min(100cqw, 100cqh * ${ratio})`, aspectRatio: ratio }}
+          style={fitStage(ratio)}
         />
       ) : (
-        <div aria-hidden className="size-full animate-pulse rounded-md bg-muted" />
+        <div aria-hidden className="animate-pulse rounded-md bg-muted" style={fitStage(ratio)} />
       )}
     </div>
   );

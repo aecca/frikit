@@ -7,7 +7,7 @@ import { categoryPopular } from "~/lib/formats";
 import { hubCopy } from "~/lib/hub-copy/index.server";
 import { categoryAlternates, categoryFromPath, categoryPath, homePath, langFromRequest } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
-import { categoryJsonLd, pageMeta } from "~/lib/seo.server";
+import { categoryJsonLd, metaDescription, pageMeta } from "~/lib/seo.server";
 import type { Route } from "./+types/category";
 
 export function loader({ request }: Route.LoaderArgs) {
@@ -21,7 +21,7 @@ export function loader({ request }: Route.LoaderArgs) {
   const copy = hubCopy[lang].categories[category];
   const name = t.categories[category];
   const title = `${copy.title} · frikit`;
-  const description = `${t.categoryDescriptions[category]} ${t.seoSuffix}`;
+  const description = metaDescription(lang, t.categoryDescriptions[category]);
   return {
     category,
     h1: copy.h1,

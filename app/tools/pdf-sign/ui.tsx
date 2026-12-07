@@ -1,9 +1,9 @@
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
-import { DownloadIcon, ImageUpIcon, PlusIcon } from "lucide-react";
 import { type PointerEvent, type RefObject, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageUpIcon, PlusIcon } from "~/components/icons";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";

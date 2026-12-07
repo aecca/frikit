@@ -1,6 +1,6 @@
-import { Undo2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { Undo2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";

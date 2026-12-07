@@ -1,8 +1,8 @@
-import { FileIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { FileIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { StatusMark } from "~/components/status-mark";
 import { Input } from "~/components/ui/input";

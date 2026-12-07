@@ -1,7 +1,7 @@
-import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { NumberField } from "~/components/number-field";

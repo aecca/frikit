@@ -1,13 +1,19 @@
 import type { FaqItem } from "~/lib/faq";
 import type { Format } from "~/lib/formats";
+import type { HubTopic } from "~/lib/topics";
 import type { Category } from "~/lib/types";
 
-export type FormatCopy = {
+export type KeywordCopy = {
   title: string;
   description: string;
   h1: string;
   lead: string;
   faqs: FaqItem[];
+};
+
+export type HomeCopy = {
+  title: string;
+  description: string;
 };
 
 export type CategoryCopy = {
@@ -16,6 +22,8 @@ export type CategoryCopy = {
 };
 
 export type HubCopy = {
-  formats: Record<Format, FormatCopy>;
+  home: HomeCopy;
+  formats: Record<Format, KeywordCopy>;
+  topics: Record<HubTopic, KeywordCopy>;
   categories: Record<Category, CategoryCopy>;
 };

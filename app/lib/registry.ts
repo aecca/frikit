@@ -120,6 +120,12 @@ export const toolOrder = [
   "timestamp-converter",
   "color-converter",
   "favicon-generator",
+  "seo-checker",
+  "sitemap-generator",
+  "utm-builder",
+  "keyword-density",
+  "slug-generator",
+  "hreflang-generator",
 ];
 
 function rank(tool: ToolInfo) {
@@ -213,6 +219,12 @@ const workflowSuggestions: Partial<Record<ToolId, ToolId[]>> = {
   "pomodoro-timer": ["world-clock", "business-days", "word-counter", "markdown-latex", "voice-recorder", "screen-recorder"],
   "subtitle-editor": ["audio-transcribe", "video-compress", "video-trim", "text-cleaner", "word-counter", "text-diff"],
   "whatsapp-link": ["qr-code", "email-signature", "qr-scanner", "url-encoder", "barcode-generator", "invoice-generator"],
+  "seo-checker": ["seo-preview", "schema-robots", "keyword-density", "hreflang-generator", "sitemap-generator", "site-inspector"],
+  "sitemap-generator": ["seo-checker", "schema-robots", "hreflang-generator", "slug-generator", "seo-preview", "url-encoder"],
+  "utm-builder": ["qr-code", "url-encoder", "whatsapp-link", "email-signature", "slug-generator", "seo-checker"],
+  "keyword-density": ["seo-checker", "word-counter", "seo-preview", "text-cleaner", "slug-generator", "case-converter"],
+  "slug-generator": ["sitemap-generator", "utm-builder", "case-converter", "url-encoder", "seo-checker", "text-cleaner"],
+  "hreflang-generator": ["sitemap-generator", "seo-checker", "schema-robots", "slug-generator", "url-encoder", "seo-preview"],
 };
 
 export function relatedTools(tool: ToolInfo, count = 6): ToolInfo[] {

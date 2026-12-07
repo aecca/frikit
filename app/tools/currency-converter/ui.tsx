@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { ArrowLeftRightIcon, ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, RefreshCwIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { ArrowLeftRightIcon, ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, RefreshCwIcon } from "~/components/icons";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";

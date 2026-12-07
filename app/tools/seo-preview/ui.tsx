@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { DownloadIcon, GlobeIcon, ImageIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, GlobeIcon, ImageIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";

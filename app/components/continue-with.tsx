@@ -1,9 +1,9 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { cn } from "cn";
-import { ArrowRightIcon, ChevronDownIcon } from "lucide-react";
 import { useNavigate } from "react-router";
-import { useToolPage } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
+import { ArrowRightIcon, ChevronDownIcon } from "~/components/icons";
+import { useToolPage } from "~/components/tool-host";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { useLang, useMessages } from "~/i18n/context";
@@ -21,7 +21,7 @@ export function ContinueWith({ files, className }: { files: () => File[]; classN
 
   function go(tool: ToolInfo) {
     handOff(files());
-    navigate(toolHref(tool, lang));
+    navigate(toolHref(tool, lang), { viewTransition: true });
   }
 
   return (
@@ -55,7 +55,7 @@ export function ContinueWith({ files, className }: { files: () => File[]; classN
                 onSelect={() => go(tool)}
                 className="flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-[14.5px] outline-hidden select-none data-highlighted:bg-accent"
               >
-                <ToolIcon node={tool.icon} className="size-4 text-muted-foreground" />
+                <ToolIcon tool={tool} className="size-4 text-(--tone)" />
                 {messages.tools[tool.id].name}
               </MenuItem>
             ))}

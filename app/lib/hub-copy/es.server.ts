@@ -1,6 +1,11 @@
 import type { HubCopy } from "./types";
 
 export const es: HubCopy = {
+  home: {
+    title: "frikit: herramientas online gratis, sin subir archivos",
+    description:
+      "Herramientas gratis que funcionan en tu navegador: PDF, imágenes, video, audio, texto, calculadoras y documentos de Latinoamérica. Sin subir tus archivos.",
+  },
   formats: {
     jpg: {
       title: "JPG: convierte, comprime y edita fotos gratis",
@@ -243,6 +248,142 @@ export const es: HubCopy = {
         {
           question: "¿Mis documentos Word se suben a internet?",
           answer: "No. Tanto la lectura de archivos .docx como la conversión a PDF corren por completo dentro de tu navegador.",
+        },
+      ],
+    },
+  },
+  topics: {
+    video: {
+      title: "Editar video gratis: comprime, corta y convierte",
+      description:
+        "Herramientas gratis para video: comprimir, cortar, unir, convertir a MP4, pasar a GIF o MP3 y grabar la pantalla. En tu navegador, sin subir nada.",
+      h1: "Herramientas para video",
+      lead: "Comprime un video para WhatsApp, córtalo, únelo con otros o sácale el audio. Todo pasa en tu navegador, así que tus videos no se suben a ningún lado.",
+      faqs: [
+        {
+          question: "¿Puedo editar videos sin instalar nada?",
+          answer:
+            "Sí. Abre la herramienta que necesitas, suelta tu video y descarga el resultado. Funciona en el navegador de tu computadora o de tu celular.",
+        },
+        {
+          question: "¿Cómo junto varios videos en uno?",
+          answer: "Abre Unir videos, suelta tus archivos, ordénalos como quieras y descarga un solo video.",
+        },
+        {
+          question: "¿Puedo grabar la pantalla con mi voz?",
+          answer: "Sí. Grabar pantalla graba toda la pantalla, una ventana o una pestaña, con o sin el sonido del micrófono.",
+        },
+      ],
+    },
+    audio: {
+      title: "Editar audio gratis: convierte, corta y une audios",
+      description:
+        "Herramientas gratis para audio: convertir a MP3, cortar y unir audios, quitar ruido, grabar tu voz y pasar audio a texto. Todo en tu navegador.",
+      h1: "Herramientas para audio",
+      lead: "Pasa notas de voz a MP3, corta una canción, junta varios audios o límpiales el ruido. Tus audios no salen de tu equipo.",
+      faqs: [
+        {
+          question: "¿Cómo le quito el ruido de fondo a un audio?",
+          answer:
+            "Abre Quitar ruido de audio y suelta tu archivo. Un modelo de IA limpia el ruido en tu equipo y descargas el audio limpio.",
+        },
+        {
+          question: "¿Puedo grabar mi voz y bajarla en MP3?",
+          answer: "Sí. La grabadora de voz usa el micrófono de tu equipo y guarda la grabación en MP3 o M4A.",
+        },
+        {
+          question: "¿Se suben mis audios?",
+          answer: "No. Todo se procesa en tu navegador y tus audios nunca salen de tu equipo.",
+        },
+      ],
+    },
+    excel: {
+      title: "Excel online gratis: abre archivos y extrae tablas",
+      description:
+        "Abre archivos Excel y CSV sin instalar nada, pasa las tablas de un PDF a Excel y convierte facturas XML en Excel. Gratis y sin subir tus archivos.",
+      h1: "Herramientas para Excel",
+      lead: "Abre y filtra un Excel en tu navegador, saca las tablas de un PDF a Excel o pasa tus facturas XML a una hoja de cálculo.",
+      faqs: [
+        {
+          question: "¿Puedo abrir un archivo de Excel sin tener Excel?",
+          answer:
+            "Sí. El visor de CSV y Excel abre archivos XLSX en tu navegador, incluso con varias hojas, para filtrarlos, ordenarlos y exportarlos.",
+        },
+        {
+          question: "¿Cómo paso un estado de cuenta en PDF a Excel?",
+          answer: "Abre PDF a Excel y CSV y suelta tu PDF. Encuentra las tablas de cada página y descargas un archivo .xlsx o CSV.",
+        },
+        {
+          question: "¿Se suben mis archivos?",
+          answer: "No. Las hojas se abren y se convierten en tu navegador, así que tus datos no salen de tu equipo.",
+        },
+      ],
+    },
+    factura: {
+      title: "Facturas: abre XML, crea recibos y calcula el IVA",
+      description:
+        "Abre facturas electrónicas XML de SUNAT, SAT (CFDI) y DIAN y pásalas a PDF, crea cotizaciones y recibos en PDF y escribe montos en letras. Gratis.",
+      h1: "Herramientas para facturas",
+      lead: "Abre la factura electrónica en XML y pásala a PDF o Excel, crea una cotización o un recibo en PDF y escribe el monto en letras.",
+      faqs: [
+        {
+          question: "¿Cómo paso una factura XML a PDF?",
+          answer:
+            "Abre Ver factura electrónica XML y suelta el archivo. Funciona con facturas de SUNAT, SAT (CFDI) y DIAN, y descargas el PDF o un Excel.",
+        },
+        {
+          question: "¿Puedo crear una factura en PDF?",
+          answer:
+            "Sí. Crear cotización o recibo PDF arma cotizaciones, recibos y facturas con tu logo e impuestos. No reemplaza la factura electrónica de tu país.",
+        },
+        {
+          question: "¿Cómo escribo el monto de una factura en letras?",
+          answer: "Usa Números a letras: escribe el monto, elige la moneda y copia el texto listo para la factura o el cheque.",
+        },
+      ],
+    },
+    password: {
+      title: "Contraseñas: genera claves seguras y protege PDF",
+      description:
+        "Crea contraseñas seguras y aleatorias, ponle contraseña a un PDF o quítasela a uno tuyo. Gratis y en tu navegador: nada se envía a internet.",
+      h1: "Herramientas para contraseñas",
+      lead: "Genera una contraseña fuerte del largo que quieras, protege un PDF con clave o quítale la contraseña a uno tuyo.",
+      faqs: [
+        {
+          question: "¿Las contraseñas que genero se guardan en algún lado?",
+          answer:
+            "No. Se crean en tu navegador con un generador aleatorio seguro y no se envían ni se guardan en ningún servidor.",
+        },
+        {
+          question: "¿Cómo le pongo contraseña a un PDF?",
+          answer: "Abre Proteger PDF, suelta tu archivo y escribe la contraseña dos veces. El PDF que descargas pide esa contraseña para abrirse.",
+        },
+        {
+          question: "¿Puedo quitarle la contraseña a un PDF?",
+          answer:
+            "Sí, si la conoces. Desbloquear PDF quita la contraseña o las restricciones para copiar e imprimir, y la clave no sale de tu navegador.",
+        },
+      ],
+    },
+    whatsapp: {
+      title: "WhatsApp: crea enlaces y pasa audios a MP3 gratis",
+      description:
+        "Crea un enlace directo y un QR de WhatsApp, pasa notas de voz a MP3 o a texto y comprime videos para enviarlos. Gratis y sin subir tus archivos.",
+      h1: "Herramientas para WhatsApp",
+      lead: "Arma un enlace wa.me con mensaje, pasa una nota de voz a MP3 o a texto y bájale el peso a un video antes de mandarlo.",
+      faqs: [
+        {
+          question: "¿Cómo creo un enlace directo a mi WhatsApp?",
+          answer:
+            "Abre Enlace y QR de WhatsApp, elige tu país y escribe tu número. Si quieres, agrega un mensaje. Copias el enlace wa.me o bajas el código QR.",
+        },
+        {
+          question: "¿Puedo pasar una nota de voz a texto?",
+          answer: "Sí. Transcribir audio a texto pasa notas de voz a texto con un modelo de IA que corre en tu equipo.",
+        },
+        {
+          question: "¿Cómo mando un video pesado por WhatsApp?",
+          answer: "Abre Comprimir video, suelta tu video y descarga una versión más liviana, que se envía más rápido.",
         },
       ],
     },

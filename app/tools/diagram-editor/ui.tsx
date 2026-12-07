@@ -1,6 +1,6 @@
-import { DownloadIcon, ImageIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, ImageIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";

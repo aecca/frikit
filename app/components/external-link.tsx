@@ -1,5 +1,5 @@
-import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { ArrowUpRightIcon } from "~/components/icons";
 import { useMessages } from "~/i18n/context";
 
 export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {

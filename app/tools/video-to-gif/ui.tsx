@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { DownloadIcon, ImagePlayIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { ClipEditor } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImagePlayIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { OpeningVideo } from "~/components/opening-video";

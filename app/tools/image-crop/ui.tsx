@@ -1,18 +1,18 @@
 import { createImageCropperController, type ImageCropperCropChangeDetails, type ImageCropperController } from "@ui-sdk/react/image-cropper";
 import { cn } from "cn";
+import { type CSSProperties, useId, useRef, useState } from "react";
+import { ContinueWith } from "~/components/continue-with";
+import { FileDrop } from "~/components/file-drop";
 import {
-  CaretsToAxisDashedHorizontalIcon,
-  CaretsToAxisDashedVerticalIcon,
+  FlipVerticalIcon,
+  FlipHorizontalIcon,
   DownloadIcon,
   ImageOffIcon,
   RectangleHorizontalIcon,
   RectangleVerticalIcon,
   RotateCcwSquareIcon,
   RotateCwSquareIcon,
-} from "lucide-react";
-import { type CSSProperties, useId, useRef, useState } from "react";
-import { ContinueWith } from "~/components/continue-with";
-import { FileDrop } from "~/components/file-drop";
+} from "~/components/icons";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
@@ -400,8 +400,8 @@ function TurnControls({ controller, onFlip }: { controller: ImageCropperControll
   const actions = [
     { label: t.rotateLeft, icon: RotateCcwSquareIcon, run: () => controller.rotate(-1) },
     { label: t.rotateRight, icon: RotateCwSquareIcon, run: () => controller.rotate(1) },
-    { label: t.flipHorizontal, icon: CaretsToAxisDashedVerticalIcon, run: () => onFlip("horizontal") },
-    { label: t.flipVertical, icon: CaretsToAxisDashedHorizontalIcon, run: () => onFlip("vertical") },
+    { label: t.flipHorizontal, icon: FlipHorizontalIcon, run: () => onFlip("horizontal") },
+    { label: t.flipVertical, icon: FlipVerticalIcon, run: () => onFlip("vertical") },
   ];
   return (
     <PanelGroup label={t.turn}>

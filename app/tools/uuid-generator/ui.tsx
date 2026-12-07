@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { DownloadIcon, RefreshCwIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, RefreshCwIcon } from "~/components/icons";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";

@@ -1,10 +1,9 @@
-import { LockOpen } from "lucide";
 import type { ToolInfo } from "~/lib/types";
 
 export const tool = {
   id: "pdf-unlock",
   category: "pdf",
-  icon: LockOpen,
+  icon: "lock-key-open",
   slug: { es: "desbloquear-pdf", pt: "desbloquear-pdf", en: "unlock-pdf" },
   input: "pdf",
   output: "pdf",

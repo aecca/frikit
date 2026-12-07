@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { DownloadIcon } from "lucide-react";
 import type { PDFFont } from "pdf-lib";
 import { useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon } from "~/components/icons";
 import { MemoryWarning } from "~/components/memory-warning";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";

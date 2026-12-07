@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 export function WorkspaceEmpty({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("flex flex-1 flex-col px-5 py-6 sm:px-8", className)} {...props} />;
+  return <div className={cn("flex flex-1 flex-col p-(--gutter)", className)} {...props} />;
 }
 
 const entrance = 300;
@@ -43,7 +43,10 @@ export function Workspace({ className, style, ...props }: ComponentProps<"div">)
 export function Canvas({ className, ...props }: ComponentProps<"section">) {
   return (
     <section
-      className={cn("flex min-w-0 flex-col gap-4 bg-muted/50 p-4 sm:p-5 md:@2xl/main:rounded-bl-2xl", className)}
+      className={cn(
+        "flex min-w-0 flex-col gap-3 bg-muted/50 px-(--gutter) py-4 [--stage-h:calc(100dvh-12rem)] has-[[data-strip]]:[--stage-h:calc(100dvh-18rem)] md:[--stage-h:calc(100dvh-9.75rem)] md:has-[[data-strip]]:[--stage-h:calc(100dvh-15.75rem)]",
+        className,
+      )}
       {...props}
     />
   );
@@ -70,7 +73,7 @@ export function Panel({ className, children, ...props }: ComponentProps<"aside">
       )}
       {...props}
     >
-      <div className="grid content-start gap-6 p-5 @2xl/main:sticky @2xl/main:top-2">{children}</div>
+      <div className="grid content-start gap-6 px-(--gutter) pt-6 pb-(--gutter) @2xl/main:sticky @2xl/main:top-2">{children}</div>
     </aside>
   );
 }
@@ -105,7 +108,7 @@ export function PanelResult({ className, ...props }: ComponentProps<"div">) {
 
 export function CanvasProblem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid min-h-[min(55dvh,26rem)] flex-1 place-content-center justify-items-center gap-3 py-10 text-center [&>svg]:size-8 [&>svg]:stroke-[1.5] [&>svg]:text-muted-foreground">
+    <div className="grid place-content-center justify-items-center gap-3 py-16 text-center [&>svg]:size-8 [&>svg]:stroke-[1.5] [&>svg]:text-muted-foreground">
       {icon}
       <p className="max-w-sm text-sm text-pretty text-destructive">{children}</p>
     </div>

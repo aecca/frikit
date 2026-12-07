@@ -1,3 +1,5 @@
+import type { PointerEvent } from "react";
+
 type Mood = "curious" | "happy";
 
 let calm: ReturnType<typeof setTimeout> | undefined;
@@ -46,4 +48,15 @@ export function watchDrags() {
     window.removeEventListener("drop", end);
     window.removeEventListener("dragend", end);
   };
+}
+
+export function followPointer(event: PointerEvent<HTMLElement>) {
+  const eyes = event.currentTarget.querySelector("[data-eyes]")?.getBoundingClientRect();
+  if (!eyes) return;
+  const dx = event.clientX - (eyes.left + eyes.width / 2);
+  const dy = event.clientY - (eyes.top + eyes.height / 2);
+  const length = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(1, length / 240) * 2.2;
+  event.currentTarget.style.setProperty("--look-x", `${(dx / length) * reach}px`);
+  event.currentTarget.style.setProperty("--look-y", `${(dy / length) * reach}px`);
 }

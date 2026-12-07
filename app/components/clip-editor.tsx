@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { FileVideoCameraIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { type PointerEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
+import { FileVideoCameraIcon, PauseIcon, PlayIcon } from "~/components/icons";
 import { TimeRange } from "~/components/time-range";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";

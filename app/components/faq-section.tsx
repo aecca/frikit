@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "lucide-react";
+import { PlusIcon } from "~/components/icons";
 import { useLang } from "~/i18n/context";
 import { faqHeading, type FaqItem } from "~/lib/faq";
 
@@ -8,21 +8,21 @@ export function FaqSection({ items, className }: { items: FaqItem[]; className?:
 
   return (
     <section aria-labelledby="faq-heading" className={className}>
-      <div className="mx-auto grid max-w-5xl gap-3">
-        <h2 id="faq-heading" className="text-sm font-semibold">
+      <div className="reveal max-w-5xl">
+        <h2 id="faq-heading" className="text-[1.375rem] leading-tight font-normal tracking-[-0.02em]">
           {faqHeading(lang)}
         </h2>
-        <div className="divide-y rounded-xl border bg-card">
+        <div className="mt-4 border-t border-foreground/10">
           {items.map((item) => (
-            <details key={item.question} className="group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5 text-sm font-medium text-foreground select-none hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
+            <details key={item.question} className="group border-b border-foreground/10">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-4 text-[15px] transition-colors select-none hover:text-foreground/75 [&::-webkit-details-marker]:hidden">
                 <span>{item.question}</span>
-                <ChevronDownIcon
+                <PlusIcon
                   aria-hidden
-                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
+                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-open:rotate-45 motion-reduce:transition-none"
                 />
               </summary>
-              <p className="px-4 pb-4 text-sm leading-relaxed text-pretty text-muted-foreground">{item.answer}</p>
+              <p className="max-w-3xl pr-10 pb-5 text-[14.5px] leading-relaxed text-pretty text-muted-foreground">{item.answer}</p>
             </details>
           ))}
         </div>

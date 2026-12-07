@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ImageIcon, ImageOffIcon, LoaderCircleIcon } from "lucide-react";
+import { ImageIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
 
 export type Tile = { id: string; name: string; preview?: string; state: "waiting" | "working" | "done" | "failed"; note: string };
 

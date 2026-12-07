@@ -1,4 +1,6 @@
 import { cn } from "cn";
+import { type CSSProperties, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { FileDrop } from "~/components/file-drop";
 import {
   EraserIcon,
   HighlighterIcon,
@@ -11,9 +13,7 @@ import {
   Undo2Icon,
   ZoomInIcon,
   ZoomOutIcon,
-} from "lucide-react";
-import { type CSSProperties, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { FileDrop } from "~/components/file-drop";
+} from "~/components/icons";
 import { PageThumbnail, usePagePreview } from "~/components/pdf-pages";
 import { Button } from "~/components/ui/button";
 import { toggleVariants } from "~/components/ui/toggle-variants";

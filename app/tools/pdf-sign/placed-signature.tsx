@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { XIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, RefObject } from "react";
+import { XIcon } from "~/components/icons";
 import { useMessages } from "~/i18n/context";
 import type { Size } from "~/lib/geometry";
 import { fitPlacement, heightRatio, type Placement, resizePlacement } from "./logic";

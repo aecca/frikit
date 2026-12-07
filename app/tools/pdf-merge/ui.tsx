@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { DownloadIcon, FileTextIcon, FileWarningIcon, XIcon } from "lucide-react";
 import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, FileTextIcon, FileWarningIcon, XIcon } from "~/components/icons";
 import { MoveButtons } from "~/components/sortable";
 import { Button } from "~/components/ui/button";
 import { Canvas, CanvasBar, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";

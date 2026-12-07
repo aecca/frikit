@@ -1,6 +1,6 @@
 import { cn } from "cn";
-import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, LoaderCircleIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, LoaderCircleIcon, XIcon, ZoomInIcon, ZoomOutIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
 

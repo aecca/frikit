@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { BarcodeIcon, DownloadIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
+import { BarcodeIcon, DownloadIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -161,16 +161,31 @@ function useBarcode(format: Format, text: string) {
   };
 }
 
+function useShownBarcode(format: Format, text: string) {
+  const sample = placeholders[format];
+  const shown = !text && sample ? sample : text;
+  const ghost = shown !== text;
+  const made = useBarcode(format, shown);
+  return {
+    ...made,
+    ghost,
+    barcode: ghost ? undefined : made.barcode,
+    problem: ghost ? undefined : made.problem,
+  };
+}
+
 function Preview({
   format,
   drawing,
   barcode,
+  ghost,
   unavailable,
   onRetry,
 }: {
   format: Format;
   drawing?: Drawing;
   barcode?: Extract<Barcode, { ok: true }>;
+  ghost: boolean;
   unavailable: boolean;
   onRetry: () => void;
 }) {
@@ -183,8 +198,9 @@ function Preview({
         <img
           src={svgUrl(svgMarkup(drawing, 1))}
           alt={barcode ? t.alt(label, barcode.value) : ""}
+          aria-hidden={ghost || undefined}
           width={format === "datamatrix" ? 200 : 420}
-          className="h-auto max-w-full"
+          className={cn("h-auto max-w-full transition-opacity duration-200", ghost && "opacity-25")}
         />
       ) : unavailable ? (
         <div role="alert" className="grid justify-items-center gap-3 text-center text-sm">
@@ -210,7 +226,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
   const [text, setText] = useState("");
   const [target, setTarget] = useState<PngTarget>(600);
   const [png, setPng] = useState<Png>();
-  const { key, drawing, barcode, unavailable, problem, retry } = useBarcode(format, text);
+  const { key, drawing, barcode, ghost, unavailable, problem, retry } = useShownBarcode(format, text);
   const scale = drawing ? pngScale(drawing.width, target) : 1;
   const pngKey = `${key}\n${scale}`;
   const name = barcode ? fileName(barcode.value, t.name) : t.name;
@@ -290,7 +306,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
           </div>
         </div>
       </div>
-      <Preview format={format} drawing={drawing} barcode={barcode} unavailable={unavailable} onRetry={retry} />
+      <Preview format={format} drawing={drawing} barcode={barcode} ghost={ghost} unavailable={unavailable} onRetry={retry} />
       <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
         <div className="grid gap-2">
           <span id={`${id}-size`} className="text-sm font-medium">
@@ -303,7 +319,7 @@ export default function BarcodeGenerator({ lang }: { lang: Lang }) {
               onValueChange={(next) => setTarget(pngTargets.find((option) => String(option) === next) ?? 600)}
               options={pngTargets.map((option) => ({ value: String(option), label: t.sizes[option] }))}
             />
-            {drawing && (
+            {drawing && !ghost && (
               <span className="text-sm text-muted-foreground tabular-nums">
                 {drawing.width * scale} × {drawing.height * scale} px
               </span>

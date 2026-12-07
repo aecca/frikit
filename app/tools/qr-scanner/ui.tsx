@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { ArrowUpRightIcon, CameraIcon, CheckIcon, CopyIcon, ImageIcon, ImageOffIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
+import { ArrowUpRightIcon, CameraIcon, CheckIcon, CopyIcon, ImageIcon, ImageOffIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -249,20 +249,20 @@ export default function QrScanner({ lang }: { lang: Lang }) {
                 <CanvasBar title={picked.file.name}>
                   <FileDrop lang={lang} kind="image" compact onFiles={pick} />
                 </CanvasBar>
-                <div className="flex min-h-64 items-center justify-center overflow-hidden rounded-xl border bg-card p-4 sm:min-h-80">
+                <div className="grid place-items-center">
                   {picked.preview && picked.problem !== "unreadable" ? (
                     <img
                       src={picked.preview}
                       alt=""
-                      className="max-h-80 max-w-full object-contain"
+                      className="max-h-[calc(var(--stage-h)-3rem)] max-w-full rounded-md object-contain shadow-[0_1px_3px_oklch(0_0_0/12%)]"
                       onError={(event) => {
                         event.currentTarget.hidden = true;
                       }}
                     />
                   ) : picked.problem === "unreadable" ? (
-                    <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
+                    <ImageOffIcon className="my-16 size-8 stroke-[1.5] text-muted-foreground" />
                   ) : (
-                    <ImageIcon className="size-8 stroke-[1.5] text-muted-foreground" />
+                    <ImageIcon className="my-16 size-8 stroke-[1.5] text-muted-foreground" />
                   )}
                 </div>
               </div>

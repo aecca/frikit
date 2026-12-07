@@ -1,17 +1,5 @@
 import { cn } from "cn";
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
-  DownloadIcon,
-  ListRestartIcon,
-  Redo2Icon,
-  RotateCcwIcon,
-  RotateCwIcon,
-  Trash2Icon,
-  Undo2Icon,
-} from "lucide-react";
-import {
   type KeyboardEvent,
   memo,
   type MouseEvent,
@@ -26,6 +14,18 @@ import {
 } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  DownloadIcon,
+  ListRestartIcon,
+  Redo2Icon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  Trash2Icon,
+  Undo2Icon,
+  CheckBoldIcon,
+} from "~/components/icons";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
@@ -382,7 +382,7 @@ const PageCell = memo(function PageCell({
           />
           {selected && (
             <span className="absolute top-1.5 right-1.5 grid size-5.5 place-items-center rounded-full bg-foreground text-background">
-              <CheckIcon className="size-3.5" strokeWidth={3} />
+              <CheckBoldIcon className="size-3.5" />
             </span>
           )}
         </span>

@@ -1,22 +1,26 @@
 import { cn } from "cn";
-import { ArrowRightIcon, CheckIcon, ChevronRightIcon, Code2Icon, LockKeyholeIcon, StarIcon, XIcon } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { data, Link } from "react-router";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { FaqSection } from "~/components/faq-section";
+import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, XIcon } from "~/components/icons";
+import { PageBar } from "~/components/page-bar";
 import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
+import { ToolList } from "~/components/tool-list";
+import { Button } from "~/components/ui/button";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
 import { recordToolView } from "~/lib/analytics";
 import { useEmbedMode } from "~/lib/embed";
 import { faqsForTool } from "~/lib/faq";
+import { settleGrow } from "~/lib/grow";
 import { keyed } from "~/lib/keys";
 import { categoryPath, homePath, langFromRequest } from "~/lib/paths";
 import { clearPlan, useActivePlan } from "~/lib/plan";
 import { findTool, groups, nextTools, relatedTools, toolAlternates, toolById, toolHref } from "~/lib/registry";
-import { pageMeta, toolJsonLd } from "~/lib/seo.server";
+import { metaDescription, pageMeta, toolJsonLd, toolTitle } from "~/lib/seo.server";
 import { rememberVisit, toggleStar, useShelf } from "~/lib/shelf";
 import type { ToolId, ToolInfo } from "~/lib/types";
 import type { Route } from "./+types/tool";
@@ -28,21 +32,21 @@ export function loader({ request, params }: Route.LoaderArgs) {
   const messages = allMessages[lang];
   const texts = messages.tools[tool.id];
   const t = messages.app;
-  const metaDescription = `${texts.description} ${t.seoSuffix}`;
+  const description = metaDescription(lang, texts.description);
   const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
   return {
     id: tool.id,
     meta: pageMeta({
       lang,
-      title: `${texts.name} · frikit`,
-      description: metaDescription,
+      title: toolTitle(lang, texts.name),
+      description,
       alternates: toolAlternates(tool),
       imagePath: `/og/${lang}-${tool.category}.png`,
       imageAlt: `${texts.name} · frikit`,
       jsonLd: toolJsonLd({
         lang,
         name: texts.name,
-        description: metaDescription,
+        description,
         path: toolHref(tool, lang),
         category: tool.category,
         categoryName: t.categories[tool.category],
@@ -69,6 +73,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const texts = messages.tools[tool.id];
   const group = groups.find((item) => item.category === tool.category);
   const related = relatedTools(tool, 6);
+  const next = useMemo(() => nextTools(tool), [tool]);
   const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
   const embedSnippet = `<iframe src="https://frikit.app${toolHref(tool, lang)}?embed=1" title="${texts.name.replace(/"/g, "&quot;")} · frikit" width="100%" height="640" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy"></iframe>`;
 
@@ -77,81 +82,58 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
     recordToolView(tool.id, lang);
   }, [tool.id, lang]);
 
+  useEffect(() => {
+    const settle = setTimeout(settleGrow, 700);
+    return () => clearTimeout(settle);
+  }, [tool.id]);
+
   return (
     <div data-tool-page="" className="flex flex-1 flex-col">
-      <header className="flex items-start gap-3 border-b px-5 py-3 sm:px-6 working:items-center working:py-1.5">
-        <div className="min-w-0 flex-1 working:flex working:items-center working:gap-1">
-          {!embedded && (
-            <nav
-              aria-label={messages.app.nav.breadcrumb}
-              className="mb-0.5 flex shrink-0 items-center gap-1 text-xs text-muted-foreground working:mb-0 working:text-[13px] working:max-sm:hidden"
-            >
-              <Link to={homePath(lang)} className="transition-colors hover:text-foreground">
-                {messages.app.nav.home}
-              </Link>
-              <ChevronRightIcon aria-hidden className="size-3 shrink-0" />
-              <Link to={categoryPath(lang, tool.category)} className="transition-colors hover:text-foreground">
-                {messages.app.categories[tool.category]}
-              </Link>
-              <ChevronRightIcon aria-hidden className="hidden size-3 shrink-0 working:block" />
-            </nav>
-          )}
-          <div className="flex min-w-0 items-center gap-0.5">
-            <h1 className="truncate text-[17px] leading-7 font-semibold tracking-[-0.01em] working:text-[14px] working:font-medium">{texts.name}</h1>
-            {!embedded && <Star id={tool.id} />}
-          </div>
-          <p className="line-clamp-2 text-[13.5px] text-pretty text-muted-foreground sm:line-clamp-1 working:hidden" title={texts.description}>
-            {texts.description}
-          </p>
-        </div>
-        {!embedded && (
-          <div className="mt-1 flex shrink-0 items-center gap-1.5 working:mt-0">
+      <PageBar
+        back={embedded ? undefined : categoryPath(lang, tool.category)}
+        backLabel={messages.app.categories[tool.category]}
+        backIcon={(className) => <ToolIcon category={tool.category} className={`${className} text-(--tone)`} />}
+        actions={
+          !embedded && (
             <button
               type="button"
               aria-expanded={showEmbed}
-              aria-label={messages.app.frame.embed}
-              title={messages.app.frame.embed}
-              onClick={() => setShowEmbed((prev) => !prev)}
+              onClick={() => setShowEmbed((open) => !open)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground working:py-0.5",
-                showEmbed && "border-foreground/30 bg-accent text-foreground",
+                "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20",
+                showEmbed && "bg-foreground/[0.05] text-foreground",
               )}
             >
-              <Code2Icon aria-hidden className="size-3.5" />
-              <span className="max-md:hidden">{messages.app.frame.embed}</span>
+              <CodeIcon aria-hidden className="size-3.5" />
+              <span className="max-md:sr-only">{messages.app.frame.embed}</span>
             </button>
-            <span className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] text-muted-foreground max-sm:hidden working:py-0.5">
-              <LockKeyholeIcon aria-hidden className="size-3.5" />
-              {messages.app.frame.local}
-            </span>
-          </div>
-        )}
-      </header>
+          )
+        }
+      >
+        <h1 className="min-w-0 truncate text-[15px] font-medium">{texts.name}</h1>
+        {!embedded && <Star id={tool.id} />}
+        <p className="min-w-0 flex-1 truncate text-[13.5px] text-muted-foreground max-lg:hidden">{texts.description}</p>
+      </PageBar>
       {!embedded && showEmbed && (
-        <div className="grid gap-2 border-b bg-muted/35 px-5 py-3 sm:px-6">
+        <div className="grid animate-in gap-2 border-b bg-muted/35 px-(--gutter) py-3 duration-200 fade-in slide-in-from-top-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">{messages.app.frame.embedHint}</p>
             <div className="flex items-center gap-1.5">
               <CopyButton value={embedSnippet} size="sm" />
-              <button
-                type="button"
-                aria-label={messages.app.dismissPlan}
-                onClick={() => setShowEmbed(false)}
-                className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <XIcon className="size-3.5" />
-              </button>
+              <Button variant="ghost" size="icon-sm" aria-label={messages.app.frame.closeEmbed} onClick={() => setShowEmbed(false)}>
+                <XIcon />
+              </Button>
             </div>
           </div>
           <CodeView code={embedSnippet} language="html" wrap className="max-h-24 p-2.5 text-xs" />
         </div>
       )}
       {!embedded && <PlanBar id={tool.id} />}
-      <div className={cn("flex flex-1 flex-col", tool.layout === "workspace" && !embedded && "min-h-[calc(100dvh-6.25rem)] working:min-h-[calc(100dvh-3.625rem)]")}>
-        <ToolHost key={tool.id} id={tool.id} next={nextTools(tool)} />
+      <div className="flex flex-col [view-transition-name:tool]">
+        <ToolHost key={tool.id} id={tool.id} next={next} />
       </div>
       {!embedded && related.length > 0 && <RelatedTools tool={tool} related={related} totalInCategory={group?.tools.length ?? related.length} />}
-      {!embedded && <FaqSection items={faqs} className="border-t px-5 py-8 sm:px-8" />}
+      {!embedded && <FaqSection items={faqs} className="px-(--gutter) pt-6 pb-20" />}
     </div>
   );
 }
@@ -162,7 +144,7 @@ function PlanBar({ id }: { id: ToolId }) {
   if (!plan) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-muted/45 px-5 py-2 text-xs sm:px-6">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-muted/45 px-(--gutter) py-2 text-xs">
       <span className="font-semibold text-muted-foreground tabular-nums">
         {messages.app.planStep(plan.current + 1, plan.steps.length)}
       </span>
@@ -210,38 +192,22 @@ function RelatedTools({ tool, related, totalInCategory }: { tool: ToolInfo; rela
   const messages = useMessages();
   const categoryName = messages.app.categories[tool.category];
   return (
-    <section aria-labelledby="related-tools-heading" className="border-t px-5 py-8 sm:px-8">
-      <div className="mx-auto grid max-w-5xl gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="related-tools-heading" className="text-sm font-semibold">
+    <section aria-labelledby="related-tools-heading" className="border-t px-(--gutter) pt-12 pb-10">
+      <div className="max-w-5xl">
+        <div className="reveal flex items-baseline justify-between gap-4">
+          <h2 id="related-tools-heading" className="text-[1.375rem] leading-tight font-normal tracking-[-0.02em] text-balance">
             {messages.app.nav.moreIn(categoryName)}
           </h2>
-          <Link
+          <Link viewTransition
             to={categoryPath(lang, tool.category)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            prefetch="intent"
+            className="group inline-flex shrink-0 items-center gap-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
           >
             {messages.home.showAll(totalInCategory)}
-            <ArrowRightIcon aria-hidden className="size-3.5" />
+            <ArrowRightIcon aria-hidden className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" />
           </Link>
         </div>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {related.map((other) => (
-            <li key={other.id}>
-              <Link
-                to={toolHref(other, lang)}
-                className="flex items-start gap-2.5 rounded-xl border bg-card p-3 transition-colors hover:border-foreground/20 hover:bg-muted/40"
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
-                  <ToolIcon node={other.icon} className="size-4" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{messages.tools[other.id].name}</span>
-                  <span className="line-clamp-1 text-xs text-muted-foreground">{messages.tools[other.id].description}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <ToolList tools={related} className="reveal mt-5" />
       </div>
     </section>
   );
@@ -259,7 +225,7 @@ function Star({ id }: { id: ToolId }) {
       onClick={() => toggleStar(id)}
       className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
     >
-      <StarIcon className={cn("size-4", starred && "fill-brand text-brand")} />
+      {starred ? <StarFillIcon className="size-4 text-brand" /> : <StarIcon className="size-4" />}
     </button>
   );
 }

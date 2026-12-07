@@ -1,7 +1,7 @@
-import { CheckIcon, CopyIcon, DownloadIcon, ImageOffIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
+import { CheckIcon, CopyIcon, DownloadIcon, ImageOffIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
@@ -125,8 +125,8 @@ export default function ImagePalette({ lang }: { lang: Lang }) {
         ) : (
           <div className="grid flex-1 content-start gap-4">
             {preview && (
-              <div className="grid place-items-center overflow-hidden rounded-xl border bg-card/60 p-3">
-                <img src={preview} alt={file.name} className="max-h-[min(46dvh,22rem)] max-w-full rounded-lg object-contain" />
+              <div className="grid place-items-center">
+                <img src={preview} alt={file.name} className="max-h-[min(46dvh,26rem)] max-w-full rounded-md object-contain shadow-[0_1px_3px_oklch(0_0_0/12%)]" />
               </div>
             )}
             {swatches.length > 0 && (

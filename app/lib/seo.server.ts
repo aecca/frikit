@@ -6,7 +6,33 @@ import type { Category } from "./types";
 
 export const siteUrl = "https://frikit.app";
 
-const ogLocale: Record<Lang, string> = { es: "es_419", pt: "pt_BR", en: "en_US" };
+const ogLocale: Record<Lang, string> = { es: "es_LA", pt: "pt_BR", en: "en_US" };
+
+const titleIntent: Localized<string> = { es: "online gratis", pt: "online grátis", en: "online for free" };
+
+const shortSuffix: Localized<string> = {
+  es: "Gratis y sin subir archivos.",
+  pt: "Grátis e sem enviar arquivos.",
+  en: "Free, and your files stay on your device.",
+};
+
+export const titleLimit = 60;
+
+export const descriptionLimit = 155;
+
+export function toolTitle(lang: Lang, name: string) {
+  const title = `${name} ${titleIntent[lang]} · frikit`;
+  return title.length <= titleLimit ? title : `${name} · frikit`;
+}
+
+export function metaDescription(lang: Lang, text: string) {
+  const full = `${text} ${allMessages[lang].app.seoSuffix}`;
+  return full.length <= descriptionLimit ? full : `${text} ${shortSuffix[lang]}`;
+}
+
+function hreflangs(lang: Lang) {
+  return [...new Set([htmlLang[lang], lang])];
+}
 
 const appCategory: Record<Category, string> = {
   pdf: "UtilitiesApplication",
@@ -49,7 +75,9 @@ export function pageMeta({
     { name: "description", content: description },
     { name: "robots", content: robots },
     { tagName: "link", rel: "canonical", href: url },
-    ...langs.map((other) => ({ tagName: "link", rel: "alternate", hrefLang: other, href: siteUrl + alternates[other] })),
+    ...langs.flatMap((other) =>
+      hreflangs(other).map((code) => ({ tagName: "link", rel: "alternate", hrefLang: code, href: siteUrl + alternates[other] })),
+    ),
     { tagName: "link", rel: "alternate", hrefLang: "x-default", href: siteUrl + alternates.es },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: "frikit" },

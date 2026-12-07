@@ -1,7 +1,8 @@
-import { DownloadIcon, ImageOffIcon, RotateCwIcon } from "lucide-react";
+import { cn } from "cn";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageOffIcon, RotateCwIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
@@ -14,10 +15,39 @@ import { saveBlob } from "~/lib/download";
 import { decodeImage } from "~/lib/image";
 import { useModel } from "~/lib/model";
 import type { Lang } from "~/lib/paths";
+import { fitStage, stage } from "~/lib/stage";
 import { nextTurn, textName } from "./logic";
 import { downloadSize, openReader } from "./reader";
 
 type Picture = { file: File; url?: string; turns: number };
+type Size = { width: number; height: number };
+
+function TurnedPicture({ url, turns, alt }: { url: string; turns: number; alt: string }) {
+  const [natural, setNatural] = useState<Size>();
+  const sideways = turns % 2 === 1;
+  const ratio = natural ? (sideways ? natural.height / natural.width : natural.width / natural.height) : 4 / 3;
+  return (
+    <div className={stage}>
+      <div className={cn("relative overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]", !natural && "invisible")} style={fitStage(ratio)}>
+        <img
+          src={url}
+          alt={alt}
+          draggable={false}
+          onLoad={(event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            if (naturalWidth && naturalHeight) setNatural({ width: naturalWidth, height: naturalHeight });
+          }}
+          className="absolute top-1/2 left-1/2 max-w-none"
+          style={{
+            width: sideways ? `${100 / ratio}%` : "100%",
+            height: sideways ? `${100 * ratio}%` : "100%",
+            transform: `translate(-50%, -50%) rotate(${turns * 90}deg)`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 type Reading =
   | { state: "waiting" }
   | { state: "reading"; done: number; total: number }
@@ -108,7 +138,6 @@ export default function ImageToText({ lang }: { lang: Lang }) {
     );
   }
 
-  const sideways = picture.turns % 2 === 1;
   const name = textName(picture.file.name);
 
   function status() {
@@ -178,21 +207,11 @@ export default function ImageToText({ lang }: { lang: Lang }) {
         {reading.state === "unreadable" ? (
           <CanvasProblem icon={<ImageOffIcon />}>{t.unreadable}</CanvasProblem>
         ) : (
-          <div className="grid min-h-72 flex-1 place-items-center overflow-hidden rounded-xl bg-card/70 p-4 [container-type:size]">
-            {picture.url ? (
-              <img
-                src={picture.url}
-                alt={t.preview}
-                style={{
-                  rotate: `${picture.turns * 90}deg`,
-                  maxWidth: sideways ? "100cqh" : "100cqw",
-                  maxHeight: sideways ? "100cqw" : "100cqh",
-                }}
-              />
-            ) : (
-              <ImageOffIcon className="size-8 text-muted-foreground" />
-            )}
-          </div>
+          picture.url ? (
+            <TurnedPicture key={picture.url} url={picture.url} turns={picture.turns} alt={t.preview} />
+          ) : (
+            <ImageOffIcon className="mx-auto my-16 size-8 text-muted-foreground" />
+          )
         )}
       </Canvas>
       <Panel aria-label={t.text} className="@5xl/main:w-auto">

@@ -1,13 +1,13 @@
-import { MenuIcon, SearchIcon } from "lucide-react";
 import { createContext, lazy, Suspense, use, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { MenuIcon, SearchIcon } from "~/components/icons";
 import { Logo } from "~/components/logo";
 import { Sidebar } from "~/components/sidebar";
 import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { useEmbedMode } from "~/lib/embed";
-import { formatAlternates, formatFromPath } from "~/lib/formats";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
+import { keywordAlternates, keywordFromPath } from "~/lib/keywords";
 import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
 import { findTool, toolAlternates } from "~/lib/registry";
@@ -38,14 +38,14 @@ function Frame({ children }: { children: ReactNode }) {
   const embedded = useEmbedMode();
   const current = findTool(lang, useParams().slug);
   const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
-  const currentFormat = current || currentCategory ? undefined : formatFromPath(pathname);
+  const currentKeyword = current || currentCategory ? undefined : keywordFromPath(pathname);
   const atHome = pathname === homePath(lang);
   const alternates = current
     ? toolAlternates(current)
     : currentCategory
       ? categoryAlternates(currentCategory)
-      : currentFormat
-        ? formatAlternates(currentFormat)
+      : currentKeyword
+        ? keywordAlternates(currentKeyword)
         : pathname === creditsPath(lang)
           ? byLang(creditsPath)
           : byLang(homePath);
@@ -62,7 +62,7 @@ function Frame({ children }: { children: ReactNode }) {
   function openFiles(opened: File[]) {
     cheer();
     setFiles(opened);
-    navigate(homePath(lang));
+    navigate(homePath(lang), { viewTransition: true });
   }
 
   useEffect(() => watchDrags(), []);
@@ -115,9 +115,9 @@ function Frame({ children }: { children: ReactNode }) {
 
   return (
     <OpenFilesContext value={openFilesValue}>
-      <div className="min-h-dvh bg-desk md:grid md:grid-cols-[17rem_minmax(0,1fr)] md:gap-2 md:p-2 md:rail:grid-cols-[3.5rem_minmax(0,1fr)]">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-background/90 pr-2 pl-4 backdrop-blur md:hidden">
-          <Link to={homePath(lang)} aria-label="frikit" className="mr-auto rounded-md">
+      <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:bg-canvas md:transition-[grid-template-columns] md:duration-300 md:ease-[cubic-bezier(0.2,0.7,0.2,1)] md:rail:grid-cols-[3.75rem_minmax(0,1fr)] motion-reduce:transition-none">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b bg-background pr-2 pl-4 md:hidden">
+          <Link viewTransition to={homePath(lang)} aria-label="frikit" className="mr-auto rounded-md">
             <Logo />
           </Link>
           <button type="button" aria-label={t.search} aria-haspopup="dialog" onClick={openPalette} className="grid size-10 place-items-center rounded-lg text-muted-foreground">
@@ -136,8 +136,10 @@ function Frame({ children }: { children: ReactNode }) {
           onClose={() => setMenu(false)}
           onSearch={openPalette}
         />
-        <div className="@container/main flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col bg-background md:min-h-[calc(100dvh-1rem)] md:rounded-2xl">
-          <main className="flex flex-1 flex-col">{children}</main>
+        <div className="min-w-0 md:py-2 md:pr-2">
+          <div className="@container/main flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col overflow-clip bg-background [view-transition-name:page] md:min-h-[calc(100dvh-1rem)] md:rounded-xl md:border md:border-foreground/[0.07] md:shadow-[0_1px_2px_oklch(0_0_0/4%)] dark:md:border-foreground/[0.06]">
+            <main className="flex flex-1 flex-col">{children}</main>
+          </div>
         </div>
       </div>
       {!atHome && <DropGuard onDrop={openFiles} />}

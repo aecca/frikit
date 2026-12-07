@@ -1,16 +1,15 @@
-import { Component, createContext, lazy, Suspense, use, useEffect, useMemo, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { Component, createContext, lazy, memo, Suspense, use, useEffect, useMemo, type LazyExoticComponent, type ReactNode } from "react";
+import { PetMark } from "~/components/logo";
 import { Button } from "~/components/ui/button";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { type AgentTool, agentReady, registerAgentTools } from "~/lib/agent";
 import type { Lang } from "~/lib/paths";
 import { toolById } from "~/lib/registry";
+import { loadToolUi, readyToolUi, type ToolUi } from "~/lib/tool-ui";
 import type { ToolId, ToolInfo } from "~/lib/types";
 
-type ToolUi = ComponentType<{ lang: Lang }>;
-
-const loaders = import.meta.glob<{ default: ToolUi }>("../tools/*/ui.tsx");
-const loaded = new Map<ToolId, LazyExoticComponent<ToolUi>>();
+const lazyUis = new Map<ToolId, LazyExoticComponent<ToolUi>>();
 const agents = import.meta.glob<{ agentTools: (lang: Lang, messages: Messages) => AgentTool[] }>("../tools/*/agent.ts");
 
 function Fill({ children }: { children: ReactNode }) {
@@ -18,16 +17,32 @@ function Fill({ children }: { children: ReactNode }) {
 }
 
 function Column({ children }: { children: ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pt-6 pb-16 sm:px-8 sm:pt-8">{children}</div>;
+  return (
+    <div className="flex flex-1 flex-col px-(--gutter) pt-6 pb-16 sm:pt-8">
+      <div className="flex w-full max-w-5xl flex-1 flex-col">{children}</div>
+    </div>
+  );
 }
 
-function toolUi(id: ToolId) {
-  const cached = loaded.get(id);
-  if (cached) return cached;
-  const load = loaders[`../tools/${id}/ui.tsx`];
-  if (!load) throw new Error(`Missing UI for tool ${id}`);
-  const component = lazy(load);
-  loaded.set(id, component);
+function Opening() {
+  const t = useMessages().app;
+  return (
+    <div role="status" className="grid flex-1 place-items-center py-24">
+      <div className="grid animate-in justify-items-center gap-3.5 fade-in-0 fill-mode-both delay-300 duration-300 motion-reduce:animate-none">
+        <PetMark className="pet-scan size-11" />
+        <p className="text-[13.5px] text-muted-foreground">{t.opening}</p>
+      </div>
+    </div>
+  );
+}
+
+function toolUi(id: ToolId): ToolUi {
+  const waiting = lazyUis.get(id);
+  if (waiting) return waiting;
+  const ready = readyToolUi(id);
+  if (ready) return ready;
+  const component = lazy(() => loadToolUi(id));
+  lazyUis.set(id, component);
   return component;
 }
 
@@ -35,7 +50,7 @@ function Failure() {
   const t = useMessages().app;
   const offline = typeof navigator !== "undefined" && !navigator.onLine;
   return (
-    <div role="alert" className="mx-auto grid w-full max-w-5xl justify-items-start gap-4 px-5 py-8 sm:px-8">
+    <div role="alert" className="grid justify-items-start gap-4 px-(--gutter) py-8">
       <p className="text-pretty">{offline ? `${t.offline}. ${t.offlineHint}` : t.toolFailed}</p>
       <Button variant="outline" onClick={() => window.location.reload()}>
         {t.retry}
@@ -77,7 +92,7 @@ function useToolAgent(id: ToolId, lang: Lang, messages: Messages) {
   }, [id, lang, messages]);
 }
 
-export function ToolHost({ id, next }: { id: ToolId; next: ToolInfo[] }) {
+export const ToolHost = memo(function ToolHost({ id, next }: { id: ToolId; next: ToolInfo[] }) {
   const lang = useLang();
   const messages = useMessages();
   const Ui = toolUi(id);
@@ -88,11 +103,11 @@ export function ToolHost({ id, next }: { id: ToolId; next: ToolInfo[] }) {
     <ToolPageContext value={page}>
       <Body>
         <LoadFailure>
-          <Suspense fallback={<div className="m-5 flex-1 rounded-xl bg-muted/50 sm:m-8" />}>
+          <Suspense fallback={<Opening />}>
             <Ui lang={lang} />
           </Suspense>
         </LoadFailure>
       </Body>
     </ToolPageContext>
   );
-}
+});

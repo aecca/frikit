@@ -1,7 +1,7 @@
-import { DownloadIcon, FileMusicIcon, PlayIcon, ScissorsIcon, SquareIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, FileMusicIcon, ScissorsIcon, StopFillIcon, PlayFillIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MemoryWarning } from "~/components/memory-warning";
 import { TimeField } from "~/components/time-range";
@@ -187,7 +187,7 @@ function Timing({
         onClick={onToggle}
         className="w-32 justify-self-end sm:ml-auto"
       >
-        {playing ? <SquareIcon className="fill-current" /> : <PlayIcon className="fill-current" />}
+        {playing ? <StopFillIcon /> : <PlayFillIcon />}
         {playing ? t.stop : t.play}
       </Button>
     </div>

@@ -1,9 +1,9 @@
 import { cn } from "cn";
-import { DownloadIcon, ImageOffIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
+import { DownloadIcon, ImageOffIcon, RotateCwIcon, XIcon } from "~/components/icons";
 import { MoveButtons } from "~/components/sortable";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";

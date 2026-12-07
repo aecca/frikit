@@ -7,10 +7,11 @@ import {
   ImageCropperSelection,
   ImageCropperViewport,
 } from "@ui-sdk/react/image-cropper";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useMessages } from "~/i18n/context";
 import type { Crop } from "~/lib/crop";
 import type { Size } from "~/lib/geometry";
+import { fitStage, stage } from "~/lib/stage";
 
 type Corner = "nw" | "ne" | "sw" | "se";
 
@@ -64,10 +65,9 @@ export function PhotoCropper({
       crop={crop}
       onCropChange={onCropChange}
       maxZoom={100}
-      className="relative grid min-h-[min(60dvh,32rem)] flex-1 place-items-center [container-type:size] @max-2xl/main:aspect-(--ratio) @max-2xl/main:max-h-[65dvh] @max-2xl/main:min-h-0 @max-2xl/main:flex-none"
-      style={{ "--ratio": pictureRatio } as CSSProperties}
-    >
-      <ImageCropperViewport style={{ width: `min(100cqw, 100cqh * ${pictureRatio})`, aspectRatio: pictureRatio }}>
+      className={stage}
+          >
+      <ImageCropperViewport style={fitStage(pictureRatio)}>
         <ImageCropperImage alt={picture.name} className="data-loading:invisible" />
         <ImageCropperSelection
           aria-label={selectionLabel}

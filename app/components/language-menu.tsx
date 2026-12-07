@@ -1,8 +1,8 @@
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { cn } from "cn";
-import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Flag } from "~/components/flag";
+import { CheckIcon, ChevronsUpDownIcon } from "~/components/icons";
 import { useLang, useMessages } from "~/i18n/context";
 import { langNames, langs, type Localized } from "~/lib/paths";
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  convert,
   csvToJson,
   decodeBytes,
   detectDelimiter,
@@ -11,6 +10,7 @@ import {
   outputName,
   parseCsv,
   readCsv,
+  readSource,
   valueToCsv,
 } from "./logic";
 
@@ -272,13 +272,31 @@ describe("valueToCsv", () => {
   });
 });
 
-describe("convert", () => {
+describe("readSource", () => {
   it("picks the direction from the text", () => {
     expect(looksLikeJson('  [{"a":1}]')).toBe(true);
     expect(looksLikeJson("﻿{}")).toBe(true);
     expect(looksLikeJson("a,b")).toBe(false);
-    expect(convert('[{"a":1}]', { output: ";" })).toMatchObject({ to: "csv", text: "a\r\n1" });
-    expect(convert("a;b\n1;2", { output: "," })).toMatchObject({ to: "json", delimiter: ";" });
+    expect(readSource('[{"a":1}]', { output: ";" })).toMatchObject({ from: "json", csv: "a\r\n1" });
+    expect(readSource("a;b\n1;2", { output: "," })).toMatchObject({ from: "csv", delimiter: ";" });
+  });
+
+  it("gives the same table for a CSV and for its JSON", () => {
+    const csv = readSource("nombre,total\nAna,12.5\nLuis,8", { output: "," });
+    expect(csv).toMatchObject({ from: "csv", grid: { names: ["nombre", "total"], rows: [["Ana", 12.5], ["Luis", 8]] } });
+    const json = readSource('{"filas":[{"nombre":"Ana","total":12.5},{"nombre":"Luis","total":8}]}', { output: ";" });
+    expect(json).toMatchObject({
+      from: "json",
+      list: "filas",
+      grid: { names: ["nombre", "total"], rows: [["Ana", 12.5], ["Luis", 8]] },
+      csv: "nombre;total\r\nAna;12.5\r\nLuis;8",
+    });
+    expect(json.from === "json" && "json" in json && json.json.startsWith('{\n  "filas": [')).toBe(true);
+  });
+
+  it("points at the broken spot of an invalid JSON", () => {
+    expect(readSource('[{"a":1},]', { output: "," })).toMatchObject({ from: "json", problem: "json", error: { line: 1 } });
+    expect(readSource("[]", { output: "," })).toMatchObject({ from: "json", problem: "empty" });
   });
 });
 

@@ -1,7 +1,7 @@
-import { DownloadIcon, FileUpIcon, ImageOffIcon, SparklesIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
+import { DownloadIcon, FileUpIcon, ImageOffIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
@@ -219,7 +219,6 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={!valid || savedPct === 0} onClick={applyOptimized}>
-              <SparklesIcon />
               {t.applyOptimized}
             </Button>
             <Button type="button" variant="outline" size="sm" disabled={!valid} onClick={downloadOptimizedSvg}>

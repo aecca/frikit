@@ -1,7 +1,7 @@
-import { DownloadIcon, FileVideoCameraIcon, MonitorIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileList, FileRow } from "~/components/file-list";
+import { DownloadIcon, FileVideoCameraIcon, MonitorIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { RecordingControls } from "~/components/recording-controls";
 import { Button } from "~/components/ui/button";

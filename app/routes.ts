@@ -1,5 +1,5 @@
 import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
-import { formats } from "./lib/formats";
+import { keywords } from "./lib/keywords";
 import { categorySlug, creditsPath, homePath, langs, localPath, type Lang } from "./lib/paths";
 import { categories } from "./lib/types";
 
@@ -10,7 +10,7 @@ function pages(lang: Lang) {
     ...categories.map((category) =>
       route(categorySlug(category, lang), "routes/category.tsx", { id: `category-${lang}-${category}` }),
     ),
-    ...formats.map((format) => route(format, "routes/format.tsx", { id: `format-${lang}-${format}` })),
+    ...keywords.map((keyword) => route(keyword, "routes/keyword.tsx", { id: `keyword-${lang}-${keyword}` })),
     route(":slug", "routes/tool.tsx", { id: `tool-${lang}` }),
     route("*", "routes/not-found.tsx", { id: `not-found-${lang}` }),
   ];
@@ -23,6 +23,7 @@ export default [
   route("tools.json", "routes/tools-index.ts"),
   ...langs.map((lang) => route(localPath(lang, "manifest.webmanifest").slice(1), "routes/manifest.ts", { id: `manifest-${lang}` })),
   route("llms.txt", "routes/llms.ts"),
+  route("_redirects", "routes/redirects.ts"),
   route(".well-known/agent-skills/index.json", "routes/agent-skills.ts"),
   route(".well-known/agent-skills/frikit/SKILL.md", "routes/agent-skill.ts"),
 ] satisfies RouteConfig;
