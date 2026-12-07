@@ -34,6 +34,7 @@ function SortMark({ direction }: { direction: "asc" | "desc" | null }) {
 export function DataTable({
   headers,
   rows,
+  numeric: numericOverride,
   label,
   empty,
   sort,
@@ -42,6 +43,7 @@ export function DataTable({
 }: {
   headers: readonly string[];
   rows: readonly (readonly TableCell[])[];
+  numeric?: readonly boolean[];
   label: string;
   empty?: string;
   sort?: TableSort;
@@ -49,7 +51,8 @@ export function DataTable({
   className?: string;
 }) {
   const { ref, start, end, before, after } = useVisibleRows<HTMLDivElement>(rows.length, rowHeight);
-  const numeric = useMemo(() => numericColumns(headers.length, rows), [headers.length, rows]);
+  const detected = useMemo(() => (numericOverride ? null : numericColumns(headers.length, rows)), [numericOverride, headers.length, rows]);
+  const numeric = numericOverride ?? detected ?? [];
   const columns = keyed(headers, (header) => header);
 
   return (

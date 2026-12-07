@@ -43,13 +43,11 @@ export function parseNumber(text: string, locale: string): number | null {
   return Number(normalized);
 }
 
-type Mark = "." | ",";
-
 type Token =
   | { kind: "plain"; value: number }
-  | { kind: "decimal"; value: number; mark: Mark }
-  | { kind: "grouped"; value: number; mark: Mark }
-  | { kind: "either"; mark: Mark; asDecimal: number; asGroup: number };
+  | { kind: "decimal"; value: number; mark: Decimal }
+  | { kind: "grouped"; value: number; mark: Decimal }
+  | { kind: "either"; mark: Decimal; asDecimal: number; asGroup: number };
 
 export type NumberCell = { text: string; value: number | null };
 
@@ -93,26 +91,26 @@ function unsignedToken(body: string): Token | null {
   if (science) {
     const [, whole, mark, fraction, exponent] = science;
     const value = Number(`${whole}.${fraction ?? "0"}e${exponent}`);
-    return mark ? { kind: "decimal", value, mark: mark as Mark } : { kind: "plain", value };
+    return mark ? { kind: "decimal", value, mark: mark as Decimal } : { kind: "plain", value };
   }
   const single = /^(\d*)([.,])(\d+)$/.exec(body);
   if (single) {
     const [, whole, mark, fraction] = single;
     const asDecimal = Number(`${whole || "0"}.${fraction}`);
     if (fraction.length === 3 && /^[1-9]\d{0,2}$/.test(whole)) {
-      return { kind: "either", mark: mark as Mark, asDecimal, asGroup: Number(whole + fraction) };
+      return { kind: "either", mark: mark as Decimal, asDecimal, asGroup: Number(whole + fraction) };
     }
-    return { kind: "decimal", value: asDecimal, mark: mark as Mark };
+    return { kind: "decimal", value: asDecimal, mark: mark as Decimal };
   }
   const grouped = /^\d{1,3}(?:([.,_])\d{3})(?:\1\d{3})+$/.exec(body);
   if (grouped) {
     const value = Number(body.replace(/[.,_]/g, ""));
-    return grouped[1] === "_" ? { kind: "plain", value } : { kind: "grouped", value, mark: grouped[1] as Mark };
+    return grouped[1] === "_" ? { kind: "plain", value } : { kind: "grouped", value, mark: grouped[1] as Decimal };
   }
   const mixed = /^(\d{1,3}(?:([.,_])\d{3})(?:\2\d{3})*)([.,])(\d+)$/.exec(body);
   if (mixed && mixed[2] !== mixed[3]) {
     const [, whole, , mark, fraction] = mixed;
-    return { kind: "decimal", value: Number(`${whole.replace(/[.,_]/g, "")}.${fraction}`), mark: mark as Mark };
+    return { kind: "decimal", value: Number(`${whole.replace(/[.,_]/g, "")}.${fraction}`), mark: mark as Decimal };
   }
   return null;
 }
@@ -135,8 +133,8 @@ function fitColumns(pieces: string[], columns: number) {
   return split.length === columns && split.every((piece) => readToken(piece)) ? split : pieces;
 }
 
-function decimalEvidence(tokens: (Token | null)[]): Mark | null {
-  const marks = new Set<Mark>();
+function decimalEvidence(tokens: (Token | null)[]): Decimal | null {
+  const marks = new Set<Decimal>();
   for (const token of tokens) {
     if (token?.kind === "decimal") marks.add(token.mark);
     if (token?.kind === "grouped") marks.add(token.mark === "." ? "," : ".");
@@ -144,7 +142,7 @@ function decimalEvidence(tokens: (Token | null)[]): Mark | null {
   return marks.size === 1 ? [...marks][0] : null;
 }
 
-function valueOf(token: Token | null, decimal: Mark | null) {
+function valueOf(token: Token | null, decimal: Decimal | null) {
   if (!token) return null;
   if (token.kind !== "either") return token.value;
   return token.mark === decimal ? token.asDecimal : token.asGroup;
@@ -159,7 +157,7 @@ export function parseNumberRows(text: string, locale: string, options: NumberLis
   if (lines.length > 1 && !/\d/.test(lines[0].pieces.join(""))) lines.shift();
   const rows = lines.map((row) => ({ line: row.line, pieces: options.columns ? fitColumns(row.pieces, options.columns) : row.pieces }));
   const tokens = rows.map((row) => row.pieces.map(readToken));
-  const local: Mark = decimalSeparator(locale) === "," ? "," : ".";
+  const local = decimalOf(locale);
   const decimal = decimalEvidence(tokens.flat()) ?? (options.amounts ? null : local);
   return rows.map((row, r) => ({
     line: row.line,
@@ -172,5 +170,122 @@ export function parseNumberList(text: string, locale: string, options: NumberLis
   return {
     values: cells.flatMap((cell) => (cell.value === null ? [] : [cell.value])),
     invalid: cells.flatMap((cell) => (cell.value === null ? [cell.text] : [])),
+  };
+}
+
+export type Decimal = "." | ",";
+
+export function decimalOf(locale: string): Decimal {
+  return decimalSeparator(locale) === "," ? "," : ".";
+}
+
+export type Amount = {
+  value: number;
+  decimals: number;
+  grouped: boolean;
+  percent: boolean;
+  prefix: string;
+  suffix: string;
+  parentheses: boolean;
+  scientific: boolean;
+};
+
+const currencies = [
+  "US$", "U$S", "RD$", "R$", "C$", "S/.", "S/", "B/.", "Bs.", "Bs", "CHF", "USD", "EUR", "PEN", "MXN", "BRL", "ARS",
+  "CLP", "COP", "UYU", "PYG", "BOB", "VES", "GTQ", "CRC", "DOP", "HNL", "NIO", "PAB", "GBP", "JPY", "CAD", "$", "€",
+  "£", "¥", "₡", "₲", "₱", "₹", "₩", "₺", "₽",
+].sort((a, b) => b.length - a.length);
+
+const amountCores: Record<Decimal, { plain: RegExp; grouped: RegExp; scientific: RegExp }> = {
+  ".": {
+    plain: /^(\d*)(?:\.(\d+))?$/,
+    grouped: /^(\d{1,3}(?:([, '’])\d{3})(?:\2\d{3})*)(?:\.(\d+))?$/,
+    scientific: /^(\d+)(?:\.(\d+))?[eE]([+-]?\d{1,3})$/,
+  },
+  ",": {
+    plain: /^(\d*)(?:,(\d+))?$/,
+    grouped: /^(\d{1,3}(?:([. '’])\d{3})(?:\2\d{3})*)(?:,(\d+))?$/,
+    scientific: /^(\d+)(?:,(\d+))?[eE]([+-]?\d{1,3})$/,
+  },
+};
+
+function takeCurrency(text: string, end: boolean) {
+  const found = currencies.find((currency) => (end ? text.endsWith(currency) : text.startsWith(currency)));
+  if (!found) return null;
+  const rest = end ? text.slice(0, -found.length) : text.slice(found.length);
+  const spaced = end ? /\s$/.test(rest) : /^\s/.test(rest);
+  return { rest: rest.trim(), mark: end ? `${spaced ? " " : ""}${found}` : `${found}${spaced ? " " : ""}` };
+}
+
+export function parseAmount(text: string, decimal: Decimal): Amount | null {
+  let rest = text.replace(/[\xa0\u{202f}\u{2009}]/gu, " ").replace(/\u{2212}/gu, "-").trim();
+  if (rest === "" || rest.length > 48) return null;
+  let negative = false;
+  let parentheses = false;
+  if (rest.startsWith("(") && rest.endsWith(")")) {
+    parentheses = true;
+    negative = true;
+    rest = rest.slice(1, -1).trim();
+  }
+  let signed = false;
+  const takeSign = () => {
+    if (signed || (rest[0] !== "-" && rest[0] !== "+")) return;
+    signed = true;
+    negative = negative || rest[0] === "-";
+    rest = rest.slice(1).trimStart();
+  };
+  takeSign();
+  const before = takeCurrency(rest, false);
+  if (before) rest = before.rest;
+  takeSign();
+  let percent = false;
+  if (rest.endsWith("%")) {
+    percent = true;
+    rest = rest.slice(0, -1).trimEnd();
+  }
+  const after = before || percent ? null : takeCurrency(rest, true);
+  if (after) rest = after.rest;
+  if (!signed && !parentheses && rest.endsWith("-")) {
+    negative = true;
+    rest = rest.slice(0, -1).trimEnd();
+  }
+  const cores = amountCores[decimal];
+  let whole: string;
+  let fraction: string;
+  let exponent = "";
+  let grouped = false;
+  const plain = cores.plain.exec(rest);
+  if (plain) {
+    whole = plain[1];
+    fraction = plain[2] ?? "";
+    if (whole === "" && fraction === "") return null;
+  } else {
+    const withGroups = cores.grouped.exec(rest);
+    if (withGroups) {
+      whole = withGroups[1].replace(/[^\d]/g, "");
+      fraction = withGroups[3] ?? "";
+      grouped = true;
+    } else {
+      const scientific = cores.scientific.exec(rest);
+      if (!scientific) return null;
+      whole = scientific[1];
+      fraction = scientific[2] ?? "";
+      exponent = scientific[3];
+    }
+  }
+  if ((whole.length > 1 && whole.startsWith("0") && !exponent) || whole.length > 15) return null;
+  const digits = `${whole || "0"}${fraction ? `.${fraction}` : ""}`;
+  const power = Number(exponent || "0") - (percent ? 2 : 0);
+  const magnitude = Number(power ? `${digits}e${power}` : digits);
+  if (!Number.isFinite(magnitude)) return null;
+  return {
+    value: negative && magnitude !== 0 ? -magnitude : magnitude,
+    decimals: fraction.length,
+    grouped,
+    percent,
+    prefix: before?.mark ?? "",
+    suffix: after?.mark ?? "",
+    parentheses,
+    scientific: exponent !== "",
   };
 }

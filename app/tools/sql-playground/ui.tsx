@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Database, SqlJsStatic } from "sql.js";
 import { DatabaseIcon, DownloadIcon, FileSpreadsheetIcon, FileUpIcon, LoaderCircleIcon, PlayIcon, RotateCcwIcon, TableIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
@@ -7,210 +6,265 @@ import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
+import { baseName } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { vendorUrl } from "~/lib/vendor";
-import {
-  inferColumnTypes,
-  isSqliteHeader,
-  parseImportTable,
-  type QueryResultSet,
-  quoteIdent,
-  resultToCsv,
-  resultToJson,
-  resultToXlsx,
-  sampleDatabaseSql,
-  sampleQuerySql,
-  type TableSchema,
-} from "./logic";
+import { useVisibleRows } from "~/lib/visible-rows";
+import { createEngine, type Engine, Stopped, Unavailable } from "./engine";
+import { explainSqlError, isSqliteHeader, type QueryResult, quoteIdent, sampleQuerySql, type TableSchema } from "./logic";
+import type { ExportFormat } from "./worker";
 
-let sqlPromise: Promise<SqlJsStatic> | null = null;
+type BusyKind = "start" | "run" | "open" | "restore" | "file";
 
-async function loadSqlJs(): Promise<SqlJsStatic> {
-  sqlPromise ??= (async () => {
-    const mod = (await import("sql.js")) as unknown as { default?: unknown };
-    const candidate = mod.default ?? mod;
-    const init = (typeof candidate === "function" ? candidate : (candidate as { default?: unknown })?.default) as (
-      config?: { locateFile?: (file: string) => string },
-    ) => Promise<SqlJsStatic>;
-    const wasmPath = vendorUrl("sql.js@1.17.0/sql-wasm.wasm");
-    return init({ locateFile: () => wasmPath });
-  })();
-  sqlPromise.catch(() => {
-    sqlPromise = null;
-  });
-  return sqlPromise;
+type Busy = { kind: BusyKind; since: number };
+
+type Failure = { text: string; detail?: string };
+
+type Live = () => boolean;
+
+const sampleName = "ejemplo-ventas.sqlite";
+const rowHeight = 29;
+
+const fileTypes: Record<ExportFormat | "sqlite", string> = {
+  csv: "text/csv;charset=utf-8",
+  json: "application/json;charset=utf-8",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  sqlite: "application/vnd.sqlite3",
+};
+
+function useElapsed(since: number | null) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (since === null) return;
+    const timer = setInterval(() => setNow(performance.now()), 200);
+    return () => clearInterval(timer);
+  }, [since]);
+  return since === null ? 0 : Math.max(0, now - since);
 }
 
-function inspectSchema(db: Database): TableSchema[] {
-  const res = db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;");
-  const names = (res[0]?.values ?? []).map((row) => String(row[0]));
-  return names.map((name) => {
-    const info = db.exec(`PRAGMA table_info(${quoteIdent(name)});`);
-    const columns = (info[0]?.values ?? []).map((row) => ({
-      name: String(row[1]),
-      type: String(row[2] || "TEXT"),
-      pk: Number(row[5]) > 0,
-    }));
-    const countRes = db.exec(`SELECT COUNT(*) FROM ${quoteIdent(name)};`);
-    const rowCount = Number(countRes[0]?.values?.[0]?.[0] ?? 0);
-    return { name, columns, rowCount };
-  });
+function ResultTable({ result, label }: { result: QueryResult; label: string }) {
+  const { ref, start, end, before, after } = useVisibleRows<HTMLDivElement>(result.rows.length, rowHeight);
+  return (
+    <div ref={ref} tabIndex={0} role="region" aria-label={label} className="max-h-[min(56dvh,36rem)] overflow-auto rounded-xl border bg-card">
+      <table className="w-full border-separate border-spacing-0 text-xs">
+        <thead className="sticky top-0 z-10 bg-card text-muted-foreground">
+          <tr>
+            {result.columns.map((column, index) => (
+              <th key={`${index}-${column}`} scope="col" className="h-8 border-r border-b px-3 text-left font-medium whitespace-nowrap last:border-r-0">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {before > 0 && <tr aria-hidden style={{ height: before }} />}
+          {result.rows.slice(start, end).map((row, offset) => (
+            <tr key={start + offset} className="hover:bg-muted/35">
+              {row.map((value, column) => {
+                const text = value === null ? "" : String(value);
+                return (
+                  <td
+                    key={`${column}-${result.columns[column]}`}
+                    title={text.length > 40 ? text : undefined}
+                    className="h-[29px] max-w-80 truncate border-r border-b px-3 font-mono whitespace-nowrap last:border-r-0"
+                  >
+                    {value === null ? <span className="text-muted-foreground italic">NULL</span> : text}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          {after > 0 && <tr aria-hidden style={{ height: after }} />}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
-export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
+export default function SqlPlayground({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["sql-playground"];
   const t = texts.ui;
+  const locale = useNumberLocale(lang);
   const fileInput = useRef<HTMLInputElement>(null);
-  const dbRef = useRef<Database | null>(null);
-  const sqlRef = useRef<SqlJsStatic | null>(null);
-
-  const [loading, setLoading] = useState(true);
-  const [dbName, setDbName] = useState("ejemplo-ventas.sqlite");
+  const engine = useRef<Engine | null>(null);
+  const job = useRef(0);
+  const [busy, setBusy] = useState<Busy | null>({ kind: "start", since: 0 });
+  const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [dbName, setDbName] = useState(sampleName);
   const [tables, setTables] = useState<TableSchema[]>([]);
   const [query, setQuery] = useState(sampleQuerySql);
-  const [result, setResult] = useState<QueryResultSet | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<QueryResult | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const elapsed = useElapsed(busy ? busy.since : null);
+  const show = (value: number) => formatNumber(value, locale, 1);
 
-  function executeQuery(sqlText: string) {
-    const db = dbRef.current;
-    if (!db || !sqlText.trim()) return;
-    setError(null);
-    const start = performance.now();
+  function describe(message: string): Failure {
+    const explained = explainSqlError(message);
+    if (!explained) return { text: t.unknownError, detail: message };
+    const explain: (parts: string[]) => string = t.errors[explained.kind];
+    return { text: explain(explained.parts), detail: message };
+  }
+
+  async function perform(kind: BusyKind, task: (current: Engine, live: Live) => Promise<void>) {
+    const current = engine.current;
+    if (!current) return;
+    const token = ++job.current;
+    const live = () => token === job.current;
+    setBusy({ kind, since: performance.now() });
     try {
-      const sets = db.exec(sqlText);
-      const durationMs = Math.max(0.1, Number((performance.now() - start).toFixed(1)));
-      setTables(inspectSchema(db));
-      if (sets.length === 0) {
-        setResult({ columns: [], rows: [], durationMs });
+      await task(current, live);
+    } catch (error) {
+      if (!live() || error instanceof Stopped) return;
+      if (error instanceof Unavailable) setUnavailable(true);
+      else setFailure(describe(error instanceof Error ? error.message : String(error)));
+    } finally {
+      if (live()) setBusy(null);
+    }
+  }
+
+  async function runQuery(current: Engine, sql: string, live: Live) {
+    const reply = await current.run(sql);
+    if (!live()) return;
+    if (reply.type === "result") {
+      setTables(reply.tables);
+      setResult(reply.result);
+      setFailure(null);
+    } else if (reply.type === "failed") {
+      if (reply.tables) setTables(reply.tables);
+      setResult(null);
+      setFailure(describe(reply.message));
+    }
+  }
+
+  function execute(sql: string) {
+    if (!sql.trim() || busy) return;
+    setNotice(null);
+    void perform("run", (current, live) => runQuery(current, sql, live));
+  }
+
+  async function openInto(current: Engine, file: File, live: Live) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!live()) return;
+    setFailure(null);
+    setNotice(null);
+    if (isSqliteHeader(bytes)) {
+      const reply = await current.open(bytes);
+      if (!live()) return;
+      if (reply.type === "failed") {
+        setFailure(describe(reply.message));
         return;
       }
-      const last = sets[sets.length - 1];
-      setResult({
-        columns: last.columns,
-        rows: last.values.map((row) =>
-          row.map((val) => (val instanceof Uint8Array ? `[BLOB ${val.byteLength}B]` : (val as string | number | null))),
-        ),
-        durationMs,
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t.queryError);
+      if (reply.type !== "ready") return;
+      setDbName(file.name);
+      setTables(reply.tables);
+      const first = reply.tables[0]?.name;
+      const sql = first ? `SELECT * FROM ${quoteIdent(first)} LIMIT 100;` : "SELECT name FROM sqlite_master WHERE type = 'table';";
+      setQuery(sql);
+      await runQuery(current, sql, live);
+      return;
     }
+    const fresh = current.isSample();
+    const reply = await current.importFile(bytes, file.name, locale);
+    if (!live()) return;
+    if (reply.type === "problem") {
+      setFailure({ text: t.importProblems[reply.problem] });
+      return;
+    }
+    if (reply.type === "failed") {
+      setFailure(describe(reply.message));
+      return;
+    }
+    if (reply.type !== "ready" || !reply.first) return;
+    if (fresh) setDbName(`${baseName(file.name)}.sqlite`);
+    setTables(reply.tables);
+    const sql = `SELECT * FROM ${quoteIdent(reply.first)} LIMIT 100;`;
+    setQuery(sql);
+    await runQuery(current, sql, live);
   }
 
-  const openFile = useEffectEvent(async (file: File) => {
-    const SQL = sqlRef.current ?? (await loadSqlJs());
-    sqlRef.current = SQL;
-    setError(null);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (isSqliteHeader(bytes)) {
-      dbRef.current?.close();
-      const db = new SQL.Database(bytes);
-      dbRef.current = db;
-      setDbName(file.name);
-      const schema = inspectSchema(db);
-      setTables(schema);
-      const first = schema[0]?.name;
-      const nextSql = first ? `SELECT * FROM ${quoteIdent(first)} LIMIT 100;` : "SELECT name FROM sqlite_master WHERE type='table';";
-      setQuery(nextSql);
-      executeQuery(nextSql);
-      return;
-    }
-
-    const parsed = parseImportTable(bytes, file.name);
-    if (parsed.length === 0) {
-      setError(t.importError);
-      return;
-    }
-    const db = dbRef.current ?? new SQL.Database();
-    dbRef.current = db;
-    for (const tbl of parsed) {
-      const types = inferColumnTypes(tbl.columns, tbl.rows);
-      db.run(`DROP TABLE IF EXISTS ${quoteIdent(tbl.tableName)};`);
-      const defs = tbl.columns.map((c, idx) => `${quoteIdent(c)} ${types[idx]}`).join(", ");
-      db.run(`CREATE TABLE ${quoteIdent(tbl.tableName)} (${defs});`);
-      const placeholders = tbl.columns.map(() => "?").join(", ");
-      const stmt = db.prepare(`INSERT INTO ${quoteIdent(tbl.tableName)} VALUES (${placeholders});`);
-      db.run("BEGIN TRANSACTION;");
-      try {
-        for (const row of tbl.rows) {
-          stmt.run(
-            row.map((val, idx) => {
-              const trimmed = val.trim();
-              if (!trimmed) return null;
-              if (types[idx] === "REAL") {
-                const n = Number(trimmed);
-                return Number.isFinite(n) ? n : trimmed;
-              }
-              return trimmed;
-            }),
-          );
-        }
-        db.run("COMMIT;");
-      } catch (e) {
-        db.run("ROLLBACK;");
-        throw e;
-      } finally {
-        stmt.free();
-      }
-    }
-    setDbName(file.name);
-    const schema = inspectSchema(db);
-    setTables(schema);
-    const target = parsed[0].tableName;
-    const nextSql = `SELECT * FROM ${quoteIdent(target)} LIMIT 100;`;
-    setQuery(nextSql);
-    executeQuery(nextSql);
-  });
+  function openFile(file: File) {
+    void perform("open", (current, live) => openInto(current, file, live));
+  }
 
   function resetSample() {
-    const SQL = sqlRef.current;
-    if (!SQL) return;
-    dbRef.current?.close();
-    const db = new SQL.Database();
-    db.run(sampleDatabaseSql);
-    dbRef.current = db;
-    setDbName("ejemplo-ventas.sqlite");
-    setTables(inspectSchema(db));
-    setQuery(sampleQuerySql);
-    executeQuery(sampleQuerySql);
+    setNotice(null);
+    void perform("open", async (current, live) => {
+      const reply = await current.startSample();
+      if (!live() || reply.type !== "ready") return;
+      setDbName(sampleName);
+      setTables(reply.tables);
+      setQuery(sampleQuerySql);
+      setFailure(null);
+      await runQuery(current, sampleQuerySql, live);
+    });
   }
 
-  useEffect(() => {
-    let active = true;
-    void loadSqlJs().then(async (SQL) => {
-      if (!active) return;
-      sqlRef.current = SQL;
-      const [handed] = takeAllFiles();
-      if (handed) {
-        await openFile(handed);
-      } else {
-        const db = new SQL.Database();
-        db.run(sampleDatabaseSql);
-        dbRef.current = db;
-        setTables(inspectSchema(db));
-        executeQuery(sampleQuerySql);
-      }
-      if (active) setLoading(false);
-    }, () => {
-      if (active) {
-        setError(t.loadError);
-        setLoading(false);
-      }
+  async function cancel() {
+    const current = engine.current;
+    if (!current) return;
+    const token = ++job.current;
+    setBusy({ kind: "restore", since: performance.now() });
+    try {
+      const reply = await current.cancel();
+      if (token !== job.current) return;
+      if (reply.type === "ready") setTables(reply.tables);
+      setResult(null);
+      setFailure(null);
+      setNotice(t.cancelled);
+    } catch (error) {
+      if (token === job.current && error instanceof Unavailable) setUnavailable(true);
+    } finally {
+      if (token === job.current) setBusy(null);
+    }
+  }
+
+  function download(format: ExportFormat | "sqlite") {
+    void perform("file", async (current, live) => {
+      const bytes = await current.file(format);
+      if (!live()) return;
+      const name = format !== "sqlite" ? `consulta.${format}` : /\.(?:sqlite3?|db)$/i.test(dbName) ? dbName : `${baseName(dbName)}.sqlite`;
+      saveBlob(new Blob([bytes.slice()], { type: fileTypes[format] }), name);
     });
+  }
+
+  const begin = useEffectEvent(() => {
+    void perform("start", async (current, live) => {
+      const reply = await current.startSample();
+      if (!live()) return;
+      if (reply.type !== "ready") {
+        setUnavailable(true);
+        return;
+      }
+      setTables(reply.tables);
+      setReady(true);
+      const [handed] = takeAllFiles();
+      if (handed) await openInto(current, handed, live);
+      else await runQuery(current, sampleQuerySql, live);
+    });
+  });
+
+  useEffect(() => {
+    const current = createEngine();
+    engine.current = current;
+    begin();
     return () => {
-      active = false;
-      dbRef.current?.close();
-      dbRef.current = null;
+      current.close();
+      engine.current = null;
     };
   }, []);
 
-  function downloadSqlite() {
-    const db = dbRef.current;
-    if (!db) return;
-    const bytes = db.export();
-    saveBlob(new Blob([bytes.slice()], { type: "application/x-sqlite3" }), dbName.endsWith(".sqlite") ? dbName : `${dbName}.sqlite`);
-  }
+  const working = busy !== null;
+  const hasRows = !!result && result.columns.length > 0 && !working;
+  const stats = result
+    ? result.columns.length === 0
+      ? t.executedOk(show(result.durationMs))
+      : result.total > result.rows.length
+        ? t.resultPartial(show(result.rows.length), show(result.total), show(result.durationMs))
+        : t.resultStats(result.total, show(result.total), show(result.durationMs))
+    : null;
 
   return (
     <Workspace>
@@ -219,25 +273,29 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
           <input
             ref={fileInput}
             type="file"
-            accept=".sqlite,.db,.sqlite3,.csv,.tsv,.xlsx"
+            accept=".sqlite,.sqlite3,.db,.csv,.tsv,.txt,.xlsx,.xls"
             className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void openFile(f);
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) openFile(file);
             }}
           />
-          <Button variant="ghost" size="sm" onClick={resetSample} disabled={loading}>
+          <Button variant="ghost" size="sm" onClick={resetSample} disabled={!ready || working}>
             <RotateCcwIcon />
             {t.resetSample}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => fileInput.current?.click()} disabled={!ready || working}>
             <FileUpIcon />
             {t.openFile}
           </Button>
         </CanvasBar>
 
-        {loading ? (
+        {unavailable ? (
+          <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            {t.loadError}
+          </p>
+        ) : !ready ? (
           <div className="grid min-h-60 flex-1 place-items-center text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-2">
               <LoaderCircleIcon className="size-4 animate-spin" />
@@ -249,7 +307,7 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">{t.queryLabel}</span>
-                <MainButton size="sm" onClick={() => executeQuery(query)}>
+                <MainButton size="sm" onClick={() => execute(query)} disabled={working}>
                   <PlayIcon />
                   {t.run}
                 </MainButton>
@@ -259,54 +317,49 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
                 rows={7}
                 spellCheck={false}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                    e.preventDefault();
-                    executeQuery(query);
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                    event.preventDefault();
+                    execute(query);
                   }
                 }}
                 className="font-mono text-[13px] leading-relaxed"
               />
             </div>
 
-            {error && (
-              <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 font-mono text-xs text-destructive">
-                {error}
-              </p>
+            {busy && busy.kind !== "start" && elapsed >= 300 && (
+              <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                <span className="inline-flex items-center gap-2">
+                  <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
+                  {t.busy[busy.kind]}
+                  <span className="text-muted-foreground tabular-nums">{t.elapsed(show(elapsed / 1000))}</span>
+                </span>
+                {busy.kind !== "restore" && (
+                  <Button variant="outline" size="sm" onClick={() => void cancel()}>
+                    {t.cancel}
+                  </Button>
+                )}
+              </div>
             )}
 
-            {result && !error && (
-              <div className="grid gap-2">
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {result.columns.length > 0 ? t.resultStats(result.rows.length, result.durationMs) : t.executedOk(result.durationMs)}
-                </p>
-                {result.columns.length > 0 && (
-                  <div tabIndex={0} role="region" aria-label={dbName} className="max-h-[min(46dvh,28rem)] overflow-auto rounded-xl border bg-card">
-                    <table className="w-full border-collapse text-xs">
-                      <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
-                        <tr>
-                          {result.columns.map((col, idx) => (
-                            <th key={`c-${idx}`} className="border-r px-3 py-2 text-left font-medium last:border-r-0">
-                              {col}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {result.rows.slice(0, 200).map((row, rIdx) => (
-                          <tr key={`r-${rIdx}`} className="hover:bg-muted/35">
-                            {row.map((val, cIdx) => (
-                              <td key={`v-${cIdx}`} className="border-r px-3 py-1.5 font-mono last:border-r-0">
-                                {val === null ? <span className="text-muted-foreground italic">NULL</span> : String(val)}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+            {notice && !working && <p className="text-sm text-muted-foreground">{notice}</p>}
+
+            {failure && !working && (
+              <div role="alert" className="grid gap-1 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                <p className="text-pretty">{failure.text}</p>
+                {failure.detail && (
+                  <p className="font-mono text-xs break-words text-destructive/80">
+                    {t.sqliteSays} {failure.detail}
+                  </p>
                 )}
+              </div>
+            )}
+
+            {result && !failure && (
+              <div className="grid gap-2">
+                <p className="text-xs text-muted-foreground tabular-nums">{stats}</p>
+                {result.columns.length > 0 && <ResultTable result={result} label={dbName} />}
               </div>
             )}
           </>
@@ -316,28 +369,33 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
       <Panel aria-label={texts.name}>
         <PanelGroup label={t.schemaLabel}>
           <div className="grid max-h-80 gap-2 overflow-y-auto pr-1">
-            {tables.map((tbl) => (
-              <div key={tbl.name} className="grid gap-1 rounded-lg border bg-background p-2.5">
+            {tables.map((table) => (
+              <div key={table.name} className="grid gap-1 rounded-lg border bg-background p-2.5">
                 <button
                   type="button"
+                  disabled={working}
                   onClick={() => {
-                    const next = `SELECT * FROM ${quoteIdent(tbl.name)} LIMIT 100;`;
+                    const next = `SELECT * FROM ${quoteIdent(table.name)} LIMIT 100;`;
                     setQuery(next);
-                    executeQuery(next);
+                    execute(next);
                   }}
-                  className="flex items-center justify-between gap-2 text-left text-xs font-semibold hover:text-brand"
+                  className="flex items-center justify-between gap-2 text-left text-xs font-semibold hover:text-brand disabled:pointer-events-none"
                 >
                   <span className="inline-flex items-center gap-1.5 truncate">
                     <TableIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                    {tbl.name}
+                    {table.name}
                   </span>
-                  <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{tbl.rowCount}</span>
+                  <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{formatNumber(table.rowCount, locale)}</span>
                 </button>
                 <div className="flex flex-wrap gap-1 pt-0.5">
-                  {tbl.columns.map((col) => (
-                    <span key={col.name} className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">
-                      {col.pk && <span className="text-[9.5px] font-semibold text-foreground">PK</span>}
-                      {col.name}
+                  {table.columns.map((column) => (
+                    <span
+                      key={column.name}
+                      className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground"
+                    >
+                      {column.pk && <span className="text-[9.5px] font-semibold text-foreground">PK</span>}
+                      {column.name}
+                      {column.type && <span className="opacity-60">{column.type}</span>}
                     </span>
                   ))}
                 </div>
@@ -348,40 +406,21 @@ export default function SqlPlayground({ lang: _lang }: { lang: Lang }) {
         </PanelGroup>
 
         <PanelResult>
-          <Button
-            size="lg"
-            className="w-full"
-            disabled={!result || result.columns.length === 0}
-            onClick={() => {
-              if (!result) return;
-              const bytes = resultToXlsx(result);
-              saveBlob(new Blob([bytes.slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "consulta.xlsx");
-            }}
-          >
+          <Button size="lg" className="w-full" disabled={!hasRows} onClick={() => download("xlsx")}>
             <FileSpreadsheetIcon />
             {t.exportXlsx}
           </Button>
           <div className="grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!result || result.columns.length === 0}
-              onClick={() => result && saveBlob(new Blob([`\uFEFF${resultToCsv(result)}`], { type: "text/csv;charset=utf-8" }), "consulta.csv")}
-            >
+            <Button variant="outline" size="sm" disabled={!hasRows} onClick={() => download("csv")}>
               <DownloadIcon />
               CSV
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!result || result.columns.length === 0}
-              onClick={() => result && saveBlob(new Blob([resultToJson(result)], { type: "application/json" }), "consulta.json")}
-            >
+            <Button variant="outline" size="sm" disabled={!hasRows} onClick={() => download("json")}>
               <DownloadIcon />
               JSON
             </Button>
           </div>
-          <Button variant="ghost" size="sm" className="w-full" disabled={loading} onClick={downloadSqlite}>
+          <Button variant="ghost" size="sm" className="w-full" disabled={!ready || working} onClick={() => download("sqlite")}>
             <DatabaseIcon />
             {t.exportSqlite}
           </Button>

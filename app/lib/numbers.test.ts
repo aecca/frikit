@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNumber, parseNumber, parseNumberList, parseNumberRows } from "./numbers";
+import { decimalOf, formatNumber, parseAmount, parseNumber, parseNumberList, parseNumberRows } from "./numbers";
 
 describe("parseNumber", () => {
   it("reads numbers written with a decimal comma", () => {
@@ -119,5 +119,70 @@ describe("parseNumberRows", () => {
       [["15.01.2027", null], ["24000", 24000]],
     ]);
     expect(parsed.map((row) => row.line)).toEqual([1, 2, 3]);
+  });
+});
+
+describe("parseAmount", () => {
+  const value = (text: string, decimal: "." | ",") => parseAmount(text, decimal)?.value ?? null;
+
+  it("reads amounts with the column's decimal separator", () => {
+    expect(value("1.234,56", ",")).toBe(1234.56);
+    expect(value("999,00", ",")).toBe(999);
+    expect(value("8,90", ",")).toBe(8.9);
+    expect(value("1.234.567", ",")).toBe(1234567);
+    expect(value("1 234,5", ",")).toBe(1234.5);
+    expect(value("1,234.56", ".")).toBe(1234.56);
+    expect(value("1'234.56", ".")).toBe(1234.56);
+    expect(value("1.234", ".")).toBe(1.234);
+    expect(value("1.234", ",")).toBe(1234);
+    expect(value(".5", ".")).toBe(0.5);
+  });
+
+  it("rejects text that is not one amount", () => {
+    expect(value("1.234,56", ".")).toBeNull();
+    expect(value("12.5", ",")).toBeNull();
+    expect(value("1.2.3", ".")).toBeNull();
+    expect(value("1,23,456", ".")).toBeNull();
+    expect(value("15/03/2026", ",")).toBeNull();
+    expect(value("2026-03-15", ".")).toBeNull();
+    expect(value("PENDIENTE", ",")).toBeNull();
+    expect(value("S/N", ",")).toBeNull();
+    expect(value("", ",")).toBeNull();
+    expect(value("-", ",")).toBeNull();
+  });
+
+  it("keeps codes with leading zeros and long identifiers as text", () => {
+    expect(value("00123", ",")).toBeNull();
+    expect(value("0012,5", ",")).toBeNull();
+    expect(value("1234567890123456", ".")).toBeNull();
+    expect(value("0", ",")).toBe(0);
+    expect(value("0,5", ",")).toBe(0.5);
+  });
+
+  it("reads currency marks, percents and negative forms", () => {
+    expect(parseAmount("S/ 50,00", ",")).toMatchObject({ value: 50, decimals: 2, prefix: "S/ ", suffix: "", percent: false });
+    expect(parseAmount("S/. 4,955.10", ".")).toMatchObject({ value: 4955.1, decimals: 2, prefix: "S/. ", grouped: true });
+    expect(parseAmount("S/.44.90", ".")).toMatchObject({ value: 44.9, prefix: "S/." });
+    expect(parseAmount("R$ 1.234,56", ",")).toMatchObject({ value: 1234.56, prefix: "R$ " });
+    expect(parseAmount("US$1,000", ".")).toMatchObject({ value: 1000, prefix: "US$" });
+    expect(parseAmount("12,50 €", ",")).toMatchObject({ value: 12.5, suffix: " €" });
+    expect(parseAmount("100 USD", ".")).toMatchObject({ value: 100, suffix: " USD" });
+    expect(parseAmount("15,3 %", ",")).toMatchObject({ value: 0.153, decimals: 1, percent: true });
+    expect(value("-5%", ".")).toBe(-0.05);
+    expect(value("-12,50", ",")).toBe(-12.5);
+    expect(value("\u221212,50", ",")).toBe(-12.5);
+    expect(value("S/ -12,50", ",")).toBe(-12.5);
+    expect(value("-S/ 12,50", ",")).toBe(-12.5);
+    expect(parseAmount("(1.234,56)", ",")).toMatchObject({ value: -1234.56, parentheses: true });
+    expect(value("1.234,56-", ",")).toBe(-1234.56);
+    expect(value("1,5E+03", ",")).toBe(1500);
+    expect(value("2.5e-3", ".")).toBe(0.0025);
+  });
+
+  it("knows each locale's decimal separator", () => {
+    expect(decimalOf("es-AR")).toBe(",");
+    expect(decimalOf("pt-BR")).toBe(",");
+    expect(decimalOf("es-PE")).toBe(".");
+    expect(decimalOf("en-US")).toBe(".");
   });
 });

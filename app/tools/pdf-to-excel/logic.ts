@@ -1,12 +1,14 @@
 import { writeCsv } from "~/lib/csv";
 import type { LayoutPage } from "~/lib/mupdf/layout";
-import { type Cell, type ColumnKind, type Sheet, writeXlsx } from "~/lib/xlsx";
+import { type ColumnKind, type Sheet, writeXlsx } from "~/lib/xlsx";
 import { type Grid, gridsOf } from "./detect";
 import { furnitureOf, stitch } from "./document";
 import { type Line, pageOf } from "./page";
 import { cellValue, documentDecimal, isoDay, planColumn } from "./values";
 
-export type Table = { pages: number[]; header: string[] | null; kinds: ColumnKind[]; rows: Cell[][] };
+type Value = string | number | undefined;
+
+export type Table = { pages: number[]; header: string[] | null; kinds: ColumnKind[]; rows: Value[][] };
 
 export type Found = { tables: Table[]; pages: number; textless: number[] };
 
@@ -55,7 +57,7 @@ export function headersOf(table: Table, names: Names) {
   return table.kinds.map((_, column) => table.header?.[column] || names.column(column + 1));
 }
 
-function plain(value: Cell, kind: ColumnKind) {
+function plain(value: Value, kind: ColumnKind) {
   if (value === undefined) return "";
   if (typeof value === "string") return value;
   if (kind === "date") return isoDay(value);
@@ -129,11 +131,11 @@ function combinedKind(kinds: ColumnKind[]): ColumnKind {
 function singleSheet(tables: Table[], name: string, names: Names): Sheet {
   const width = Math.max(...tables.map((table) => table.kinds.length));
   const kinds = Array.from({ length: width }, (_, column) => combinedKind(tables.flatMap((table) => (column < table.kinds.length ? [table.kinds[column]] : []))));
-  const fitted = (value: Cell, own: ColumnKind, column: number): Cell => {
+  const fitted = (value: Value, own: ColumnKind, column: number): Value => {
     if (typeof value !== "number" || (own === "date") === (kinds[column] === "date")) return value;
     return plain(value, own);
   };
-  const rows: Cell[][] = [];
+  const rows: Value[][] = [];
   for (const [index, table] of tables.entries()) {
     if (index > 0) rows.push([], headersOf(table, names));
     for (const row of table.rows) rows.push(row.map((value, column) => fitted(value, table.kinds[column], column)));

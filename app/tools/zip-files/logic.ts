@@ -1,12 +1,18 @@
-import { unzipSync, zipSync } from "fflate";
 import type { CodeLanguage } from "~/lib/highlight";
+import { readableProblem, type ArchiveRecord, type EntryProblem } from "./archive";
+
+export type ZipSource = { type: "file"; data: Uint8Array<ArrayBuffer> } | { type: "archive"; blob: Blob; record: ArchiveRecord };
 
 export type ZipEntry = {
   id: string;
   path: string;
-  data: Uint8Array;
+  size: number;
+  modified: number | null;
   kind: "image" | "text" | "other";
+  source: ZipSource;
 };
+
+export type ZipFolder = { path: string; modified: number | null };
 
 export type ZipTreeFolder = {
   type: "folder";
@@ -25,65 +31,115 @@ export type ZipTreeFile = {
 
 export type ZipTreeNode = ZipTreeFolder | ZipTreeFile;
 
+type Writable = {
+  write(data: Uint8Array<ArrayBuffer>): Promise<void>;
+  close(): Promise<void>;
+  abort(reason?: unknown): Promise<void>;
+};
+
+export type DirectoryLike = {
+  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<DirectoryLike>;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<{ createWritable(): Promise<Writable> }>;
+};
+
 const imagePattern = /\.(?:png|jpe?g|webp|gif|svg|avif|bmp|ico)$/i;
 const textPattern =
   /\.(?:txt|md|markdown|json|geojson|csv|tsv|xml|html?|xhtml|css|scss|js|mjs|cjs|ts|tsx|jsx|yml|yaml|toml|sql|log|ini|env|tex|py|go|rs|sh|srt|vtt|kml|gpx|mjml|hbs|ejs|php|rb|java|kt|swift|c|cpp|h)$/i;
-
-// Common CP437 high-byte mappings used by legacy Windows/DOS ZIP tools for Spanish/Portuguese/Western names.
-const cp437Map: Record<number, string> = {
-  0x80: "Ç", 0x81: "ü", 0x82: "é", 0x83: "â", 0x84: "ä", 0x85: "à", 0x86: "å", 0x87: "ç",
-  0x88: "ê", 0x89: "ë", 0x8a: "è", 0x8b: "ï", 0x8c: "î", 0x8d: "ì", 0x8e: "Ä", 0x8f: "Å",
-  0x90: "É", 0x91: "æ", 0x92: "Æ", 0x93: "ô", 0x94: "ö", 0x95: "ò", 0x96: "û", 0x97: "ù",
-  0x98: "ÿ", 0x99: "Ö", 0x9a: "Ü", 0x9b: "¢", 0x9c: "£", 0x9d: "¥", 0x9f: "ƒ",
-  0xa0: "á", 0xa1: "í", 0xa2: "ó", 0xa3: "ú", 0xa4: "ñ", 0xa5: "Ñ", 0xa6: "ª", 0xa7: "º",
-  0xa8: "¿", 0xad: "¡", 0xb5: "Á", 0xb6: "Â", 0xb7: "À", 0xc6: "ã", 0xc7: "Ã",
-  0xd2: "Ê", 0xd3: "Ë", 0xd4: "È", 0xd6: "Í", 0xd7: "Î", 0xd8: "Ï", 0xe0: "Ó",
-  0xe2: "Ô", 0xe3: "Ò", 0xe4: "õ", 0xe5: "Õ", 0xe9: "Ú", 0xea: "Û", 0xeb: "Ù",
+const packedPattern =
+  /\.(?:jpe?g|png|gif|webp|avif|heic|heif|mp3|m4a|aac|ogg|opus|flac|mp4|m4v|mov|webm|mkv|avi|zip|7z|rar|gz|tgz|bz2|xz|zst|docx|xlsx|pptx|odt|ods|odp|epub|jar|apk|woff2?)$/i;
+const methodNames: Record<number, string> = {
+  1: "Shrink",
+  6: "Implode",
+  9: "Deflate64",
+  12: "BZip2",
+  14: "LZMA",
+  93: "Zstandard",
+  95: "XZ",
+  96: "JPEG",
+  97: "WavPack",
+  98: "PPMd",
 };
 
-export function decodeZipEntryName(raw: string): string {
-  let hasHighByte = false;
-  let allByteSized = true;
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i);
-    if (code > 0xff) {
-      allByteSized = false;
-      break;
-    }
-    if (code >= 0x80) hasHighByte = true;
-  }
-
-  let decoded = raw;
-  if (allByteSized && hasHighByte) {
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-    try {
-      decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      let out = "";
-      for (let i = 0; i < bytes.length; i += 1) {
-        const b = bytes[i];
-        out += b >= 0x80 && cp437Map[b] ? cp437Map[b] : String.fromCharCode(b);
-      }
-      decoded = out;
-    }
-  }
-  return decoded.normalize("NFC");
+function cleanPath(raw: string) {
+  const segments = raw
+    .normalize("NFC")
+    .replace(/\\/g, "/")
+    .split("/")
+    .filter((segment) => segment !== "" && segment !== "." && segment !== "..");
+  if (/^[a-z]:$/i.test(segments[0] ?? "")) segments.shift();
+  return segments.join("/");
 }
 
 export function safeEntryPath(raw: string) {
-  const normalized = decodeZipEntryName(raw)
-    .replace(/\\/g, "/")
-    .split("/")
-    .filter((segment) => segment !== "" && segment !== "." && segment !== "..")
-    .join("/");
-  return normalized || "file";
+  return cleanPath(raw) || "file";
+}
+
+export function insideFolder(path: string, folder: string) {
+  return path === folder || path.startsWith(`${folder}/`);
+}
+
+function isJunk(path: string) {
+  return insideFolder(path, "__MACOSX") || path === ".DS_Store" || path.endsWith("/.DS_Store");
 }
 
 export function entryKind(path: string): ZipEntry["kind"] {
   if (imagePattern.test(path)) return "image";
   if (textPattern.test(path)) return "text";
   return "other";
+}
+
+export function archiveContents(blob: Blob, records: ArchiveRecord[], prefix: string) {
+  const entries: ZipEntry[] = [];
+  const folders: ZipFolder[] = [];
+  records.forEach((record, index) => {
+    const path = cleanPath(record.name);
+    if (!path || isJunk(path)) return;
+    if (record.directory) {
+      folders.push({ path, modified: record.modified });
+      return;
+    }
+    entries.push({
+      id: `${prefix}:${index}`,
+      path,
+      size: record.size,
+      modified: record.modified,
+      kind: entryKind(path),
+      source: { type: "archive", blob, record },
+    });
+  });
+  entries.sort((a, b) => a.path.localeCompare(b.path));
+  return { entries, folders };
+}
+
+export function isEncrypted(entry: ZipEntry) {
+  return entry.source.type === "archive" && (entry.source.record.encryption === "zipcrypto" || entry.source.record.encryption === "aes");
+}
+
+export function knownProblem(entry: ZipEntry): EntryProblem | null {
+  return entry.source.type === "archive" ? readableProblem(entry.source.record) : null;
+}
+
+export function methodName(method: number) {
+  return methodNames[method] ?? `#${method}`;
+}
+
+export function shouldStore(entry: ZipEntry) {
+  return entry.source.type === "archive" ? entry.source.record.method === 0 : packedPattern.test(entry.path);
+}
+
+export function uniquePaths(paths: string[]) {
+  const taken = new Set<string>();
+  return paths.map((path) => {
+    const slash = path.lastIndexOf("/");
+    const dot = path.lastIndexOf(".");
+    const cut = dot > slash + 1 ? dot : path.length;
+    let candidate = path;
+    for (let copy = 2; taken.has(candidate.toLowerCase()); copy += 1) {
+      candidate = `${path.slice(0, cut)} (${copy})${path.slice(cut)}`;
+    }
+    taken.add(candidate.toLowerCase());
+    return candidate;
+  });
 }
 
 export function entryCodeLanguage(path: string): CodeLanguage {
@@ -125,38 +181,6 @@ export function entryMime(path: string) {
   return map[ext] ?? "application/octet-stream";
 }
 
-export function readZipArchive(bytes: Uint8Array): ZipEntry[] {
-  const files = unzipSync(bytes);
-  const entries: ZipEntry[] = [];
-  for (const [rawPath, data] of Object.entries(files)) {
-    if (rawPath.endsWith("/") && data.length === 0) continue;
-    if (rawPath.startsWith("__MACOSX/") || rawPath.endsWith("/.DS_Store") || rawPath === ".DS_Store") continue;
-    const path = safeEntryPath(rawPath);
-    entries.push({ id: `${path}:${entries.length}`, path, data, kind: entryKind(path) });
-  }
-  entries.sort((a, b) => a.path.localeCompare(b.path));
-  return entries;
-}
-
-export function buildZipArchive(entries: Pick<ZipEntry, "path" | "data">[]) {
-  const map: Record<string, Uint8Array> = {};
-  const taken = new Set<string>();
-  for (const entry of entries) {
-    let path = safeEntryPath(entry.path);
-    if (taken.has(path.toLowerCase())) {
-      const dot = path.lastIndexOf(".");
-      const stem = dot > 0 ? path.slice(0, dot) : path;
-      const ext = dot > 0 ? path.slice(dot) : "";
-      let copy = 2;
-      while (taken.has(`${stem} (${copy})${ext}`.toLowerCase())) copy += 1;
-      path = `${stem} (${copy})${ext}`;
-    }
-    taken.add(path.toLowerCase());
-    map[path] = entry.data;
-  }
-  return zipSync(map, { level: 6 });
-}
-
 export function previewText(data: Uint8Array, limit = 120_000) {
   const slice = data.length > limit ? data.subarray(0, limit) : data;
   let text: string;
@@ -168,12 +192,19 @@ export function previewText(data: Uint8Array, limit = 120_000) {
   return { text, truncated: data.length > limit };
 }
 
+export function countLines(data: Uint8Array) {
+  if (data.length === 0) return 0;
+  let lines = 0;
+  for (let i = 0; i < data.length; i += 1) if (data[i] === 10) lines += 1;
+  return data[data.length - 1] === 10 ? lines : lines + 1;
+}
+
 export function entryFileName(path: string) {
   const parts = path.split("/");
   return parts[parts.length - 1] || path;
 }
 
-export function buildZipTree(entries: ZipEntry[]): ZipTreeNode[] {
+export function buildZipTree(entries: ZipEntry[], folders: ZipFolder[] = []): ZipTreeNode[] {
   type MutableFolder = {
     name: string;
     path: string;
@@ -183,19 +214,23 @@ export function buildZipTree(entries: ZipEntry[]): ZipTreeNode[] {
 
   const root: MutableFolder = { name: "", path: "", folders: new Map(), files: [] };
 
-  for (const entry of entries) {
-    const parts = entry.path.split("/");
+  function folderAt(segments: string[]) {
     let current = root;
-    for (let i = 0; i < parts.length - 1; i += 1) {
-      const seg = parts[i];
-      let next = current.folders.get(seg);
+    for (const segment of segments) {
+      let next = current.folders.get(segment);
       if (!next) {
-        next = { name: seg, path: current.path ? `${current.path}/${seg}` : seg, folders: new Map(), files: [] };
-        current.folders.set(seg, next);
+        next = { name: segment, path: current.path ? `${current.path}/${segment}` : segment, folders: new Map(), files: [] };
+        current.folders.set(segment, next);
       }
       current = next;
     }
-    current.files.push({ type: "file", name: parts[parts.length - 1] || entry.path, entry });
+    return current;
+  }
+
+  for (const folder of folders) folderAt(folder.path.split("/"));
+  for (const entry of entries) {
+    const parts = entry.path.split("/");
+    folderAt(parts.slice(0, -1)).files.push({ type: "file", name: parts[parts.length - 1] || entry.path, entry });
   }
 
   function finalize(folder: MutableFolder): ZipTreeNode[] {
@@ -203,32 +238,75 @@ export function buildZipTree(entries: ZipEntry[]): ZipTreeNode[] {
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((child) => {
         const children = finalize(child);
-        const stats = children.reduce(
-          (acc, node) => {
-            if (node.type === "folder") {
-              acc.count += node.count;
-              acc.totalBytes += node.totalBytes;
-            } else {
-              acc.count += 1;
-              acc.totalBytes += node.entry.data.length;
-            }
-            return acc;
-          },
-          { count: 0, totalBytes: 0 },
-        );
-        return {
-          type: "folder",
-          name: child.name,
-          path: child.path,
-          count: stats.count,
-          totalBytes: stats.totalBytes,
-          children,
-        };
+        let count = 0;
+        let totalBytes = 0;
+        for (const node of children) {
+          count += node.type === "folder" ? node.count : 1;
+          totalBytes += node.type === "folder" ? node.totalBytes : node.entry.size;
+        }
+        return { type: "folder", name: child.name, path: child.path, count, totalBytes, children };
       });
-
     const fileNodes = [...folder.files].sort((a, b) => a.name.localeCompare(b.name));
     return [...folderNodes, ...fileNodes];
   }
 
   return finalize(root);
+}
+
+export function folderName(name: string, fallback: string) {
+  const clean = Array.from(name, (char) => (char.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(char) ? "-" : char))
+    .join("")
+    .replace(/[\s.]+$/, "")
+    .trim();
+  return clean || fallback;
+}
+
+export function extractionPlan(name: string, paths: string[]) {
+  const top = paths[0]?.split("/")[0] ?? "";
+  const nested = top !== "" && paths.every((path) => insideFolder(path, top)) && paths.some((path) => path !== top);
+  return nested ? { folder: folderName(top, name), strip: `${top}/` } : { folder: name, strip: "" };
+}
+
+export async function freeFolderName(root: DirectoryLike, base: string) {
+  for (let copy = 1; copy < 1000; copy += 1) {
+    const name = copy === 1 ? base : `${base} (${copy})`;
+    try {
+      await root.getDirectoryHandle(name);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "NotFoundError") return name;
+      if (!(error instanceof DOMException && error.name === "TypeMismatchError")) throw error;
+    }
+  }
+  throw new Error("No free folder name");
+}
+
+export function folderWriter(root: DirectoryLike) {
+  const made = new Map<string, Promise<DirectoryLike>>();
+
+  function folder(path: string): Promise<DirectoryLike> {
+    if (!path) return Promise.resolve(root);
+    let found = made.get(path);
+    if (!found) {
+      const cut = path.lastIndexOf("/");
+      found = folder(path.slice(0, Math.max(0, cut))).then((parent) => parent.getDirectoryHandle(path.slice(cut + 1), { create: true }));
+      made.set(path, found);
+    }
+    return found;
+  }
+
+  async function file(path: string, data: Uint8Array<ArrayBuffer>) {
+    const cut = path.lastIndexOf("/");
+    const parent = await folder(path.slice(0, Math.max(0, cut)));
+    const handle = await parent.getFileHandle(path.slice(cut + 1), { create: true });
+    const stream = await handle.createWritable();
+    try {
+      await stream.write(data);
+      await stream.close();
+    } catch (error) {
+      await stream.abort().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  return { folder, file };
 }
