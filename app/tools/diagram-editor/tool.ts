@@ -6,4 +6,5 @@ export const tool = {
   icon: "flow-arrow",
   slug: { es: "editor-diagramas", pt: "editor-diagramas", en: "diagram-editor" },
   layout: "workspace",
+  output: "image",
 } satisfies ToolInfo;

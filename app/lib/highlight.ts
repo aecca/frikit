@@ -1,4 +1,4 @@
-export type CodeLanguage = "json" | "yaml" | "toml" | "sql" | "html" | "plain";
+export type CodeLanguage = "json" | "yaml" | "toml" | "sql" | "html" | "mermaid" | "plain";
 
 export type TokenKind = "plain" | "key" | "string" | "number" | "keyword" | "boolean" | "comment" | "punct" | "tag" | "attr";
 
@@ -17,6 +17,22 @@ const sqlKeywords = new Set([
   "CASE", "WHEN", "THEN", "ELSE", "END", "BETWEEN", "LIKE", "ILIKE", "CAST",
   "RETURNING", "OVER", "PARTITION", "INTEGER", "TEXT", "REAL", "NUMERIC", "BOOLEAN",
   "VARCHAR", "TIMESTAMP", "DATE", "COUNT", "SUM", "AVG", "MIN", "MAX", "COALESCE",
+]);
+
+const mermaidKeywords = new Set([
+  "flowchart", "graph", "subgraph", "end", "direction", "classDef", "class", "style", "linkStyle", "click",
+  "sequenceDiagram", "participant", "actor", "loop", "alt", "else", "opt", "par", "and", "critical", "break",
+  "rect", "note", "Note", "activate", "deactivate", "autonumber", "box", "create", "destroy", "title",
+  "accTitle", "accDescr", "classDiagram", "namespace", "stateDiagram", "stateDiagram-v2", "state",
+  "erDiagram", "gantt", "dateFormat", "axisFormat", "tickInterval", "excludes", "includes", "todayMarker",
+  "weekday", "section", "pie", "showData", "journey", "gitGraph", "commit", "branch", "checkout", "merge",
+  "cherry-pick", "mindmap", "timeline", "quadrantChart", "x-axis", "y-axis", "quadrant-1", "quadrant-2",
+  "quadrant-3", "quadrant-4", "xychart", "xychart-beta", "bar", "line", "sankey", "sankey-beta", "kanban",
+  "architecture-beta", "group", "service", "junction", "block", "block-beta", "columns", "packet", "packet-beta",
+  "radar-beta", "axis", "curve", "treemap-beta", "requirementDiagram", "requirement", "element",
+  "C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment", "ishikawa", "ishikawa-beta",
+  "venn-beta", "set", "union", "text", "usecase-beta", "systemBoundary", "swimlane-beta", "treeView-beta",
+  "wardley-beta", "cynefin-beta", "railroad-beta", "eventmodeling", "agentflow",
 ]);
 
 function pushToken(out: CodeToken[], kind: TokenKind, value: string) {
@@ -75,6 +91,34 @@ function tokenizeSql(code: string): CodeToken[] {
       if (upper === "TRUE" || upper === "FALSE" || upper === "NULL") pushToken(out, "boolean", full);
       else if (sqlKeywords.has(upper)) pushToken(out, "keyword", full);
       else pushToken(out, "plain", full);
+    } else {
+      pushToken(out, "punct", full);
+    }
+    lastIndex = start + full.length;
+  }
+  if (lastIndex < code.length) pushToken(out, "plain", code.slice(lastIndex));
+  return out;
+}
+
+function tokenizeMermaid(code: string): CodeToken[] {
+  const out: CodeToken[] = [];
+  const pattern =
+    /%%[^\n]*|"(?:[^"\\\n]|\\.)*"|[|}{o][|o]?(?:--|\.\.)[|o]?[|{}o]|<?(?:-{2,}|={2,}|-\.+-|\.{2,})(?:>{1,2}|[ox](?![\w-]))?|-{1,2}>{1,2}|\b\d+(?:\.\d+)?\b|\b[A-Za-z][\w-]*\b/g;
+  let lastIndex = 0;
+  for (const match of code.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) pushToken(out, "plain", code.slice(lastIndex, start));
+    const full = match[0];
+    if (full.startsWith("%%")) {
+      pushToken(out, "comment", full);
+    } else if (full.startsWith('"')) {
+      pushToken(out, "string", full);
+    } else if (/^\d/.test(full)) {
+      pushToken(out, "number", full);
+    } else if (/^[A-Za-z]/.test(full)) {
+      const lineStart = code.lastIndexOf("\n", start - 1) + 1;
+      const first = code.slice(lineStart, start).trim() === "";
+      pushToken(out, first && mermaidKeywords.has(full) ? "keyword" : "plain", full);
     } else {
       pushToken(out, "punct", full);
     }
@@ -192,6 +236,7 @@ export function tokenizeCode(code: string, language: CodeLanguage): CodeToken[] 
   }
   if (language === "json") return tokenizeJson(code);
   if (language === "sql") return tokenizeSql(code);
+  if (language === "mermaid") return tokenizeMermaid(code);
   if (language === "yaml" || language === "toml") return tokenizeYamlOrToml(code, language);
   return tokenizeHtml(code);
 }

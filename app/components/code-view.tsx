@@ -4,7 +4,7 @@ import { type CodeLanguage, type CodeToken, splitTokensByLine, type TokenKind, t
 import { keyed } from "~/lib/keys";
 import { useVisibleRows } from "~/lib/visible-rows";
 
-const tokenClass: Record<TokenKind, string> = {
+export const tokenClass: Record<TokenKind, string> = {
   plain: "text-foreground",
   key: "text-[var(--syn-key)]",
   string: "text-[var(--syn-string)]",
@@ -23,7 +23,7 @@ const eagerLimit = 80_000;
 const frame =
   "overflow-auto rounded-xl border bg-card font-mono text-[13px] outline-none focus-visible:ring-3 focus-visible:ring-ring/20";
 
-function Tokens({ tokens }: { tokens: readonly CodeToken[] }) {
+export function Tokens({ tokens }: { tokens: readonly CodeToken[] }) {
   return keyed(tokens, (token) => `${token.kind}${token.value.length}`).map(({ key, item }) => (
     <span key={key} className={tokenClass[item.kind]}>
       {item.value}

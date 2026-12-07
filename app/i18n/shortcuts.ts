@@ -16,7 +16,10 @@ type Action =
   | "removePage"
   | "play"
   | "nextChange"
-  | "previousChange";
+  | "previousChange"
+  | "zoom"
+  | "fitView"
+  | "pan";
 
 export type ShortcutTexts = {
   title: string;
@@ -62,6 +65,9 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       play: "Reproducir o pausar",
       nextChange: "Siguiente cambio",
       previousChange: "Cambio anterior",
+      zoom: "Acercar o alejar el diagrama",
+      fitView: "Ver el diagrama entero",
+      pan: "Mover el diagrama",
     },
   },
   pt: {
@@ -92,6 +98,9 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       play: "Tocar ou pausar",
       nextChange: "Próxima alteração",
       previousChange: "Alteração anterior",
+      zoom: "Aproximar ou afastar o diagrama",
+      fitView: "Ver o diagrama inteiro",
+      pan: "Mover o diagrama",
     },
   },
   en: {
@@ -122,12 +131,20 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       play: "Play or pause",
       nextChange: "Next change",
       previousChange: "Previous change",
+      zoom: "Zoom the diagram in or out",
+      fitView: "Fit the whole diagram",
+      pan: "Move the diagram",
     },
   },
 };
 
 export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: string, action: Action])[]>> = {
   "audio-trim": [["space", "play"]],
+  "diagram-editor": [
+    ["plus minus", "zoom"],
+    ["0", "fitView"],
+    ["arrows", "pan"],
+  ],
   "image-palette": [
     ["arrows", "aimColor"],
     ["enter", "pickColor"],

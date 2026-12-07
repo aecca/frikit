@@ -104,6 +104,8 @@ export const creditGroups: { id: CreditGroup; credits: Credit[] }[] = [
       { name: "fflate", url: "https://github.com/101arrowz/fflate", license: "MIT", packages: ["fflate"] },
       { name: "sql.js", url: "https://sql.js.org", license: "MIT", packages: ["sql.js"], vendor: ["sql.js"] },
       { name: "SQLite", url: "https://sqlite.org", license: "Public Domain" },
+      { name: "Pele", url: "https://pele.run", license: "MIT", packages: ["pele"] },
+      { name: "Mermaid", url: "https://mermaid.js.org", license: "MIT" },
     ],
   },
   {

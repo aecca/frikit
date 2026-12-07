@@ -38,4 +38,18 @@ describe("syntax highlighter", () => {
     expect(htmlTokens).toContainEqual({ kind: "tag", value: "<meta" });
     expect(htmlTokens).toContainEqual({ kind: "string", value: '"og:title"' });
   });
+
+  it("colors Mermaid keywords only at the start of a line, plus arrows, labels and comments", () => {
+    const src = 'flowchart LR\n  %% pedidos\n  A[Pedido] -->|Sí| B{"¿Pagado?"}\n  B -.-> end\nend\nCLIENTE ||--o{ PEDIDO : hace';
+    const tokens = tokenizeCode(src, "mermaid");
+    expect(tokens.map((t) => t.value).join("")).toBe(src);
+    expect(tokens).toContainEqual({ kind: "keyword", value: "flowchart" });
+    expect(tokens).toContainEqual({ kind: "comment", value: "%% pedidos" });
+    expect(tokens).toContainEqual({ kind: "punct", value: "-->" });
+    expect(tokens).toContainEqual({ kind: "punct", value: "-.->" });
+    expect(tokens).toContainEqual({ kind: "punct", value: "||--o{" });
+    expect(tokens).toContainEqual({ kind: "string", value: '"¿Pagado?"' });
+    const ends = tokens.filter((t) => t.value.trim() === "end");
+    expect(ends.map((t) => t.kind)).toEqual(["plain", "keyword"]);
+  });
 });
