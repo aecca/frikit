@@ -3054,11 +3054,10 @@ const en = {
         reading: "Reading document…",
         unreadable: "Could not read this file. Make sure it is a valid, unprotected PDF or .docx file.",
         summary: "Result",
-        stats: (blocks: number, words: number) => `${blocks} ${blocks === 1 ? "block" : "blocks"} · ${words} ${words === 1 ? "word" : "words"}`,
         toWordNote: "Keeps paragraphs, tables, lists, images, header and footer.",
         pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
         pageLabel: (page: number) => `Page ${page}`,
-        previewCut: (shown: number, total: number) => `Previewing the first ${shown} of ${total} pages. The Word file has them all.`,
+        previewCut: (shown: number, total: number) => `Previewing the first ${shown} of ${total} pages. The file has them all.`,
         problems: {
           password: "It has a password. Remove it first with “Unlock PDF”.",
           broken: "It could not be opened: the file is damaged.",
@@ -3075,7 +3074,9 @@ const en = {
         readWithOcr: (count: number) => `We read the text of ${count === 1 ? "1 page" : `${count} pages`} with OCR. Check it for mistakes.`,
         asImages: (count: number) =>
           count === 1 ? "1 page goes in as an image because its text could not be read." : `${count} pages go in as images because their text could not be read.`,
-        toPdfNote: "Generates a paginated A4 PDF preserving headings, paragraphs, lists, and tables from Word.",
+        converting: "Creating the PDF…",
+        toPdfFailed: "This Word file could not be converted.",
+        fontsSwapped: (fonts: string, count: number) => (count === 1 ? `${fonts} is replaced with a similar font.` : `${fonts} are replaced with similar fonts.`),
         downloadPdf: "Download PDF",
         downloadDocx: "Download Word (.docx)",
       },

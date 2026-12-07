@@ -1,6 +1,7 @@
 import * as mupdf from "mupdf";
 import { compressPdf } from "./compress";
 import { faultOf, inspectPdf, protectPdf, unlockPdf } from "./document";
+import { docxToPdf } from "./docx-pdf";
 import { extractText } from "./text";
 import type { EngineReply, EngineRequest } from "./types";
 import { readWordSource, renderPageImage } from "./word";
@@ -24,11 +25,14 @@ async function runJob(request: EngineRequest, onProgress: (value: number) => voi
       return readWordSource(data, onProgress);
     case "render":
       return renderPageImage(data, request.page, request.longest);
+    case "docx":
+      return docxToPdf(data);
   }
 }
 
 function transfers(result: Awaited<ReturnType<typeof runJob>>): Transferable[] {
   if (result instanceof Uint8Array) return [result.buffer];
+  if (result && "data" in result) return [result.data.buffer];
   if (result && "title" in result) return [...new Set(result.pages.flatMap((page) => page.pictures.map((picture) => picture.data.buffer)))];
   return [];
 }

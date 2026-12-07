@@ -14,6 +14,7 @@ export type EngineJobs = {
   text: { input: { file: Blob }; output: string[] };
   word: { input: { file: Blob }; output: SourceDocument };
   render: { input: { file: Blob; page: number; longest: number }; output: Uint8Array };
+  docx: { input: { file: Blob }; output: { data: Uint8Array; pages: number; fonts: string[] } };
 };
 
 export type JobType = keyof EngineJobs;

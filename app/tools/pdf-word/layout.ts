@@ -142,7 +142,7 @@ function itemTop(item: Item) {
 }
 
 function itemBottom(item: Item) {
-  return item.kind === "line" ? baselineOf(item.line) + peakOf(item.line.spans) * descent : item.box[3];
+  return item.kind === "line" ? baselineOf(item.line) + peakOf(item.line.spans) * (single - ascent) : item.box[3];
 }
 
 const symbolFamily = /symbol|dingbat|wingding|webding|emoji|awesome|icons/i;
@@ -867,7 +867,9 @@ function layoutTable(columns: Item[][], edges: number[], frame: Box, context: Co
   const extents = columns.map((column) => column.map((item) => item.box).reduce(union));
   const xs = [box[0] - padding];
   for (let index = 1; index < columns.length; index += 1) {
-    const boundary = aligns[index - 1] === "right" ? extents[index - 1][2] + padding : extents[index][0] - padding;
+    const end = extents[index - 1][2] + padding;
+    const start = extents[index][0] - padding;
+    const boundary = aligns[index - 1] === "right" ? end : aligns[index - 1] === "left" && aligns[index] === "right" ? Math.max(end, Math.min(start, (end + start) / 2)) : start;
     xs.push(Math.max(xs.at(-1)! + padding * 2 + 2, Math.min(box[2] - 2, Number.isFinite(boundary) ? boundary : edges[index])));
   }
   xs.push(Math.max(xs.at(-1)! + padding * 2 + 2, box[2] + padding + (aligns.at(-1) === "right" ? 0 : 1)));
@@ -986,7 +988,7 @@ function rowTop(row: TextRow, line = 1) {
 }
 
 function rowBottom(row: TextRow) {
-  return row.baseline + row.peak * descent;
+  return row.baseline + row.peak * (single - ascent);
 }
 
 function toRows(lines: SourceLine[]) {

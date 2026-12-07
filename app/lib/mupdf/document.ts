@@ -1,7 +1,7 @@
 import * as mupdf from "mupdf";
 import type { PdfFault } from "./types";
 
-class EngineFault extends Error {
+export class EngineFault extends Error {
   constructor(readonly fault: PdfFault) {
     super(fault);
     this.name = "EngineFault";

@@ -2,10 +2,11 @@ import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { DropStage } from "~/components/file-drop";
-import { DownloadIcon, FileTextIcon, FileWarningIcon, LoaderCircleIcon } from "~/components/icons";
+import { DownloadIcon, FileTextIcon, FileWarningIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
+import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { ModelStatus } from "~/components/model-status";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
@@ -18,16 +19,14 @@ import { isLowMemoryDevice } from "~/lib/memory";
 import { useModel } from "~/lib/model";
 import { faultOf } from "~/lib/mupdf/client";
 import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
-import type { PdfFault } from "~/lib/mupdf/types";
+import type { EngineJobs, PdfFault } from "~/lib/mupdf/types";
 import type { SourceDocument, SourcePage } from "~/lib/mupdf/word";
 import { useNumberLocale } from "~/lib/numbers";
 import type { OcrBox } from "~/lib/ocr/engine";
 import { ocrDownloadSize, openOcrReader } from "~/lib/ocr/reader";
 import type { Lang } from "~/lib/paths";
-import { pdfBlob } from "~/lib/pdf-edit";
 import { writeDocx } from "./docx";
 import { buildWordDocument, type OcrLine, type PageScan } from "./layout";
-import { type DocBlock, parseDocx, renderBlocksToPdf } from "./logic";
 import type { Block, Picture, WordDocument } from "./model";
 import { WordPreview } from "./preview";
 
@@ -35,6 +34,7 @@ type Source = { id: string; file: File };
 type Engine = ReturnType<typeof usePdfEngine>;
 type Reading = { progress: number } | { problem: PdfFault } | { source: SourceDocument };
 type Reads = { lines: Map<number, OcrLine[]>; scans: Map<number, PageScan> };
+type EngineOutput = EngineJobs["docx"]["output"];
 
 const accept = ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -53,7 +53,7 @@ function problemKey(fault: PdfFault) {
 export default function PdfWord({ lang }: { lang: Lang }) {
   const t = useMessages().tools["pdf-word"].ui;
   const [source, setSource] = useState<Source | null>(null);
-  const engine = usePdfEngine(source !== null && !isDocx(source.file));
+  const engine = usePdfEngine(source !== null);
 
   function open(files: File[]) {
     const file = files[0];
@@ -76,7 +76,7 @@ export default function PdfWord({ lang }: { lang: Lang }) {
       </WorkspaceEmpty>
     );
   }
-  if (isDocx(source.file)) return <WordToPdf key={source.id} lang={lang} file={source.file} onFiles={open} />;
+  if (isDocx(source.file)) return <WordToPdf key={source.id} lang={lang} file={source.file} engine={engine} onFiles={open} />;
   return <PdfToWord key={source.id} lang={lang} file={source.file} engine={engine} onFiles={open} />;
 }
 
@@ -341,138 +341,116 @@ function OcrPass({
   );
 }
 
-function WordToPdf({ lang, file, onFiles }: { lang: Lang; file: File; onFiles: (files: File[]) => void }) {
-  const texts = useMessages().tools["pdf-word"];
-  const t = texts.ui;
-  const locale = useNumberLocale(lang);
-  const [blocks, setBlocks] = useState<DocBlock[] | null | "unreadable">(null);
-  const [busy, setBusy] = useState(false);
-  const [exportedPdf, setExportedPdf] = useState<File | null>(null);
+type Made = EngineOutput & { file: File };
+
+function useWordPdf(file: File, engine: Engine) {
+  const ready = engine.model.state === "ready";
+  const [made, setMade] = useState<Made | { problem: PdfFault } | null>(null);
 
   useEffect(() => {
+    const pdf = engine.engine.current;
+    if (!ready || !pdf) return;
     let cancelled = false;
-    file.arrayBuffer().then(
-      (buffer) => {
+    pdf.docx(file).then(
+      (result) => {
         if (cancelled) return;
-        try {
-          const parsed = parseDocx(new Uint8Array(buffer));
-          setBlocks(parsed.length > 0 ? parsed : "unreadable");
-        } catch {
-          setBlocks("unreadable");
-        }
+        const name = `${baseName(file.name)}.pdf`;
+        setMade({ ...result, file: new File([result.data as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" }) });
       },
-      () => {
-        if (!cancelled) setBlocks("unreadable");
+      (error: unknown) => {
+        if (!cancelled) setMade({ problem: faultOf(error) });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [file]);
+  }, [ready, engine.engine, file]);
 
-  async function convert() {
-    if (!Array.isArray(blocks)) return;
-    setBusy(true);
-    try {
-      const bytes = await renderBlocksToPdf(blocks);
-      const name = `${baseName(file.name)}.pdf`;
-      const exported = new File([pdfBlob(bytes)], name, { type: "application/pdf" });
-      saveBlob(exported, name);
-      setExportedPdf(exported);
-    } finally {
-      setBusy(false);
-    }
-  }
+  return made;
+}
 
-  const ready = Array.isArray(blocks) ? blocks : null;
-  const wordCount = ready
-    ? ready.reduce((sum, block) => {
-        if (block.kind === "pageBreak") return sum;
-        const text = block.kind === "table" ? block.rows.flat().join(" ") : block.text;
-        return sum + text.trim().split(/\s+/).filter(Boolean).length;
-      }, 0)
-    : 0;
+function PdfSheet({ pages, index, label }: { pages: PdfPages; index: number; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState<string>();
+  const size = pages.sizes[index];
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    return pages.watch(element, index, setUrl);
+  }, [pages, index]);
+
+  return (
+    <div
+      ref={ref}
+      role="img"
+      aria-label={label}
+      className="mx-auto w-full overflow-hidden rounded-sm bg-white shadow-sm ring-1 ring-black/10"
+      style={{ maxWidth: `${Math.round(size.width * 1.4)}px`, aspectRatio: `${size.width} / ${size.height}` }}
+    >
+      {url && <img src={url} alt="" draggable={false} className="pointer-events-none size-full" />}
+    </div>
+  );
+}
+
+function PdfSheets({ file }: { file: File }) {
+  const t = useMessages().tools["pdf-word"].ui;
+  const state = usePdfPages(file);
+  if (state.status === "loading") return <SheetLoading />;
+  if (state.status === "problem") return <CanvasProblem icon={<FileWarningIcon />}>{t.toPdfFailed}</CanvasProblem>;
+  const total = state.pages.sizes.length;
+  return (
+    <div className="grid content-start gap-3">
+      {total > previewPages && <p className="text-sm text-muted-foreground">{t.previewCut(previewPages, total)}</p>}
+      <div className="grid gap-4">
+        {state.pages.sizes.slice(0, previewPages).map((_, index) => (
+          <PdfSheet key={index} pages={state.pages} index={index} label={t.pageLabel(index + 1)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WordToPdf({ lang, file, engine, onFiles }: { lang: Lang; file: File; engine: Engine; onFiles: (files: File[]) => void }) {
+  const texts = useMessages().tools["pdf-word"];
+  const t = texts.ui;
+  const locale = useNumberLocale(lang);
+  const made = useWordPdf(file, engine);
+  const result = made && "file" in made ? made : null;
+  const problem = made && "problem" in made ? (made.problem === "broken" ? t.unreadable : t.toPdfFailed) : null;
+  const meta = ["Word (.docx) → PDF", result ? t.pages(result.pages) : null, formatBytes(file.size, locale)].filter(Boolean).join(" · ");
 
   return (
     <Workspace>
-      <Canvas aria-label={file.name} className={blocks === "unreadable" ? "@2xl/main:col-span-2" : undefined}>
-        <CanvasBar title={file.name} meta={`Word (.docx) → PDF · ${formatBytes(file.size, locale)}`}>
+      <Canvas aria-label={file.name} className={problem ? "@2xl/main:col-span-2" : undefined}>
+        <CanvasBar title={file.name} meta={meta}>
           <OtherFile onFiles={onFiles} />
         </CanvasBar>
-        {blocks === null ? (
-          <div className="grid min-h-60 flex-1 place-items-center text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-2">
-              <LoaderCircleIcon className="size-4 animate-spin" />
-              {t.reading}
-            </span>
-          </div>
-        ) : blocks === "unreadable" ? (
-          <CanvasProblem icon={<FileWarningIcon />}>{t.unreadable}</CanvasProblem>
+        {problem ? (
+          <CanvasProblem icon={<FileWarningIcon />}>{problem}</CanvasProblem>
+        ) : result ? (
+          <PdfSheets file={result.file} />
         ) : (
-          <article className="mx-auto grid w-full max-w-[44rem] content-start gap-3 rounded-xl border bg-white p-6 text-zinc-900 shadow-sm sm:p-8">
-            {blocks.slice(0, 120).map((block, index) => {
-              if (block.kind === "pageBreak") return <hr key={`br-${index}`} className="my-2 border-dashed border-zinc-300" />;
-              if (block.kind === "heading") {
-                return block.level === 1 ? (
-                  <h2 key={`h1-${index}`} className="text-xl font-bold text-zinc-900">
-                    {block.text}
-                  </h2>
-                ) : (
-                  <h3 key={`h2-${index}`} className="text-base font-semibold text-zinc-800">
-                    {block.text}
-                  </h3>
-                );
-              }
-              if (block.kind === "bullet") {
-                return (
-                  <p key={`b-${index}`} className="pl-4 text-sm leading-relaxed text-zinc-700">
-                    • {block.text}
-                  </p>
-                );
-              }
-              if (block.kind === "table") {
-                return (
-                  <div key={`t-${index}`} className="overflow-x-auto">
-                    <table className="w-full border-collapse text-xs">
-                      <tbody>
-                        {block.rows.map((row, rowIndex) => (
-                          <tr key={rowIndex} className={rowIndex === 0 ? "bg-zinc-100 font-semibold" : "border-t border-zinc-200"}>
-                            {row.map((cell, cellIndex) => (
-                              <td key={cellIndex} className="border border-zinc-200 px-2.5 py-1.5">
-                                {cell}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              }
-              return (
-                <p key={`p-${index}`} className={block.bold ? "text-sm leading-relaxed font-semibold text-zinc-800" : "text-sm leading-relaxed text-zinc-700"}>
-                  {block.text}
-                </p>
-              );
-            })}
-          </article>
+          <SheetLoading>{engine.model.state === "ready" && <JobProgress label={t.converting} value={null} />}</SheetLoading>
         )}
       </Canvas>
-      {blocks !== "unreadable" && (
+      {!problem && (
         <Panel aria-label={texts.name}>
-          <MemoryWarning neededMb={Math.max(60, Math.round((file.size / 1048576) * 4))} />
-          {ready && (
+          <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 10))} />
+          <PdfEngineStatus engine={engine} />
+          {result && result.fonts.length > 0 && (
             <PanelGroup label={t.summary}>
-              <p className="text-xs text-muted-foreground tabular-nums">{t.stats(ready.filter((block) => block.kind !== "pageBreak").length, wordCount)}</p>
-              <p className="text-xs text-pretty text-muted-foreground">{t.toPdfNote}</p>
+              <p className="text-sm text-pretty text-muted-foreground">
+                {t.fontsSwapped(new Intl.ListFormat(lang, { type: "conjunction" }).format(result.fonts), result.fonts.length)}
+              </p>
             </PanelGroup>
           )}
           <PanelResult>
-            <MainButton size="lg" className="w-full" disabled={!ready || busy} onClick={() => void convert()}>
+            <MainButton size="lg" className="w-full" disabled={!result} onClick={() => result && saveBlob(result.file, result.file.name)}>
               <DownloadIcon />
               {t.downloadPdf}
             </MainButton>
-            {exportedPdf && <ContinueWith className="w-full justify-center" files={() => [exportedPdf]} />}
+            {result && <ContinueWith className="w-full justify-center" files={() => [result.file]} />}
           </PanelResult>
         </Panel>
       )}

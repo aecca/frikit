@@ -26,6 +26,7 @@ type PdfEngine = {
   text: (file: Blob) => Promise<string[]>;
   word: (file: Blob, onProgress: (value: number) => void) => Promise<SourceDocument>;
   render: (file: Blob, page: number, longest: number) => Promise<Uint8Array>;
+  docx: (file: Blob) => Promise<EngineJobs["docx"]["output"]>;
   close: () => void;
 };
 
@@ -101,6 +102,7 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
     text: (file) => run("text", { file }),
     word: (file, onProgress) => run("word", { file }, onProgress),
     render: (file, page, longest) => run("render", { file, page, longest }),
+    docx: (file) => run("docx", { file }),
     close: stop,
   };
 }

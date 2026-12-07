@@ -3110,11 +3110,10 @@ const pt = {
         reading: "Lendo documento…",
         unreadable: "Não foi possível ler este arquivo. Verifique se é um PDF ou .docx válido sem senha.",
         summary: "Resultado",
-        stats: (blocks: number, words: number) => `${blocks} ${blocks === 1 ? "bloco" : "blocos"} · ${words} ${words === 1 ? "palavra" : "palavras"}`,
         toWordNote: "Mantém parágrafos, tabelas, listas, imagens, cabeçalho e rodapé.",
         pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
         pageLabel: (page: number) => `Página ${page}`,
-        previewCut: (shown: number, total: number) => `Prévia das primeiras ${shown} de ${total} páginas. O Word leva todas.`,
+        previewCut: (shown: number, total: number) => `Prévia das primeiras ${shown} de ${total} páginas. O arquivo leva todas.`,
         problems: {
           password: "Tem senha. Remova-a antes com “Desbloquear PDF”.",
           broken: "Não foi possível abrir: o arquivo está danificado.",
@@ -3131,7 +3130,9 @@ const pt = {
         readWithOcr: (count: number) => `Lemos com OCR o texto de ${count === 1 ? "1 página" : `${count} páginas`}. Revise: pode ter erros.`,
         asImages: (count: number) =>
           count === 1 ? "1 página vai como imagem porque não foi possível ler o texto." : `${count} páginas vão como imagem porque não foi possível ler o texto.`,
-        toPdfNote: "Gera um PDF paginado em A4 preservando títulos, parágrafos, listas e tabelas do arquivo Word.",
+        converting: "Criando o PDF…",
+        toPdfFailed: "Não foi possível converter este Word.",
+        fontsSwapped: (fonts: string, count: number) => (count === 1 ? `${fonts} é trocada por uma fonte parecida.` : `${fonts} são trocadas por fontes parecidas.`),
         downloadPdf: "Baixar PDF",
         downloadDocx: "Baixar Word (.docx)",
       },
