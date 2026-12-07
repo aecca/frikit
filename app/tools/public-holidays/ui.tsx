@@ -11,6 +11,7 @@ import { useMessages } from "~/i18n/context";
 import { builtDay, useBrowserValue, useLanguagesValue } from "~/lib/browser";
 import { withVisitorRegion } from "~/lib/country";
 import { saveBlob } from "~/lib/download";
+import { calendarFileName } from "~/lib/ics";
 import type { Lang } from "~/lib/paths";
 import { dayOf, utcDate, yearOf } from "../business-days/calendar";
 import { countryFromLanguages, fallbackCountry } from "../business-days/logic";
@@ -113,7 +114,7 @@ export default function PublicHolidays({ lang }: { lang: Lang }) {
 
   function download() {
     const ics = toIcs(entries, t.calendarName(name, year), country, new Date(), label);
-    saveBlob(new Blob([ics], { type: "text/calendar;charset=utf-8" }), `${t.calendarName(name, year).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}.ics`);
+    saveBlob(new Blob([ics], { type: "text/calendar;charset=utf-8" }), calendarFileName(t.calendarName(name, year)));
   }
 
   return (

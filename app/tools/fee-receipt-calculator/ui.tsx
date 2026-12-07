@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { NumberField } from "~/components/number-field";
-import { Breakdown, ResultCard, readAmount, usePayFormats } from "~/components/peru-pay";
+import { Breakdown, ResultCard, readAmount, usePayFormats } from "~/components/pay-result";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -29,7 +29,7 @@ export default function FeeReceiptCalculator({ lang }: { lang: Lang }) {
   const t = useMessages().tools["fee-receipt-calculator"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const format = usePayFormats(lang, locale);
+  const format = usePayFormats(lang, locale, "S/ ");
   const [direction, setDirection] = useState<Direction>("gross");
   const [amountText, setAmountText] = useState<string | null>(null);
   const [suspended, setSuspended] = useState(false);

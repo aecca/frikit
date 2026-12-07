@@ -4,6 +4,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { DownloadIcon, EraserIcon, FilePlus2Icon, ImagePlusIcon, PlusIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
+import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -692,7 +693,7 @@ function Forget({ hasSaved, t }: { hasSaved: boolean; t: Texts }) {
 
   return (
     <div className="grid justify-items-start gap-1.5">
-      <p className="text-xs text-pretty text-muted-foreground">{t.savedHere}</p>
+      <SavedNote saved={t.savedHere} unsaved={t.notSaved} manage={t.manage} />
       <Button variant="ghost" size="sm" className="-ml-2" disabled={!hasSaved} onClick={() => setAsking(true)}>
         <EraserIcon />
         {t.forget}

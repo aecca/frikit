@@ -1,6 +1,6 @@
 import { FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
 import { Ask } from "~/components/ask";
 import {
@@ -141,6 +141,12 @@ function extraToolsFor(finding: Finding | null): ToolInfo[] {
   return [];
 }
 
+const openedDirectly = new WeakSet<File[]>();
+
+function directTool(finding: Finding | null): ToolId | undefined {
+  return finding?.reason === "invoice" && finding.standard ? finding.id : undefined;
+}
+
 function sectionsFor(files: File[]) {
   const shown = new Set<ToolId>();
   const view = visitorView();
@@ -158,6 +164,7 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
   const messages = useMessages();
   const t = messages.home;
   const locale = useNumberLocale(lang);
+  const navigate = useNavigate();
   const [diagnosed, setDiagnosed] = useState<{ files: File[]; result: Diagnosis } | null>(null);
   const [first] = files;
   const size = formatBytes(
@@ -168,18 +175,25 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
   useEffect(() => {
     let cancelled = false;
     async function run() {
+      let result: Diagnosis;
       try {
-        const result = await diagnoseFiles(files);
-        if (!cancelled) setDiagnosed({ files, result });
+        result = await diagnoseFiles(files);
       } catch {
-        // Ignore unreadable files; the compatible tools list still renders below.
+        return;
       }
+      if (cancelled) return;
+      setDiagnosed({ files, result });
+      const direct = directTool(result.finding);
+      if (!direct || openedDirectly.has(files)) return;
+      openedDirectly.add(files);
+      handOff(files);
+      void navigate(toolHref(toolById(direct), lang));
     }
     void run();
     return () => {
       cancelled = true;
     };
-  }, [files]);
+  }, [files, lang, navigate]);
 
   const diagnosis = diagnosed?.files === files ? diagnosed.result : null;
   const finding = diagnosis?.finding ?? null;

@@ -76,23 +76,35 @@ export function inspectXmlText(text: string): InvoiceStandard | undefined {
   return undefined;
 }
 
-export function inspectZipStats(bytes: Uint8Array): { files: number; xmls: number } {
+const sniffedEntries = 5;
+const sniffedBytes = 24 * 1024;
+
+export function inspectZipStats(bytes: Uint8Array): { files: number; xmls: number; standard?: InvoiceStandard } {
   if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) return { files: 0, xmls: 0 };
   let files = 0;
   let xmls = 0;
+  let sniffed = 0;
+  let entries: Record<string, Uint8Array>;
   try {
-    unzipSync(bytes, {
+    entries = unzipSync(bytes, {
       filter(entry) {
         if (entry.name.endsWith("/") || entry.name.startsWith("__MACOSX/")) return false;
         const base = entry.name.split("/").pop() ?? "";
         if (!base || base.startsWith("._")) return false;
         files += 1;
-        if (/\.xml$/i.test(base)) xmls += 1;
-        return false;
+        if (!/\.xml$/i.test(base)) return false;
+        xmls += 1;
+        if (sniffed >= sniffedEntries || entry.originalSize > maxInspectBytes) return false;
+        sniffed += 1;
+        return true;
       },
     });
   } catch {
     return { files: 0, xmls: 0 };
+  }
+  for (const data of Object.values(entries)) {
+    const standard = inspectXmlText(utf8.decode(data.subarray(0, sniffedBytes)));
+    if (standard) return { files, xmls, standard };
   }
   return { files, xmls };
 }
@@ -153,10 +165,11 @@ export async function diagnoseFiles(files: File[]): Promise<Diagnosis> {
           const stats = inspectZipStats(await readHead(file, maxInspectBytes));
           xmlCount += stats.xmls;
           zipFiles += stats.files;
+          standard ??= stats.standard;
         }
       } else {
         xmlCount += 1;
-        if (!standard) standard = inspectXmlText(utf8.decode(await readHead(file, 24 * 1024)));
+        if (!standard) standard = inspectXmlText(utf8.decode(await readHead(file, sniffedBytes)));
       }
     }
     const facts: FileFacts = { ...(standard ? { invoice: standard } : {}), ...(xmlCount > 1 ? { xmlCount } : {}) };

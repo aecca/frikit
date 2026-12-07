@@ -215,9 +215,13 @@ export function mapDianReceipt(root: XmlElement): Receipt {
   return {
     authority: "DIAN",
     reference: clean(text(root, "cac:DocumentResponse/cac:DocumentReference/cbc:ID")),
+    issuer: clean(text(root, "cac:ReceiverParty/cac:PartyTaxScheme/cbc:CompanyID")),
+    uuid: clean(text(root, "cac:DocumentResponse/cac:DocumentReference/cbc:UUID")),
     status: status === "validated" ? "accepted" : status === "rejected" ? "rejected" : "other",
     code,
     description: clean(text(response, "cbc:Description")),
+    date: clean(text(root, "cbc:IssueDate")),
+    time: timeOf(text(root, "cbc:IssueTime")),
   };
 }
 

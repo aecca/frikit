@@ -1,4 +1,5 @@
 import { toolAliases, type Aliases } from "./aliases";
+import { landings } from "./landings";
 import { pagePaths, resourcePaths } from "./pages";
 import { categorySlugs, creditsSlugs, langs, localPath, type Lang, type Localized } from "./paths";
 import { toolById, toolHref, tools } from "./registry";
@@ -16,6 +17,7 @@ export const dynamicLimit = 100;
 
 const namedPages: NamedPage[] = [
   ...tools.map((tool) => ({ key: tool.id, slugs: tool.slug, aliases: toolAliases[tool.id] ?? {} })),
+  ...landings.map((landing) => ({ key: landing.id, slugs: landing.slug, aliases: landing.aliases })),
   ...Object.entries(categorySlugs).map(([key, slugs]) => ({ key, slugs, aliases: {} })),
   { key: "credits", slugs: creditsSlugs, aliases: {} },
 ];

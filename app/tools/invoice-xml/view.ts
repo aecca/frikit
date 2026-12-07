@@ -85,8 +85,7 @@ function partyView(title: string, party: Party, format: Format): PartyView {
   };
 }
 
-function totalLabel(row: TotalRow, format: Format) {
-  const { vocab, locale } = format;
+export function totalLabel(row: TotalRow, vocab: Vocabulary, locale: string) {
   const name = row.name ?? vocab.tax;
   const rate = row.rate === undefined ? "" : ` ${percent(row.rate, locale)}`;
   switch (row.kind) {
@@ -244,7 +243,7 @@ export function invoiceView(
         ? []
         : [{ label: vocab.paidTotal, value: format.money(invoice.paidTotal), total: true, after: false }]
       : invoice.totals.map((row) => ({
-          label: totalLabel(row, format),
+          label: totalLabel(row, format.vocab, format.locale),
           value: format.money(row.amount),
           total: row.kind === "total",
           after: row.after === true,

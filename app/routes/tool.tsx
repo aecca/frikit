@@ -19,6 +19,7 @@ import { useEmbedMode } from "~/lib/embed";
 import { faqsForTool } from "~/lib/faq";
 import { settleGrow } from "~/lib/grow";
 import { keyed } from "~/lib/keys";
+import { findLanding, landingAlternates, landingHref } from "~/lib/landings";
 import { categoryPath, homePath, langFromRequest } from "~/lib/paths";
 import { clearPlan, useActivePlan } from "~/lib/plan";
 import { findTool, groups, nextTools, relatedTools, toolAlternates, toolById, toolHref } from "~/lib/registry";
@@ -29,27 +30,29 @@ import type { Route } from "./+types/tool";
 
 export function loader({ request, params }: Route.LoaderArgs) {
   const lang = langFromRequest(request);
-  const tool = findTool(lang, params.slug);
+  const landing = findLanding(lang, params.slug);
+  const tool = landing ? toolById(landing.tool) : findTool(lang, params.slug);
   if (!tool) throw data(null, { status: 404 });
   const messages = allMessages[lang];
-  const texts = messages.tools[tool.id];
+  const texts = landing ? messages.landings[landing.id] : messages.tools[tool.id];
   const t = messages.app;
   const description = metaDescription(lang, texts.description);
-  const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
+  const faqs = landing ? messages.landings[landing.id].faqs : faqsForTool(lang, tool.category, texts.name, texts.description);
   return {
     id: tool.id,
+    landing: landing?.id,
     meta: pageMeta({
       lang,
       title: toolTitle(lang, texts.name),
       description,
-      alternates: toolAlternates(tool),
+      alternates: landing ? landingAlternates(landing) : toolAlternates(tool),
       imagePath: `/og/${lang}-${tool.category}.png`,
       imageAlt: `${texts.name} · frikit`,
       jsonLd: toolJsonLd({
         lang,
         name: texts.name,
         description,
-        path: toolHref(tool, lang),
+        path: landing ? landingHref(landing, lang) : toolHref(tool, lang),
         category: tool.category,
         categoryName: t.categories[tool.category],
         categoryUrlPath: categoryPath(lang, tool.category),
@@ -73,10 +76,12 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const [showEmbed, setShowEmbed] = useState(false);
   const tool = toolById(loaderData.id);
   const texts = messages.tools[tool.id];
+  const landing = loaderData.landing ? messages.landings[loaderData.landing] : undefined;
+  const heading = landing ?? texts;
   const group = groups.find((item) => item.category === tool.category);
   const related = relatedTools(tool);
   const next = useMemo(() => nextTools(tool), [tool]);
-  const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
+  const faqs = landing ? landing.faqs : faqsForTool(lang, tool.category, texts.name, texts.description);
   const embedSnippet = `<iframe src="https://frikit.app${toolHref(tool, lang)}?embed=1" title="${texts.name.replace(/"/g, "&quot;")} · frikit" width="100%" height="640" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy"></iframe>`;
 
   const usedTool = useRef<ToolId | null>(null);
@@ -124,9 +129,9 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
           )
         }
       >
-        <h1 className="min-w-0 truncate text-[15px] font-medium">{texts.name}</h1>
+        <h1 className="min-w-0 truncate text-[15px] font-medium">{heading.name}</h1>
         {!embedded && <Star id={tool.id} />}
-        <p className="min-w-0 flex-1 truncate text-[13.5px] text-muted-foreground max-lg:hidden">{texts.description}</p>
+        <p className="min-w-0 flex-1 truncate text-[13.5px] text-muted-foreground max-lg:hidden">{heading.description}</p>
       </PageBar>
       {!embedded && showEmbed && (
         <div className="grid animate-in gap-2 border-b bg-muted/35 px-(--gutter) py-3 duration-200 fade-in slide-in-from-top-1">

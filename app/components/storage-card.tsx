@@ -6,7 +6,7 @@ import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
-import { clearLocalStorage, inspectLocalStorage, type StoragePart, type StorageSnapshot, type StorageUse } from "~/lib/storage";
+import { clearLocalStorage, inspectLocalStorage, onStorageChange, type StoragePart, type StorageSnapshot, type StorageUse } from "~/lib/storage";
 
 type SliceKey = StoragePart | "other";
 
@@ -56,11 +56,16 @@ function useSnapshot() {
   const [snapshot, setSnapshot] = useState<StorageSnapshot | null>(null);
   useEffect(() => {
     let active = true;
-    void inspectLocalStorage().then((next) => {
-      if (active) setSnapshot(next);
-    });
+    const inspect = () => {
+      void inspectLocalStorage().then((next) => {
+        if (active) setSnapshot(next);
+      });
+    };
+    inspect();
+    const stop = onStorageChange(inspect);
     return () => {
       active = false;
+      stop();
     };
   }, []);
   return [snapshot, setSnapshot] as const;

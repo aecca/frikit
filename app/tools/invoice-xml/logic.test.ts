@@ -213,9 +213,12 @@ describe("Peru (SUNAT)", () => {
       receipt: {
         authority: "SUNAT",
         reference: "F001-00000482",
+        issuer: "20987654326",
         status: "accepted",
         code: "0",
         description: "La Factura numero F001-00000482, ha sido aceptada",
+        date: "2026-11-18",
+        time: "10:42:31",
       },
     });
   });
@@ -491,7 +494,17 @@ describe("Colombia (DIAN)", () => {
   it("recognizes DIAN's response and does not treat it as an invoice", () => {
     expect(resultOf("co-respuesta.xml")).toEqual({
       kind: "receipt",
-      receipt: { authority: "DIAN", reference: "FV1045", status: "accepted", code: "02", description: "Documento validado por la DIAN" },
+      receipt: {
+        authority: "DIAN",
+        reference: "FV1045",
+        issuer: "909876543",
+        uuid: "b68f1499e9dbf3cc28db03669831ff953c3ad8f5ceee72511eb5d627b62d76727e51ca8fe9cfe0b61dbe5d53fb5afa31",
+        status: "accepted",
+        code: "02",
+        description: "Documento validado por la DIAN",
+        date: "2026-11-19",
+        time: "09:31:05",
+      },
     });
   });
 });

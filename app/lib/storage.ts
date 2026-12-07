@@ -21,6 +21,19 @@ export type StorageSnapshot = {
 };
 
 const draftDatabase = "frikit:pdf-editor";
+const changeListeners = new Set<() => void>();
+
+export function onStorageChange(listener: () => void) {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+export function storageChanged() {
+  for (const listener of changeListeners) listener();
+}
+
 const draftStore = "drafts";
 const modelHints = ["vendor", "model", "onnx", "transformers", "whisper"];
 
@@ -178,7 +191,7 @@ function draftName(record: unknown) {
   return typeof record.fileName === "string" ? record.fileName : undefined;
 }
 
-async function draftUse(): Promise<StorageUse> {
+export async function draftUse(): Promise<StorageUse> {
   if (!(await hasDraftDatabase())) return emptyUse("draft");
   const drafts = await readDrafts();
   return {
@@ -236,7 +249,7 @@ async function clearWorkFiles() {
   await Promise.all(stale.map((name) => folder.removeEntry(name, { recursive: true }).catch(() => undefined)));
 }
 
-function deleteDrafts() {
+export function deleteDrafts() {
   if (typeof indexedDB === "undefined") return Promise.resolve();
   return new Promise<void>((resolve) => {
     const request = indexedDB.deleteDatabase(draftDatabase);
@@ -249,4 +262,5 @@ function deleteDrafts() {
 export async function clearLocalStorage() {
   if (typeof window === "undefined") return;
   await Promise.all([clearCaches(), clearWorkFiles(), deleteDrafts()]);
+  storageChanged();
 }

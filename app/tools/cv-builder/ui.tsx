@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
 import { DownloadIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -440,7 +441,7 @@ function StartOver({ blank, t }: { blank: boolean; t: Texts }) {
 
   return (
     <div className="grid justify-items-start gap-1.5">
-      <p className="text-xs text-pretty text-muted-foreground">{t.savedHere}</p>
+      <SavedNote saved={t.savedHere} unsaved={t.notSaved} manage={t.manage} />
       <Button variant="ghost" size="sm" className="-ml-2" disabled={blank} onClick={() => setAsking(true)}>
         <RotateCcwIcon />
         {t.startOver}

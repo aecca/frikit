@@ -91,6 +91,16 @@ describe("redirects", () => {
     }
   });
 
+  it("send the Excel searches to the page for accountants", () => {
+    expect(resolve("/facturas-xml-a-excel")).toBe("/facturas-xml-a-excel");
+    expect(resolve("/xml-a-excel")).toBe("/facturas-xml-a-excel");
+    expect(resolve("/cfdi-a-excel")).toBe("/facturas-xml-a-excel");
+    expect(resolve("/xml-to-excel")).toBe("/en/invoice-xml-to-excel");
+    expect(resolve("/en/facturas-xml-a-excel")).toBe("/en/invoice-xml-to-excel");
+    expect(aliasTarget("/pt/xml-para-excel")).toBe("/pt/faturas-xml-para-excel");
+    expect(prerendered.has("/en/invoice-xml-to-excel")).toBe(true);
+  });
+
   it("cover the examples people type", () => {
     expect(resolve("/uuid-generator")).toBe("/en/uuid-generator");
     expect(resolve("/gerador-de-uuid")).toBe("/pt/gerador-de-uuid");

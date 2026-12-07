@@ -1,6 +1,7 @@
 import { ExternalLink } from "~/components/external-link";
 import { GitHubMark } from "~/components/github-mark";
 import { PetMark } from "~/components/logo";
+import { SavedCard } from "~/components/saved-card";
 import { StorageCard } from "~/components/storage-card";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { XMark } from "~/components/x-mark";
@@ -42,6 +43,8 @@ export default function Credits() {
       </p>
 
       <MadeBy />
+
+      <SavedCard />
 
       <StorageCard />
 

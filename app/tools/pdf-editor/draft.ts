@@ -1,3 +1,4 @@
+import { remembering } from "~/lib/stored";
 import type { Annotation, PageItem, PdfMeta } from "./logic";
 
 export type SavedDraft = {
@@ -41,7 +42,7 @@ export function draftByteSize(draft: Pick<SavedDraft, "baseBytes" | "extraSource
 }
 
 export async function saveDraft(draft: SavedDraft): Promise<boolean> {
-  if (draftByteSize(draft) > maxDraftBytes) return false;
+  if (!remembering() || draftByteSize(draft) > maxDraftBytes) return false;
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {

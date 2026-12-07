@@ -10,9 +10,10 @@ import { useEmbedMode } from "~/lib/embed";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
 import { mainActionLabel } from "~/lib/keyboard";
 import { keywordAlternates, keywordFromPath } from "~/lib/keywords";
+import { findLanding, landingAlternates } from "~/lib/landings";
 import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
-import { findTool, toolAlternates } from "~/lib/registry";
+import { findTool, toolAlternates, toolById } from "~/lib/registry";
 
 const ToolPalette = lazy(() => import("~/components/tool-palette"));
 const ShortcutsDialog = lazy(() => import("~/components/shortcuts-dialog"));
@@ -39,19 +40,23 @@ function Frame({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const embedded = useEmbedMode();
-  const current = findTool(lang, useParams().slug);
+  const { slug } = useParams();
+  const landing = findLanding(lang, slug);
+  const current = landing ? toolById(landing.tool) : findTool(lang, slug);
   const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
   const currentKeyword = current || currentCategory ? undefined : keywordFromPath(pathname);
   const atHome = pathname === homePath(lang);
-  const alternates = current
-    ? toolAlternates(current)
-    : currentCategory
-      ? categoryAlternates(currentCategory)
-      : currentKeyword
-        ? keywordAlternates(currentKeyword)
-        : pathname === creditsPath(lang)
-          ? byLang(creditsPath)
-          : byLang(homePath);
+  const alternates = landing
+    ? landingAlternates(landing)
+    : current
+      ? toolAlternates(current)
+      : currentCategory
+        ? categoryAlternates(currentCategory)
+        : currentKeyword
+          ? keywordAlternates(currentKeyword)
+          : pathname === creditsPath(lang)
+            ? byLang(creditsPath)
+            : byLang(homePath);
   const [files, setFiles] = useState<File[]>([]);
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);

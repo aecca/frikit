@@ -329,9 +329,9 @@ export const toolAliases: Partial<Record<ToolId, Aliases>> = {
     en: ["invoice-maker", "create-invoice", "quote-generator", "receipt-maker"],
   },
   "invoice-xml": {
-    es: ["visor-cfdi", "xml-a-pdf", "cfdi-a-pdf", "factura-xml-a-pdf", "xml-a-excel"],
-    pt: ["xml-para-pdf", "xml-para-excel"],
-    en: ["xml-to-pdf", "cfdi-viewer", "xml-to-excel"],
+    es: ["visor-cfdi", "xml-a-pdf", "cfdi-a-pdf", "factura-xml-a-pdf"],
+    pt: ["xml-para-pdf"],
+    en: ["xml-to-pdf", "cfdi-viewer"],
   },
   "number-to-words": {
     es: ["numero-a-letras", "convertir-numeros-a-letras", "monto-en-letras", "cantidad-con-letra"],

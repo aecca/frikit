@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { NumberField } from "~/components/number-field";
-import { Breakdown, type Pay, PayFields, ResultCard, readAmount, readPay, startingPay, usePayFormats, useToday } from "~/components/peru-pay";
+import { Breakdown, ResultCard, readAmount, usePayFormats, useToday } from "~/components/pay-result";
+import { type Pay, PayFields, readPay, startingPay } from "~/components/peru-pay";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
@@ -31,7 +32,7 @@ export default function CtsCalculator({ lang }: { lang: Lang }) {
   const invalid = messages.components.peruPay.invalid;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const format = usePayFormats(lang, locale);
+  const format = usePayFormats(lang, locale, "S/ ");
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
   const [pay, setPay] = useState<Pay>(startingPay);

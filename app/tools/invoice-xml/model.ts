@@ -139,9 +139,13 @@ export type Invoice = {
 export type Receipt = {
   authority: "SUNAT" | "DIAN";
   reference?: string;
+  issuer?: string;
+  uuid?: string;
   status: "accepted" | "observed" | "rejected" | "other";
   code?: string;
   description?: string;
+  date?: string;
+  time?: string;
 };
 
 export type ReadProblem = "broken" | "unknown" | "old" | "brokenZip" | "emptyZip" | "tooBig";

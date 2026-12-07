@@ -1,5 +1,5 @@
 import type { Lang } from "~/lib/paths";
-import type { Code, Country, DocumentType } from "./model";
+import type { Code, Country, DocumentType, Receipt } from "./model";
 
 export type Vocabulary = {
   countries: Record<Country, string>;
@@ -82,6 +82,7 @@ export type Vocabulary = {
   fiscalFolio: string;
   validated: (date?: string) => string;
   rejected: (date?: string) => string;
+  answer: (receipt: Pick<Receipt, "authority" | "status">, date?: string) => string;
   testing: string;
   footer: string;
   page: (number: number, total: number) => string;
@@ -103,6 +104,8 @@ export type Vocabulary = {
     taxes: string;
     withheld: string;
     total: string;
+    related: string;
+    status: string;
     uniqueId: string;
     code: string;
     description: string;
@@ -206,6 +209,13 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     fiscalFolio: "Folio fiscal (UUID)",
     validated: (date) => (date ? `Validada por la DIAN el ${date}` : "Validada por la DIAN"),
     rejected: (date) => (date ? `Rechazada por la DIAN el ${date}` : "Rechazada por la DIAN"),
+    answer: ({ authority, status }, date) => {
+      const text =
+        authority === "DIAN"
+          ? { accepted: "Validada por la DIAN", observed: "Validada por la DIAN", rejected: "Rechazada por la DIAN", other: "Sin respuesta clara de la DIAN" }[status]
+          : { accepted: "Aceptada por SUNAT", observed: "Aceptada con observaciones por SUNAT", rejected: "Rechazada por SUNAT", other: "Sin respuesta clara de SUNAT" }[status];
+      return date ? `${text} el ${date}` : text;
+    },
     testing: "Es un documento de prueba: no tiene efectos tributarios.",
     footer: "Copia legible generada a partir del XML.",
     page: (number, total) => `Página ${number} de ${total}`,
@@ -227,6 +237,8 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       taxes: "Impuestos",
       withheld: "Retenciones",
       total: "Total",
+      related: "Documento relacionado",
+      status: "Estado",
       uniqueId: "UUID, CUFE o CUDE",
       code: "Código",
       description: "Descripción",
@@ -328,6 +340,13 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     fiscalFolio: "Folio fiscal (UUID)",
     validated: (date) => (date ? `Validada pela DIAN em ${date}` : "Validada pela DIAN"),
     rejected: (date) => (date ? `Rejeitada pela DIAN em ${date}` : "Rejeitada pela DIAN"),
+    answer: ({ authority, status }, date) => {
+      const text =
+        authority === "DIAN"
+          ? { accepted: "Validada pela DIAN", observed: "Validada pela DIAN", rejected: "Rejeitada pela DIAN", other: "Sem resposta clara da DIAN" }[status]
+          : { accepted: "Aceita pela SUNAT", observed: "Aceita com observações pela SUNAT", rejected: "Rejeitada pela SUNAT", other: "Sem resposta clara da SUNAT" }[status];
+      return date ? `${text} em ${date}` : text;
+    },
     testing: "É um documento de teste: não tem efeito fiscal.",
     footer: "Cópia legível gerada a partir do XML.",
     page: (number, total) => `Página ${number} de ${total}`,
@@ -349,6 +368,8 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       taxes: "Impostos",
       withheld: "Retenções",
       total: "Total",
+      related: "Documento relacionado",
+      status: "Situação",
       uniqueId: "UUID, CUFE ou CUDE",
       code: "Código",
       description: "Descrição",
@@ -450,6 +471,13 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     fiscalFolio: "Fiscal folio (UUID)",
     validated: (date) => (date ? `Validated by DIAN on ${date}` : "Validated by DIAN"),
     rejected: (date) => (date ? `Rejected by DIAN on ${date}` : "Rejected by DIAN"),
+    answer: ({ authority, status }, date) => {
+      const text =
+        authority === "DIAN"
+          ? { accepted: "Validated by DIAN", observed: "Validated by DIAN", rejected: "Rejected by DIAN", other: "No clear answer from DIAN" }[status]
+          : { accepted: "Accepted by SUNAT", observed: "Accepted with remarks by SUNAT", rejected: "Rejected by SUNAT", other: "No clear answer from SUNAT" }[status];
+      return date ? `${text} on ${date}` : text;
+    },
     testing: "This is a test document: it has no tax effect.",
     footer: "Readable copy generated from the XML.",
     page: (number, total) => `Page ${number} of ${total}`,
@@ -471,6 +499,8 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       taxes: "Taxes",
       withheld: "Withheld",
       total: "Total",
+      related: "Related document",
+      status: "Status",
       uniqueId: "UUID, CUFE or CUDE",
       code: "Code",
       description: "Description",
@@ -665,6 +695,13 @@ export function formatDate(value: string, locale: string, style: "long" | "mediu
   const time = dateParts(value);
   if (time === undefined) return value;
   return dateFormat(locale, { dateStyle: style, timeZone: "UTC" }).format(time);
+}
+
+export function formatDateRange(from: string, to: string, locale: string) {
+  const start = dateParts(from);
+  const end = dateParts(to);
+  if (start === undefined || end === undefined) return from === to ? from : `${from} – ${to}`;
+  return dateFormat(locale, { dateStyle: "long", timeZone: "UTC" }).formatRange(start, Math.max(start, end));
 }
 
 export function formatTime(value: string, locale: string) {

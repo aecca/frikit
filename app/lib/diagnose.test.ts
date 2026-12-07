@@ -138,6 +138,22 @@ describe("diagnose", () => {
       facts: { xmlCount: 3 },
       finding: { id: "invoice-xml", reason: "invoice", standard: undefined, count: 3 },
     });
+
+    const month = new File(
+      [
+        zipSync({
+          "R-20100000001-01-F001-1.xml": strToU8("<ar:ApplicationResponse/>"),
+          "20100000001-01-F001-1.xml": strToU8('<Invoice><cbc:ID schemeAgencyName="PE:SUNAT">F001-1</cbc:ID></Invoice>'),
+          "leeme.txt": strToU8("hola"),
+        }),
+      ],
+      "noviembre.zip",
+      { type: "application/zip" },
+    );
+    expect(await diagnoseFiles([month])).toEqual({
+      facts: { invoice: "SUNAT", xmlCount: 2 },
+      finding: { id: "invoice-xml", reason: "invoice", standard: "SUNAT", count: 2 },
+    });
   });
 
   it("diagnoses HEIC images, large videos, and multi-audio batches", async () => {

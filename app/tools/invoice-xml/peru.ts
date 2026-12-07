@@ -248,8 +248,11 @@ export function mapSunatReceipt(root: XmlElement): Receipt {
   return {
     authority: "SUNAT",
     reference: clean(text(response, "cbc:ReferenceID")) ?? clean(text(root, "cac:DocumentResponse/cac:DocumentReference/cbc:ID")),
+    issuer: clean(text(root, "cac:ReceiverParty/cac:PartyIdentification/cbc:ID"))?.replace(/^\d-/, ""),
     status: code === undefined ? "other" : code === "0" ? (observed ? "observed" : "accepted") : "rejected",
     code,
     description: clean(text(response, "cbc:Description")),
+    date: clean(text(root, "cbc:ResponseDate")),
+    time: timeOf(text(root, "cbc:ResponseTime")),
   };
 }

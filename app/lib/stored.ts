@@ -8,6 +8,46 @@ export type Stored<Value> = {
   clear: () => void;
 };
 
+const rememberKey = "frikit:remember";
+const rememberListeners = new Set<() => void>();
+const reloads = new Map<string, () => void>();
+
+export function remembering() {
+  try {
+    return localStorage.getItem(rememberKey) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setRemembering(next: boolean) {
+  try {
+    if (next) localStorage.removeItem(rememberKey);
+    else localStorage.setItem(rememberKey, "off");
+  } catch {}
+  for (const listener of rememberListeners) listener();
+}
+
+function subscribeRemembering(listener: () => void) {
+  const sync = (event: StorageEvent) => {
+    if (event.key === rememberKey || event.key === null) listener();
+  };
+  rememberListeners.add(listener);
+  window.addEventListener("storage", sync);
+  return () => {
+    rememberListeners.delete(listener);
+    window.removeEventListener("storage", sync);
+  };
+}
+
+export function useRemembering() {
+  return useSyncExternalStore(subscribeRemembering, remembering, () => true);
+}
+
+export function reloadStored(key: string) {
+  reloads.get(key)?.();
+}
+
 export function storedValue<Value>(key: string, read: (raw: unknown) => Value, empty: Value): Stored<Value> {
   const listeners = new Set<() => void>();
   let loaded = false;
@@ -41,9 +81,11 @@ export function storedValue<Value>(key: string, read: (raw: unknown) => Value, e
   function set(next: Value) {
     value = next;
     loaded = true;
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {}
+    if (remembering()) {
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {}
+    }
     emit();
   }
 
@@ -71,6 +113,11 @@ export function storedValue<Value>(key: string, read: (raw: unknown) => Value, e
       if (listeners.size === 0) window.removeEventListener("storage", sync);
     };
   }
+
+  reloads.set(key, () => {
+    loaded = false;
+    emit();
+  });
 
   return {
     use: () => useSyncExternalStore(subscribe, get, () => empty),

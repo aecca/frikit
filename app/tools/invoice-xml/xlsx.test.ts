@@ -137,68 +137,121 @@ describe("invoiceSheets", () => {
   ];
   const sources = names.map((file) => ({ file, invoice: invoiceOf(file) }));
 
+  function table(sheet: ReturnType<typeof workbook>["sheets"][number]) {
+    const headers: string[] = [];
+    for (let index = 0; sheet.cells.has(`${columnName(index)}1`); index += 1) {
+      headers.push(String(sheet.cells.get(`${columnName(index)}1`)?.value));
+    }
+    const row = (sheetRow: number) =>
+      Object.fromEntries(
+        headers.flatMap((header, index) => {
+          const value = sheet.cells.get(`${columnName(index)}${sheetRow}`)?.value;
+          return value === undefined ? [] : [[header, value]];
+        }),
+      );
+    const cell = (header: string, sheetRow: number) => sheet.cells.get(`${columnName(headers.indexOf(header))}${sheetRow}`);
+    return { headers, row, cell };
+  }
+
   it("puts one row per document and one row per item", () => {
-    const [documents, lines] = workbook(writeXlsx(invoiceSheets(sources, "es"))).sheets;
+    const [documents, lines] = workbook(writeXlsx(invoiceSheets(sources, "es", "es"))).sheets;
     expect(documents.name).toBe("Comprobantes");
     expect(lines.name).toBe("Detalle");
     expect(documents.rows).toBe(1 + names.length);
     expect(lines.rows).toBe(1 + sources.reduce((count, source) => count + source.invoice.lines.length, 0));
     expect(documents.cells.get("A1")).toEqual({ type: "text", value: "Archivo", style: "1" });
-    expect(documents.cells.get("Q1")).toEqual({ type: "text", value: "UUID, CUFE o CUDE", style: "1" });
+    expect(table(documents).headers).toEqual([
+      "Archivo",
+      "País",
+      "Tipo",
+      "Número",
+      "Fecha de emisión",
+      "Vencimiento",
+      "Emisor",
+      "Documento del emisor",
+      "Cliente",
+      "Documento del cliente",
+      "Moneda",
+      "Subtotal",
+      "Descuentos",
+      "Monto gravado",
+      "Monto exonerado",
+      "IGV 18 %",
+      "ICBPER",
+      "IVA 16 %",
+      "IVA 5 %",
+      "IVA 19 %",
+      "Retención IVA 15 %",
+      "Retención Renta 2,5 %",
+      "Impuestos",
+      "Retenciones",
+      "Total",
+      "Forma de pago",
+      "Medio de pago",
+      "Método de pago",
+      "Uso del CFDI",
+      "UUID, CUFE o CUDE",
+    ]);
   });
 
-  it("writes amounts, dates and identifiers in the right cells", () => {
-    const [documents, lines] = workbook(writeXlsx(invoiceSheets(sources, "es"))).sheets;
-    const row = (sheetRow: number) =>
-      Array.from({ length: 17 }, (_, index) => documents.cells.get(`${columnName(index)}${sheetRow}`)?.value);
-    expect(row(2)).toEqual([
-      "pe-factura.xml",
-      "Perú",
-      "Factura",
-      "F001-00000482",
-      46344,
-      46374,
-      "COMERCIALIZADORA ANDINA DEL SUR S.A.C.",
-      "20987654326",
-      "DISTRIBUIDORA PACÍFICO NORTE E.I.R.L.",
-      "20991234561",
-      "PEN",
-      2320,
-      undefined,
-      417.6,
-      undefined,
-      2737.6,
-      undefined,
-    ]);
-    expect(row(5)).toEqual([
-      "mx-pago-40.xml",
-      "México",
-      "Recibo de pago",
-      "P-88",
-      46357,
-      undefined,
-      "COMERCIALIZADORA VALLE MEXICANO",
-      "CVM210315KA7",
-      "PAPELERIA Y SUMINISTROS DEL FRESNO",
-      "PSF190722QXA",
-      "MXN",
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      8120,
-      "7F49C1E8-3C6D-4373-83A2-602C3D68680A",
-    ]);
-    expect(row(7).slice(11, 17)).toEqual([
-      2553500,
-      0,
-      320525,
-      111916.25,
-      2874025,
-      "b68f1499e9dbf3cc28db03669831ff953c3ad8f5ceee72511eb5d627b62d76727e51ca8fe9cfe0b61dbe5d53fb5afa31",
-    ]);
-    expect(documents.cells.get("E2")?.style).toBe("3");
-    expect(documents.cells.get("P2")?.style).toBe("2");
+  it("writes amounts, dates, each tax and identifiers in the right cells", () => {
+    const [documents, lines] = workbook(writeXlsx(invoiceSheets(sources, "es", "es"))).sheets;
+    const { row, cell } = table(documents);
+    expect(row(2)).toEqual({
+      Archivo: "pe-factura.xml",
+      País: "Perú",
+      Tipo: "Factura",
+      Número: "F001-00000482",
+      "Fecha de emisión": 46344,
+      Vencimiento: 46374,
+      Emisor: "COMERCIALIZADORA ANDINA DEL SUR S.A.C.",
+      "Documento del emisor": "20987654326",
+      Cliente: "DISTRIBUIDORA PACÍFICO NORTE E.I.R.L.",
+      "Documento del cliente": "20991234561",
+      Moneda: "PEN",
+      Subtotal: 2320,
+      "Monto gravado": 2320,
+      "IGV 18 %": 417.6,
+      Impuestos: 417.6,
+      Total: 2737.6,
+      "Forma de pago": "Crédito",
+    });
+    expect(row(3)).toMatchObject({ "Monto gravado": 8.64, "Monto exonerado": 14.7, "IGV 18 %": 1.56, ICBPER: 1, Total: 25.9 });
+    expect(row(4)).toMatchObject({
+      Descuentos: 625,
+      "IVA 16 %": 1900,
+      "Medio de pago": "Transferencia electrónica de fondos (03)",
+      "Método de pago": "Pago en una sola exhibición (PUE)",
+      "Uso del CFDI": "Gastos en general (G03)",
+    });
+    expect(row(5)).toEqual({
+      Archivo: "mx-pago-40.xml",
+      País: "México",
+      Tipo: "Recibo de pago",
+      Número: "P-88",
+      "Fecha de emisión": 46357,
+      Emisor: "COMERCIALIZADORA VALLE MEXICANO",
+      "Documento del emisor": "CVM210315KA7",
+      Cliente: "PAPELERIA Y SUMINISTROS DEL FRESNO",
+      "Documento del cliente": "PSF190722QXA",
+      Moneda: "MXN",
+      Total: 8120,
+      "Uso del CFDI": "CP01",
+      "UUID, CUFE o CUDE": "7F49C1E8-3C6D-4373-83A2-602C3D68680A",
+    });
+    expect(row(7)).toMatchObject({
+      Subtotal: 2553500,
+      "IVA 5 %": 58800,
+      "IVA 19 %": 261725,
+      "Retención IVA 15 %": 48078.75,
+      "Retención Renta 2,5 %": 63837.5,
+      Impuestos: 320525,
+      Retenciones: 111916.25,
+      Total: 2874025,
+      "UUID, CUFE o CUDE": "b68f1499e9dbf3cc28db03669831ff953c3ad8f5ceee72511eb5d627b62d76727e51ca8fe9cfe0b61dbe5d53fb5afa31",
+    });
+    expect(cell("Fecha de emisión", 2)?.style).toBe("3");
+    expect(cell("Total", 2)?.style).toBe("2");
     const item = Array.from({ length: 12 }, (_, index) => lines.cells.get(`${columnName(index)}3`)?.value);
     expect(item).toEqual([
       "pe-factura.xml",
@@ -216,10 +269,36 @@ describe("invoiceSheets", () => {
     ]);
   });
 
+  it("adds what SUNAT answered, the exchange rate and the amended document only when some document has them", () => {
+    const factura = invoiceOf("pe-factura.xml");
+    const credit = invoiceOf("pe-nota-credito.xml");
+    const dollars = { ...factura, currency: "USD", exchangeRate: 3.756 };
+    const receipt = { authority: "SUNAT" as const, reference: "F001-00000482", status: "accepted" as const };
+    const [documents] = workbook(
+      writeXlsx(
+        invoiceSheets(
+          [
+            { file: "a.xml", invoice: dollars, receipt },
+            { file: "b.xml", invoice: credit },
+          ],
+          "es",
+          "es",
+        ),
+      ),
+    ).sheets;
+    const { headers, row } = table(documents);
+    expect(headers).toContain("Tipo de cambio");
+    expect(headers).not.toContain("Uso del CFDI");
+    expect(row(2)).toMatchObject({ "Tipo de cambio": 3.756, Estado: "Aceptada por SUNAT" });
+    expect(row(3)).toMatchObject({ "Documento relacionado": "F001-00000482" });
+    expect(row(3).Estado).toBeUndefined();
+  });
+
   it("uses the reader's language for headers and labels", () => {
-    const [documents] = workbook(writeXlsx(invoiceSheets(sources, "en"))).sheets;
+    const [documents] = workbook(writeXlsx(invoiceSheets(sources, "en", "en"))).sheets;
     expect(documents.name).toBe("Documents");
     expect(documents.cells.get("B2")?.value).toBe("Peru");
     expect(documents.cells.get("C2")?.value).toBe("Invoice");
+    expect(table(documents).headers).toContain("IGV 18 %");
   });
 });

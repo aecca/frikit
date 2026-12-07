@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
-import { Breakdown, type Pay, PayFields, ResultCard, readPay, startingPay, usePayFormats, useToday } from "~/components/peru-pay";
+import { Breakdown, ResultCard, usePayFormats, useToday } from "~/components/pay-result";
+import { type Pay, PayFields, readPay, startingPay } from "~/components/peru-pay";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
 import { useNumberLocale } from "~/lib/numbers";
@@ -29,7 +30,7 @@ export default function GratificationCalculator({ lang }: { lang: Lang }) {
   const invalid = messages.components.peruPay.invalid;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const format = usePayFormats(lang, locale);
+  const format = usePayFormats(lang, locale, "S/ ");
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
   const [pay, setPay] = useState<Pay>(startingPay);

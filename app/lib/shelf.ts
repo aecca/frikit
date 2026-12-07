@@ -51,6 +51,11 @@ function subscribe(listener: () => void) {
   };
 }
 
+export function reloadShelf() {
+  current = undefined;
+  for (const listener of listeners) listener();
+}
+
 export function useShelf() {
   return useSyncExternalStore(subscribe, read, () => empty);
 }

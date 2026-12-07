@@ -1,3 +1,4 @@
+import { calendarFile } from "~/lib/ics";
 import type { Lang } from "~/lib/paths";
 import { isoDate, weekdayOf, yearOf } from "../business-days/calendar";
 import { calendars, type Country, holidaysOf, optionalDaysOf, verifiedYears } from "../business-days/logic";
@@ -75,50 +76,7 @@ export function sourceOf(country: Country) {
   return calendars[country].source;
 }
 
-function escapeText(text: string) {
-  return text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
-}
-
-const encoder = new TextEncoder();
-
-function fold(line: string) {
-  const parts: string[] = [];
-  let current = "";
-  for (const char of line) {
-    if (encoder.encode(current + char).length > (parts.length === 0 ? 75 : 74)) {
-      parts.push(current);
-      current = "";
-    }
-    current += char;
-  }
-  parts.push(current);
-  return parts.join("\r\n ");
-}
-
-function compact(day: number) {
-  return isoDate(day).replaceAll("-", "");
-}
-
 export function toIcs(entries: readonly Entry[], calendarName: string, country: Country, now: Date, label: (entry: Entry) => string) {
-  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//frikit//public-holidays//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    `X-WR-CALNAME:${escapeText(calendarName)}`,
-    ...entries.flatMap((entry) => [
-      "BEGIN:VEVENT",
-      `UID:${entry.date}-${entry.kind}-${country}@frikit.app`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${compact(entry.day)}`,
-      `DTEND;VALUE=DATE:${compact(entry.day + 1)}`,
-      `SUMMARY:${escapeText(label(entry))}`,
-      "TRANSP:TRANSPARENT",
-      "END:VEVENT",
-    ]),
-    "END:VCALENDAR",
-  ];
-  return `${lines.map(fold).join("\r\n")}\r\n`;
+  const events = entries.map((entry) => ({ uid: `${entry.date}-${entry.kind}-${country}`, day: entry.day, summary: label(entry) }));
+  return calendarFile("public-holidays", calendarName, events, now);
 }
