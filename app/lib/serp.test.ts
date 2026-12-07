@@ -10,7 +10,7 @@ describe("textWidth", () => {
   });
 
   it("stays within a few pixels of Arial in a browser", () => {
-    expect(textWidth("Lili Pink | Ropa interior, pijamas y fajas para mujer en Colombia", 20)).toBe(562);
+    expect(textWidth("Mi Tienda | Joyas, relojes y lentes de sol para mujer en Bogotá", 20)).toBe(558);
     expect(textWidth("Tienda oficial: lentes, filtros y trípodes para fotografía digital", 20)).toBe(526);
   });
 });
@@ -18,7 +18,7 @@ describe("textWidth", () => {
 describe("serpFit", () => {
   it("keeps titles that fit in Google's 600 px, whatever their length in characters", () => {
     expect(serpFit("title", "Tienda oficial: lentes, filtros y trípodes para fotografía digital")).toMatchObject({ chars: 66, pixels: 526, status: "good" });
-    expect(serpFit("title", "Lili Pink | Ropa interior, pijamas y fajas para mujer en Colombia")).toMatchObject({ chars: 65, status: "good" });
+    expect(serpFit("title", "Mi Tienda | Joyas, relojes y lentes de sol para mujer en Bogotá")).toMatchObject({ chars: 63, status: "good" });
   });
 
   it("cuts long text at the last whole word that fits, like Google", () => {
