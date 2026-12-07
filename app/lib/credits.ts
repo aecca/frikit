@@ -126,10 +126,10 @@ export const creditGroups: { id: CreditGroup; credits: Credit[] }[] = [
       { name: "Phosphor Icons", url: "https://phosphoricons.com", license: "MIT" },
       { name: "KaTeX", url: "https://katex.org", license: "MIT", packages: ["katex"] },
       {
-        name: "Instrument Sans",
-        url: "https://github.com/Instrument/instrument-sans",
+        name: "Figtree",
+        url: "https://github.com/erikdkennedy/figtree",
         license: "OFL-1.1",
-        packages: ["@fontsource-variable/instrument-sans"],
+        packages: ["@fontsource-variable/figtree"],
       },
     ],
   },

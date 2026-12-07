@@ -10,7 +10,7 @@ export type Mark =
 
 export type Look = { position: Position; tiled: boolean; scale: number; opacity: number; rotation: number };
 
-const family = '"Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif';
+const family = '"Figtree Variable", ui-sans-serif, system-ui, sans-serif';
 const quality = 0.92;
 const previewSide = 1600;
 
