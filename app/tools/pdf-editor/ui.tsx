@@ -1,3 +1,4 @@
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { FileDrop } from "~/components/file-drop";
 import { HistoryIcon } from "~/components/icons";
@@ -9,6 +10,7 @@ import { Canvas, Panel, Workspace, WorkspaceEmpty } from "~/components/workspace
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import type { Point } from "~/lib/geometry";
+import { usePdfEngine } from "~/lib/mupdf/engine";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { loadPdfPages } from "~/lib/pdf-pages";
@@ -43,6 +45,8 @@ import {
   zoomSteps,
 } from "./document";
 import { clearDraft, loadDraft, saveDraft, type SavedDraft } from "./draft";
+import { type FormFieldValues, type PdfFormField, readPdfFormFields } from "./form";
+import { labelFields, pageWords } from "./labels";
 import {
   type Annotation,
   clampCrop,
@@ -50,16 +54,14 @@ import {
   type EditorTool,
   emptyMeta,
   exportEditedPdf,
-  type FormFieldValues,
+  needsRedaction,
   type PageItem,
-  type PdfFormField,
   type PdfMeta,
-  readPdfFormFields,
   readPdfMeta,
   zeroCrop,
 } from "./logic";
 import { CropOptions, ExportResult, FormOptions, ItemOptions, MetaOptions, PageOptions, ToolOptions } from "./panel";
-import { encodeImage, flattenPage, pageSize, type SourcePages } from "./raster";
+import { encodeImage, pageSize, type SourcePages } from "./raster";
 
 type Source = { id: string; file: File; draft?: SavedDraft };
 type Extra = { data: Uint8Array; pages?: PdfPages | null };
@@ -115,23 +117,25 @@ function useShortcuts(run: (shortcut: Shortcut) => boolean) {
   }, []);
 }
 
-function useFormFields(data: Uint8Array) {
+function useFormFields(data: Uint8Array, document: PDFDocumentProxy) {
   const [fields, setFields] = useState<PdfFormField[]>([]);
 
   useEffect(() => {
     let active = true;
-    readPdfFormFields(data).then(
-      (read) => {
-        if (active) setFields(read);
-      },
-      () => {
-        if (active) setFields([]);
-      },
-    );
+    readPdfFormFields(data)
+      .then((read) => labelFields(read, (page) => pageWords(document, page)))
+      .then(
+        (read) => {
+          if (active) setFields(read);
+        },
+        () => {
+          if (active) setFields([]);
+        },
+      );
     return () => {
       active = false;
     };
-  }, [data]);
+  }, [data, document]);
 
   return fields;
 }
@@ -272,9 +276,11 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
   const view = useView(doc);
   const { extras, ready, adding, failed, add: addSource } = useExtraSources(draft);
   const original = useOriginalMeta(data, Boolean(draft));
-  const formFields = useFormFields(data);
+  const formFields = useFormFields(data, pages.document);
   const [formValues, setFormValues] = useState<FormFieldValues>({});
-  const [flattenForm, setFlattenForm] = useState(true);
+  const [flattenForm, setFlattenForm] = useState(false);
+  const redacting = needsRedaction(doc.pages, doc.annotations);
+  const engine = usePdfEngine(redacting);
   const saved = useAutosave({ name: file.name, data, extras, doc, original, touched: history.touched }, Boolean(draft));
   const [style, setStyle] = useState(defaultStyle);
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
@@ -349,7 +355,11 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
         meta,
         formValues: formFields.length > 0 ? formValues : undefined,
         flattenForm: formFields.length > 0 ? flattenForm : false,
-        flattenPage: (item, list) => flattenPage(sources, item, list),
+        redact: (source, boxes) => {
+          const pdf = engine.engine.current;
+          if (!pdf) throw new Error("PDF engine not ready");
+          return pdf.redact(pdfBlob(source), boxes);
+        },
       });
       const name = pdfName(file.name, t.suffix);
       const output = new File([pdfBlob(bytes)], name, { type: "application/pdf" });
@@ -370,6 +380,8 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     return true;
   });
 
+  const kept = new Set(doc.pages.flatMap((page) => (page.source.kind === "base" && (page.source.sourceIndex ?? 0) === 0 ? [page.source.pageIndex] : [])));
+
   return {
     doc,
     history,
@@ -377,7 +389,8 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     sources,
     style,
     saved,
-    ready,
+    ready: ready && (!redacting || engine.model.state === "ready"),
+    engine: redacting ? engine : null,
     adding,
     failed,
     outcome: currentOutcome(outcome, doc),
@@ -400,7 +413,7 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     resetCrop: () => history.commit(changePage(active.id, (page) => ({ ...page, crop: zeroCrop }))),
     changeMeta: (meta: PdfMeta, mode: Mode) => history.apply(setMeta(meta), mode),
     clearMeta: () => history.commit(setMeta(emptyMeta)),
-    formFields,
+    formFields: formFields.filter((field) => !field.place || kept.has(field.place.page)),
     formValues,
     flattenForm,
     changeFormField: (name: string, value: string | boolean) => {
@@ -525,6 +538,7 @@ function EditorPanel({ lang, file, editor, onFiles }: { lang: Lang; file: File; 
         pages={doc.pages.length}
         notes={doc.annotations.length}
         redacted={doc.annotations.some((annotation) => annotation.kind === "redact")}
+        engine={editor.engine}
         saved={editor.saved}
         ready={editor.ready}
         onExport={editor.exportPdf}

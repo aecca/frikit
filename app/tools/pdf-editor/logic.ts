@@ -1,30 +1,28 @@
 import {
   degrees,
-  PDFCheckBox,
+  LineCapStyle,
+  PDFDict,
   type PDFDocument,
-  PDFDropdown,
   type PDFFont,
+  PDFHexString,
+  type PDFImage,
+  PDFName,
   type PDFPage,
-  PDFRadioGroup,
-  PDFTextField,
   rgb,
   StandardFonts,
 } from "pdf-lib";
 import type { Box, Point } from "~/lib/geometry";
-import { loadPdf, newPdf, normalizeRotation, pageFrame, rotationOf, shownSize } from "~/lib/pdf-edit";
+import type { RedactBox } from "~/lib/mupdf/redact";
+import { loadPdf, normalizeRotation, rotationOf, shownSize, visibleBox } from "~/lib/pdf-edit";
+import { arrangePages, dropUnreachable, type Placement } from "./arrange";
+import { winAnsiText } from "./charset";
+import { fillForm, type FormFieldValues } from "./form";
 
 export type EditorTool = "select" | "text" | "highlight" | "redact" | "rect" | "draw";
 
 export type CropMargins = { top: number; right: number; bottom: number; left: number };
 
 export type PdfMeta = { title: string; author: string; subject: string; keywords: string };
-
-export type PdfFormField =
-  | { name: string; kind: "text"; value: string; multiline: boolean }
-  | { name: string; kind: "checkbox"; checked: boolean }
-  | { name: string; kind: "select"; value: string; options: string[] };
-
-export type FormFieldValues = Record<string, string | boolean>;
 
 export type PageSource =
   | { kind: "base"; sourceIndex?: number; pageIndex: number }
@@ -83,10 +81,15 @@ export type ImageAnnotation = {
 
 export type Annotation = TextAnnotation | BoxAnnotation | DrawAnnotation | ImageAnnotation;
 
-export type FlattenedPage = { jpegBytes: Uint8Array; width: number; height: number };
+type Frame = { box: Box; angle: number; shown: { width: number; height: number } };
+type Redact = (source: Uint8Array, boxes: RedactBox[]) => Promise<Uint8Array>;
+type Painter = { doc: PDFDocument; font: () => Promise<PDFFont>; image: (annotation: ImageAnnotation) => Promise<PDFImage> };
 
 export const zeroCrop: CropMargins = { top: 0, right: 0, bottom: 0, left: 0 };
 export const emptyMeta: PdfMeta = { title: "", author: "", subject: "", keywords: "" };
+
+const metaKeys = { title: "Title", author: "Author", subject: "Subject", keywords: "Keywords" } as const;
+const metaFields = ["title", "author", "subject", "keywords"] as const;
 
 export function parseHexColor(hex: string) {
   const clean = hex.replace(/^#/, "");
@@ -105,27 +108,31 @@ export function clampCrop(crop: CropMargins, width: number, height: number): Cro
   return { top, right, bottom, left };
 }
 
-export function visualToPdf(u: number, v: number, box: Box, angle: number) {
-  const norm = normalizeRotation(angle);
-  if (norm === 90) return { x: box.x + (1 - v) * box.width, y: box.y + (1 - u) * box.height };
-  if (norm === 180) return { x: box.x + (1 - u) * box.width, y: box.y + v * box.height };
-  if (norm === 270) return { x: box.x + v * box.width, y: box.y + u * box.height };
+export function visualToPdf(u: number, v: number, box: Box, angle: number): Point {
+  const turn = normalizeRotation(angle);
+  if (turn === 90) return { x: box.x + v * box.width, y: box.y + u * box.height };
+  if (turn === 180) return { x: box.x + (1 - u) * box.width, y: box.y + v * box.height };
+  if (turn === 270) return { x: box.x + (1 - v) * box.width, y: box.y + (1 - u) * box.height };
   return { x: box.x + u * box.width, y: box.y + (1 - v) * box.height };
 }
 
-function pdfRectFromVisual(x: number, y: number, width: number, height: number, box: Box, angle: number): Box {
-  const a = visualToPdf(x, y, box, angle);
-  const b = visualToPdf(x + width, y + height, box, angle);
-  const minX = Math.min(a.x, b.x);
-  const minY = Math.min(a.y, b.y);
-  return { x: minX, y: minY, width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
+function pdfRect(x: number, y: number, width: number, height: number, frame: Frame): Box {
+  const a = visualToPdf(x, y, frame.box, frame.angle);
+  const b = visualToPdf(x + width, y + height, frame.box, frame.angle);
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
 }
 
-function toUserSpace(box: Box, turn: number, point: Point): Point {
-  if (turn === 90) return { x: box.x + box.width - point.y, y: box.y + point.x };
-  if (turn === 180) return { x: box.x + box.width - point.x, y: box.y + box.height - point.y };
-  if (turn === 270) return { x: box.x + point.y, y: box.y + box.height - point.x };
-  return { x: box.x + point.x, y: box.y + point.y };
+function unturned(box: Box, rotation: number): Box {
+  const turn = normalizeRotation(rotation);
+  const corner = (u: number, v: number): Point => {
+    if (turn === 90) return { x: v, y: 1 - u };
+    if (turn === 180) return { x: 1 - u, y: 1 - v };
+    if (turn === 270) return { x: 1 - v, y: u };
+    return { x: u, y: v };
+  };
+  const a = corner(box.x, box.y);
+  const b = corner(box.x + box.width, box.y + box.height);
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
 }
 
 export function dataUrlToBytes(dataUrl: string): Uint8Array {
@@ -137,12 +144,7 @@ export function dataUrlToBytes(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-function safeWinAnsi(text: string) {
-  return text.replace(/[^\u0020-\u00FF\n]/g, "?");
-}
-
-export async function readPdfMeta(bytes: Uint8Array): Promise<PdfMeta> {
-  const doc = await loadPdf(bytes);
+function metaOf(doc: PDFDocument): PdfMeta {
   return {
     title: doc.getTitle() ?? "",
     author: doc.getAuthor() ?? "",
@@ -151,227 +153,143 @@ export async function readPdfMeta(bytes: Uint8Array): Promise<PdfMeta> {
   };
 }
 
-export async function readPdfFormFields(bytes: Uint8Array): Promise<PdfFormField[]> {
-  const doc = await loadPdf(bytes);
-  try {
-    const form = doc.getForm();
-    const seen = new Set<string>();
-    const result: PdfFormField[] = [];
-    for (const field of form.getFields()) {
-      const name = field.getName();
-      if (!name || seen.has(name)) continue;
-      if (field instanceof PDFTextField) {
-        seen.add(name);
-        result.push({ name, kind: "text", value: field.getText() ?? "", multiline: field.isMultiline() });
-      } else if (field instanceof PDFCheckBox) {
-        seen.add(name);
-        result.push({ name, kind: "checkbox", checked: field.isChecked() });
-      } else if (field instanceof PDFDropdown) {
-        seen.add(name);
-        result.push({ name, kind: "select", value: field.getSelected()[0] ?? "", options: field.getOptions() });
-      } else if (field instanceof PDFRadioGroup) {
-        seen.add(name);
-        result.push({ name, kind: "select", value: field.getSelected() ?? "", options: field.getOptions() });
-      }
-    }
-    return result;
-  } catch {
-    return [];
-  }
-}
-
-function hasAcroFormFields(doc: PDFDocument) {
-  try {
-    return doc.getForm().getFields().length > 0;
-  } catch {
-    return false;
-  }
-}
-
-function applyFormEdits(doc: PDFDocument, values: FormFieldValues, font: PDFFont, flatten: boolean) {
-  try {
-    const form = doc.getForm();
-    for (const field of form.getFields()) {
-      const name = field.getName();
-      if (!(name in values)) continue;
-      const val = values[name];
-      if (field instanceof PDFTextField) {
-        field.setText(safeWinAnsi(String(val ?? "")));
-      } else if (field instanceof PDFCheckBox) {
-        if (val) field.check();
-        else field.uncheck();
-      } else if (field instanceof PDFDropdown || field instanceof PDFRadioGroup) {
-        const picked = typeof val === "string" ? val : "";
-        if (picked && field.getOptions().includes(picked)) field.select(picked);
-        else field.clear();
-      }
-    }
-    try {
-      form.updateFieldAppearances(font);
-    } catch {
-      // Some PDFs carry non-standard widget fonts; keep values even if appearance regeneration skips a widget.
-    }
-    if (flatten) form.flatten();
-  } catch {
-    // Ignore malformed AcroForm dictionaries so PDF export still succeeds.
-  }
+export async function readPdfMeta(bytes: Uint8Array): Promise<PdfMeta> {
+  return metaOf(await loadPdf(bytes));
 }
 
 function applyMeta(doc: PDFDocument, meta: PdfMeta) {
-  doc.setTitle(meta.title);
-  doc.setAuthor(meta.author);
-  doc.setSubject(meta.subject);
-  doc.setKeywords(
-    meta.keywords
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean),
-  );
-  doc.setCreator("frikit");
-  doc.setProducer("frikit");
-}
-
-function applyCrop(page: PDFPage, rawCrop: CropMargins) {
-  const { box, angle } = pageFrame(page);
-  const visual = shownSize(box, angle);
-  const crop = clampCrop(rawCrop, visual.width, visual.height);
-  if (crop.top > 0 || crop.right > 0 || crop.bottom > 0 || crop.left > 0) {
-    const cropped = pdfRectFromVisual(
-      crop.left / visual.width,
-      crop.top / visual.height,
-      (visual.width - crop.left - crop.right) / visual.width,
-      (visual.height - crop.top - crop.bottom) / visual.height,
-      box,
-      angle,
-    );
-    page.setCropBox(cropped.x, cropped.y, cropped.width, cropped.height);
+  const current = metaOf(doc);
+  if (metaFields.every((field) => current[field] === meta[field])) return;
+  doc.catalog.delete(PDFName.of("Metadata"));
+  if (metaFields.every((field) => meta[field].trim() === "")) {
+    doc.context.trailerInfo.Info = undefined;
+    return;
+  }
+  doc.setModificationDate(new Date());
+  const info = doc.context.lookup(doc.context.trailerInfo.Info);
+  if (!(info instanceof PDFDict)) return;
+  for (const field of metaFields) {
+    const key = PDFName.of(metaKeys[field]);
+    const value = meta[field].trim();
+    if (value) info.set(key, PDFHexString.fromText(value));
+    else info.delete(key);
   }
 }
 
-async function embedImages(output: PDFDocument, annotations: Annotation[]) {
-  const images = annotations.filter((ann): ann is ImageAnnotation => ann.kind === "image");
-  const embedded = await Promise.all(
-    images.map((ann) => {
-      const bytes = dataUrlToBytes(ann.dataUrl);
-      return ann.mime === "image/jpeg" ? output.embedJpg(bytes) : output.embedPng(bytes);
-    }),
-  );
-  return new Map(images.map((ann, index) => [ann.id, embedded[index]]));
+function frameOf(page: PDFPage): Frame {
+  const box = visibleBox(page.getMediaBox(), page.getCropBox());
+  const angle = rotationOf(page);
+  return { box, angle, shown: shownSize(box, angle) };
 }
 
-async function drawAnnotationsVector(
-  output: PDFDocument,
-  page: PDFPage,
-  annotations: Annotation[],
-  font: Awaited<ReturnType<Awaited<ReturnType<typeof newPdf>>["embedFont"]>>,
-) {
-  const { box, angle } = pageFrame(page);
-  const normAngle = normalizeRotation(angle);
-  const visual = shownSize(box, normAngle);
-  const images = await embedImages(output, annotations);
+function applyCrop(page: PDFPage, frame: Frame, margins: CropMargins) {
+  const { width, height } = frame.shown;
+  const crop = clampCrop(margins, width, height);
+  if (crop.top + crop.right + crop.bottom + crop.left === 0) return;
+  const kept = pdfRect(crop.left / width, crop.top / height, 1 - (crop.left + crop.right) / width, 1 - (crop.top + crop.bottom) / height, frame);
+  page.setCropBox(kept.x, kept.y, kept.width, kept.height);
+}
 
-  for (const ann of annotations) {
-    if (ann.kind === "image") {
-      const embedded = images.get(ann.id);
-      if (!embedded) continue;
-      const width = ann.width * visual.width;
-      const height = ann.height * visual.height;
-      const corner = toUserSpace(box, normAngle, {
-        x: ann.x * visual.width,
-        y: (1 - ann.y) * visual.height - height,
-      });
-      page.drawImage(embedded, {
-        x: corner.x,
-        y: corner.y,
-        width,
-        height,
-        rotate: degrees(normAngle),
-      });
-      continue;
-    }
+function drawBox(page: PDFPage, frame: Frame, annotation: BoxAnnotation) {
+  const rect = pdfRect(annotation.x, annotation.y, annotation.width, annotation.height, frame);
+  if (annotation.kind === "highlight") page.drawRectangle({ ...rect, color: parseHexColor(annotation.color), opacity: 0.35 });
+  else if (annotation.kind === "redact") page.drawRectangle({ ...rect, color: rgb(0, 0, 0) });
+  else page.drawRectangle({ ...rect, borderColor: parseHexColor(annotation.color), borderWidth: 2 });
+}
 
-    if (ann.kind === "highlight" || ann.kind === "redact" || ann.kind === "rect") {
-      const rect = pdfRectFromVisual(ann.x, ann.y, ann.width, ann.height, box, normAngle);
-      if (ann.kind === "highlight") {
-        page.drawRectangle({
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-          color: parseHexColor(ann.color),
-          opacity: 0.35,
-        });
-      } else if (ann.kind === "redact") {
-        page.drawRectangle({
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-          color: rgb(0, 0, 0),
-        });
-      } else {
-        page.drawRectangle({
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-          borderColor: parseHexColor(ann.color),
-          borderWidth: 2,
-        });
-      }
-      continue;
-    }
+function drawLine(page: PDFPage, frame: Frame, annotation: DrawAnnotation) {
+  const color = parseHexColor(annotation.color);
+  const points = annotation.points.map((point) => visualToPdf(point.x, point.y, frame.box, frame.angle));
+  for (let index = 1; index < points.length; index += 1) {
+    page.drawLine({ start: points[index - 1], end: points[index], thickness: annotation.strokeWidth, color, lineCap: LineCapStyle.Round });
+  }
+}
 
-    if (ann.kind === "draw") {
-      if (ann.points.length < 2) continue;
-      const color = parseHexColor(ann.color);
-      for (let i = 1; i < ann.points.length; i += 1) {
-        const start = visualToPdf(ann.points[i - 1].x, ann.points[i - 1].y, box, normAngle);
-        const end = visualToPdf(ann.points[i].x, ann.points[i].y, box, normAngle);
-        page.drawLine({ start, end, thickness: ann.strokeWidth, color });
-      }
-      continue;
-    }
+async function drawImage(page: PDFPage, frame: Frame, annotation: ImageAnnotation, painter: Painter) {
+  const image = await painter.image(annotation);
+  const corner = visualToPdf(annotation.x, annotation.y + annotation.height, frame.box, frame.angle);
+  page.drawImage(image, {
+    ...corner,
+    width: annotation.width * frame.shown.width,
+    height: annotation.height * frame.shown.height,
+    rotate: degrees(frame.angle),
+  });
+}
 
-    if (ann.kind === "text") {
-      const lines = safeWinAnsi(ann.text).split("\n");
-      const lineHeight = ann.size * 1.25;
-      const maxWidth = Math.max(24, ...lines.map((line) => font.widthOfTextAtSize(line || " ", ann.size)));
-      const totalHeight = lines.length * lineHeight;
-      if (ann.cover) {
-        const pad = 3;
-        const rect = pdfRectFromVisual(
-          Math.max(0, ann.x - pad / visual.width),
-          Math.max(0, ann.y - pad / visual.height),
-          Math.min(1, (maxWidth + pad * 2) / visual.width),
-          Math.min(1, (totalHeight + pad * 2) / visual.height),
-          box,
-          normAngle,
-        );
-        page.drawRectangle({
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-          color: rgb(1, 1, 1),
-        });
-      }
-      const color = parseHexColor(ann.color);
-      lines.forEach((line, index) => {
-        if (!line) return;
-        const baselineV = ann.y + ((index + 0.85) * lineHeight) / visual.height;
-        const pt = visualToPdf(ann.x, baselineV, box, normAngle);
-        page.drawText(line, {
-          x: pt.x,
-          y: pt.y,
-          size: ann.size,
-          font,
-          color,
-          rotate: degrees(normAngle),
-        });
-      });
+async function drawText(page: PDFPage, frame: Frame, annotation: TextAnnotation, painter: Painter) {
+  const font = await painter.font();
+  const lines = winAnsiText(annotation.text).split("\n");
+  const lineHeight = annotation.size * 1.25;
+  const { width, height } = frame.shown;
+  if (annotation.cover) {
+    const pad = 3;
+    const widest = Math.max(24, ...lines.map((line) => font.widthOfTextAtSize(line, annotation.size)));
+    const left = Math.max(0, annotation.x - pad / width);
+    const top = Math.max(0, annotation.y - pad / height);
+    const rect = pdfRect(left, top, Math.min(1 - left, (widest + pad * 2) / width), Math.min(1 - top, (lines.length * lineHeight + pad * 2) / height), frame);
+    page.drawRectangle({ ...rect, color: rgb(1, 1, 1) });
+  }
+  const color = parseHexColor(annotation.color);
+  lines.forEach((line, index) => {
+    if (!line) return;
+    const origin = visualToPdf(annotation.x, annotation.y + ((index + 0.85) * lineHeight) / height, frame.box, frame.angle);
+    page.drawText(line, { ...origin, size: annotation.size, font, color, rotate: degrees(frame.angle) });
+  });
+}
+
+function layered(annotations: Annotation[], blank: boolean) {
+  const redactions = blank ? annotations.filter((annotation) => annotation.kind === "redact") : [];
+  const shapes = annotations.filter((annotation) => annotation.kind === "highlight" || annotation.kind === "rect" || annotation.kind === "draw");
+  const rest = annotations.filter((annotation) => annotation.kind === "text" || annotation.kind === "image");
+  return [...redactions, ...shapes, ...rest];
+}
+
+async function paint(page: PDFPage, frame: Frame, annotations: Annotation[], painter: Painter) {
+  for (const annotation of annotations) {
+    if (annotation.kind === "text") await drawText(page, frame, annotation, painter);
+    else if (annotation.kind === "image") await drawImage(page, frame, annotation, painter);
+    else if (annotation.kind === "draw") drawLine(page, frame, annotation);
+    else drawBox(page, frame, annotation);
+  }
+}
+
+function painterFor(doc: PDFDocument): Painter {
+  let font: Promise<PDFFont> | undefined;
+  const images = new Map<string, Promise<PDFImage>>();
+  return {
+    doc,
+    font: () => (font ??= doc.embedFont(StandardFonts.Helvetica)),
+    image: (annotation) => {
+      const found =
+        images.get(annotation.dataUrl) ??
+        (annotation.mime === "image/jpeg" ? doc.embedJpg(dataUrlToBytes(annotation.dataUrl)) : doc.embedPng(dataUrlToBytes(annotation.dataUrl)));
+      images.set(annotation.dataUrl, found);
+      return found;
+    },
+  };
+}
+
+function redactionsBySource(pages: PageItem[], annotations: Annotation[]) {
+  const found = new Map<number, RedactBox[]>();
+  for (const item of pages) {
+    if (item.source.kind !== "base") continue;
+    const source = item.source.sourceIndex ?? 0;
+    const page = item.source.pageIndex;
+    for (const annotation of annotations) {
+      if (annotation.pageId !== item.id || annotation.kind !== "redact") continue;
+      found.set(source, [...(found.get(source) ?? []), { page, ...unturned(annotation, item.rotation) }]);
     }
   }
+  return found;
+}
+
+function placementOf(item: PageItem): Placement {
+  if (item.source.kind === "blank") return { kind: "blank", size: { width: item.source.width, height: item.source.height } };
+  return { kind: "base", source: item.source.sourceIndex ?? 0, index: item.source.pageIndex };
+}
+
+export function needsRedaction(pages: PageItem[], annotations: Annotation[]) {
+  return redactionsBySource(pages, annotations).size > 0;
 }
 
 export async function exportEditedPdf({
@@ -380,9 +298,9 @@ export async function exportEditedPdf({
   pages,
   annotations,
   meta,
-  formValues,
+  formValues = {},
   flattenForm = false,
-  flattenPage,
+  redact,
 }: {
   baseBytes: Uint8Array;
   extraSources?: Uint8Array[];
@@ -391,77 +309,32 @@ export async function exportEditedPdf({
   meta: PdfMeta;
   formValues?: FormFieldValues;
   flattenForm?: boolean;
-  flattenPage?: (page: PageItem, pageAnnotations: Annotation[]) => Promise<FlattenedPage>;
+  redact?: Redact;
 }) {
-  const sources = await Promise.all([baseBytes, ...extraSources].map(loadPdf));
-  const baseDoc = sources[0];
-  const hasForm = hasAcroFormFields(baseDoc);
-  const hasFormValues = Boolean(formValues && Object.keys(formValues).length > 0);
-  const hasAnyRedaction = Boolean(flattenPage && annotations.some((ann) => ann.kind === "redact"));
-  const keepsBaseStructure =
-    extraSources.length === 0 &&
-    !hasAnyRedaction &&
-    pages.length === baseDoc.getPageCount() &&
-    pages.every((item, index) => item.source.kind === "base" && (item.source.sourceIndex ?? 0) === 0 && item.source.pageIndex === index);
-
-  if (hasForm && !flattenForm && keepsBaseStructure) {
-    const font = await baseDoc.embedFont(StandardFonts.Helvetica);
-    if (hasFormValues) applyFormEdits(baseDoc, formValues!, font, false);
-    for (let index = 0; index < pages.length; index += 1) {
-      const item = pages[index];
-      const page = baseDoc.getPage(index);
-      const baseRot = rotationOf(page);
-      const totalRot = normalizeRotation(baseRot + item.rotation);
-      if (totalRot !== baseRot) page.setRotation(degrees(totalRot));
-      applyCrop(page, item.crop);
-      const pageAnnotations = annotations.filter((ann) => ann.pageId === item.id);
-      if (pageAnnotations.length > 0) await drawAnnotationsVector(baseDoc, page, pageAnnotations, font);
-    }
-    applyMeta(baseDoc, meta);
-    return baseDoc.save();
+  const boxes = redactionsBySource(pages, annotations);
+  if (boxes.size > 0 && !redact) throw new Error("Redaction needs the PDF engine");
+  const sources = await Promise.all(
+    [baseBytes, ...extraSources].map((bytes, index) => {
+      const list = boxes.get(index);
+      return list && redact ? redact(bytes, list) : bytes;
+    }),
+  );
+  const [doc, ...extras] = await Promise.all(sources.map(loadPdf));
+  const painter = painterFor(doc);
+  if (flattenForm || Object.keys(formValues).length > 0) fillForm(doc, formValues, flattenForm, await painter.font());
+  const placed = await arrangePages(doc, extras, pages.map(placementOf));
+  for (const [index, item] of pages.entries()) {
+    const page = placed[index];
+    const own = rotationOf(page);
+    const turn = normalizeRotation(own + item.rotation);
+    if (turn !== own) page.setRotation(degrees(turn));
+    const frame = frameOf(page);
+    const list = annotations.filter((annotation) => annotation.pageId === item.id);
+    await paint(page, frame, layered(list, item.source.kind === "blank"), painter);
+    applyCrop(page, frame, item.crop);
   }
-
-  if (hasForm && (hasFormValues || flattenForm)) {
-    const baseFont = await baseDoc.embedFont(StandardFonts.Helvetica);
-    applyFormEdits(baseDoc, formValues ?? {}, baseFont, true);
-  }
-
-  const output = await newPdf();
-  const font = await output.embedFont(StandardFonts.Helvetica);
-
-  for (const item of pages) {
-    const pageAnnotations = annotations.filter((ann) => ann.pageId === item.id);
-    const hasRedaction = pageAnnotations.some((ann) => ann.kind === "redact");
-
-    if (hasRedaction && flattenPage) {
-      const flat = await flattenPage(item, pageAnnotations);
-      const image = await output.embedJpg(flat.jpegBytes);
-      const page = output.addPage([flat.width, flat.height]);
-      page.drawImage(image, { x: 0, y: 0, width: flat.width, height: flat.height });
-      continue;
-    }
-
-    let page: PDFPage;
-    if (item.source.kind === "blank") {
-      page = output.addPage([item.source.width, item.source.height]);
-      if (item.rotation) page.setRotation(degrees(normalizeRotation(item.rotation)));
-    } else {
-      const doc = sources[item.source.sourceIndex ?? 0];
-      if (!doc) continue;
-      const [copied] = await output.copyPages(doc, [item.source.pageIndex]);
-      page = output.addPage(copied);
-      const baseRot = rotationOf(page);
-      const totalRot = normalizeRotation(baseRot + item.rotation);
-      if (totalRot !== baseRot) page.setRotation(degrees(totalRot));
-    }
-
-    applyCrop(page, item.crop);
-
-    if (pageAnnotations.length > 0) {
-      await drawAnnotationsVector(output, page, pageAnnotations, font);
-    }
-  }
-
-  applyMeta(output, meta);
-  return output.save();
+  applyMeta(doc, meta);
+  await doc.flush();
+  dropUnreachable(doc);
+  return doc.save({ updateFieldAppearances: false });
 }

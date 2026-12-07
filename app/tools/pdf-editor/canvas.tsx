@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { type CSSProperties, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { FileDrop } from "~/components/file-drop";
 import {
   EraserIcon,
@@ -22,16 +22,32 @@ import { Tip } from "~/components/ui/tooltip";
 import { CanvasBar } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { formatBytes } from "~/lib/files";
-import type { Point, Size } from "~/lib/geometry";
+import type { Box, Point, Size } from "~/lib/geometry";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { normalizeRotation } from "~/lib/pdf-edit";
-import { finishShape, growShape, isShape, newShape, newText, type Shape, shifted, type Style, zoomSteps } from "./document";
-import { type Annotation, clampCrop, type CropMargins, type DrawAnnotation, type EditorTool, type PageItem } from "./logic";
+import {
+  drawBounds,
+  finishShape,
+  growShape,
+  type Handle,
+  isShape,
+  newShape,
+  newText,
+  resized,
+  type Shape,
+  shifted,
+  sizedText,
+  type Style,
+  zoomSteps,
+} from "./document";
+import { type Annotation, clampCrop, type CropMargins, type EditorTool, type PageItem, type TextAnnotation } from "./logic";
 import { pageSize, type SourcePages, sourceOf } from "./raster";
 
-type Move = { origin: Annotation; start: Point; moved: boolean };
+type Move = { origin: Annotation; start: Point; moved: boolean; handle?: Handle; span?: Size; sheet?: Size };
 type Grab = (event: PointerEvent<HTMLButtonElement>, annotation: Annotation) => void;
+type Pull = (event: PointerEvent<HTMLElement>, annotation: Annotation, handle: Handle) => void;
+type Press = (event: KeyboardEvent<HTMLButtonElement>, annotation: Annotation) => void;
 
 const modes = [
   { id: "select", icon: MousePointer2Icon },
@@ -43,6 +59,27 @@ const modes = [
 ] as const;
 
 const toolIds = new Set<string>(modes.map((mode) => mode.id));
+
+const corners: Handle[] = [
+  { x: -1, y: -1 },
+  { x: 1, y: -1 },
+  { x: -1, y: 1 },
+  { x: 1, y: 1 },
+];
+
+const sides: Handle[] = [
+  { x: 0, y: -1 },
+  { x: 1, y: 0 },
+  { x: 0, y: 1 },
+  { x: -1, y: 0 },
+];
+
+const arrows = new Map<string, Point>([
+  ["ArrowLeft", { x: -1, y: 0 }],
+  ["ArrowRight", { x: 1, y: 0 }],
+  ["ArrowUp", { x: 0, y: -1 }],
+  ["ArrowDown", { x: 0, y: 1 }],
+]);
 
 const toolLook =
   "gap-1.5 text-muted-foreground @max-4xl/canvas:px-0 hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:ring-1 aria-pressed:ring-foreground/10 dark:aria-pressed:bg-white/12";
@@ -69,38 +106,71 @@ function pointIn(element: HTMLElement | null, event: { clientX: number; clientY:
   };
 }
 
-function drawBounds(draw: DrawAnnotation) {
-  const xs = draw.points.map((point) => point.x);
-  const ys = draw.points.map((point) => point.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, width: Math.max(0.02, Math.max(...xs) - x), height: Math.max(0.02, Math.max(...ys) - y) };
+function boxOf(annotation: Exclude<Annotation, TextAnnotation>): Box {
+  if (annotation.kind !== "draw") return annotation;
+  const box = drawBounds(annotation);
+  return { ...box, width: Math.max(0.02, box.width), height: Math.max(0.02, box.height) };
 }
 
-function itemStyle(annotation: Annotation, size: Size): CSSProperties {
+function placeStyle(annotation: Annotation, size: Size): CSSProperties {
   if (annotation.kind === "text") {
     const pad = (3 / size.width) * 100;
-    return {
-      left: `calc(${annotation.x * 100}% - ${pad}cqw)`,
-      top: `calc(${annotation.y * 100}% - ${pad}cqw)`,
-      padding: `${pad}cqw`,
-      fontSize: `max(9px, ${(annotation.size / size.width) * 100}cqw)`,
-      color: annotation.color,
-    };
+    return { left: `calc(${annotation.x * 100}% - ${pad}cqw)`, top: `calc(${annotation.y * 100}% - ${pad}cqw)` };
   }
-  const box = annotation.kind === "draw" ? drawBounds(annotation) : annotation;
+  const box = boxOf(annotation);
   return { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` };
+}
+
+function textStyle(annotation: Annotation, size: Size): CSSProperties | undefined {
+  if (annotation.kind !== "text") return undefined;
+  const pad = (3 / size.width) * 100;
+  return { padding: `${pad}cqw`, fontSize: `max(9px, ${(annotation.size / size.width) * 100}cqw)`, color: annotation.color };
 }
 
 function itemLook(annotation: Annotation, selected: boolean, editing: boolean) {
   const text = annotation.kind === "text" ? annotation : null;
   return cn(
-    "absolute rounded-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
-    editing ? "cursor-move touch-none" : "pointer-events-none",
+    "rounded-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
+    editing ? "pointer-events-auto cursor-move touch-none" : "pointer-events-none",
     selected ? "ring-2 ring-brand" : editing && "hover:ring-1 hover:ring-foreground/30",
-    text ? "text-left leading-[1.25] whitespace-pre [font-family:Helvetica,Arial,sans-serif]" : "overflow-hidden",
+    text ? "block text-left leading-[1.25] whitespace-pre [font-family:Helvetica,Arial,sans-serif]" : "absolute inset-0 overflow-hidden",
     text?.cover && "bg-white",
   );
+}
+
+function handlesOf(annotation: Annotation) {
+  if (annotation.kind === "text") return [{ x: 1, y: 1 } satisfies Handle];
+  return annotation.kind === "image" || annotation.kind === "draw" ? corners : [...sides, ...corners];
+}
+
+function nearest(event: PointerEvent<HTMLElement>, annotation: Annotation, fallback: Handle) {
+  const handles = handlesOf(annotation);
+  const spots = event.currentTarget.parentElement?.querySelectorAll("[data-handle]") ?? [];
+  let best = fallback;
+  let gap = Number.POSITIVE_INFINITY;
+  spots.forEach((spot, index) => {
+    const rect = spot.getBoundingClientRect();
+    const distance = Math.hypot(rect.left + rect.width / 2 - event.clientX, rect.top + rect.height / 2 - event.clientY);
+    if (distance < gap && handles[index]) {
+      gap = distance;
+      best = handles[index];
+    }
+  });
+  return best;
+}
+
+function cursorOf(handle: Handle) {
+  if (handle.x === 0) return "cursor-ns-resize";
+  if (handle.y === 0) return "cursor-ew-resize";
+  return handle.x === handle.y ? "cursor-nwse-resize" : "cursor-nesw-resize";
+}
+
+function handleStyle(handle: Handle, annotation: Annotation): CSSProperties {
+  const box = annotation.kind === "text" ? null : boxOf(annotation);
+  const shift = (side: number, start: number, end: number) => (side < 0 && start < 0.02 ? "0%" : side > 0 && end > 0.98 ? "-100%" : "-50%");
+  const x = box ? shift(handle.x, box.x, box.x + box.width) : "-50%";
+  const y = box ? shift(handle.y, box.y, box.y + box.height) : "-50%";
+  return { left: `${(handle.x + 1) * 50}%`, top: `${(handle.y + 1) * 50}%`, transform: `translate(${x}, ${y})` };
 }
 
 function renderWidth(width: number) {
@@ -370,9 +440,11 @@ function ShapeMark({ shape }: { shape: Shape }) {
 }
 
 function ShapeLayer({ annotations, shape }: { annotations: Annotation[]; shape: Shape | null }) {
+  const shapes = annotations.filter(isShape);
+  const layered = [...shapes.filter((item) => item.kind === "redact"), ...shapes.filter((item) => item.kind !== "redact")];
   return (
     <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden className="pointer-events-none absolute inset-0 size-full">
-      {annotations.filter(isShape).map((item) => (
+      {layered.map((item) => (
         <ShapeMark key={item.id} shape={item} />
       ))}
       {shape && <ShapeMark shape={shape} />}
@@ -387,12 +459,38 @@ function ItemContent({ annotation }: { annotation: Annotation }) {
   return annotation.kind === "text" ? annotation.text : null;
 }
 
+function ResizeHandle({ annotation, handle, onPull, onPress }: { annotation: Annotation; handle: Handle; onPull: Pull; onPress: Press }) {
+  const t = useMessages().tools["pdf-editor"].ui;
+  const look = cn(
+    "pointer-events-auto absolute size-3 touch-none rounded-full border-2 border-brand bg-white shadow-xs before:absolute before:-inset-1.5 before:content-[''] pointer-coarse:size-5 pointer-coarse:before:-inset-2.5",
+    cursorOf(handle),
+  );
+  const style = handleStyle(handle, annotation);
+  if (handle.x === 1 && handle.y === 1) {
+    return (
+      <button
+        type="button"
+        data-handle=""
+        aria-label={t.resize}
+        title={t.resize}
+        onPointerDown={(event) => onPull(event, annotation, handle)}
+        onKeyDown={(event) => onPress(event, annotation)}
+        style={style}
+        className={cn(look, "outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring")}
+      />
+    );
+  }
+  return <span aria-hidden data-handle="" onPointerDown={(event) => onPull(event, annotation, handle)} style={style} className={look} />;
+}
+
 function Item({
   annotation,
   size,
   selected,
   editing,
   onGrab,
+  onPull,
+  onPress,
   onSelect,
 }: {
   annotation: Annotation;
@@ -400,23 +498,31 @@ function Item({
   selected: boolean;
   editing: boolean;
   onGrab: Grab;
+  onPull: Pull;
+  onPress: Press;
   onSelect: (id: string) => void;
 }) {
   const t = useMessages().tools["pdf-editor"].ui;
   if (isShape(annotation) && !editing && !selected) return null;
   return (
-    <button
-      type="button"
-      data-annotation=""
-      inert={!editing}
-      aria-label={annotation.kind === "text" ? undefined : t.tools[annotation.kind]}
-      onPointerDown={(event) => onGrab(event, annotation)}
-      onFocus={() => onSelect(annotation.id)}
-      style={itemStyle(annotation, size)}
-      className={itemLook(annotation, selected, editing)}
-    >
-      <ItemContent annotation={annotation} />
-    </button>
+    <div style={placeStyle(annotation, size)} className="pointer-events-none absolute">
+      <button
+        type="button"
+        data-annotation=""
+        inert={!editing}
+        aria-label={annotation.kind === "text" ? undefined : t.tools[annotation.kind]}
+        onPointerDown={(event) => onGrab(event, annotation)}
+        onFocus={() => onSelect(annotation.id)}
+        style={textStyle(annotation, size)}
+        className={itemLook(annotation, selected, editing)}
+      >
+        <ItemContent annotation={annotation} />
+      </button>
+      {selected &&
+        handlesOf(annotation).map((handle) => (
+          <ResizeHandle key={`${handle.x},${handle.y}`} annotation={annotation} handle={handle} onPull={onPull} onPress={onPress} />
+        ))}
+    </div>
   );
 }
 
@@ -454,7 +560,7 @@ export function PageStage({
   const size = pageSize(page, sources);
   const editing = tool === "select";
 
-  function press(event: PointerEvent<HTMLDivElement>) {
+  function start(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     const point = pointIn(sheet.current, event);
     if (tool === "text") {
@@ -468,11 +574,22 @@ export function PageStage({
     }
   }
 
+  function reshaped(move: Move, delta: Point) {
+    const { origin, handle, span, sheet: whole } = move;
+    if (!handle) return shifted(origin, delta);
+    if (origin.kind !== "text") return resized(origin, handle, delta, size);
+    if (!span || !whole) return origin;
+    const across = delta.x * whole.width;
+    const down = delta.y * whole.height;
+    const factor = 1 + (across * span.width + down * span.height) / (span.width ** 2 + span.height ** 2 || 1);
+    return sizedText(origin, origin.size * factor);
+  }
+
   function drag(event: PointerEvent<HTMLDivElement>) {
     const move = moving.current;
     if (move) {
       const point = pointIn(sheet.current, event);
-      onMove(shifted(move.origin, { x: point.x - move.start.x, y: point.y - move.start.y }), !move.moved);
+      onMove(reshaped(move, { x: point.x - move.start.x, y: point.y - move.start.y }), !move.moved);
       move.moved = true;
     } else if (drawing.current) {
       drawing.current = growShape(drawing.current, pointIn(sheet.current, event));
@@ -500,11 +617,41 @@ export function PageStage({
     moving.current = { origin: annotation, start: pointIn(sheet.current, event), moved: false };
   };
 
+  const pull: Pull = (event, annotation, handle) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const span = event.currentTarget.parentElement?.getBoundingClientRect();
+    const whole = sheet.current?.getBoundingClientRect();
+    moving.current = {
+      origin: annotation,
+      start: pointIn(sheet.current, event),
+      moved: false,
+      handle: nearest(event, annotation, handle),
+      span: span && { width: span.width, height: span.height },
+      sheet: whole && { width: whole.width, height: whole.height },
+    };
+  };
+
+  const press: Press = (event, annotation) => {
+    const arrow = arrows.get(event.key);
+    if (!arrow) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (annotation.kind === "text") {
+      const grow = arrow.x + arrow.y > 0 ? 1 : -1;
+      onMove(sizedText(annotation, annotation.size + grow * (event.shiftKey ? 4 : 1)), true);
+      return;
+    }
+    const step = event.shiftKey ? 0.02 : 0.004;
+    onMove(resized(annotation, { x: 1, y: 1 }, { x: arrow.x * step, y: arrow.y * step }, size), true);
+  };
+
   return (
     <div ref={box} className="flex min-h-0 min-w-0 flex-1 overflow-auto p-1 [scrollbar-width:thin]">
       <div
         ref={sheet}
-        onPointerDown={press}
+        onPointerDown={start}
         onPointerMove={drag}
         onPointerUp={release}
         onPointerCancel={release}
@@ -528,6 +675,8 @@ export function PageStage({
             selected={annotation.id === selectedId}
             editing={editing}
             onGrab={grab}
+            onPull={pull}
+            onPress={press}
             onSelect={onSelect}
           />
         ))}

@@ -1,5 +1,6 @@
 import { useReducer } from "react";
-import type { Point, Size } from "~/lib/geometry";
+import type { Box, Point, Size } from "~/lib/geometry";
+import { clamp } from "~/lib/math";
 import { normalizeRotation } from "~/lib/pdf-edit";
 import type { SavedDraft } from "./draft";
 import {
@@ -33,6 +34,7 @@ export type AnnotationChange = Partial<{
   cover: boolean;
 }>;
 export type EncodedImage = { dataUrl: string; mime: ImageAnnotation["mime"]; width: number; height: number };
+export type Handle = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 export type Outcome =
   | { status: "idle" }
   | { status: "working" }
@@ -44,6 +46,8 @@ type Action = { type: Mode; step: Step } | { type: "undo" } | { type: "redo" };
 
 const depth = 40;
 const shapeKinds = new Set<string>(["highlight", "redact", "rect", "draw"]);
+const smallest = 0.01;
+const tiniest = 0.02;
 
 export const defaultStyle: Style = { color: "#111111", highlight: "#fde047", size: 14, cover: false };
 export const zoomSteps = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -122,10 +126,12 @@ export function placeAnnotation(next: Annotation): Step {
 
 export function shifted(annotation: Annotation, delta: Point): Annotation {
   if (annotation.kind !== "draw") {
+    const width = annotation.kind === "text" ? 0.04 : annotation.width;
+    const height = annotation.kind === "text" ? 0.04 : annotation.height;
     return {
       ...annotation,
-      x: Math.min(0.96, Math.max(0, annotation.x + delta.x)),
-      y: Math.min(0.96, Math.max(0, annotation.y + delta.y)),
+      x: clamp(annotation.x + delta.x, 0, Math.max(0, 1 - width)),
+      y: clamp(annotation.y + delta.y, 0, Math.max(0, 1 - height)),
     };
   }
   const xs = annotation.points.map((point) => point.x);
@@ -243,6 +249,56 @@ export function resizedImage(image: ImageAnnotation, percent: number): Annotatio
     x: Math.min(image.x, Math.max(0, 1 - width)),
     y: Math.min(image.y, Math.max(0, 1 - height)),
   };
+}
+
+export function drawBounds(draw: DrawAnnotation): Box {
+  const xs = draw.points.map((point) => point.x);
+  const ys = draw.points.map((point) => point.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+function stretched(box: BoxAnnotation, handle: Handle, delta: Point): BoxAnnotation {
+  let left = box.x;
+  let top = box.y;
+  let right = box.x + box.width;
+  let bottom = box.y + box.height;
+  if (handle.x < 0) left = clamp(left + delta.x, 0, right - smallest);
+  if (handle.x > 0) right = clamp(right + delta.x, left + smallest, 1);
+  if (handle.y < 0) top = clamp(top + delta.y, 0, bottom - smallest);
+  if (handle.y > 0) bottom = clamp(bottom + delta.y, top + smallest, 1);
+  return { ...box, x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function scaled(item: ImageAnnotation | DrawAnnotation, handle: Handle, delta: Point, page: Size): Annotation {
+  const box = item.kind === "draw" ? drawBounds(item) : item;
+  const across = handle.x || 1;
+  const down = handle.y || 1;
+  const width = box.width * page.width;
+  const height = box.height * page.height;
+  const reach = width * width + height * height;
+  if (reach === 0) return item;
+  const wanted = 1 + (delta.x * page.width * across * width + delta.y * page.height * down * height) / reach;
+  const anchor = { x: across > 0 ? box.x : box.x + box.width, y: down > 0 ? box.y : box.y + box.height };
+  const roomX = across > 0 ? 1 - box.x : box.x + box.width;
+  const roomY = down > 0 ? 1 - box.y : box.y + box.height;
+  const most = Math.min(box.width > 0 ? roomX / box.width : Infinity, box.height > 0 ? roomY / box.height : Infinity);
+  const least = Math.min(1, tiniest / Math.max(box.width, box.height));
+  const factor = clamp(wanted, least, Math.max(least, most));
+  const move = (point: Point) => ({ x: anchor.x + (point.x - anchor.x) * factor, y: anchor.y + (point.y - anchor.y) * factor });
+  if (item.kind === "draw") return { ...item, points: item.points.map(move) };
+  return { ...item, ...move(item), width: item.width * factor, height: item.height * factor };
+}
+
+export function resized(annotation: Annotation, handle: Handle, delta: Point, page: Size): Annotation {
+  if (annotation.kind === "text") return annotation;
+  if (annotation.kind === "image" || annotation.kind === "draw") return scaled(annotation, handle, delta, page);
+  return stretched(annotation, handle, delta);
+}
+
+export function sizedText(text: TextAnnotation, size: number): TextAnnotation {
+  return { ...text, size: clamp(Math.round(size), 6, 96) };
 }
 
 export function lookOf(item: Annotation): Look {

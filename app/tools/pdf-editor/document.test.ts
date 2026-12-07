@@ -10,12 +10,23 @@ import {
   newImage,
   newShape,
   removePage,
+  resized,
   resizedImage,
   restyle,
   shifted,
+  sizedText,
   sourcePages,
 } from "./document";
-import { type Annotation, type BoxAnnotation, type DrawAnnotation, zeroCrop } from "./logic";
+import { type Annotation, type BoxAnnotation, type DrawAnnotation, type ImageAnnotation, type TextAnnotation, zeroCrop } from "./logic";
+
+const sheet = { width: 600, height: 800 };
+
+function rounded(annotation: Annotation) {
+  const round = (value: number) => Number(value.toFixed(4));
+  if (annotation.kind === "draw") return annotation.points.map((point) => [round(point.x), round(point.y)]);
+  if (annotation.kind === "text") return [round(annotation.x), round(annotation.y), annotation.size];
+  return [round(annotation.x), round(annotation.y), round(annotation.width), round(annotation.height)];
+}
 
 const sizes = [
   { width: 600, height: 800 },
@@ -69,7 +80,7 @@ describe("pdf-editor document", () => {
 
   it("moves items inside the page", () => {
     const box: Annotation = { id: "b", kind: "rect", pageId: "p", x: 0.9, y: 0.1, width: 0.1, height: 0.1, color: "#111111" };
-    expect(shifted(box, { x: 0.5, y: -0.5 })).toMatchObject({ x: 0.96, y: 0 });
+    expect(shifted(box, { x: 0.5, y: -0.5 })).toMatchObject({ x: 0.9, y: 0 });
     const draw: DrawAnnotation = { id: "d", kind: "draw", pageId: "p", points: [{ x: 0.2, y: 0.2 }, { x: 0.4, y: 0.3 }], color: "#111111", strokeWidth: 2 };
     const moved = shifted(draw, { x: 0.8, y: -0.5 });
     expect(moved.kind === "draw" && moved.points.map((point) => [point.x.toFixed(6), point.y.toFixed(6)])).toEqual([
@@ -85,6 +96,34 @@ describe("pdf-editor document", () => {
     const bigger = resizedImage(image, 50);
     expect(bigger.width).toBeCloseTo(0.5, 6);
     expect((bigger.height ?? 0) / (bigger.width ?? 1)).toBeCloseTo(image.height / image.width, 6);
+  });
+
+  it("resizes boxes from any handle without turning them inside out", () => {
+    const box: BoxAnnotation = { id: "b", kind: "redact", pageId: "p", x: 0.2, y: 0.2, width: 0.2, height: 0.1, color: "#000000" };
+    expect(rounded(resized(box, { x: 1, y: 1 }, { x: 0.1, y: 0.05 }, sheet))).toEqual([0.2, 0.2, 0.3, 0.15]);
+    expect(rounded(resized(box, { x: -1, y: 0 }, { x: -0.1, y: 0.3 }, sheet))).toEqual([0.1, 0.2, 0.3, 0.1]);
+    expect(rounded(resized(box, { x: -1, y: 0 }, { x: 0.5, y: 0 }, sheet))).toEqual([0.39, 0.2, 0.01, 0.1]);
+    expect(rounded(resized(box, { x: 0, y: 1 }, { x: 0.3, y: 2 }, sheet))).toEqual([0.2, 0.2, 0.2, 0.8]);
+  });
+
+  it("keeps the shape of images and drawings when resizing them", () => {
+    const image: ImageAnnotation = { id: "i", kind: "image", pageId: "p", x: 0.1, y: 0.1, width: 0.3, height: 0.15, dataUrl: "", mime: "image/png" };
+    const bigger = resized(image, { x: 1, y: 1 }, { x: 0.15, y: 0 }, sheet);
+    expect(rounded(bigger)).toEqual([0.1, 0.1, 0.4038, 0.2019]);
+    expect(rounded(resized(image, { x: -1, y: -1 }, { x: 0.1, y: 0.05 }, sheet))).toEqual([0.2, 0.15, 0.2, 0.1]);
+    expect(rounded(resized(image, { x: 1, y: 1 }, { x: 5, y: 5 }, sheet))).toEqual([0.1, 0.1, 0.9, 0.45]);
+    expect(rounded(resized(image, { x: 1, y: 1 }, { x: -5, y: -5 }, sheet))).toEqual([0.1, 0.1, 0.02, 0.01]);
+    const draw: DrawAnnotation = { id: "d", kind: "draw", pageId: "p", points: [{ x: 0.2, y: 0.2 }, { x: 0.4, y: 0.3 }], color: "#111111", strokeWidth: 2 };
+    expect(rounded(resized(draw, { x: 1, y: 1 }, { x: 0.2, y: 0 }, sheet))).toEqual([
+      [0.2, 0.2],
+      [0.5385, 0.3692],
+    ]);
+  });
+
+  it("resizes text through its font size", () => {
+    const text: TextAnnotation = { id: "t", kind: "text", pageId: "p", x: 0.1, y: 0.1, text: "Hola", size: 14, color: "#111111", cover: false };
+    expect(resized(text, { x: 1, y: 1 }, { x: 0.1, y: 0.1 }, sheet)).toBe(text);
+    expect([sizedText(text, 20.4).size, sizedText(text, 200).size, sizedText(text, 2).size]).toEqual([20, 96, 6]);
   });
 
   it("keeps the highlight color apart from the ink color", () => {

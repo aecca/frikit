@@ -1,53 +1,256 @@
-import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import * as mupdf from "mupdf";
 import {
+  beginText,
+  degrees,
+  endText,
+  moveText,
+  PDFArray,
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  PDFNumber,
+  type PDFObject,
+  PDFOperator,
+  PDFOperatorNames,
+  PDFRef,
+  PDFStream,
+  PDFString,
+  setFontAndSize,
+  StandardFonts,
+} from "pdf-lib";
+import { describe, expect, it } from "vitest";
+import { redactPdf } from "~/lib/mupdf/redact";
+import { extractText } from "~/lib/mupdf/text";
+import {
+  type Annotation,
   clampCrop,
   emptyMeta,
   exportEditedPdf,
-  readPdfFormFields,
+  needsRedaction,
+  type PageItem,
   readPdfMeta,
   visualToPdf,
   zeroCrop,
-  type Annotation,
-  type PageItem,
 } from "./logic";
 
-async function makeBasePdf() {
+const pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+function base(index: number, rest: Partial<PageItem> = {}): PageItem {
+  return { id: `p${index}`, source: { kind: "base", pageIndex: index }, rotation: 0, crop: zeroCrop, ...rest };
+}
+
+function inspect<T>(bytes: Uint8Array, read: (document: mupdf.PDFDocument) => T) {
+  const document = mupdf.Document.openDocument(bytes, "application/pdf").asPDF();
+  if (!document) throw new Error("not a PDF");
+  try {
+    return read(document);
+  } finally {
+    document.destroy();
+  }
+}
+
+function walk(bytes: Uint8Array, index: number, options: string, walker: Parameters<mupdf.StructuredText["walk"]>[0]) {
+  inspect(bytes, (document) => {
+    const text = document.loadPage(index).toStructuredText(options);
+    text.walk(walker);
+    text.destroy();
+  });
+}
+
+function origins(bytes: Uint8Array, index = 0) {
+  const found: mupdf.Point[] = [];
+  walk(bytes, index, "preserve-whitespace", { onChar: (_char, origin) => found.push(origin) });
+  return found;
+}
+
+function paths(bytes: Uint8Array, index = 0) {
+  const strokes: mupdf.Rect[] = [];
+  let fills = 0;
+  const device = new mupdf.Device({
+    fillPath: () => {
+      fills += 1;
+    },
+    strokePath: (path, stroke, ctm) => {
+      strokes.push(path.getBounds(stroke, ctm));
+    },
+  });
+  inspect(bytes, (document) => document.loadPage(index).runPageContents(device, mupdf.Matrix.identity));
+  device.close();
+  return { strokes, fills };
+}
+
+function images(bytes: Uint8Array, index = 0) {
+  const found: mupdf.Rect[] = [];
+  walk(bytes, index, "preserve-images", { onImageBlock: (bbox) => found.push(bbox) });
+  return found;
+}
+
+function colorAt(bytes: Uint8Array, x: number, y: number, index = 0) {
+  return inspect(bytes, (document) => {
+    const pixmap = document.loadPage(index).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false, true);
+    const at = (Math.round(y) * pixmap.getWidth() + Math.round(x)) * 3;
+    return Array.from(pixmap.getPixels().slice(at, at + 3));
+  });
+}
+
+function expectRect(found: number[] | undefined, expected: number[], slack: number) {
+  expect(found).toBeDefined();
+  found?.forEach((value, index) => expect(Math.abs(value - expected[index])).toBeLessThanOrEqual(slack));
+}
+
+async function plainPdf(rotation = 0) {
   const doc = await PDFDocument.create();
-  doc.setTitle("Original");
-  doc.setAuthor("Alice");
-  const p1 = doc.addPage([600, 800]);
-  p1.drawText("Secret line", { x: 50, y: 700, size: 16 });
-  doc.addPage([600, 800]);
+  doc.addPage([600, 800]).setRotation(degrees(rotation));
   return doc.save();
 }
 
-describe("pdf-editor logic", () => {
-  it("reads and updates/clears PDF metadata", async () => {
-    const base = await makeBasePdf();
-    expect(await readPdfMeta(base)).toMatchObject({ title: "Original", author: "Alice" });
+async function secretPdf(rotation = 0) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([600, 800]);
+  page.setRotation(degrees(rotation));
+  page.drawText("Secreto 123", { x: 50, y: 700, size: 16, font });
+  page.drawText("Publico 456", { x: 50, y: 600, size: 16, font });
+  doc.addPage([600, 800]).drawText("Otra pagina", { x: 50, y: 700, size: 16, font });
+  return doc.save();
+}
 
-    const pages: PageItem[] = [{ id: "p1", source: { kind: "base", pageIndex: 0 }, rotation: 0, crop: zeroCrop }];
-    const edited = await exportEditedPdf({
-      baseBytes: base,
-      pages,
-      annotations: [],
-      meta: { title: "Clean Report", author: "", subject: "Audit", keywords: "pdf, local" },
-    });
-    const meta = await readPdfMeta(edited);
-    expect(meta.title).toBe("Clean Report");
-    expect(meta.author).toBe("");
-    expect(meta.subject).toBe("Audit");
+async function taggedPdf() {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const context = doc.context;
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const root = context.nextRef();
+  const outlines = context.nextRef();
+  const pages = [0, 1, 2].map(() => doc.addPage([600, 800]));
+  const paragraphs = pages.map((page, index) => {
+    const key = page.node.newFontDictionary("F1", font.ref);
+    page.node.set(PDFName.of("StructParents"), PDFNumber.of(index));
+    page.pushOperators(
+      PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [PDFName.of("P"), "<</MCID 0>>"]),
+      beginText(),
+      setFontAndSize(key, 14),
+      moveText(50, 700),
+      PDFOperator.of(PDFOperatorNames.ShowText, [PDFString.of(`Pagina ${index + 1} contenido`)]),
+      endText(),
+      PDFOperator.of(PDFOperatorNames.EndMarkedContent),
+    );
+    return context.register(context.obj({ Type: "StructElem", S: "P", P: root, Pg: page.ref, K: 0 }));
   });
+  const site = context.register(
+    context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [50, 650, 200, 670],
+      Border: [0, 0, 0],
+      StructParent: 3,
+      A: { Type: "Action", S: "URI", URI: PDFString.of("https://example.com/informe") },
+    }),
+  );
+  const jump = context.register(context.obj({ Type: "Annot", Subtype: "Link", Rect: [50, 620, 200, 640], Border: [0, 0, 0], Dest: PDFString.of("capitulo-dos") }));
+  pages[0].node.addAnnot(site);
+  pages[0].node.addAnnot(jump);
+  const link = context.register(context.obj({ Type: "StructElem", S: "Link", P: root, Pg: pages[0].ref, K: [context.obj({ Type: "OBJR", Obj: site, Pg: pages[0].ref })] }));
+  context.assign(
+    root,
+    context.obj({
+      Type: "StructTreeRoot",
+      K: [...paragraphs, link],
+      ParentTree: { Nums: [0, [paragraphs[0]], 1, [paragraphs[1]], 2, [paragraphs[2]], 3, link] },
+      ParentTreeNextKey: 4,
+    }),
+  );
+  const titles = ["Uno", "Dos", "Tres"];
+  const items = titles.map(() => context.nextRef());
+  items.forEach((ref, index) => {
+    const entry = context.obj({ Title: PDFHexString.fromText(titles[index]), Parent: outlines, Dest: [pages[index].ref, "XYZ", null, null, null] });
+    if (index > 0) entry.set(PDFName.of("Prev"), items[index - 1]);
+    if (index < items.length - 1) entry.set(PDFName.of("Next"), items[index + 1]);
+    context.assign(ref, entry);
+  });
+  context.assign(outlines, context.obj({ Type: "Outlines", First: items[0], Last: items[2], Count: 3 }));
+  doc.catalog.set(PDFName.of("Outlines"), outlines);
+  doc.catalog.set(PDFName.of("StructTreeRoot"), root);
+  doc.catalog.set(PDFName.of("MarkInfo"), context.obj({ Marked: true }));
+  doc.catalog.set(PDFName.of("Lang"), PDFString.of("es-PE"));
+  doc.catalog.set(PDFName.of("Names"), context.obj({ Dests: { Names: [PDFString.of("capitulo-dos"), [pages[1].ref, "Fit"]] } }));
+  doc.catalog.set(PDFName.of("OpenAction"), context.obj([pages[1].ref, "Fit"]));
+  const xmp = context.stream('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>', { Type: "Metadata", Subtype: "XML" });
+  doc.catalog.set(PDFName.of("Metadata"), context.register(xmp));
+  await doc.attach(new TextEncoder().encode("a,b\n1,2\n"), "datos.csv", { mimeType: "text/csv" });
+  doc.setTitle("Informe");
+  doc.setAuthor("Ana");
+  doc.setCreator("Writer");
+  doc.setProducer("Engine");
+  return doc.save();
+}
 
+function outlineOf(bytes: Uint8Array) {
+  return inspect(bytes, (document) => (document.loadOutline() ?? []).map((item) => `${item.title}:${item.page}`));
+}
+
+function links(bytes: Uint8Array, index = 0) {
+  return inspect(bytes, (document) => document.loadPage(index).getLinks().map((link) => link.getURI()));
+}
+
+function attachments(bytes: Uint8Array) {
+  return inspect(bytes, (document) => Object.keys(document.getEmbeddedFiles()));
+}
+
+function holds(bytes: Uint8Array, needle: string) {
+  return inspect(bytes, (document) => {
+    for (let number = 1; number < document.countObjects(); number += 1) {
+      const object = document.newIndirect(number);
+      if (object.isStream() && object.readStream().asString().includes(needle)) return true;
+    }
+    return false;
+  });
+}
+
+async function catalogOf(bytes: Uint8Array) {
+  return (await PDFDocument.load(bytes, { updateMetadata: false })).catalog;
+}
+
+async function structure(bytes: Uint8Array) {
+  const root = (await catalogOf(bytes)).lookup(PDFName.of("StructTreeRoot"), PDFDict);
+  const nums = root.lookup(PDFName.of("ParentTree"), PDFDict).lookup(PDFName.of("Nums"), PDFArray);
+  return {
+    kids: root.lookup(PDFName.of("K"), PDFArray).size(),
+    keys: nums.asArray().flatMap((item, index) => (index % 2 === 0 ? [String(item)] : [])),
+  };
+}
+
+async function destinations(bytes: Uint8Array) {
+  const names = (await catalogOf(bytes))
+    .lookupMaybe(PDFName.of("Names"), PDFDict)
+    ?.lookupMaybe(PDFName.of("Dests"), PDFDict)
+    ?.lookupMaybe(PDFName.of("Names"), PDFArray);
+  return (names?.asArray() ?? []).flatMap((item, index) => (index % 2 === 0 && item instanceof PDFString ? [item.decodeText()] : []));
+}
+
+async function missingRefs(bytes: Uint8Array) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const missing = new Set<string>();
+  const pending: PDFObject[] = doc.context.enumerateIndirectObjects().map(([, object]) => object);
+  for (let item = pending.pop(); item; item = pending.pop()) {
+    if (item instanceof PDFRef) {
+      if (!doc.context.lookup(item)) missing.add(item.toString());
+    } else if (item instanceof PDFArray) pending.push(...item.asArray());
+    else if (item instanceof PDFStream) pending.push(item.dict);
+    else if (item instanceof PDFDict) pending.push(...item.values());
+  }
+  return [...missing];
+}
+
+describe("pdf-editor export", () => {
   it("inserts blank pages, rotates, crops, and draws vector annotations", async () => {
-    const base = await makeBasePdf();
     const pages: PageItem[] = [
-      { id: "p1", source: { kind: "base", pageIndex: 0 }, rotation: 90, crop: { top: 20, right: 10, bottom: 20, left: 10 } },
+      base(0, { rotation: 90, crop: { top: 20, right: 10, bottom: 20, left: 10 } }),
       { id: "blank", source: { kind: "blank", width: 595, height: 842 }, rotation: 0, crop: zeroCrop },
     ];
     const annotations: Annotation[] = [
-      { id: "a1", kind: "text", pageId: "p1", x: 0.1, y: 0.1, text: "Updated note", size: 14, color: "#111111", cover: true },
+      { id: "a1", kind: "text", pageId: "p0", x: 0.1, y: 0.1, text: "Updated note", size: 14, color: "#111111", cover: true },
       { id: "a2", kind: "highlight", pageId: "blank", x: 0.1, y: 0.2, width: 0.4, height: 0.05, color: "#fde047" },
       { id: "a3", kind: "rect", pageId: "blank", x: 0.2, y: 0.4, width: 0.3, height: 0.2, color: "#dc2626" },
       {
@@ -62,14 +265,14 @@ describe("pdf-editor logic", () => {
         strokeWidth: 2,
       },
     ];
-
-    const bytes = await exportEditedPdf({ baseBytes: base, pages, annotations, meta: emptyMeta });
+    const bytes = await exportEditedPdf({ baseBytes: await secretPdf(), pages, annotations, meta: emptyMeta });
     const loaded = await PDFDocument.load(bytes);
     expect(loaded.getPageCount()).toBe(2);
     expect(loaded.getPage(0).getRotation().angle).toBe(90);
     const crop = loaded.getPage(0).getCropBox();
     expect(Math.round(crop.width)).toBe(560);
     expect(Math.round(crop.height)).toBe(780);
+    expect(paths(bytes, 1)).toMatchObject({ fills: 1, strokes: expect.arrayContaining([expect.any(Array), expect.any(Array)]) });
   });
 
   it("clamps crop margins so a valid visible area always remains", () => {
@@ -81,74 +284,77 @@ describe("pdf-editor logic", () => {
     });
   });
 
-  it("maps visual corners to PDF space across all rotations", () => {
+  it("maps the top-left corner of the page as shown to PDF space for every rotation", () => {
     const box = { x: 0, y: 0, width: 600, height: 800 };
     expect(visualToPdf(0, 0, box, 0)).toEqual({ x: 0, y: 800 });
     expect(visualToPdf(1, 1, box, 0)).toEqual({ x: 600, y: 0 });
-    expect(visualToPdf(0, 0, box, 90)).toEqual({ x: 600, y: 800 });
+    expect(visualToPdf(0, 0, box, 90)).toEqual({ x: 0, y: 0 });
+    expect(visualToPdf(1, 0, box, 90)).toEqual({ x: 0, y: 800 });
     expect(visualToPdf(0, 0, box, 180)).toEqual({ x: 600, y: 0 });
-    expect(visualToPdf(0, 0, box, 270)).toEqual({ x: 0, y: 0 });
+    expect(visualToPdf(0, 0, box, 270)).toEqual({ x: 600, y: 800 });
+    expect(visualToPdf(1, 0, box, 270)).toEqual({ x: 600, y: 0 });
   });
 
-  it("calls flattenPage callback for pages containing destructive redactions", async () => {
-    const base = await makeBasePdf();
-    const tinyJpeg = Uint8Array.from([
-      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
-      0xff, 0xdb, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0a, 0x0c,
-      0x14, 0x0d, 0x0c, 0x0b, 0x0b, 0x0c, 0x19, 0x12, 0x13, 0x0f, 0x14, 0x1d, 0x1a, 0x1f, 0x1e, 0x1d, 0x1a, 0x1c, 0x1c, 0x20,
-      0x24, 0x2e, 0x27, 0x20, 0x22, 0x2c, 0x23, 0x1c, 0x1c, 0x28, 0x37, 0x29, 0x2c, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1f, 0x27,
-      0x39, 0x3d, 0x38, 0x32, 0x3c, 0x2e, 0x33, 0x34, 0x32, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01,
-      0x11, 0x00, 0xff, 0xc4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x00, 0x08, 0xff, 0xc4, 0x00, 0x14, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x37, 0xff, 0xd9,
-    ]);
-    let flattened = 0;
+  it.each([
+    { own: 0, turn: 0, width: 600, height: 800 },
+    { own: 0, turn: 90, width: 800, height: 600 },
+    { own: 0, turn: 180, width: 600, height: 800 },
+    { own: 0, turn: 270, width: 800, height: 600 },
+    { own: 90, turn: 0, width: 800, height: 600 },
+    { own: 270, turn: 180, width: 800, height: 600 },
+  ])("draws text, boxes and images where they are shown (page at $own°, turned $turn°)", async ({ own, turn, width, height }) => {
     const bytes = await exportEditedPdf({
-      baseBytes: base,
-      pages: [{ id: "p1", source: { kind: "base", pageIndex: 0 }, rotation: 0, crop: zeroCrop }],
-      annotations: [{ id: "r1", kind: "redact", pageId: "p1", x: 0.05, y: 0.05, width: 0.3, height: 0.1, color: "#000000" }],
+      baseBytes: await plainPdf(own),
+      pages: [base(0, { rotation: turn })],
+      annotations: [
+        { id: "t", kind: "text", pageId: "p0", x: 0.1, y: 0.1, text: "Marca", size: 20, color: "#111111", cover: false },
+        { id: "r", kind: "rect", pageId: "p0", x: 0.5, y: 0.6, width: 0.2, height: 0.1, color: "#dc2626" },
+        { id: "i", kind: "image", pageId: "p0", x: 0.2, y: 0.3, width: 0.25, height: 0.1, dataUrl: pixel, mime: "image/png" },
+      ],
       meta: emptyMeta,
-      flattenPage: async () => {
-        flattened += 1;
-        return { jpegBytes: tinyJpeg, width: 600, height: 800 };
-      },
     });
-    expect(flattened).toBe(1);
-    const loaded = await PDFDocument.load(bytes);
-    expect(loaded.getPageCount()).toBe(1);
-    expect(new TextDecoder("latin1").decode(bytes)).not.toContain("Secret line");
+    const [first, second] = origins(bytes);
+    expect(first[0]).toBeCloseTo(0.1 * width, 0);
+    expect(first[1]).toBeCloseTo(0.1 * height + 0.85 * 25, 0);
+    expect(second[0]).toBeGreaterThan(first[0]);
+    expect(second[1]).toBeCloseTo(first[1], 1);
+    expectRect(paths(bytes).strokes[0], [0.5 * width, 0.6 * height, 0.7 * width, 0.7 * height], 1.5);
+    expectRect(images(bytes)[0], [0.2 * width, 0.3 * height, 0.45 * width, 0.4 * height], 0.5);
+  });
+
+  it("places items on the whole page and crops afterwards", async () => {
+    const plain = await exportEditedPdf({
+      baseBytes: await plainPdf(),
+      pages: [base(0, { crop: { top: 100, right: 0, bottom: 0, left: 100 } })],
+      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.5, y: 0.5, text: "Marca", size: 20, color: "#111111", cover: false }],
+      meta: emptyMeta,
+    });
+    expect((await PDFDocument.load(plain)).getPage(0).getCropBox()).toEqual({ x: 100, y: 0, width: 500, height: 700 });
+    expect(origins(plain)[0][0]).toBeCloseTo(200, 0);
+    expect(origins(plain)[0][1]).toBeCloseTo(321.25, 0);
+
+    const turned = await exportEditedPdf({
+      baseBytes: await plainPdf(),
+      pages: [base(0, { rotation: 90, crop: { top: 50, right: 0, bottom: 0, left: 30 } })],
+      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.5, y: 0.5, text: "Marca", size: 20, color: "#111111", cover: false }],
+      meta: emptyMeta,
+    });
+    expect((await PDFDocument.load(turned)).getPage(0).getCropBox()).toEqual({ x: 50, y: 30, width: 550, height: 770 });
+    expect(origins(turned)[0][0]).toBeCloseTo(370, 0);
+    expect(origins(turned)[0][1]).toBeCloseTo(271.25, 0);
   });
 
   it("appends pages from extra PDF sources and embeds image annotations", async () => {
-    const base = await makeBasePdf();
     const extraDoc = await PDFDocument.create();
     extraDoc.addPage([500, 700]).drawText("Appended page", { x: 40, y: 600, size: 14 });
-    const extra = await extraDoc.save();
-
-    const tinyPngDataUrl =
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
     const bytes = await exportEditedPdf({
-      baseBytes: base,
-      extraSources: [extra],
-      pages: [
-        { id: "p1", source: { kind: "base", sourceIndex: 0, pageIndex: 0 }, rotation: 0, crop: zeroCrop },
-        { id: "p2", source: { kind: "base", sourceIndex: 1, pageIndex: 0 }, rotation: 0, crop: zeroCrop },
-      ],
+      baseBytes: await secretPdf(),
+      extraSources: [await extraDoc.save()],
+      pages: [base(0), { id: "x0", source: { kind: "base", sourceIndex: 1, pageIndex: 0 }, rotation: 0, crop: zeroCrop }],
       annotations: [
-        {
-          id: "img1",
-          kind: "image",
-          pageId: "p2",
-          x: 0.2,
-          y: 0.2,
-          width: 0.3,
-          height: 0.2,
-          dataUrl: tinyPngDataUrl,
-          mime: "image/png",
-        },
-        { id: "note", kind: "text", pageId: "p2", x: 0.1, y: 0.1, text: "Signed", size: 12, color: "#111111", cover: false },
-        { id: "img2", kind: "image", pageId: "p2", x: 0.5, y: 0.6, width: 0.2, height: 0.1, dataUrl: tinyPngDataUrl, mime: "image/png" },
+        { id: "img1", kind: "image", pageId: "x0", x: 0.2, y: 0.2, width: 0.3, height: 0.2, dataUrl: pixel, mime: "image/png" },
+        { id: "note", kind: "text", pageId: "x0", x: 0.1, y: 0.1, text: "Signed", size: 12, color: "#111111", cover: false },
+        { id: "img2", kind: "image", pageId: "x0", x: 0.5, y: 0.6, width: 0.2, height: 0.1, dataUrl: pixel, mime: "image/png" },
       ],
       meta: emptyMeta,
     });
@@ -156,55 +362,120 @@ describe("pdf-editor logic", () => {
     expect(loaded.getPageCount()).toBe(2);
     expect(Math.round(loaded.getPage(1).getWidth())).toBe(500);
     expect(Math.round(loaded.getPage(1).getHeight())).toBe(700);
-    const images = loaded.getPage(1).node.Resources()?.lookupMaybe(PDFName.of("XObject"), PDFDict);
-    expect(images?.keys()).toHaveLength(2);
+    expect(images(bytes, 1)).toHaveLength(2);
+    const [, appended] = await extractText(bytes);
+    expect(appended).toContain("Appended page");
+    expect(appended).toContain("Signed");
+  });
+});
+
+describe("pdf-editor redaction", () => {
+  const covering: Annotation = { id: "r", kind: "redact", pageId: "p0", x: 40 / 600, y: 0.1, width: 110 / 600, height: 30 / 800, color: "#000000" };
+
+  it("removes what is under the box and keeps the rest of the page as text", async () => {
+    const bytes = await exportEditedPdf({ baseBytes: await secretPdf(), pages: [base(0), base(1)], annotations: [covering], meta: emptyMeta, redact: redactPdf });
+    const [first, second] = await extractText(bytes);
+    expect(first).not.toContain("Secreto");
+    expect(first).not.toContain("123");
+    expect(first).toContain("Publico 456");
+    expect(second).toContain("Otra pagina");
+    expect(images(bytes)).toEqual([]);
+    expect(colorAt(bytes, 95, 95)).toEqual([0, 0, 0]);
   });
 
-  it("reads, fills, preserves, and flattens native AcroForm PDF fields", async () => {
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([600, 800]);
-    const form = doc.getForm();
-    const fullName = form.createTextField("razon_social");
-    fullName.setText("Inicial");
-    fullName.addToPage(page, { x: 50, y: 700, width: 220, height: 24 });
-    const accepted = form.createCheckBox("acepto");
-    accepted.addToPage(page, { x: 50, y: 660, width: 16, height: 16 });
-    const country = form.createDropdown("pais");
-    country.addOptions(["PE", "MX", "CO"]);
-    country.select("PE");
-    country.addToPage(page, { x: 50, y: 610, width: 120, height: 24 });
-    const base = await doc.save();
-
-    const detected = await readPdfFormFields(base);
-    expect(detected).toEqual([
-      { name: "razon_social", kind: "text", value: "Inicial", multiline: false },
-      { name: "acepto", kind: "checkbox", checked: false },
-      { name: "pais", kind: "select", value: "PE", options: ["PE", "MX", "CO"] },
-    ]);
-
-    const pages: PageItem[] = [{ id: "p1", source: { kind: "base", pageIndex: 0 }, rotation: 0, crop: zeroCrop }];
-    const fillable = await exportEditedPdf({
-      baseBytes: base,
-      pages,
-      annotations: [],
+  it("redacts the spot shown on turned pages", async () => {
+    const turned = await exportEditedPdf({
+      baseBytes: await secretPdf(),
+      pages: [base(0, { rotation: 90 })],
+      annotations: [{ ...covering, x: 0.86, y: 0.07, width: 0.04, height: 0.17 }],
       meta: emptyMeta,
-      formValues: { razon_social: "ACME SAC", acepto: true, pais: "MX" },
-      flattenForm: false,
+      redact: redactPdf,
     });
-    expect(await readPdfFormFields(fillable)).toEqual([
-      { name: "razon_social", kind: "text", value: "ACME SAC", multiline: false },
-      { name: "acepto", kind: "checkbox", checked: true },
-      { name: "pais", kind: "select", value: "MX", options: ["PE", "MX", "CO"] },
-    ]);
+    const [text] = await extractText(turned);
+    expect(text).not.toContain("Secreto");
+    expect(text).toContain("Publico 456");
 
-    const flattened = await exportEditedPdf({
-      baseBytes: base,
-      pages,
-      annotations: [],
-      meta: emptyMeta,
-      formValues: { razon_social: "ACME SAC", acepto: true, pais: "CO" },
-      flattenForm: true,
+    const straightened = await exportEditedPdf({ baseBytes: await secretPdf(270), pages: [base(0, { rotation: 90 })], annotations: [covering], meta: emptyMeta, redact: redactPdf });
+    const [kept] = await extractText(straightened);
+    expect(kept).not.toContain("Secreto");
+    expect(kept).toContain("Publico 456");
+  });
+
+  it("needs the PDF engine only for pages that come from a file", async () => {
+    const blank: PageItem = { id: "b", source: { kind: "blank", width: 400, height: 400 }, rotation: 0, crop: zeroCrop };
+    const onBlank: Annotation = { ...covering, pageId: "b", x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+    expect(needsRedaction([base(0)], [covering])).toBe(true);
+    expect(needsRedaction([base(0), blank], [onBlank])).toBe(false);
+    await expect(exportEditedPdf({ baseBytes: await secretPdf(), pages: [base(0)], annotations: [covering], meta: emptyMeta })).rejects.toThrow(
+      "Redaction needs the PDF engine",
+    );
+    const bytes = await exportEditedPdf({ baseBytes: await secretPdf(), pages: [base(0), blank], annotations: [onBlank], meta: emptyMeta });
+    expect(colorAt(bytes, 200, 200, 1)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("pdf-editor keeps the document", () => {
+  it("keeps outline, tags, links, language, attachments and metadata", async () => {
+    const original = await taggedPdf();
+    const bytes = await exportEditedPdf({
+      baseBytes: original,
+      pages: [base(0), base(1), base(2)],
+      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.1, y: 0.5, text: "Nota", size: 12, color: "#111111", cover: false }],
+      meta: await readPdfMeta(original),
     });
-    expect(await readPdfFormFields(flattened)).toEqual([]);
+    expect(outlineOf(bytes)).toEqual(["Uno:0", "Dos:1", "Tres:2"]);
+    expect(await structure(bytes)).toEqual({ kids: 4, keys: ["0", "1", "2", "3"] });
+    expect(await destinations(bytes)).toEqual(["capitulo-dos"]);
+    expect(links(bytes)).toHaveLength(2);
+    expect(attachments(bytes)).toEqual(["datos.csv"]);
+    const catalog = await catalogOf(bytes);
+    expect(catalog.lookup(PDFName.of("Lang"), PDFString).decodeText()).toBe("es-PE");
+    expect(catalog.lookup(PDFName.of("MarkInfo"), PDFDict).get(PDFName.of("Marked"))).toBe(PDFBool.True);
+    expect(catalog.has(PDFName.of("Metadata"))).toBe(true);
+    expect(catalog.has(PDFName.of("OpenAction"))).toBe(true);
+    expect(inspect(bytes, (document) => [document.getMetaData("info:Creator"), document.getMetaData("info:Producer")])).toEqual(["Writer", "Engine"]);
+    const [first] = await extractText(bytes);
+    expect(first).toContain("Pagina 1 contenido");
+    expect(first).toContain("Nota");
+    expect(await missingRefs(bytes)).toEqual([]);
+  });
+
+  it("drops what pointed to deleted pages and keeps the rest", async () => {
+    const original = await taggedPdf();
+    expect(holds(original, "Pagina 2 contenido")).toBe(true);
+    const bytes = await exportEditedPdf({ baseBytes: original, pages: [base(0), base(2)], annotations: [], meta: await readPdfMeta(original) });
+    expect(outlineOf(bytes)).toEqual(["Uno:0", "Tres:1"]);
+    expect(await structure(bytes)).toEqual({ kids: 3, keys: ["0", "2", "3"] });
+    expect(await destinations(bytes)).toEqual([]);
+    expect(links(bytes)).toEqual(["https://example.com/informe"]);
+    expect(attachments(bytes)).toEqual(["datos.csv"]);
+    expect((await catalogOf(bytes)).has(PDFName.of("OpenAction"))).toBe(false);
+    expect(holds(bytes, "Pagina 2 contenido")).toBe(false);
+    expect(await missingRefs(bytes)).toEqual([]);
+  });
+
+  it("follows reordered pages", async () => {
+    const original = await taggedPdf();
+    const bytes = await exportEditedPdf({ baseBytes: original, pages: [base(2), base(0), base(1)], annotations: [], meta: await readPdfMeta(original) });
+    expect(outlineOf(bytes)).toEqual(["Uno:1", "Dos:2", "Tres:0"]);
+    expect(await structure(bytes)).toEqual({ kids: 4, keys: ["0", "1", "2", "3"] });
+    const texts = await extractText(bytes);
+    expect(texts.map((text) => text.trim())).toEqual(["Pagina 3 contenido", "Pagina 1 contenido", "Pagina 2 contenido"]);
+    expect(await missingRefs(bytes)).toEqual([]);
+  });
+
+  it("rewrites metadata only when it changed", async () => {
+    const original = await taggedPdf();
+    const meta = await readPdfMeta(original);
+    expect(meta).toEqual({ title: "Informe", author: "Ana", subject: "", keywords: "" });
+    const pages = [base(0), base(1), base(2)];
+    const renamed = await exportEditedPdf({ baseBytes: original, pages, annotations: [], meta: { ...meta, title: "Informe final", keywords: "uno, dos" } });
+    expect(await readPdfMeta(renamed)).toEqual({ title: "Informe final", author: "Ana", subject: "", keywords: "uno, dos" });
+    expect(inspect(renamed, (document) => [document.getMetaData("info:Creator"), document.getMetaData("info:Producer")])).toEqual(["Writer", "Engine"]);
+    expect((await catalogOf(renamed)).has(PDFName.of("Metadata"))).toBe(false);
+    const cleared = await exportEditedPdf({ baseBytes: original, pages, annotations: [], meta: emptyMeta });
+    expect(await readPdfMeta(cleared)).toEqual(emptyMeta);
+    expect(inspect(cleared, (document) => document.getMetaData("info:Producer"))).toBeFalsy();
+    expect((await catalogOf(cleared)).has(PDFName.of("Metadata"))).toBe(false);
   });
 });

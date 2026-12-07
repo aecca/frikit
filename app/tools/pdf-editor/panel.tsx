@@ -1,7 +1,16 @@
 import { cn } from "cn";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
-import { ChevronDownIcon, DownloadIcon, FilePlus2Icon, FileUpIcon, RotateCcwIcon, RotateCwIcon, Trash2Icon } from "~/components/icons";
+import {
+  AlertTriangleIcon,
+  ChevronDownIcon,
+  DownloadIcon,
+  FilePlus2Icon,
+  FileUpIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  Trash2Icon,
+} from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
@@ -16,12 +25,16 @@ import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
+import { PdfEngineStatus, type usePdfEngine } from "~/lib/mupdf/engine";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { lostCharacters } from "./charset";
 import { type AnnotationChange, type Look, lookOf, type Mode, type Outcome, resizedImage } from "./document";
-import type { Annotation, CropMargins, EditorTool, FormFieldValues, ImageAnnotation, PdfFormField, PdfMeta } from "./logic";
+import type { FormFieldValues, PdfFormField } from "./form";
+import type { Annotation, CropMargins, EditorTool, ImageAnnotation, PdfMeta } from "./logic";
 
 type Texts = Messages["tools"]["pdf-editor"]["ui"];
+type Engine = ReturnType<typeof usePdfEngine>;
 type Swatch = { color: string; name: keyof Texts["colors"] };
 
 const inks: Swatch[] = [
@@ -201,6 +214,18 @@ function StyleFields({ kind, look, onChange }: { kind: Annotation["kind"]; look:
   );
 }
 
+function LostCharacters({ texts }: { texts: string[] }) {
+  const t = useMessages().tools["pdf-editor"].ui;
+  const lost = lostCharacters(texts);
+  if (lost.length === 0) return null;
+  return (
+    <p role="status" className="flex items-start gap-2 rounded-lg border border-brand/30 bg-brand/8 px-3 py-2 text-[13px] leading-snug text-pretty">
+      <AlertTriangleIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-brand" />
+      <span>{t.lostCharacters(lost.join(" "))}</span>
+    </p>
+  );
+}
+
 function TextField({ value, fresh, onChange }: { value: string; fresh: boolean; onChange: (text: string, mode: Mode) => void }) {
   const t = useMessages().tools["pdf-editor"].ui;
   const typing = useRef(false);
@@ -280,6 +305,7 @@ export function ItemOptions({
       }
     >
       {item.kind === "text" && <TextField value={item.text} fresh={fresh} onChange={(text, mode) => onChange({ text }, mode)} />}
+      {item.kind === "text" && <LostCharacters texts={[item.text]} />}
       {item.kind === "image" && <ImageSize image={item} onChange={onChange} />}
       <StyleFields kind={item.kind} look={lookOf(item)} onChange={onLook} />
     </PanelGroup>
@@ -435,7 +461,7 @@ export function FormOptions({
             return (
               <Label key={field.name} className="flex w-fit items-center gap-2 font-normal">
                 <Checkbox checked={checked} onCheckedChange={(next) => onChange(field.name, next === true)} />
-                <span className="break-all">{field.name}</span>
+                <span className="text-pretty">{field.label}</span>
               </Label>
             );
           }
@@ -443,8 +469,8 @@ export function FormOptions({
             const current = field.name in values ? String(values[field.name]) : field.value;
             return (
               <div key={field.name} className="grid gap-1.5">
-                <Label htmlFor={fieldId} className="truncate font-normal text-muted-foreground" title={field.name}>
-                  {field.name}
+                <Label htmlFor={fieldId} className="truncate font-normal text-muted-foreground" title={field.label}>
+                  {field.label}
                 </Label>
                 <select
                   id={fieldId}
@@ -465,13 +491,14 @@ export function FormOptions({
           const current = field.name in values ? String(values[field.name]) : field.value;
           return (
             <div key={field.name} className="grid gap-1.5">
-              <Label htmlFor={fieldId} className="truncate font-normal text-muted-foreground" title={field.name}>
-                {field.name}
+              <Label htmlFor={fieldId} className="truncate font-normal text-muted-foreground" title={field.label}>
+                {field.label}
               </Label>
               {field.multiline ? (
                 <Textarea
                   id={fieldId}
                   rows={2}
+                  maxLength={field.maxLength}
                   value={current}
                   onChange={(event) => onChange(field.name, event.target.value)}
                   className="min-h-14 md:text-sm"
@@ -479,6 +506,7 @@ export function FormOptions({
               ) : (
                 <Input
                   id={fieldId}
+                  maxLength={field.maxLength}
                   value={current}
                   onChange={(event) => onChange(field.name, event.target.value)}
                   className="h-9 md:text-sm"
@@ -488,6 +516,7 @@ export function FormOptions({
           );
         })}
       </div>
+      <LostCharacters texts={formFields.flatMap((field) => (field.kind === "text" && field.name in values ? [String(values[field.name])] : []))} />
       <div className="grid gap-1 border-t pt-2.5">
         <Label className="flex w-fit items-center gap-2 font-normal">
           <Checkbox checked={flatten} onCheckedChange={(next) => onFlatten(next === true)} />
@@ -537,6 +566,7 @@ export function ExportResult({
   pages,
   notes,
   redacted,
+  engine,
   saved,
   ready,
   onExport,
@@ -546,6 +576,7 @@ export function ExportResult({
   pages: number;
   notes: number;
   redacted: boolean;
+  engine: Engine | null;
   saved: boolean;
   ready: boolean;
   onExport: () => void;
@@ -562,6 +593,7 @@ export function ExportResult({
         {resultNote(t, outcome, pages, notes, locale)}
       </p>
       {redacted && <p className="text-sm text-pretty text-muted-foreground">{t.redacted}</p>}
+      {engine && <PdfEngineStatus engine={engine} />}
       <MainButton size="lg" className="w-full" disabled={!ready || working} onClick={onExport}>
         <DownloadIcon />
         {working ? t.exporting : t.export}
