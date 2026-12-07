@@ -3,7 +3,7 @@ import type { ToolId } from "./types";
 
 const askMissStorageKey = "frikit:ask-misses";
 const maxStoredMisses = 30;
-const endpoint: string | undefined = import.meta.env.VITE_ANALYTICS_ENDPOINT;
+const endpoint = import.meta.env.PROD ? "/api/uso" : undefined;
 
 const sentMisses = new Set<string>();
 
@@ -14,10 +14,6 @@ export type UnmatchedAskRecord = {
   lastSeen: number;
 };
 
-/**
- * Strips potential PII (emails, URLs, file paths, long digit strings such as RUC/DNI/CPF/phones)
- * before storing or beaconing an unmatched Ask query.
- */
 export function sanitizeAskQuery(raw: string): string | null {
   const cleaned = raw
     .normalize("NFKC")
@@ -46,9 +42,7 @@ function sendCookieFreeBeacon(payload: Record<string, string>) {
     if (typeof navigator.sendBeacon === "function") {
       navigator.sendBeacon(endpoint, new Blob([body], { type: "text/plain;charset=utf-8" }));
     }
-  } catch {
-    // Telemetry is best-effort and must never interfere with tool usage.
-  }
+  } catch {}
 }
 
 export function readUnmatchedAsks(): UnmatchedAskRecord[] {
@@ -67,9 +61,7 @@ export function clearUnmatchedAsks() {
   if (typeof localStorage === "undefined") return;
   try {
     localStorage.removeItem(askMissStorageKey);
-  } catch {
-    // Ignore storage errors in restricted browsing modes.
-  }
+  } catch {}
 }
 
 export function recordUnmatchedAsk(rawQuery: string, lang: Lang): string | null {
@@ -89,21 +81,22 @@ export function recordUnmatchedAsk(rawQuery: string, lang: Lang): string | null 
           )
         : [{ query, lang, count: 1, lastSeen: Date.now() }, ...list].slice(0, maxStoredMisses);
       localStorage.setItem(askMissStorageKey, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota / private mode failures.
-    }
+    } catch {}
   }
 
-  sendCookieFreeBeacon({ type: "ask_miss", lang, q: query });
   return query;
 }
 
 export function recordToolView(tool: ToolId, lang: Lang) {
-  sendCookieFreeBeacon({ type: "tool", lang, tool });
+  sendCookieFreeBeacon({ event: "view", tool, lang });
+}
+
+export function recordToolUse(tool: ToolId, lang: Lang) {
+  sendCookieFreeBeacon({ event: "use", tool, lang });
 }
 
 export function recordToolFeedback(tool: ToolId, lang: Lang, vote: "yes" | "no") {
-  sendCookieFreeBeacon({ type: "feedback", lang, tool, vote });
+  sendCookieFreeBeacon({ event: `vote-${vote}`, tool, lang });
 }
 
 export function resetAnalyticsSessionForTests() {

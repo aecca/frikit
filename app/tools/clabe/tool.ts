@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "money",
   slug: { es: "validar-clabe", pt: "validar-clabe-mexico", en: "mexico-clabe-validator" },
+  countries: ["MX"],
 } satisfies ToolInfo;

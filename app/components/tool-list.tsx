@@ -3,22 +3,40 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
+import { placeTools } from "~/lib/country";
 import { useEntrance } from "~/lib/entrance";
 import { growIntoTool } from "~/lib/grow";
 import { toolHref } from "~/lib/registry";
 import { preloadToolUi } from "~/lib/tool-ui";
 import type { ToolInfo } from "~/lib/types";
 
-export function ToolList({ tools, className, grow = false, onOpen }: { tools: ToolInfo[]; className?: string; grow?: boolean; onOpen?: () => void }) {
+export function ToolList({
+  tools,
+  limit,
+  className,
+  grow = false,
+  onOpen,
+}: {
+  tools: ToolInfo[];
+  limit?: number;
+  className?: string;
+  grow?: boolean;
+  onOpen?: () => void;
+}) {
   const lang = useLang();
   const messages = useMessages();
   const enters = useEntrance();
   return (
     <ul className={cn("grid gap-x-10 @3xl/main:grid-cols-2", className)}>
-      {tools.map((tool, index) => {
+      {placeTools(tools, limit).map(({ tool, in: shownIn }, index) => {
         const texts = messages.tools[tool.id];
         return (
-          <li key={tool.id} className={enters ? "enter" : undefined} style={enters ? ({ "--i": index } as CSSProperties) : undefined}>
+          <li
+            key={tool.id}
+            data-in={shownIn}
+            className={enters ? "enter" : undefined}
+            style={enters ? ({ "--i": index } as CSSProperties) : undefined}
+          >
             <Link
               viewTransition
               to={toolHref(tool, lang)}

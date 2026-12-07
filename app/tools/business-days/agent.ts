@@ -1,4 +1,5 @@
 import type { AgentTool } from "~/lib/agent";
+import { withVisitorRegion } from "~/lib/country";
 import { numberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { isoDate, utcDate } from "./calendar";
@@ -46,7 +47,7 @@ function isCountry(value: unknown): value is Country {
 }
 
 function settings(input: Record<string, unknown>, lang: Lang): Settings | { error: string } {
-  const country = input.country ?? countryFromLanguages(navigator.languages, lang);
+  const country = input.country ?? countryFromLanguages(withVisitorRegion(navigator.languages), lang);
   if (!isCountry(country)) return { error: `Set country to one of ${countries.join(", ")}, or leave it out.` };
   for (const name of ["saturdays", "skipOptionalDaysOff"]) {
     if (input[name] !== undefined && typeof input[name] !== "boolean") {

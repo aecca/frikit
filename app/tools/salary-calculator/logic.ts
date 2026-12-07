@@ -13,7 +13,7 @@ export type SalaryInput = {
   country: CountrySalaryCode;
   grossMonthly: number;
   pePension?: "afp" | "onp";
-  peAfpPct?: number; // default 11.74% (10% aporte + 1.74% seguro, comisión saldo)
+  peAfpPct?: number;
   mxAguinaldoDays?: number; // default 15
 };
 
@@ -54,13 +54,14 @@ function progressiveTax(taxable: number, brackets: Array<{ upTo: number; rate: n
   return tax;
 }
 
+export const peruAfpRate = 11.37;
+
 function calcPeru(gross: number, pension: "afp" | "onp", afpPct: number): SalaryResult {
-  const UIT = 5350; // Reference UIT 2025/2026
+  const UIT = 5500;
   const pensionRate = pension === "onp" ? 0.13 : Math.max(0, afpPct) / 100;
   const pensionDed = gross * pensionRate;
-
-  // Annual 5th category income: 12 salaries + 2 gratificaciones (Jul & Dec)
-  const annualTaxableBase = gross * 14 - 7 * UIT;
+  const gratificaciones = gross * 2 * 1.09;
+  const annualTaxableBase = gross * 12 + gratificaciones - 7 * UIT;
   const annualIr = progressiveTax(annualTaxableBase, [
     { upTo: 5 * UIT, rate: 0.08 },
     { upTo: 20 * UIT, rate: 0.14 },
@@ -72,9 +73,7 @@ function calcPeru(gross: number, pension: "afp" | "onp", afpPct: number): Salary
 
   const totalDeductions = pensionDed + monthlyIr;
   const netMonthly = Math.max(0, gross - totalDeductions);
-  // 2 gratificaciones + 9% EsSalud bonus + CTS (~1.167 salaries/year)
-  const gratificaciones = gross * 2 * 1.09;
-  const cts = (gross + gross / 6);
+  const cts = gross + gross / 6;
   const annualBonuses = gratificaciones + cts;
 
   return {
@@ -266,7 +265,7 @@ function calcChile(gross: number): SalaryResult {
 
 export function calculateSalary(input: SalaryInput): SalaryResult {
   const gross = Math.max(0, Number.isFinite(input.grossMonthly) ? input.grossMonthly : 0);
-  if (input.country === "PE") return calcPeru(gross, input.pePension ?? "afp", input.peAfpPct ?? 11.74);
+  if (input.country === "PE") return calcPeru(gross, input.pePension ?? "afp", input.peAfpPct ?? peruAfpRate);
   if (input.country === "MX") return calcMexico(gross, input.mxAguinaldoDays ?? 15);
   if (input.country === "CO") return calcColombia(gross);
   if (input.country === "BR") return calcBrazil(gross);

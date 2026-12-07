@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "user-check",
   slug: { es: "validar-cpf", pt: "validar-cpf", en: "brazil-cpf-validator" },
+  countries: ["BR"],
 } satisfies ToolInfo;

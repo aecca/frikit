@@ -33,6 +33,7 @@ const vendorFiles: Plugin = {
 export default defineConfig({
   plugins: [crossOriginIsolation, vendorFiles, tailwindcss(), reactRouter()],
   resolve: { tsconfigPaths: true, conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions] },
+  define: { "import.meta.env.VITE_BUILD_DATE": JSON.stringify(new Date().toISOString().slice(0, 10)) },
   worker: { format: "es" },
   optimizeDeps: {
     exclude: [

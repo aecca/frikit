@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "seal-check",
   slug: { es: "validar-nit", pt: "validar-nit-colombia", en: "colombia-nit-validator" },
+  countries: ["CO"],
 } satisfies ToolInfo;

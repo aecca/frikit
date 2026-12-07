@@ -86,6 +86,16 @@ pnpm serve
 
 If you want Chrome's WebMCP origin trial header in the build, set `VITE_WEBMCP_TRIAL` before building.
 
+## Usage counts
+
+frikit counts, per day, how many people open each tool and how many use it, with their language and country. It sets no cookies, keeps no IP addresses and never sends what someone types or opens in a tool. The Worker adds the counts to a D1 database bound as `USAGE`, with the table in `worker/usage.sql`. Without that binding it counts nothing.
+
+To see the last 30 days:
+
+```bash
+node scripts/usage.mjs 30
+```
+
 ## For AI agents
 
 [`/llms.txt`](https://frikit.app/llms.txt) and [`/tools.json`](https://frikit.app/tools.json) list every tool. In browsers with WebMCP, every page registers `plan_task`, `find_tools` and `open_tool`, and each tool adds its own.

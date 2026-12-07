@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue, useLanguagesValue } from "~/lib/browser";
+import { withVisitorRegion } from "~/lib/country";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { addMonths, dayOf, isoDate, parseIsoDate, utcDate, yearOf } from "./calendar";
@@ -383,7 +384,7 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
   const id = useId();
   const locale = useNumberLocale(lang);
   const today = useBrowserValue<string | null>(localToday, null);
-  const detected = useLanguagesValue((languages) => countryFromLanguages(languages, lang), fallbackCountry(lang));
+  const detected = useLanguagesValue((languages) => countryFromLanguages(withVisitorRegion(languages), lang), fallbackCountry(lang));
   const [chosen, setChosen] = useState<Country | null>(null);
   const [mode, setMode] = useState<Mode>("between");
   const [fromText, setFromText] = useState<string | null>(null);

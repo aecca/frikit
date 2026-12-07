@@ -6,6 +6,7 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
+import { withVisitorRegion } from "~/lib/country";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import {
@@ -147,7 +148,7 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
   const { ui: t, countries: names, genericTax } = useMessages().tools["vat-calculator"];
   const id = useId();
   const locale = useNumberLocale(lang);
-  const detected = useLanguagesValue((languages) => countryFromLanguages(languages, lang), countryFromLanguages([], lang));
+  const detected = useLanguagesValue((languages) => countryFromLanguages(withVisitorRegion(languages), lang), countryFromLanguages([], lang));
   const [chosen, setChosen] = useState<Region | null>(null);
   const [mode, setMode] = useState<Mode>("add");
   const [amountText, setAmountText] = useState<string | null>(null);

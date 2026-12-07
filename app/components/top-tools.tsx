@@ -1,8 +1,10 @@
 import { Link } from "react-router";
+import { CountryCount } from "~/components/country-count";
 import { ArrowRightIcon, BotIcon } from "~/components/icons";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
 import { useHubLabels } from "~/i18n/hub";
+import { byView, countIn, placeTools } from "~/lib/country";
 import { categoryPath } from "~/lib/paths";
 import { groups, toolHref, tools } from "~/lib/registry";
 import { growIntoTool } from "~/lib/grow";
@@ -17,12 +19,15 @@ export function TopTools() {
   return (
     <section aria-labelledby="top-heading" className="mx-auto mt-[clamp(5.5rem,14vh,8.5rem)] w-full max-w-[64rem] px-5 @3xl/main:px-8">
       <h2 id="top-heading" className="reveal text-[1.625rem] leading-[1.2] font-normal tracking-[-0.025em] text-balance @xl/main:text-[2rem]">
-        <span className="block">{labels.tools(tools.length)}</span>
+        <span className="block">
+          <CountryCount tools={tools}>{labels.tools}</CountryCount>
+        </span>
         <span className="block text-muted-foreground">{messages.home.free}</span>
       </h2>
       <div className="mt-10 grid gap-x-10 gap-y-11 @2xl/main:grid-cols-2 @4xl/main:grid-cols-3">
         {groups.map((group) => {
           const name = messages.app.categories[group.category];
+          const more = byView((view) => countIn(group.tools, view) > shown).find((variant) => variant.value);
           return (
             <section key={group.category} aria-labelledby={`top-${group.category}`} className="reveal">
               <h3 id={`top-${group.category}`} className="flex items-center gap-2.5 pb-2">
@@ -35,11 +40,13 @@ export function TopTools() {
                 >
                   {name}
                 </Link>
-                <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">{group.tools.length}</span>
+                <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">
+                  <CountryCount tools={group.tools}>{(count) => count}</CountryCount>
+                </span>
               </h3>
               <ul className="-mx-2.5">
-                {group.tools.slice(0, shown).map((tool) => (
-                  <li key={tool.id}>
+                {placeTools(group.tools, shown).map(({ tool, in: shownIn }) => (
+                  <li key={tool.id} data-in={shownIn}>
                     <Link
                       viewTransition
                       to={toolHref(tool, lang)}
@@ -55,14 +62,15 @@ export function TopTools() {
                   </li>
                 ))}
               </ul>
-              {group.tools.length > shown && (
+              {more && (
                 <Link
                   viewTransition
                   to={categoryPath(lang, group.category)}
                   prefetch="intent"
+                  data-in={more.in}
                   className="group mt-1.5 inline-flex items-center gap-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  {messages.home.showAll(group.tools.length)}
+                  <CountryCount tools={group.tools}>{messages.home.showAll}</CountryCount>
                   <ArrowRightIcon className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" />
                 </Link>
               )}

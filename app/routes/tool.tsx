@@ -1,8 +1,9 @@
 import { cn } from "cn";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { data, Link } from "react-router";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
+import { CountryCount } from "~/components/country-count";
 import { FaqSection } from "~/components/faq-section";
 import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, XIcon } from "~/components/icons";
 import { PageBar } from "~/components/page-bar";
@@ -13,7 +14,7 @@ import { ToolList } from "~/components/tool-list";
 import { Button } from "~/components/ui/button";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
-import { recordToolView } from "~/lib/analytics";
+import { recordToolUse, recordToolView } from "~/lib/analytics";
 import { useEmbedMode } from "~/lib/embed";
 import { faqsForTool } from "~/lib/faq";
 import { settleGrow } from "~/lib/grow";
@@ -73,15 +74,27 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const tool = toolById(loaderData.id);
   const texts = messages.tools[tool.id];
   const group = groups.find((item) => item.category === tool.category);
-  const related = relatedTools(tool, 6);
+  const related = relatedTools(tool);
   const next = useMemo(() => nextTools(tool), [tool]);
   const faqs = faqsForTool(lang, tool.category, texts.name, texts.description);
   const embedSnippet = `<iframe src="https://frikit.app${toolHref(tool, lang)}?embed=1" title="${texts.name.replace(/"/g, "&quot;")} · frikit" width="100%" height="640" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy"></iframe>`;
+
+  const usedTool = useRef<ToolId | null>(null);
 
   useEffect(() => {
     rememberVisit(tool.id);
     recordToolView(tool.id, lang);
   }, [tool.id, lang]);
+
+  function noteUse() {
+    if (usedTool.current === tool.id) return;
+    usedTool.current = tool.id;
+    recordToolUse(tool.id, lang);
+  }
+
+  function noteClick(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest("button, a[href], label, [role='button'], [role='tab'], [role='option']")) noteUse();
+  }
 
   useEffect(() => {
     const settle = setTimeout(settleGrow, 700);
@@ -130,11 +143,18 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
         </div>
       )}
       {!embedded && <PlanBar id={tool.id} />}
-      <div className="flex flex-col [view-transition-name:tool]">
+      <div
+        className="flex flex-col [view-transition-name:tool]"
+        onInputCapture={noteUse}
+        onChangeCapture={noteUse}
+        onDropCapture={noteUse}
+        onPasteCapture={noteUse}
+        onClickCapture={noteClick}
+      >
         <ToolHost key={tool.id} id={tool.id} next={next} />
       </div>
       {!embedded && <ToolFeedback tool={tool.id} />}
-      {!embedded && related.length > 0 && <RelatedTools tool={tool} related={related} totalInCategory={group?.tools.length ?? related.length} />}
+      {!embedded && related.length > 0 && <RelatedTools tool={tool} related={related} inCategory={group?.tools ?? related} />}
       {!embedded && <FaqSection items={faqs} className="px-(--gutter) pt-6 pb-20" />}
     </div>
   );
@@ -189,7 +209,7 @@ function PlanBar({ id }: { id: ToolId }) {
   );
 }
 
-function RelatedTools({ tool, related, totalInCategory }: { tool: ToolInfo; related: ToolInfo[]; totalInCategory: number }) {
+function RelatedTools({ tool, related, inCategory }: { tool: ToolInfo; related: ToolInfo[]; inCategory: ToolInfo[] }) {
   const lang = useLang();
   const messages = useMessages();
   const categoryName = messages.app.categories[tool.category];
@@ -205,11 +225,11 @@ function RelatedTools({ tool, related, totalInCategory }: { tool: ToolInfo; rela
             prefetch="intent"
             className="group inline-flex shrink-0 items-center gap-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
           >
-            {messages.home.showAll(totalInCategory)}
+            <CountryCount tools={inCategory}>{messages.home.showAll}</CountryCount>
             <ArrowRightIcon aria-hidden className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" />
           </Link>
         </div>
-        <ToolList tools={related} className="reveal mt-5" />
+        <ToolList tools={related} limit={6} className="reveal mt-5" />
       </div>
     </section>
   );

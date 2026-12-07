@@ -7,6 +7,7 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
+import { withVisitorRegion } from "~/lib/country";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import {
@@ -80,7 +81,7 @@ export default function NumberToWords({ lang }: { lang: Lang }) {
   const t = useMessages().tools["number-to-words"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const detected = useLanguagesValue((languages) => currencyFromLanguages(languages, lang), currencyFromLanguages([], lang));
+  const detected = useLanguagesValue((languages) => currencyFromLanguages(withVisitorRegion(languages), lang), currencyFromLanguages([], lang));
   const styles = stylesFor(lang);
   const styleLabels = t.styles;
   const [text, setText] = useState<string | null>(null);

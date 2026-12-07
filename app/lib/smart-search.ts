@@ -352,11 +352,15 @@ export function evaluateInstantAnswer(
  */
 const ALIAS_BOOSTS: Array<{ terms: string[]; tools: ToolId[] }> = [
   { terms: ["dolar", "dollar", "usd", "bcrp", "ptax", "trm", "blue", "mep", "ccl", "cambio", "divisa", "moneda", "soles", "pesos", "reales", "forex", "exchange", "currency"], tools: ["currency-converter"] },
-  { terms: ["sueldo", "salario", "planilla", "nomina", "liquidacion", "afp", "onp", "cts", "gratificacion", "isr", "imss", "aguinaldo", "inss", "irrf", "salary", "payroll"], tools: ["salary-calculator"] },
+  { terms: ["sueldo", "salario", "planilla", "nomina", "liquidacion", "afp", "onp", "isr", "imss", "aguinaldo", "inss", "irrf", "salary", "payroll"], tools: ["salary-calculator"] },
+  { terms: ["gratificacion", "gratificaciones", "gratificacao", "bonificacion"], tools: ["gratification-calculator"] },
+  { terms: ["cts", "compensacion"], tools: ["cts-calculator"] },
+  { terms: ["honorarios", "cuarta", "4ta", "retencion", "retencao", "suspension", "freelancer"], tools: ["fee-receipt-calculator"] },
   { terms: ["margen", "markup", "equilibrio", "breakeven", "precio", "venta", "comision", "ganancia", "utilidad", "margin"], tools: ["margin-calculator"] },
   { terms: ["cv", "curriculum", "curriculo", "hoja", "vida", "resume", "ats", "empleo", "trabajo"], tools: ["cv-builder"] },
   { terms: ["firma", "assinatura", "signature", "correo", "gmail", "outlook", "utm", "campana", "tracking"], tools: ["email-signature"] },
   { terms: ["dns", "spf", "dmarc", "ssl", "headers", "cabeceras", "redirecciones", "auditoria", "inspector", "inspect", "dominio"], tools: ["site-inspector", "seo-preview"] },
+  { terms: ["feriado", "feriados", "festivo", "festivos", "laborable", "laborables", "puente", "feriadao", "holiday", "holidays"], tools: ["public-holidays", "business-days"] },
   { terms: ["zona", "horaria", "fuso", "horario", "timezone", "reunion", "meeting", "hora", "mundial", "reloj"], tools: ["world-clock"] },
   { terms: ["pomodoro", "cronometro", "temporizador", "timer", "stopwatch", "enfoque", "focus", "alarma"], tools: ["pomodoro-timer"] },
   { terms: ["subtitulos", "legendas", "subtitles", "srt", "vtt", "webvtt", "sincronizar", "desfase"], tools: ["subtitle-editor", "audio-transcribe"] },

@@ -1,4 +1,5 @@
 import type { Messages } from "~/i18n/es";
+import type { Country } from "./country";
 import type { FileKind } from "./file-kinds";
 import type { ToolGlyph } from "./glyphs";
 import type { Localized } from "./paths";
@@ -17,6 +18,7 @@ export type ToolInfo = {
   input?: FileKind | FileKind[];
   output?: FileKind;
   layout?: "workspace";
+  countries?: readonly Country[];
 };
 
 export function inputsOf(input: ToolInfo["input"]): FileKind[] {

@@ -7,4 +7,5 @@ export const tool = {
   slug: { es: "ver-factura-xml", pt: "ver-fatura-xml", en: "e-invoice-xml-viewer" },
   layout: "workspace",
   input: "xml",
+  countries: ["PE", "MX", "CO"],
 } satisfies ToolInfo;

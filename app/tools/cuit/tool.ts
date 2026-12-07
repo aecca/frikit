@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "identification-badge",
   slug: { es: "validar-cuit", pt: "validar-cuit-argentina", en: "argentina-cuit-validator" },
+  countries: ["AR"],
 } satisfies ToolInfo;

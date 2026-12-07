@@ -1,9 +1,4 @@
-/**
- * Read-only Cloudflare Worker for frikit.app.
- * - Serves ONLY GET/HEAD `/api/fx` (official central-bank FX rates + history)
- *   cached in Cloudflare KV (`FX_CACHE`) + Edge Cache. Zero user writes, zero cookies, zero PII.
- * - All static pages and assets bypass this Worker via `run_worker_first: ["/api/*"]`.
- */
+import { handleUsage, type UsageDatabase, type Waiter } from "./usage";
 
 interface KVNamespaceLike {
   get(key: string, type: "text"): Promise<string | null>;
@@ -17,6 +12,7 @@ interface AssetsLike {
 interface Env {
   ASSETS: AssetsLike;
   FX_CACHE?: KVNamespaceLike;
+  USAGE?: UsageDatabase;
 }
 
 type HistoryPoint = {
@@ -709,8 +705,11 @@ async function handleInspect(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, context: Waiter): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/api/uso") {
+      return handleUsage(request, env.USAGE, context);
+    }
     if (url.pathname === "/api/fx") {
       return handleFx(request, env);
     }

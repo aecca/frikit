@@ -72,6 +72,9 @@ export const toolOrder = [
   "currency-converter",
   "loan-calculator",
   "salary-calculator",
+  "gratification-calculator",
+  "cts-calculator",
+  "fee-receipt-calculator",
   "margin-calculator",
   "compound-interest",
   "math-grapher",
@@ -80,6 +83,7 @@ export const toolOrder = [
   "world-clock",
   "rule-of-three",
   "business-days",
+  "public-holidays",
   "unit-converter",
   "roman-numerals",
   "invoice-generator",
@@ -210,11 +214,15 @@ const workflowSuggestions: Partial<Record<ToolId, ToolId[]>> = {
   "math-grapher": ["equation-solver", "stats-calculator", "percentage", "unit-converter", "markdown-latex", "compound-interest"],
   "equation-solver": ["math-grapher", "stats-calculator", "rule-of-three", "percentage", "markdown-latex", "unit-converter"],
   "stats-calculator": ["math-grapher", "equation-solver", "data-classifier", "table-viewer", "sql-playground", "percentage"],
-  "salary-calculator": ["loan-calculator", "currency-converter", "compound-interest", "vat-calculator", "percentage", "business-days"],
+  "salary-calculator": ["gratification-calculator", "cts-calculator", "fee-receipt-calculator", "loan-calculator", "currency-converter", "compound-interest", "vat-calculator", "percentage", "business-days"],
+  "gratification-calculator": ["cts-calculator", "salary-calculator", "fee-receipt-calculator", "public-holidays", "business-days", "percentage"],
+  "cts-calculator": ["gratification-calculator", "salary-calculator", "fee-receipt-calculator", "public-holidays", "business-days", "percentage"],
+  "fee-receipt-calculator": ["invoice-generator", "ruc", "vat-calculator", "salary-calculator", "number-to-words", "currency-converter"],
   "margin-calculator": ["vat-calculator", "percentage", "currency-converter", "invoice-generator", "compound-interest", "loan-calculator"],
   "cv-builder": ["pdf-compress", "pdf-editor", "pdf-sign", "pdf-word", "id-photo", "email-signature"],
   "email-signature": ["whatsapp-link", "qr-code", "url-encoder", "seo-preview", "cv-builder", "favicon-generator"],
   "site-inspector": ["seo-preview", "schema-robots", "url-encoder", "json-formatter", "favicon-generator", "email-signature"],
+  "public-holidays": ["business-days", "world-clock", "pomodoro-timer", "salary-calculator"],
   "world-clock": ["timestamp-converter", "business-days", "pomodoro-timer", "currency-converter", "unit-converter", "email-signature"],
   "pomodoro-timer": ["world-clock", "business-days", "word-counter", "markdown-latex", "voice-recorder", "screen-recorder"],
   "subtitle-editor": ["audio-transcribe", "video-compress", "video-trim", "text-cleaner", "word-counter", "text-diff"],
@@ -227,25 +235,10 @@ const workflowSuggestions: Partial<Record<ToolId, ToolId[]>> = {
   "hreflang-generator": ["sitemap-generator", "seo-checker", "schema-robots", "slug-generator", "url-encoder", "seo-preview"],
 };
 
-export function relatedTools(tool: ToolInfo, count = 6): ToolInfo[] {
-  const picked: ToolInfo[] = [];
-  const seen = new Set<ToolId>([tool.id]);
-  for (const suggestedId of workflowSuggestions[tool.id] ?? []) {
-    if (seen.has(suggestedId)) continue;
-    const candidate = byId.get(suggestedId);
-    if (!candidate) continue;
-    seen.add(candidate.id);
-    picked.push(candidate);
-    if (picked.length >= count) return picked;
-  }
-  const group = groups.find((item) => item.category === tool.category);
-  for (const other of group?.tools ?? []) {
-    if (seen.has(other.id)) continue;
-    seen.add(other.id);
-    picked.push(other);
-    if (picked.length >= count) break;
-  }
-  return picked;
+export function relatedTools(tool: ToolInfo): ToolInfo[] {
+  const suggested = (workflowSuggestions[tool.id] ?? []).flatMap((id) => byId.get(id) ?? []);
+  const group = groups.find((item) => item.category === tool.category)?.tools ?? [];
+  return [...new Set([...suggested, ...group])].filter((other) => other.id !== tool.id);
 }
 
 export type ToolGroup = { category: Category; tools: ToolInfo[] };

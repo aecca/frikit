@@ -17,6 +17,7 @@ import { ToolIcon } from "~/components/tool-icon";
 import { ArrowRightIcon, SearchIcon } from "~/components/icons";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { shownIn, visitorView } from "~/lib/country";
 import { useLiveFxRates } from "~/lib/fx-client";
 import { createIntentIndex, type IntentIndex, understand } from "~/lib/intent";
 import { useNumberLocale } from "~/lib/numbers";
@@ -74,6 +75,7 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
     return merged.slice(0, 14).map(toolById);
   }, [trimmed, entries, intent, instant]);
 
+  const view = visitorView();
   const favoriteTools = !trimmed ? starred.map(toolById) : [];
   const starredSet = new Set(starred);
   const recentTools = !trimmed
@@ -185,7 +187,7 @@ export default function ToolPalette({ open, onOpenChange }: { open: boolean; onO
                 {favoriteTools.length > 0 && <PaletteGroup label={t.nav.favorites} tools={favoriteTools} prefix="fav:" />}
                 {recentTools.length > 0 && <PaletteGroup label={t.nav.recent} tools={recentTools} prefix="recent:" />}
                 {groups.map((group) => (
-                  <PaletteGroup key={group.category} label={t.categories[group.category]} tools={group.tools} />
+                  <PaletteGroup key={group.category} label={t.categories[group.category]} tools={group.tools.filter((tool) => shownIn(tool, view))} />
                 ))}
               </>
             )}

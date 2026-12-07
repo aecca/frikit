@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
+import { CountryCount } from "~/components/country-count";
 import { PetMark } from "~/components/logo";
 import { useLang, useMessages } from "~/i18n/context";
 import { useHubLabels } from "~/i18n/hub";
@@ -41,7 +42,7 @@ export function Kit({ className }: { className?: string }) {
   const lang = useLang();
   const t = useMessages().app;
   const labels = useHubLabels();
-  const counts = new Map(groups.map((group) => [group.category, group.tools.length]));
+  const listed = new Map(groups.map((group) => [group.category, group.tools]));
   return (
     <div style={delay(280)} className={cn("rise relative w-full max-w-[46rem] text-foreground/85", className)}>
       <Binders />
@@ -66,7 +67,7 @@ export function Kit({ className }: { className?: string }) {
             style={{ gridTemplateColumns: row.drawers.map(([, width]) => `minmax(0,${width}fr)`).join(" ") }}
           >
             {row.drawers.map(([category], column) => {
-              const count = counts.get(category) ?? 0;
+              const tools = listed.get(category) ?? [];
               const order = delay(380 + (rowIndex * 3 + column) * 40);
               return (
                 <Link viewTransition
@@ -90,9 +91,11 @@ export function Kit({ className }: { className?: string }) {
                     style={order}
                     className="rise absolute top-1.5 right-2 hidden text-[10.5px] text-muted-foreground tabular-nums @xl/main:block"
                   >
-                    {count}
+                    <CountryCount tools={tools}>{(count) => count}</CountryCount>
                   </span>
-                  <span className="sr-only">{labels.tools(count)}</span>
+                  <span className="sr-only">
+                    <CountryCount tools={tools}>{labels.tools}</CountryCount>
+                  </span>
                 </Link>
               );
             })}

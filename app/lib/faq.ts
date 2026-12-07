@@ -81,8 +81,8 @@ const categoryFaqs: Record<Lang, Record<Category, FaqItem[]>> = {
         answer: "Sí. Todas las calculadoras (porcentajes, IGV/IVA, préstamos, regla de tres, días hábiles y unidades) operan offline al instante.",
       },
       {
-        question: "¿La calculadora de días hábiles incluye feriados locales?",
-        answer: "Sí, cuenta con calendarios de feriados oficiales de varios países de Latinoamérica, España y Estados Unidos para calcular plazos reales.",
+        question: "¿La calculadora de días hábiles incluye los feriados?",
+        answer: "Sí, los feriados nacionales de Perú, México, Colombia, Argentina, Chile, Ecuador y Brasil, revisados con fuentes oficiales. No incluye los regionales ni los locales.",
       },
       {
         question: "¿Puedo elegir la tasa de IVA o IGV de mi país?",
@@ -210,7 +210,7 @@ const categoryFaqs: Record<Lang, Record<Category, FaqItem[]>> = {
       },
       {
         question: "A calculadora de dias úteis inclui feriados?",
-        answer: "Sim, traz calendários de feriados oficiais do Brasil, América Latina, Espanha e Estados Unidos.",
+        answer: "Sim, os feriados nacionais do Brasil, Peru, México, Colômbia, Argentina, Chile e Equador, conferidos com fontes oficiais. Não inclui os estaduais nem os municipais.",
       },
       {
         question: "Posso informar uma alíquota de imposto personalizada?",
@@ -338,7 +338,7 @@ const categoryFaqs: Record<Lang, Record<Category, FaqItem[]>> = {
       },
       {
         question: "Does the business days calculator include public holidays?",
-        answer: "Yes, it includes official holiday calendars across Latin America, Spain, and the United States.",
+        answer: "Yes, the national holidays of Peru, Mexico, Colombia, Argentina, Chile, Ecuador and Brazil, checked against official sources. Regional and local holidays are not included.",
       },
       {
         question: "Can I enter a custom tax or VAT rate?",

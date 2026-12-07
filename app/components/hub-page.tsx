@@ -2,6 +2,7 @@ import { cn } from "cn";
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { Art, type ArtId } from "~/components/art";
+import { CountryCount } from "~/components/country-count";
 import { FaqSection } from "~/components/faq-section";
 import { PageBar } from "~/components/page-bar";
 import { ToolIcon } from "~/components/tool-icon";
@@ -114,7 +115,9 @@ function HubTools({ tools, popular }: Pick<HubContent, "tools" | "popular">) {
   const ordered = [...new Set([...popular.slice(0, popularCount).filter((id) => listed.has(id)), ...listed])].map(toolById);
   return (
     <section aria-label={labels.all} className="mt-9 @3xl/main:mt-11" style={{ "--from": "120ms" } as CSSProperties}>
-      <p className="border-b pb-2.5 text-[13px] text-muted-foreground tabular-nums">{labels.tools(tools.length)}</p>
+      <p className="border-b pb-2.5 text-[13px] text-muted-foreground tabular-nums">
+        <CountryCount tools={tools}>{labels.tools}</CountryCount>
+      </p>
       <ToolList tools={ordered} grow className="mt-2" />
     </section>
   );

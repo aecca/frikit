@@ -532,3 +532,16 @@
     animation: none !important;
   }
 }
+
+html:not([data-country]) [data-in]:not([data-in~="any"]),
+html[data-country="PE"] [data-in]:not([data-in~="PE"]),
+html[data-country="MX"] [data-in]:not([data-in~="MX"]),
+html[data-country="CO"] [data-in]:not([data-in~="CO"]),
+html[data-country="AR"] [data-in]:not([data-in~="AR"]),
+html[data-country="CL"] [data-in]:not([data-in~="CL"]),
+html[data-country="EC"] [data-in]:not([data-in~="EC"]),
+html[data-country="BR"] [data-in]:not([data-in~="BR"]),
+html[data-country="UY"] [data-in]:not([data-in~="UY"]),
+html[data-country="other"] [data-in]:not([data-in~="other"]) {
+  display: none;
+}

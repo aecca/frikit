@@ -5,4 +5,5 @@ export const tool = {
   category: "calculators",
   icon: "calendar-check",
   slug: { es: "calcular-dias-habiles", pt: "calcular-dias-uteis", en: "business-days-calculator" },
+  countries: ["PE", "MX", "CO", "AR", "CL", "EC", "BR"],
 } satisfies ToolInfo;

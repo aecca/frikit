@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "user-circle",
   slug: { es: "validar-cedula-ecuador", pt: "validar-cedula-equador", en: "ecuador-cedula-validator" },
+  countries: ["EC"],
 } satisfies ToolInfo;

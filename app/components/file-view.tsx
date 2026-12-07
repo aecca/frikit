@@ -21,6 +21,7 @@ import {
 import { ToolList } from "~/components/tool-list";
 import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
+import { shownIn, visitorView } from "~/lib/country";
 import { diagnoseFiles, type Diagnosis, type Finding } from "~/lib/diagnose";
 import { type FileKind, isKind, kindsOf } from "~/lib/file-kinds";
 import { extensionOf, formatBytes } from "~/lib/files";
@@ -142,9 +143,10 @@ function extraToolsFor(finding: Finding | null): ToolInfo[] {
 
 function sectionsFor(files: File[]) {
   const shown = new Set<ToolId>();
+  const view = visitorView();
   return kindsOf(files)
     .map((kind) => {
-      const tools = toolsTaking(kind).filter((tool) => !shown.has(tool.id));
+      const tools = toolsTaking(kind).filter((tool) => !shown.has(tool.id) && shownIn(tool, view));
       for (const tool of tools) shown.add(tool.id);
       return { kind, count: files.filter((file) => isKind(file, kind)).length, tools };
     })

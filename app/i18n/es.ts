@@ -1,4 +1,5 @@
 import type { Texts as DocumentCheckerTexts } from "~/components/document-checker";
+import type { Texts as PeruPayTexts } from "~/components/peru-pay";
 import type { CreditGroup } from "~/lib/credits";
 import type { FileKind } from "~/lib/file-kinds";
 import type { Category } from "~/lib/types";
@@ -11,11 +12,15 @@ import type { Texts as BusinessDaysTexts } from "~/tools/business-days/ui";
 import type { CaseMode } from "~/tools/case-converter/logic";
 import type { EcuadorKind } from "~/tools/cedula-ec/logic";
 import type { Texts as ClabeTexts } from "~/tools/clabe/ui";
+import type { Texts as CtsTexts } from "~/tools/cts-calculator/ui";
 import type { Texts as CurpTexts } from "~/tools/curp/ui";
+import type { Texts as FeeReceiptTexts } from "~/tools/fee-receipt-calculator/ui";
+import type { Texts as GratificationTexts } from "~/tools/gratification-calculator/ui";
 import type { Texts as InvoiceXmlTexts } from "~/tools/invoice-xml/ui";
 import type { KeywordStatus } from "~/tools/keyword-density/logic";
 import type { Texts as LoanCalculatorTexts } from "~/tools/loan-calculator/ui";
 import type { Texts as NumberToWordsTexts } from "~/tools/number-to-words/ui";
+import type { Texts as PublicHolidaysTexts } from "~/tools/public-holidays/ui";
 import type { Count as PdfCompareCount, Tally as PdfCompareTally } from "~/tools/pdf-compare/ui";
 import type { Problem } from "~/tools/regex-tester/logic";
 import type { FileProblem } from "~/tools/regex-tester/ui";
@@ -206,6 +211,18 @@ const es = {
         checkDigit: "El dígito verificador no coincide",
       },
     } satisfies DocumentCheckerTexts as DocumentCheckerTexts,
+    peruPay: {
+      salary: "Sueldo bruto mensual",
+      invalid: "Escribe los montos solo con números.",
+      family: (amount: string) => `Recibes asignación familiar (${amount})`,
+      variable: "Horas extras y comisiones",
+      variableHint: "Suma lo de los 6 meses y divide entre 6. Cuenta si las recibiste en 3 meses o más.",
+      start: "Fecha de ingreso",
+      startHint: (from: string) => `Déjala vacía si ya trabajabas el ${from}.`,
+      regime: "Régimen de la empresa",
+      regimes: { general: "General", small: "Pequeña empresa", micro: "Microempresa" },
+      regimeHint: "Si tu empresa no está inscrita en el REMYPE, es el régimen general.",
+    } satisfies PeruPayTexts as PeruPayTexts,
     documentCheckerFeminine: {
       valid: "Válida",
       invalid: "No válida",
@@ -4293,6 +4310,85 @@ $$
         residualColumns: { observation: "Observación", predicted: "Pronóstico ŷ", residual: "Residuo" },
         predictLabel: "Predecir ŷ para x =",
       },
+    },
+    "public-holidays": {
+      name: "Feriados",
+      description: "Mira los feriados y días no laborables de tu país y súmalos a tu calendario.",
+      keywords: ["feriados 2026", "feriados 2027", "feriados perú", "días no laborables", "feriados largos", "días festivos", "calendario de feriados"],
+      ui: {
+        country: "País",
+        year: "Año",
+        next: "Próximo feriado",
+        when: (days) => (days === 0 ? "hoy" : days === 1 ? "mañana" : `en ${days} días`),
+        holidays: (year) => `Feriados de ${year}`,
+        optional: "Días no laborables",
+        optionalHint: {
+          pe: "Son libres en el sector público y las horas se compensan después. En el privado, decide cada empleador.",
+          ar: "Los fija el Gobierno para el turismo, más el Jueves Santo. En el privado, decide cada empleador.",
+          br: "Carnaval y Corpus Christi son libres en el Gobierno federal, pero no son feriados nacionales.",
+        },
+        rest: (days) => `${days} días seguidos de descanso`,
+        moved: (from) => `Trasladado del ${from}`,
+        download: "Descargar para tu calendario",
+        calendarName: (country, year) => `Feriados ${year} · ${country}`,
+        nationalOnly: "Solo feriados nacionales, no regionales ni locales.",
+        source: "Ver la fuente oficial",
+      } satisfies PublicHolidaysTexts as PublicHolidaysTexts,
+    },
+    "gratification-calculator": {
+      name: "Calculadora de gratificación",
+      description: "Calcula tu gratificación de julio o diciembre con la bonificación del 9 %.",
+      keywords: ["calcular gratificación", "gratificación diciembre", "gratificación julio", "bonificación extraordinaria", "gratificación perú", "asignación familiar"],
+      ui: {
+        payment: "Pago de",
+        health: "Seguro de salud",
+        healths: { essalud: "EsSalud", eps: "EPS" },
+        result: "Te corresponde",
+        computable: "Remuneración computable",
+        gratification: (months) => `Gratificación (${months} de 6 meses)`,
+        bonus: (rate) => `Bonificación extraordinaria (${rate})`,
+        total: "Total",
+        payBy: (date) => `Se paga hasta el ${date}. No se le descuenta AFP ni ONP, pero sí cuenta para el impuesto a la renta.`,
+        micro: "En la microempresa no corresponde gratificación.",
+        noMonths: "Para recibirla necesitas al menos un mes completo en el semestre.",
+      } satisfies GratificationTexts as GratificationTexts,
+    },
+    "cts-calculator": {
+      name: "Calculadora de CTS",
+      description: "Calcula tu depósito de CTS de mayo o noviembre, con meses, días y gratificación.",
+      keywords: ["calcular cts", "cts noviembre", "cts mayo", "compensación por tiempo de servicios", "depósito cts", "cts perú"],
+      ui: {
+        deposit: "Depósito de",
+        gratification: (when) => `Gratificación de ${when}`,
+        gratificationHint: "La calculamos con tus datos. Cámbiala si recibiste otro monto.",
+        result: "Te depositan",
+        computable: "Remuneración computable",
+        sixth: "Incluye 1/6 de la gratificación",
+        months: (months) => `Por ${months} ${months === 1 ? "mes" : "meses"}`,
+        days: (days) => `Por ${days} ${days === 1 ? "día" : "días"}`,
+        total: "Total",
+        payBy: (date) => `Tu empleador la deposita en tu cuenta CTS hasta el ${date}.`,
+        micro: "En la microempresa no corresponde CTS.",
+        early: "Con menos de un mes de servicio todavía no corresponde CTS.",
+      } satisfies CtsTexts as CtsTexts,
+    },
+    "fee-receipt-calculator": {
+      name: "Recibo por honorarios",
+      description: "Calcula la retención del 8 % y cuánto recibes o por cuánto emitir el recibo.",
+      keywords: ["recibo por honorarios", "retención 8%", "renta de cuarta categoría", "suspensión de retenciones", "honorarios sunat", "cálculo de honorarios"],
+      ui: {
+        direction: "Calcular desde",
+        directions: { gross: "El monto del recibo", net: "Lo que quieres recibir" },
+        amount: { gross: "Monto del recibo", net: "Lo que quieres recibir" },
+        invalid: "Escribe el monto solo con números.",
+        suspended: "Tengo suspensión de retenciones",
+        suspendedHint: (year, yearly) => `Puedes pedirla a SUNAT si tus ingresos de ${year} no pasarán de ${yearly}.`,
+        result: { gross: "Recibes", net: "Emite el recibo por" },
+        gross: "Monto del recibo",
+        retention: (rate) => `Retención de renta (${rate})`,
+        net: "Recibes",
+        rule: (rate, from) => `La empresa que te paga retiene ${rate} cuando el recibo pasa de ${from}.`,
+      } satisfies FeeReceiptTexts as FeeReceiptTexts,
     },
     "salary-calculator": {
       name: "Calculadora de sueldo neto",

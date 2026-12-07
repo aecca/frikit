@@ -14,6 +14,7 @@ import {
   calculateSalary,
   type CountrySalaryCode,
   countrySalaryDefaults,
+  peruAfpRate,
   salaryToCsv,
   salaryToXlsx,
 } from "./logic";
@@ -30,7 +31,7 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
   const [country, setCountry] = useState<CountrySalaryCode>(initialCountry);
   const [grossText, setGrossText] = useState(String(countrySalaryDefaults[initialCountry].sampleGross));
   const [pePension, setPePension] = useState<"afp" | "onp">("afp");
-  const [peAfpText, setPeAfpText] = useState("11.74");
+  const [peAfpText, setPeAfpText] = useState(String(peruAfpRate));
   const [mxDaysText, setMxDaysText] = useState("15");
 
   const read = (s: string, fallback = 0) => parseNumber(s, locale) ?? fallback;
@@ -40,7 +41,7 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
         country,
         grossMonthly: read(grossText, 0),
         pePension,
-        peAfpPct: read(peAfpText, 11.74),
+        peAfpPct: read(peAfpText, peruAfpRate),
         mxAguinaldoDays: read(mxDaysText, 15),
       }),
     [country, grossText, pePension, peAfpText, mxDaysText, locale],

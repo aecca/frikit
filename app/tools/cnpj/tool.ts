@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "buildings",
   slug: { es: "validar-cnpj", pt: "validar-cnpj", en: "brazil-cnpj-validator" },
+  countries: ["BR"],
 } satisfies ToolInfo;

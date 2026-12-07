@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { startAgent } from "~/lib/agent";
+import { countryScript } from "~/lib/country";
 import { markHydrated } from "~/lib/entrance";
 import { htmlLang, langFromPath, localPath } from "~/lib/paths";
 import { syncColorSchemeOnStorage, themeStorageKey } from "~/lib/theme";
@@ -29,6 +30,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="color-scheme" content="light dark" suppressHydrationWarning />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: railScript }} />
+        <script dangerouslySetInnerHTML={{ __html: countryScript }} />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
         <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121110" />

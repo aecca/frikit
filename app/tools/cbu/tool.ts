@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "wallet",
   slug: { es: "validar-cbu", pt: "validar-cbu-argentina", en: "argentina-cbu-validator" },
+  countries: ["AR"],
 } satisfies ToolInfo;

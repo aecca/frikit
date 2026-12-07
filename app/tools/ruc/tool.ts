@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "identification-card",
   slug: { es: "validar-ruc", pt: "validar-ruc-peru", en: "peru-ruc-validator" },
+  countries: ["PE"],
 } satisfies ToolInfo;

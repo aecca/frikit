@@ -5,4 +5,5 @@ export const tool = {
   category: "documents",
   icon: "address-book",
   slug: { es: "validar-rfc", pt: "validar-rfc-mexico", en: "mexico-rfc-validator" },
+  countries: ["MX"],
 } satisfies ToolInfo;
