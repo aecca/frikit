@@ -1513,6 +1513,26 @@ const pt = {
         pdf: "Baixar PDF",
         allPdf: "Baixar tudo em PDF",
         excel: "Baixar em Excel",
+        share: "Compartilhar",
+        shareAgain: "Pronto. Toque em Compartilhar de novo para enviar.",
+        back: "Todos os documentos",
+        search: "Buscar por número ou nome",
+        document: "Documento",
+        matches: (count, total) => `${count} ${total === 1 ? "resultado" : "resultados"}`,
+        noMatches: "Nenhum documento corresponde à busca.",
+        date: "Data",
+        party: "Cliente ou emitente",
+        taxId: "Documento fiscal",
+        range: (from, to, total) => `${from}–${to} de ${total}`,
+        pages: "Páginas",
+        page: (number) => `Página ${number}`,
+        previous: "Anterior",
+        next: "Próxima",
+        outcome: (status, authority) =>
+          authority === "DIAN"
+            ? { accepted: "Validada", observed: "Validada", rejected: "Rejeitada", other: "Sem resposta clara" }[status]
+            : { accepted: "Aceita", observed: "Com observações", rejected: "Rejeitada", other: "Sem resposta clara" }[status],
+        noAnswer: (authority) => (authority === "DIAN" ? "Sem resposta" : "Sem constância"),
         preparing: "Preparando…",
         done: (name) => `Pronto: ${name}`,
         failed: "Não conseguimos criar o arquivo. Tente de novo.",
@@ -1536,7 +1556,6 @@ const pt = {
           return `${intro} ${receipt.reference ? `${receipt.reference}: ` : ""}${status[receipt.status]}.`;
         },
         overview: "Resumo do lote",
-        showOverview: "Ver resumo",
         repeatedNote: (count) => (count === 1 ? "1 repetido não é somado nem vai para o Excel." : `${count} repetidos não são somados nem vão para o Excel.`),
         problemsNote: (count) =>
           count === 1 ? "1 arquivo não pôde ser lido: o motivo está abaixo." : `${count} arquivos não puderam ser lidos: o motivo está abaixo.`,
@@ -1546,6 +1565,8 @@ const pt = {
             : `${count} ${count === 1 ? "constância da SUNAT (CDR) fica" : "constâncias da SUNAT (CDR) ficam"} junto do seu comprovante.`,
         zipName: "faturas-pdf.zip",
         excelName: "faturas.xlsx",
+        summaryName: "resumo-documentos.pdf",
+        reportFooter: "Resumo gerado a partir dos XML.",
       },
     },
     "json-formatter": {

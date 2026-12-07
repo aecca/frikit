@@ -298,8 +298,12 @@ export function invoiceView(
   };
 }
 
+export function documentTotal(invoice: Invoice) {
+  return invoice.type === "payment" ? invoice.paidTotal : invoice.summary.total;
+}
+
 export function invoiceSummary(invoice: Invoice, lang: Lang, locale: string) {
-  const total = invoice.type === "payment" ? invoice.paidTotal : invoice.summary.total;
+  const total = documentTotal(invoice);
   return [
     documentTitle(invoice, lang),
     invoice.issued ? formatDate(invoice.issued, locale, "medium") : undefined,

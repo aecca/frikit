@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { batchSummary, matchReceipts, otherParty, ownTaxId } from "./batch";
+import { batchSummary, listShape, matchReceipts, otherParty, ownTaxId } from "./batch";
 import { readInvoiceFile } from "./logic";
 import type { Invoice, Receipt } from "./model";
 
@@ -134,5 +134,34 @@ describe("ownTaxId and otherParty", () => {
     const strangers = [bought("20111111111"), { ...bought("20222222222"), buyer: { name: "OTRO", taxId: { value: "20444444444" } } }];
     expect(ownTaxId(strangers)).toBeUndefined();
     expect(otherParty(strangers[0], undefined)).toBe(strangers[0].seller);
+  });
+});
+
+describe("listShape", () => {
+  const factura = invoiceOf("pe-factura.xml");
+  const bought = (seller: string) => renumbered(factura, "F001-1", seller);
+  const sold = (buyer: string, scheme = "RUC") => ({ ...factura, buyer: { ...factura.buyer, name: `CLIENTE ${buyer}`, taxId: { scheme, value: buyer } } });
+  const listed = (invoices: Invoice[]) => invoices.map((invoice) => ({ invoice }));
+  const sales = [sold("20100000001"), sold("20100000002"), sold("20100000001")];
+
+  it("shows the customer of a sale, the issuer of a purchase and says both when they mix", () => {
+    expect(listShape(listed(sales), ownTaxId(sales))).toEqual({ side: "buyer", scheme: "RUC", authority: undefined, answers: false });
+    const purchases = [bought("20111111111"), bought("20222222222"), bought("20333333333")];
+    expect(listShape(listed(purchases), ownTaxId(purchases)).side).toBe("seller");
+    const mixed = [...sales, bought("20111111111")];
+    expect(listShape(listed(mixed), ownTaxId(mixed)).side).toBe("both");
+  });
+
+  it("names the ID column only when every document uses the same kind of ID", () => {
+    const people = [...sales, sold("45678912", "DNI")];
+    expect(listShape(listed(people), ownTaxId(people)).scheme).toBeUndefined();
+  });
+
+  it("names who answered only when one authority answered all of them", () => {
+    const own = ownTaxId(sales);
+    const cdr = receiptOf("pe-cdr.xml");
+    expect(listShape([{ invoice: sales[0], receipt: cdr }, { invoice: sales[1] }], own)).toMatchObject({ authority: "SUNAT", answers: true });
+    const both = [{ invoice: sales[0], receipt: cdr }, { invoice: sales[1], receipt: receiptOf("co-respuesta.xml") }];
+    expect(listShape(both, own)).toMatchObject({ authority: undefined, answers: true });
   });
 });

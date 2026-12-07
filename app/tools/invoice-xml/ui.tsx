@@ -1,21 +1,24 @@
+import { cn } from "cn";
 import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import {
+  ArrowLeftIcon,
   DownloadIcon,
-  EyeIcon,
   FileCheckIcon,
   FileSpreadsheetIcon,
   FileWarningIcon,
   ReceiptTextIcon,
-  TableIcon,
+  ShareIcon,
+  Trash2Icon,
   XIcon,
 } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
-import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Tip } from "~/components/ui/tooltip";
+import { Canvas, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, zipFiles } from "~/lib/files";
@@ -24,12 +27,14 @@ import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob } from "~/lib/pdf-edit";
+import { shareFiles, useCanShare } from "~/lib/share";
 import { writeXlsx } from "~/lib/xlsx";
 import { type BatchSummary, batchSummary, matchReceipts, otherParty, ownTaxId } from "./batch";
 import { formatDateRange, formatMoment, money, vocabulary } from "./labels";
+import { InvoiceTable, type ListEntry } from "./list";
 import { type Entry, readInvoiceFile, repeatedInvoices } from "./logic";
 import type { Invoice, ReadProblem, ReadResult, Receipt } from "./model";
-import { invoicePdf } from "./pdf";
+import { batchPdf, invoicePdf } from "./pdf";
 import { invoiceSheets } from "./sheets";
 import { documentName, documentTitle, type Field, fileStem, invoiceSummary, invoiceView, type InvoiceView } from "./view";
 
@@ -48,18 +53,36 @@ export type Texts = {
   pdf: string;
   allPdf: string;
   excel: string;
+  share: string;
+  shareAgain: string;
+  back: string;
+  search: string;
+  document: string;
+  matches: (count: string, total: number) => string;
+  noMatches: string;
+  date: string;
+  party: string;
+  taxId: string;
+  range: (from: string, to: string, total: string) => string;
+  pages: string;
+  page: (number: number) => string;
+  previous: string;
+  next: string;
+  outcome: (status: Receipt["status"], authority: Receipt["authority"]) => string;
+  noAnswer: (authority: Receipt["authority"]) => string;
   preparing: string;
   done: (name: string) => string;
   failed: string;
   problems: Record<ReadProblem, string>;
   receipt: (receipt: Receipt) => string;
   overview: string;
-  showOverview: string;
   repeatedNote: (count: number) => string;
   problemsNote: (count: number) => string;
   answersNote: (count: number, authority: Receipt["authority"]) => string;
   zipName: string;
   excelName: string;
+  summaryName: string;
+  reportFooter: string;
 };
 
 function isInvoice(item: Item): item is InvoiceItem {
@@ -250,100 +273,62 @@ function Totals({ view, lang }: { view: InvoiceView; lang: Lang }) {
   );
 }
 
-function BatchOverview({
-  summary,
-  lang,
-  locale,
-  notes,
-  busy,
-  onExcel,
-}: {
-  summary: BatchSummary;
-  lang: Lang;
-  locale: string;
-  notes: string[];
-  busy: boolean;
-  onExcel: () => void;
-}) {
+function BatchTotals({ summary, lang, locale }: { summary: BatchSummary; lang: Lang; locale: string }) {
   const t = useMessages().tools["invoice-xml"].ui;
   const vocab = vocabulary[lang];
-  const id = useId();
   const { groups } = summary;
   const countries = new Set(groups.map((group) => group.invoice.country)).size > 1;
   const currencies = new Set(groups.map((group) => group.invoice.currency)).size > 1;
   const amount = (value: number | undefined, currency: string) => (value === undefined ? "" : money(value, currency, locale));
   return (
-    <section aria-labelledby={id} className="grid grid-cols-1 gap-3">
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b p-5 sm:p-6">
-          <div className="min-w-0">
-            <h2 id={id} className="text-xl font-semibold tracking-tight">
-              {t.overview}
-            </h2>
-            {summary.from && summary.to && (
-              <p className="mt-1 text-sm text-muted-foreground">{formatDateRange(summary.from, summary.to, locale)}</p>
-            )}
-          </div>
-          <MainButton disabled={busy} onClick={onExcel}>
-            <FileSpreadsheetIcon />
-            {t.excel}
-          </MainButton>
-        </header>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left text-muted-foreground">
-              <th scope="col" className="py-2.5 pr-3 pl-5 font-medium">
-                {vocab.columns.type}
-              </th>
-              <th scope="col" className="px-3 py-2.5 text-right font-medium">
-                {vocab.quantity}
-              </th>
-              <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">
-                {vocab.columns.subtotal}
-              </th>
-              <th scope="col" className="hidden px-3 py-2.5 text-right font-medium sm:table-cell">
-                {vocab.columns.taxes}
-              </th>
-              <th scope="col" className="py-2.5 pr-5 pl-3 text-right font-medium">
-                {vocab.columns.total}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((group) => {
-              const { invoice } = group;
-              const detail = [countries ? vocab.countries[invoice.country] : undefined, currencies ? invoice.currency : undefined]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <tr key={group.key} className="border-b align-top last:border-0">
-                  <th scope="row" className="py-3 pr-3 pl-5 text-left font-normal">
-                    {documentName(invoice, lang)}
-                    {detail && <span className="block text-[13px] text-muted-foreground">{detail}</span>}
-                  </th>
-                  <td className="px-3 py-3 text-right tabular-nums">{group.count.toLocaleString(locale)}</td>
-                  <td className="hidden px-3 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell">
-                    {amount(group.subtotal, invoice.currency)}
-                  </td>
-                  <td className="hidden px-3 py-3 text-right whitespace-nowrap tabular-nums sm:table-cell">
-                    {amount(group.taxes, invoice.currency)}
-                  </td>
-                  <td className="py-3 pr-5 pl-3 text-right font-medium whitespace-nowrap tabular-nums">
-                    {amount(group.total, invoice.currency)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {notes.length > 0 && (
-        <ul className="grid gap-1 text-[13px] text-muted-foreground">
-          {notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
+    <section aria-label={t.overview} className="overflow-hidden rounded-xl border bg-card">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-[13px] text-muted-foreground">
+            <th scope="col" className="py-2 pr-3 pl-4 font-medium">
+              {vocab.columns.type}
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">
+              {vocab.quantity}
+            </th>
+            <th scope="col" className="hidden px-3 py-2 text-right font-medium @xl/main:table-cell">
+              {vocab.columns.subtotal}
+            </th>
+            <th scope="col" className="hidden px-3 py-2 text-right font-medium @xl/main:table-cell">
+              {vocab.columns.taxes}
+            </th>
+            <th scope="col" className="py-2 pr-4 pl-3 text-right font-medium">
+              {vocab.columns.total}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((group) => {
+            const { invoice } = group;
+            const detail = [countries ? vocab.countries[invoice.country] : undefined, currencies ? invoice.currency : undefined]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <tr key={group.key} className="border-b last:border-0">
+                <th scope="row" className="py-2 pr-3 pl-4 text-left font-normal">
+                  {documentName(invoice, lang)}
+                  {detail && <span className="ml-2 text-[13px] text-muted-foreground">{detail}</span>}
+                </th>
+                <td className="px-3 py-2 text-right tabular-nums">{group.count.toLocaleString(locale)}</td>
+                <td className="hidden px-3 py-2 text-right whitespace-nowrap tabular-nums @xl/main:table-cell">
+                  {amount(group.subtotal, invoice.currency)}
+                </td>
+                <td className="hidden px-3 py-2 text-right whitespace-nowrap tabular-nums @xl/main:table-cell">
+                  {amount(group.taxes, invoice.currency)}
+                </td>
+                <td className="py-2 pr-4 pl-3 text-right font-medium whitespace-nowrap tabular-nums">
+                  {amount(group.total, invoice.currency)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -353,41 +338,30 @@ function InvoiceDetails({
   status,
   lang,
   heading,
-  busy,
-  onPdf,
 }: {
   view: InvoiceView;
   status?: Status;
   lang: Lang;
   heading: RefObject<HTMLHeadingElement | null>;
-  busy: boolean;
-  onPdf: () => void;
 }) {
-  const t = useMessages().tools["invoice-xml"].ui;
   const vocab = vocabulary[lang];
   const id = useId();
   return (
     <article aria-labelledby={id} className="rounded-xl border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b p-5 sm:p-6">
-        <div className="min-w-0">
-          <h2 id={id} ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight break-words outline-none">
-            {view.title}
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">{view.origin}</p>
-          {status && (
-            <p className="mt-3 flex items-center gap-2 text-sm">
-              <span aria-hidden="true">
-                <StatusMark ok={status.ok} label={status.text} />
-              </span>
-              {status.text}
-            </p>
-          )}
-          {view.warning && <p className="mt-3 text-sm text-destructive">{view.warning}</p>}
-        </div>
-        <MainButton disabled={busy} onClick={onPdf}>
-          <DownloadIcon />
-          {t.pdf}
-        </MainButton>
+      <header className="border-b p-5 sm:p-6">
+        <h2 id={id} ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight break-words outline-none">
+          {view.title}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">{view.origin}</p>
+        {status && (
+          <p className="mt-3 flex items-center gap-2 text-sm">
+            <span aria-hidden="true">
+              <StatusMark ok={status.ok} label={status.text} />
+            </span>
+            {status.text}
+          </p>
+        )}
+        {view.warning && <p className="mt-3 text-sm text-destructive">{view.warning}</p>}
       </header>
       <div className="grid grid-cols-1 gap-8 p-5 sm:p-6">
         {view.facts.length > 0 && (
@@ -455,6 +429,30 @@ function InvoiceDetails({
   );
 }
 
+function Toolbar({ children, add, actions, message }: { children: ReactNode; add?: ReactNode; actions?: ReactNode; message: string | null }) {
+  return (
+    <div className="z-20 -mx-(--gutter) -mt-4 border-b md:sticky md:top-0 bg-[color-mix(in_oklch,var(--muted)_50%,var(--background))] px-(--gutter) py-2.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1">{children}</div>
+        {add}
+        {actions && <div className="flex w-full flex-wrap gap-2 *:grow @xl/main:w-auto @xl/main:flex-nowrap @xl/main:items-center @xl/main:*:grow-0">{actions}</div>}
+      </div>
+      <p role="status" aria-live="polite" className={cn("mt-1.5 text-[13px] text-muted-foreground", !message && "sr-only")}>
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function Heading({ title, meta }: { title: string; meta?: string }) {
+  return (
+    <div className="grid min-w-0 text-sm">
+      <p className="truncate font-medium">{title}</p>
+      {meta && <p className="truncate text-[13px] text-muted-foreground tabular-nums">{meta}</p>}
+    </div>
+  );
+}
+
 export default function InvoiceXml({ lang }: { lang: Lang }) {
   const t = useMessages().tools["invoice-xml"].ui;
   const locale = useNumberLocale(lang);
@@ -462,7 +460,9 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const prepared = useRef<{ key: string; file: File } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const canShare = useCanShare("a.pdf", "application/pdf");
 
   const { unique, repeated } = useMemo(() => {
     const all = items.filter(isInvoice);
@@ -481,6 +481,19 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const batch = unique.length > 1;
   const summary = useMemo(() => (batch ? batchSummary(unique.map((item) => item.result.invoice)) : undefined), [batch, unique]);
   const own = useMemo(() => ownTaxId(unique.map((item) => item.result.invoice)), [unique]);
+  const entries = useMemo(
+    () =>
+      items.filter(isInvoice).map(
+        (item): ListEntry => ({
+          id: item.id,
+          name: item.name,
+          invoice: item.result.invoice,
+          receipt: answers.byInvoice.get(item.id),
+          repeated: repeated.has(item.id),
+        }),
+      ),
+    [items, answers, repeated],
+  );
 
   const invoices = items.filter(isInvoice);
   const chosen = invoices.find((item) => item.id === selectedId);
@@ -497,6 +510,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
       }
     : view?.status;
   const listed = items.filter((item) => !answers.attached.has(item.id));
+  const others = listed.filter((item) => !isInvoice(item));
   const reading = items.some((item) => !item.result);
   const attachedFrom = (authority: Receipt["authority"]) =>
     items.filter(
@@ -517,13 +531,13 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     const placeholders = files.map((file) => ({ id: crypto.randomUUID(), name: file.name }));
     setItems((current) => [...current, ...placeholders]);
     await mapLimit(files, 1, async (file, index) => {
-      let entries: Entry[];
+      let found: Entry[];
       try {
-        entries = readInvoiceFile(file.name, new Uint8Array(await file.arrayBuffer()));
+        found = readInvoiceFile(file.name, new Uint8Array(await file.arrayBuffer()));
       } catch {
-        entries = [{ name: file.name, result: { kind: "problem", problem: "broken" } }];
+        found = [{ name: file.name, result: { kind: "problem", problem: "broken" } }];
       }
-      const added = entries.map((entry) => ({ id: crypto.randomUUID(), ...entry }));
+      const added = found.map((entry) => ({ id: crypto.randomUUID(), ...entry }));
       const placeholder = placeholders[index].id;
       setItems((current) => current.flatMap((item) => (item.id === placeholder ? added : [item])));
     });
@@ -531,6 +545,8 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
 
   function remove(id: string) {
     setMessage(null);
+    prepared.current = null;
+    if (selectedId === id) setSelectedId(null);
     setItems((current) => current.filter((item) => item.id !== id));
   }
 
@@ -557,20 +573,36 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     }
   }
 
-  function downloadPdf(item: InvoiceItem) {
-    return run(async () => ({
-      blob: pdfBlob(await invoicePdf(item.result.invoice, lang, locale)),
-      name: pdfName(item),
-    }));
+  async function share(key: string, title: string, make: () => Promise<{ blob: Blob; name: string }>) {
+    setBusy(true);
+    try {
+      let file = prepared.current?.key === key ? prepared.current.file : undefined;
+      if (!file) {
+        setMessage(t.preparing);
+        const { blob, name } = await make();
+        file = new File([blob], name, { type: blob.type });
+        prepared.current = { key, file };
+      }
+      const outcome = await shareFiles([file], title);
+      setMessage(outcome === "blocked" ? t.shareAgain : null);
+    } catch {
+      setMessage(t.failed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function makePdf(item: InvoiceItem) {
+    return async () => ({ blob: pdfBlob(await invoicePdf(item.result.invoice, lang, locale)), name: pdfName(item) });
   }
 
   function downloadAllPdf() {
     return run(async () => {
-      const entries = await mapLimit(unique, 1, async (item) => ({
+      const files = await mapLimit(unique, 1, async (item) => ({
         name: pdfName(item),
         data: await invoicePdf(item.result.invoice, lang, locale),
       }));
-      return { blob: zipFiles(entries), name: t.zipName };
+      return { blob: zipFiles(files), name: t.zipName };
     });
   }
 
@@ -590,6 +622,22 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     });
   }
 
+  function shareSummary() {
+    const count = t.summary(unique.length.toLocaleString(locale), unique.length);
+    return share(`summary:${unique.map((item) => item.id).join(",")}`, count, async () => ({
+      blob: pdfBlob(
+        await batchPdf(
+          entries.filter((entry) => !entry.repeated),
+          own,
+          lang,
+          locale,
+          { title: count, period: summary?.from && summary.to ? formatDateRange(summary.from, summary.to, locale) : undefined, texts: t },
+        ),
+      ),
+      name: t.summaryName,
+    }));
+  }
+
   if (items.length === 0) {
     return (
       <WorkspaceEmpty>
@@ -599,153 +647,152 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   }
 
   const removeButton = (item: Item) => (
-    <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${item.name}`} onClick={() => remove(item.id)}>
-      <XIcon />
-    </Button>
+    <Tip label={t.remove}>
+      <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={`${t.remove}: ${item.name}`} onClick={() => remove(item.id)}>
+        <XIcon />
+      </Button>
+    </Tip>
   );
 
-  return (
-    <Workspace>
-      <Canvas aria-label={selected?.name ?? items[0]?.name}>
-        <CanvasBar
-          title={selected && view ? view.title : summary ? t.summary(unique.length.toLocaleString(locale), unique.length) : items[0]?.name}
-          meta={
-            reading && unique.length === 0
-              ? t.reading
-              : summary && !selected
-                ? undefined
-                : t.summary(unique.length.toLocaleString(locale), unique.length)
-          }
+  const fileRow = (item: Item) => {
+    const result = item.result;
+    if (!result) {
+      return (
+        <FileRow key={item.id} icon={<ReceiptTextIcon />} name={item.name} meta={t.reading}>
+          {removeButton(item)}
+        </FileRow>
+      );
+    }
+    if (result.kind === "invoice") {
+      const answered = answers.byInvoice.get(item.id);
+      const line = [invoiceSummary(result.invoice, lang, locale), repeated.has(item.id) ? t.duplicate : undefined, answered ? vocabulary[lang].answer(answered) : undefined]
+        .filter(Boolean)
+        .join(" · ");
+      return (
+        <FileRow
+          key={item.id}
+          icon={<ReceiptTextIcon />}
+          name={otherParty(result.invoice, own).name ?? result.invoice.seller.name ?? item.name}
+          meta={answered?.status === "rejected" ? <span className="text-destructive">{line}</span> : line}
         >
-          {batch && selected && (
-            <Button variant="ghost" size="sm" onClick={() => setSelectedId(null)}>
-              <TableIcon />
-              {t.showOverview}
-            </Button>
-          )}
-          <FileDrop lang={lang} kind="xml" multiple compact onFiles={add} />
-        </CanvasBar>
-        {selected && view ? (
-          <InvoiceDetails view={view} status={status} lang={lang} heading={heading} busy={busy} onPdf={() => downloadPdf(selected)} />
-        ) : summary ? (
-          <BatchOverview summary={summary} lang={lang} locale={locale} notes={notes} busy={busy} onExcel={downloadExcel} />
-        ) : null}
-        {(listed.length > 1 || !selected) && (
-          <FileList>
-            {listed.map((item) => {
-              const result = item.result;
-              if (!result) {
-                return (
-                  <FileRow key={item.id} icon={<ReceiptTextIcon />} name={item.name} meta={t.reading}>
-                    {removeButton(item)}
-                  </FileRow>
-                );
-              }
-              if (result.kind === "invoice") {
-                const invoice = result.invoice;
-                const answered = answers.byInvoice.get(item.id);
-                const line = [
-                  invoiceSummary(invoice, lang, locale),
-                  repeated.has(item.id) ? t.duplicate : undefined,
-                  answered ? vocabulary[lang].answer(answered) : undefined,
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-                const isSelected = selected?.id === item.id;
-                return (
-                  <FileRow
-                    key={item.id}
-                    icon={<ReceiptTextIcon />}
-                    name={otherParty(invoice, own).name ?? invoice.seller.name ?? item.name}
-                    meta={answered?.status === "rejected" ? <span className="text-destructive">{line}</span> : line}
-                  >
-                    {invoices.length > 1 && (
-                      <Button
-                        variant={isSelected ? "secondary" : "ghost"}
-                        size="icon-sm"
-                        aria-pressed={isSelected}
-                        aria-label={`${t.view}: ${documentTitle(invoice, lang)}`}
-                        onClick={() => show(item.id)}
-                      >
-                        <EyeIcon />
-                      </Button>
-                    )}
-                    {removeButton(item)}
-                  </FileRow>
-                );
-              }
-              if (result.kind === "receipt") {
-                return (
-                  <FileRow
-                    key={item.id}
-                    icon={<FileCheckIcon />}
-                    name={item.name}
-                    meta={
-                      <span className={result.receipt.status === "rejected" ? "text-destructive" : undefined}>
-                        {t.receipt(result.receipt)}
-                      </span>
-                    }
-                  >
-                    {removeButton(item)}
-                  </FileRow>
-                );
-              }
-              return (
-                <FileRow
-                  key={item.id}
-                  icon={<FileWarningIcon />}
-                  name={item.name}
-                  meta={<span className="text-destructive">{t.problems[result.problem]}</span>}
-                >
-                  {removeButton(item)}
-                </FileRow>
-              );
-            })}
-          </FileList>
-        )}
-      </Canvas>
-      <Panel aria-label={selected ? t.pdf : t.excel}>
-        {listed.length === 1 && (
-          <PanelGroup label={listed[0].name}>
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>{t.summary(unique.length.toLocaleString(locale), unique.length)}</span>
-              {removeButton(listed[0])}
-            </div>
-          </PanelGroup>
-        )}
-        <PanelResult className={listed.length > 1 ? "border-t-0 pt-0" : undefined}>
-          {message && (
-            <p aria-live="polite" className="text-xs text-muted-foreground">
-              {message}
-            </p>
-          )}
-          {selected ? (
-            <MainButton size="lg" className="w-full" disabled={busy} onClick={() => downloadPdf(selected)}>
-              <DownloadIcon />
-              {t.pdf}
-            </MainButton>
+          {removeButton(item)}
+        </FileRow>
+      );
+    }
+    if (result.kind === "receipt") {
+      return (
+        <FileRow
+          key={item.id}
+          icon={<FileCheckIcon />}
+          name={item.name}
+          meta={<span className={result.receipt.status === "rejected" ? "text-destructive" : undefined}>{t.receipt(result.receipt)}</span>}
+        >
+          {removeButton(item)}
+        </FileRow>
+      );
+    }
+    return (
+      <FileRow key={item.id} icon={<FileWarningIcon />} name={item.name} meta={<span className="text-destructive">{t.problems[result.problem]}</span>}>
+        {removeButton(item)}
+      </FileRow>
+    );
+  };
+
+  const secondary: ReactNode[] = [];
+  let main: ReactNode = null;
+  if (selected) {
+    if (canShare) {
+      secondary.push(
+        <Button key="share" variant="outline" disabled={busy} onClick={() => share(`pdf:${selected.id}`, documentTitle(selected.result.invoice, lang), makePdf(selected))}>
+          <ShareIcon />
+          {t.share}
+        </Button>,
+      );
+    }
+    if (!batch) {
+      secondary.push(
+        <Button key="excel" variant="outline" disabled={busy} onClick={downloadExcel}>
+          <FileSpreadsheetIcon />
+          {t.excel}
+        </Button>,
+      );
+    }
+    main = (
+      <MainButton key="pdf" disabled={busy} className={cn("order-first @xl/main:order-none", secondary.length % 2 === 0 && "basis-full @xl/main:basis-auto")} onClick={() => run(makePdf(selected))}>
+        <DownloadIcon />
+        {t.pdf}
+      </MainButton>
+    );
+  } else if (batch) {
+    if (canShare) {
+      secondary.push(
+        <Button key="share" variant="outline" disabled={busy} onClick={shareSummary}>
+          <ShareIcon />
+          {t.share}
+        </Button>,
+      );
+    }
+    secondary.push(
+      <Button key="all" variant="outline" disabled={busy} onClick={downloadAllPdf}>
+        <DownloadIcon />
+        {t.allPdf}
+      </Button>,
+    );
+    main = (
+      <MainButton key="excel" disabled={busy} className={cn("order-first @xl/main:order-none", secondary.length % 2 === 0 && "basis-full @xl/main:basis-auto")} onClick={downloadExcel}>
+        <FileSpreadsheetIcon />
+        {t.excel}
+      </MainButton>
+    );
+  }
+  const actions = main ? [...secondary, main] : undefined;
+  const period = summary?.from && summary.to ? formatDateRange(summary.from, summary.to, locale) : undefined;
+  const count = t.summary(unique.length.toLocaleString(locale), unique.length);
+
+  return (
+    <Workspace className="@2xl/main:grid-cols-1 @5xl/main:grid-cols-1">
+      <Canvas aria-label={selected?.name ?? (batch ? count : items[0]?.name)}>
+        <Toolbar
+          message={message}
+          add={batch && selected ? undefined : <FileDrop lang={lang} kind="xml" multiple compact onFiles={add} />}
+          actions={actions}
+        >
+          {batch && selected ? (
+            <>
+              <Button variant="ghost" className="-ml-2.5" onClick={() => setSelectedId(null)}>
+                <ArrowLeftIcon />
+                {t.back}
+              </Button>
+              <Button variant="ghost" className="-mr-2.5 ml-auto text-muted-foreground" onClick={() => remove(selected.id)}>
+                <Trash2Icon />
+                {t.remove}
+              </Button>
+            </>
+          ) : batch ? (
+            <Heading title={count} meta={reading ? t.reading : period} />
           ) : (
-            batch && (
-              <MainButton size="lg" className="w-full" disabled={busy} onClick={downloadExcel}>
-                <FileSpreadsheetIcon />
-                {t.excel}
-              </MainButton>
-            )
+            <>
+              <Heading title={listed[0]?.name ?? count} meta={reading ? t.reading : count} />
+              {listed.length === 1 && removeButton(listed[0])}
+            </>
           )}
-          {unique.length > 1 && (
-            <Button variant="outline" size="sm" className="w-full" disabled={busy} onClick={downloadAllPdf}>
-              <DownloadIcon />
-              {t.allPdf}
-            </Button>
-          )}
-          {unique.length > 0 && (selected || !batch) && (
-            <Button variant="outline" size="sm" className="w-full" disabled={busy} onClick={downloadExcel}>
-              <FileSpreadsheetIcon />
-              {t.excel}
-            </Button>
-          )}
-        </PanelResult>
-      </Panel>
+        </Toolbar>
+        {selected && view ? (
+          <InvoiceDetails view={view} status={status} lang={lang} heading={heading} />
+        ) : (
+          summary && <BatchTotals summary={summary} lang={lang} locale={locale} />
+        )}
+        {!selected && notes.length > 0 && (
+          <ul className="grid gap-1 text-[13px] text-muted-foreground">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        )}
+        {batch && !selected && others.length > 0 && <FileList>{others.map(fileRow)}</FileList>}
+        {batch && !selected && <InvoiceTable entries={entries} own={own} lang={lang} locale={locale} onOpen={show} onRemove={remove} />}
+        {!batch && listed.length > 1 && <FileList>{listed.map(fileRow)}</FileList>}
+      </Canvas>
     </Workspace>
   );
 }

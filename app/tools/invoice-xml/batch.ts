@@ -40,6 +40,28 @@ export function otherParty(invoice: Invoice, own: string | undefined) {
   return own !== undefined && invoice.seller.taxId?.value === own ? invoice.buyer : invoice.seller;
 }
 
+export type ListShape = {
+  side: "buyer" | "seller" | "both";
+  scheme?: string;
+  authority?: Receipt["authority"];
+  answers: boolean;
+};
+
+export function listShape(entries: { invoice: Invoice; receipt?: Receipt }[], own: string | undefined): ListShape {
+  const sides = new Set(entries.map(({ invoice }) => (own !== undefined && invoice.seller.taxId?.value === own ? "buyer" : "seller")));
+  const schemes = new Set(entries.map(({ invoice }) => otherParty(invoice, own).taxId?.scheme ?? ""));
+  const authorities = new Set(entries.flatMap(({ receipt }) => (receipt ? [receipt.authority] : [])));
+  const [side] = sides;
+  const [scheme] = schemes;
+  const [authority] = authorities;
+  return {
+    side: sides.size === 1 ? side : "both",
+    scheme: schemes.size === 1 && scheme ? scheme : undefined,
+    authority: authorities.size === 1 ? authority : undefined,
+    answers: authorities.size > 0,
+  };
+}
+
 export function matchReceipts(invoices: Listed<{ invoice: Invoice }>[], receipts: Listed<{ receipt: Receipt }>[]) {
   const byNumber = new Map<string, Listed<{ invoice: Invoice }>[]>();
   const byUuid = new Map<string, Listed<{ invoice: Invoice }>>();
@@ -67,6 +89,10 @@ export function matchReceipts(invoices: Listed<{ invoice: Invoice }>[], receipts
   return { byInvoice, attached };
 }
 
+export function groupKey(invoice: Invoice) {
+  return [invoice.country, invoice.type, invoice.typeName ?? "", invoice.currency].join("|");
+}
+
 export function batchSummary(invoices: Invoice[]): BatchSummary {
   const groups = new Map<string, BatchGroup>();
   let from: string | undefined;
@@ -76,7 +102,7 @@ export function batchSummary(invoices: Invoice[]): BatchSummary {
       if (!from || invoice.issued < from) from = invoice.issued;
       if (!to || invoice.issued > to) to = invoice.issued;
     }
-    const key = [invoice.country, invoice.type, invoice.typeName ?? "", invoice.currency].join("|");
+    const key = groupKey(invoice);
     const group = groups.get(key) ?? { key, invoice, count: 0 };
     const payment = invoice.type === "payment";
     group.count += 1;

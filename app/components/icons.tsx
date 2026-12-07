@@ -139,6 +139,7 @@ export const ScanFaceIcon = /*#__PURE__*/ icon(glyph.userFocus);
 export const ScanLineIcon = /*#__PURE__*/ icon(glyph.scan);
 export const ScissorsIcon = /*#__PURE__*/ icon(glyph.scissors);
 export const SearchIcon = /*#__PURE__*/ icon(glyph.magnifyingGlass);
+export const ShareIcon = /*#__PURE__*/ icon(glyph.shareNetwork);
 export const SmartphoneIcon = /*#__PURE__*/ icon(glyph.deviceMobile);
 export const SquareIcon = /*#__PURE__*/ icon(glyph.square);
 export const StarFillIcon = /*#__PURE__*/ icon(glyph.starFill);

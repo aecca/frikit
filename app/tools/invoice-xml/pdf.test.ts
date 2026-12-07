@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { PDFDocument } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
-import { vocabulary } from "./labels";
+import { formatDate, vocabulary } from "./labels";
 import { readInvoiceFile } from "./logic";
-import type { Invoice } from "./model";
-import { invoicePdf } from "./pdf";
+import type { Invoice, Receipt } from "./model";
+import { batchPdf, invoicePdf, type ReportTexts } from "./pdf";
 
 const folder = new URL("./samples/", import.meta.url);
 const pageWidth = 595.28;
@@ -143,5 +143,50 @@ describe("invoicePdf", () => {
       expect(page.text).toContain(vocabulary[lang].footer);
       expect(page.text).toContain(vocabulary[lang].sections.totals);
     }
+  });
+});
+
+describe("batchPdf", () => {
+  const texts: ReportTexts = {
+    overview: "Resumen del lote",
+    date: "Fecha",
+    party: "Cliente o emisor",
+    taxId: "Documento",
+    reportFooter: "Resumen generado a partir de los XML.",
+    outcome: (status) => ({ accepted: "Aceptada", observed: "Con observaciones", rejected: "Rechazada", other: "Sin respuesta clara" })[status],
+    noAnswer: () => "Sin constancia",
+  };
+  const factura = invoiceOf("pe-factura.xml");
+  const [cdrEntry] = readInvoiceFile("pe-cdr.xml", new Uint8Array(readFileSync(new URL("pe-cdr.xml", folder))));
+  const cdr = (cdrEntry.result as { kind: "receipt"; receipt: Receipt }).receipt;
+
+  it("lists each document under its type with its whole date and what SUNAT answered", async () => {
+    const boleta = invoiceOf("pe-boleta.xml");
+    const credit = invoiceOf("pe-nota-credito.xml");
+    const bytes = await batchPdf([{ invoice: factura, receipt: cdr }, { invoice: boleta }, { invoice: credit }], undefined, "es", "es-PE", {
+      title: "3 comprobantes",
+      period: "noviembre de 2026",
+      texts,
+    });
+    expect(new TextDecoder().decode(bytes.subarray(0, 5))).toBe("%PDF-");
+    expect((await PDFDocument.load(bytes, { updateMetadata: false })).getTitle()).toBe("3 comprobantes");
+    const pages = await readPdf(bytes);
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    for (const text of ["3 comprobantes", "noviembre de 2026", "Resumen del lote", factura.number, boleta.number, credit.number, "Aceptada", "Sin constancia", "Página 1 de 1"]) {
+      expect(page.text).toContain(text);
+    }
+    for (const invoice of [boleta, credit]) expect(page.text).toContain(formatDate(invoice.issued ?? "", "es-PE", "medium"));
+  });
+
+  it("repeats the column names on every page of a long month", async () => {
+    const month = Array.from({ length: 90 }, (_, index) => ({ invoice: { ...factura, number: `F001-${String(index + 1).padStart(8, "0")}` } }));
+    const pages = await readPdf(await batchPdf(month, undefined, "es", "es-PE", { title: "90 comprobantes", texts }));
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((page, index) => {
+      expect(page.text).toContain("Cliente o emisor");
+      expect(page.text).toContain(`Página ${index + 1} de ${pages.length}`);
+    });
+    expect(pages.map((page) => page.text).join(" ")).toContain("F001-00000090");
   });
 });

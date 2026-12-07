@@ -1481,6 +1481,26 @@ const en = {
         pdf: "Download PDF",
         allPdf: "Download all as PDF",
         excel: "Download as Excel",
+        share: "Share",
+        shareAgain: "Ready. Tap Share again to send it.",
+        back: "All documents",
+        search: "Search by number or name",
+        document: "Document",
+        matches: (count, total) => `${count} ${total === 1 ? "result" : "results"}`,
+        noMatches: "No document matches your search.",
+        date: "Date",
+        party: "Customer or issuer",
+        taxId: "Tax ID",
+        range: (from, to, total) => `${from}–${to} of ${total}`,
+        pages: "Pages",
+        page: (number) => `Page ${number}`,
+        previous: "Previous",
+        next: "Next",
+        outcome: (status, authority) =>
+          authority === "DIAN"
+            ? { accepted: "Validated", observed: "Validated", rejected: "Rejected", other: "No clear answer" }[status]
+            : { accepted: "Accepted", observed: "Accepted with remarks", rejected: "Rejected", other: "No clear answer" }[status],
+        noAnswer: (authority) => (authority === "DIAN" ? "No answer" : "No receipt"),
         preparing: "Preparing…",
         done: (name) => `Done: ${name}`,
         failed: "We couldn't create the file. Please try again.",
@@ -1501,7 +1521,6 @@ const en = {
           return `${intro} ${receipt.reference ? `${receipt.reference}: ` : ""}${status[receipt.status]}.`;
         },
         overview: "Batch summary",
-        showOverview: "Show summary",
         repeatedNote: (count) => (count === 1 ? "1 duplicate is left out of the totals and the Excel file." : `${count} duplicates are left out of the totals and the Excel file.`),
         problemsNote: (count) => (count === 1 ? "1 file could not be read: the reason is below." : `${count} files could not be read: the reasons are below.`),
         answersNote: (count, authority) =>
@@ -1510,6 +1529,8 @@ const en = {
             : `${count} SUNAT ${count === 1 ? "receipt (CDR) is" : "receipts (CDR) are"} shown with its document.`,
         zipName: "invoices-pdf.zip",
         excelName: "invoices.xlsx",
+        summaryName: "documents-summary.pdf",
+        reportFooter: "Summary generated from the XML files.",
       },
     },
     "json-formatter": {

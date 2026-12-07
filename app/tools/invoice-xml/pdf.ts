@@ -2,9 +2,10 @@ import { type PDFDocument, type PDFFont, type PDFPage, type RGB, rgb, StandardFo
 import { newPdf } from "~/lib/pdf-edit";
 import { canPrint, charsetOf, printableText } from "~/lib/pdf-text";
 import type { Lang } from "~/lib/paths";
-import { vocabulary } from "./labels";
-import type { Invoice } from "./model";
-import { type Field, invoiceView, type InvoiceView, type LineView } from "./view";
+import { batchSummary, groupKey, otherParty } from "./batch";
+import { formatDate, money, vocabulary } from "./labels";
+import type { Invoice, Receipt } from "./model";
+import { documentName, documentTotal, type Field, invoiceView, type InvoiceView, type LineView } from "./view";
 
 const pageWidth = 595.28;
 const pageHeight = 841.89;
@@ -460,5 +461,174 @@ export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
   notes(layout, view, lang);
   fieldsSection(layout, vocab.sections.ids, view.ids);
   layout.footer(vocab.footer, vocab.page);
+  return document.save();
+}
+
+export type ReportEntry = { invoice: Invoice; receipt?: Receipt };
+
+export type ReportTexts = {
+  overview: string;
+  date: string;
+  party: string;
+  taxId: string;
+  reportFooter: string;
+  outcome: (status: Receipt["status"], authority: Receipt["authority"]) => string;
+  noAnswer: (authority: Receipt["authority"]) => string;
+};
+
+type ReportColumn = { label: string; width: number; align: "left" | "right" };
+
+type ReportCell = { text: string; style?: Style };
+
+function clip(layout: Layout, text: string, style: Style, width: number) {
+  const clean = layout.clean(text);
+  if (layout.width(clean, style) <= width) return clean;
+  let cut = clean;
+  while (cut.length > 1 && layout.width(`${cut}…`, style) > width) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+}
+
+function reportTable(layout: Layout, columns: ReportColumn[], rows: ReportCell[][], style: Style) {
+  const padding = 6;
+  let left = margin;
+  const positions = columns.map((column) => {
+    const position = left;
+    left += column.width;
+    return position;
+  });
+  const place = (index: number) => {
+    const column = columns[index];
+    const inset = column.align === "left" && index > 0 ? padding : 0;
+    return { x: positions[index] + inset, width: column.width - inset - (column.align === "left" ? padding : 0) };
+  };
+  const header = () => {
+    columns.forEach((column, index) => {
+      const { x, width } = place(index);
+      const label = clip(layout, column.label, layout.label, width);
+      layout.draw(label, x, layout.y, layout.label, column.align, column.align === "right" ? column.width : width);
+    });
+    layout.y -= layout.label.lead + 4;
+    layout.ruleAt(layout.y + 2);
+  };
+  const height = style.lead + 5;
+  layout.room(layout.label.lead + 4 + height * 2);
+  header();
+  for (const row of rows) {
+    if (layout.y - height < bottom) {
+      layout.addPage();
+      header();
+    }
+    const top = layout.y - 3;
+    row.forEach((cell, index) => {
+      const column = columns[index];
+      const cellStyle = cell.style ?? style;
+      const { x, width } = place(index);
+      layout.draw(clip(layout, cell.text, cellStyle, width), x, top, cellStyle, column.align, column.align === "right" ? column.width : width);
+    });
+    layout.y -= height;
+    layout.ruleAt(layout.y + 2);
+  }
+}
+
+export async function batchPdf(
+  entries: ReportEntry[],
+  own: string | undefined,
+  lang: Lang,
+  locale: string,
+  report: { title: string; period?: string; texts: ReportTexts },
+) {
+  const document = await newPdf();
+  const [regular, bold] = await Promise.all([
+    document.embedFont(StandardFonts.Helvetica),
+    document.embedFont(StandardFonts.HelveticaBold),
+  ]);
+  const charset = charsetOf(regular);
+  const printable = (text: string) => canPrint(text, charset);
+  const vocab = vocabulary[lang];
+  const { texts } = report;
+  const layout = new Layout(document, regular, bold, charset);
+  const amount = (value: number | undefined, currency: string) => (value === undefined ? "" : money(value, currency, locale, printable));
+  const row = layout.style(layout.body, { size: 8.5, lead: 11 });
+  const strongRow = layout.style(row, { font: bold });
+  document.setTitle(layout.clean(report.title));
+  document.setLanguage(locale);
+
+  layout.addPage();
+  const titleStyle = layout.style(layout.strong, { size: 17, lead: 22 });
+  layout.y -= layout.lines(layout.wrap(report.title, titleStyle, contentWidth), margin, layout.y, titleStyle);
+  const issuer = entries
+    .map(({ invoice }) => [invoice.seller, invoice.buyer].find((party) => own !== undefined && party.taxId?.value === own))
+    .find(Boolean);
+  const subtitle = [issuer?.name, issuer?.taxId ? [issuer.taxId.scheme, issuer.taxId.value].filter(Boolean).join(" ") : undefined, report.period]
+    .filter(Boolean)
+    .join(" · ");
+  if (subtitle) {
+    layout.y -= 2;
+    layout.y -= layout.lines(layout.wrap(subtitle, layout.body, contentWidth), margin, layout.y, layout.style(layout.body, { color: muted }));
+  }
+
+  const summary = batchSummary(entries.map(({ invoice }) => invoice));
+  section(layout, texts.overview, layout.body.lead * 3);
+  reportTable(
+    layout,
+    [
+      { label: vocab.columns.type, width: contentWidth - 56 - 92 * 2 - 96, align: "left" },
+      { label: vocab.quantity, width: 56, align: "right" },
+      { label: vocab.columns.subtotal, width: 92, align: "right" },
+      { label: vocab.columns.taxes, width: 92, align: "right" },
+      { label: vocab.columns.total, width: 96, align: "right" },
+    ],
+    summary.groups.map((group) => [
+      { text: documentName(group.invoice, lang) },
+      { text: group.count.toLocaleString(locale) },
+      { text: amount(group.subtotal, group.invoice.currency) },
+      { text: amount(group.taxes, group.invoice.currency) },
+      { text: amount(group.total, group.invoice.currency), style: layout.strong },
+    ]),
+    layout.body,
+  );
+
+  const answers = entries.some((entry) => entry.receipt);
+  const authority = entries.find((entry) => entry.receipt)?.receipt?.authority ?? "SUNAT";
+  const fixed = 70 + 66 + 64 + 78 + (answers ? 72 : 0);
+  const columns: ReportColumn[] = [
+    { label: vocab.columns.number, width: 70, align: "left" },
+    { label: texts.date, width: 66, align: "left" },
+    { label: texts.party, width: contentWidth - fixed, align: "left" },
+    { label: texts.taxId, width: 64, align: "left" },
+    { label: vocab.columns.total, width: 78, align: "right" },
+    ...(answers ? [{ label: authority, width: 72, align: "left" } as ReportColumn] : []),
+  ];
+  for (const group of summary.groups) {
+    const members = entries.filter(({ invoice }) => groupKey(invoice) === group.key);
+    section(layout, `${documentName(group.invoice, lang)} · ${group.count.toLocaleString(locale)}`, layout.label.lead + row.lead * 3);
+    reportTable(
+      layout,
+      columns,
+      members.map(({ invoice, receipt }) => {
+        const party = otherParty(invoice, own);
+        const status: ReportCell[] = answers
+          ? [
+              receipt
+                ? {
+                    text: texts.outcome(receipt.status, receipt.authority),
+                    style: layout.style(row, { color: receipt.status === "rejected" ? bad : ink }),
+                  }
+                : { text: texts.noAnswer(authority), style: layout.style(row, { color: muted }) },
+            ]
+          : [];
+        return [
+          { text: invoice.number ?? "" },
+          { text: invoice.issued ? formatDate(invoice.issued, locale, "medium") : "" },
+          { text: party.name ?? "" },
+          { text: party.taxId?.value ?? "" },
+          { text: amount(documentTotal(invoice), invoice.currency), style: strongRow },
+          ...status,
+        ];
+      }),
+      row,
+    );
+  }
+  layout.footer(texts.reportFooter, vocab.page);
   return document.save();
 }

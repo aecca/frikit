@@ -1528,6 +1528,26 @@ const es = {
         pdf: "Descargar PDF",
         allPdf: "Descargar todo en PDF",
         excel: "Descargar en Excel",
+        share: "Compartir",
+        shareAgain: "Listo. Toca Compartir de nuevo para enviarlo.",
+        back: "Todos los comprobantes",
+        search: "Buscar por número o nombre",
+        document: "Comprobante",
+        matches: (count, total) => `${count} ${total === 1 ? "resultado" : "resultados"}`,
+        noMatches: "Ningún comprobante coincide con tu búsqueda.",
+        date: "Fecha",
+        party: "Cliente o emisor",
+        taxId: "Documento",
+        range: (from, to, total) => `${from}–${to} de ${total}`,
+        pages: "Páginas",
+        page: (number) => `Página ${number}`,
+        previous: "Anterior",
+        next: "Siguiente",
+        outcome: (status, authority) =>
+          authority === "DIAN"
+            ? { accepted: "Validada", observed: "Validada", rejected: "Rechazada", other: "Sin respuesta clara" }[status]
+            : { accepted: "Aceptada", observed: "Con observaciones", rejected: "Rechazada", other: "Sin respuesta clara" }[status],
+        noAnswer: (authority) => (authority === "DIAN" ? "Sin respuesta" : "Sin constancia"),
         preparing: "Preparando…",
         done: (name) => `Listo: ${name}`,
         failed: "No pudimos crear el archivo. Vuelve a intentarlo.",
@@ -1551,7 +1571,6 @@ const es = {
           return `${intro} ${receipt.reference ? `${receipt.reference}: ` : ""}${status[receipt.status]}.`;
         },
         overview: "Resumen del lote",
-        showOverview: "Ver resumen",
         repeatedNote: (count) => (count === 1 ? "1 repetido no se suma ni va al Excel." : `${count} repetidos no se suman ni van al Excel.`),
         problemsNote: (count) =>
           count === 1 ? "1 archivo no se pudo leer: abajo ves por qué." : `${count} archivos no se pudieron leer: abajo ves por qué.`,
@@ -1561,6 +1580,8 @@ const es = {
             : `${count} ${count === 1 ? "constancia de SUNAT (CDR) va" : "constancias de SUNAT (CDR) van"} junto a su comprobante.`,
         zipName: "facturas-pdf.zip",
         excelName: "facturas.xlsx",
+        summaryName: "resumen-comprobantes.pdf",
+        reportFooter: "Resumen generado a partir de los XML.",
       } satisfies InvoiceXmlTexts as InvoiceXmlTexts,
     },
     "json-formatter": {
