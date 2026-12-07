@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 import { vocabulary } from "./labels";
 import { readInvoiceFile } from "./logic";
 import type { Invoice } from "./model";
-import { invoicePdf, printableText } from "./pdf";
+import { invoicePdf } from "./pdf";
 
 const folder = new URL("./samples/", import.meta.url);
 const pageWidth = 595.28;
@@ -42,24 +42,6 @@ async function readPdf(bytes: Uint8Array) {
   await task.destroy();
   return pages;
 }
-
-async function winAnsi() {
-  const document = await PDFDocument.create();
-  const font = await document.embedFont(StandardFonts.Helvetica);
-  return new Set(font.getCharacterSet());
-}
-
-describe("printableText", () => {
-  it("keeps what Helvetica can print and swaps or simplifies the rest", async () => {
-    const charset = await winAnsi();
-    expect(printableText("AV. EJÉRCITO, MUÑOZ, PINGÜINO € “Ñandú” – —", charset)).toBe("AV. EJÉRCITO, MUÑOZ, PINGÜINO € “Ñandú” – —");
-    expect(printableText("−5 % x​y﻿", charset)).toBe("-5 % xy");
-    expect(printableText("Łódź, Brașov, Hà Nội", charset)).toBe("?ódz, Brasov, Hà Noi");
-    expect(printableText("Cáceres", charset)).toBe("Cáceres");
-    expect(printableText("Café 😀 東京", charset)).toBe("Café ? ??");
-    expect(printableText("uno\tdos\r\ntres", charset)).toBe("uno dos \ntres");
-  });
-});
 
 describe("invoicePdf", () => {
   const samples = readdirSync(folder)

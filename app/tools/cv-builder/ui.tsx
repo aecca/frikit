@@ -1,308 +1,450 @@
-import { useState } from "react";
-import { DownloadIcon, PlusIcon, Trash2Icon } from "~/components/icons";
+import { cn } from "cn";
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
+import { DownloadIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
-import { Canvas, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
+import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
 import type { Lang } from "~/lib/paths";
-import { type CvData, type CvStyle, generateCvPdf } from "./logic";
+import { openPdf, renderPage } from "~/lib/pdf";
+import { pdfBlob } from "~/lib/pdf-edit";
+import { useLostCharacters } from "~/lib/printable";
+import { storedValue } from "~/lib/stored";
+import {
+  accents,
+  blankEducation,
+  blankExperience,
+  type CvData,
+  type CvEducation,
+  type CvExperience,
+  type CvLabels,
+  type CvStyle,
+  cvFileName,
+  cvStyles,
+  cvTexts,
+  emptyCv,
+  generateCvPdf,
+  isBlankCv,
+  readCv,
+} from "./logic";
 
-const ACCENTS = ["#1f2937", "#1d4ed8", "#0f766e", "#9a3412", "#6d28d9"];
+type Texts = Messages["tools"]["cv-builder"]["ui"];
 
-export default function CvBuilder({ lang: _lang }: { lang: Lang }) {
+const draft = storedValue("frikit:cv-builder", readCv, emptyCv);
+const sheet = { aspectRatio: "595.28 / 841.89" };
+
+function change(next: Partial<CvData>) {
+  draft.update((current) => ({ ...current, ...next }));
+}
+
+function changeJob(id: string, next: Partial<CvExperience>) {
+  draft.update((current) => ({ ...current, experience: current.experience.map((item) => (item.id === id ? { ...item, ...next } : item)) }));
+}
+
+function changeStudy(id: string, next: Partial<CvEducation>) {
+  draft.update((current) => ({ ...current, education: current.education.map((item) => (item.id === id ? { ...item, ...next } : item)) }));
+}
+
+function labelsOf(t: Texts): CvLabels {
+  return { title: t.title, ...t.sections };
+}
+
+function usePreview(cv: CvData, t: Texts, lang: Lang) {
+  const [pages, setPages] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void render().catch(() => undefined);
+    }, 250);
+
+    async function render() {
+      const document = await openPdf(await generateCvPdf(cv, labelsOf(t), lang));
+      const urls: string[] = [];
+      try {
+        for (let number = 1; number <= document.numPages && !cancelled; number += 1) {
+          const canvas = await renderPage(document, number, { width: 1500 });
+          const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+          canvas.width = 0;
+          canvas.height = 0;
+          if (blob) urls.push(URL.createObjectURL(blob));
+        }
+      } finally {
+        void document.loadingTask.destroy();
+      }
+      if (cancelled) urls.forEach((url) => URL.revokeObjectURL(url));
+      else setPages(urls);
+    }
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [cv, t, lang]);
+
+  useEffect(() => () => pages?.forEach((url) => URL.revokeObjectURL(url)), [pages]);
+
+  return pages;
+}
+
+export default function CvBuilder({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["cv-builder"];
   const t = texts.ui;
+  const cv = draft.use();
+  const pages = usePreview(cv, t, lang);
+  const blank = isBlankCv(cv);
+  const named = cv.fullName.trim() !== "";
+  const lost = useLostCharacters(cvTexts(cv).join("\n"));
   const [exporting, setExporting] = useState(false);
 
-  const [cv, setCv] = useState<CvData>(() => ({
-    style: "modern",
-    accentHex: "#1d4ed8",
-    fullName: t.sample.name,
-    headline: t.sample.headline,
-    email: "nombre@ejemplo.com",
-    phone: "+51 999 123 456",
-    location: t.sample.location,
-    website: "linkedin.com/in/tu-perfil",
-    summary: t.sample.summary,
-    skills: t.sample.skills,
-    languages: t.sample.languages,
-    experience: [
-      {
-        id: "exp-1",
-        role: t.sample.expRole,
-        company: t.sample.expCompany,
-        period: "2023 – Actualidad",
-        highlights: t.sample.expHighlights,
-      },
-    ],
-    education: [
-      {
-        id: "edu-1",
-        degree: t.sample.eduDegree,
-        school: t.sample.eduSchool,
-        period: "2018 – 2022",
-      },
-    ],
-  }));
-
-  async function downloadPdf() {
+  async function download() {
     setExporting(true);
     try {
-      const bytes = await generateCvPdf(cv, t.sections);
-      const slug = (cv.fullName || "cv").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cv";
-      saveBlob(new Blob([bytes.slice()], { type: "application/pdf" }), `cv-${slug}.pdf`);
+      const name = cvFileName(cv.fullName, t.filePrefix);
+      saveBlob(new File([pdfBlob(await generateCvPdf(cv, labelsOf(t), lang))], name, { type: "application/pdf" }), name);
     } finally {
       setExporting(false);
     }
   }
 
-  const contact = [cv.email, cv.phone, cv.location, cv.website].filter((s) => s.trim());
-
   return (
     <Workspace>
-      <Canvas aria-label={texts.name} className="gap-4">
-        {/* Live A4 Sheet Preview */}
-        <article
-          className="mx-auto w-full max-w-[740px] rounded-xl border bg-white p-8 text-zinc-900 shadow-sm sm:p-10"
-          style={{
-            fontFamily: cv.style === "classic" ? 'Georgia, "Times New Roman", serif' : "system-ui, -apple-system, sans-serif",
-            borderTop: cv.style === "executive" ? `8px solid ${cv.accentHex}` : undefined,
-          }}
-        >
-          <header className="pb-4" style={{ borderBottom: `${cv.style === "modern" ? 2 : 1}px solid ${cv.style === "classic" ? "#d4d4d8" : cv.accentHex}` }}>
-            <h2
-              className="text-2xl font-bold tracking-tight"
-              style={{ color: cv.style === "classic" ? "#18181b" : cv.accentHex }}
-            >
-              {cv.fullName || t.sample.name}
-            </h2>
-            {cv.headline && <p className="mt-0.5 text-sm text-zinc-600">{cv.headline}</p>}
-            {contact.length > 0 && <p className="mt-2 text-xs text-zinc-500">{contact.join("  ·  ")}</p>}
-          </header>
-
-          {cv.summary.trim() && (
-            <section className="mt-5">
-              <h3 className="border-b border-zinc-200 pb-1 text-xs font-bold tracking-wider uppercase" style={{ color: cv.style === "classic" ? "#18181b" : cv.accentHex }}>
-                {t.sections.summary}
-              </h3>
-              <p className="mt-2 text-[13px] leading-relaxed text-zinc-800">{cv.summary}</p>
-            </section>
-          )}
-
-          {cv.experience.some((e) => e.role.trim() || e.company.trim()) && (
-            <section className="mt-5">
-              <h3 className="border-b border-zinc-200 pb-1 text-xs font-bold tracking-wider uppercase" style={{ color: cv.style === "classic" ? "#18181b" : cv.accentHex }}>
-                {t.sections.experience}
-              </h3>
-              <div className="mt-2.5 grid gap-3.5">
-                {cv.experience.map((exp) => (
-                  <div key={exp.id}>
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-zinc-900">{exp.role}</span>
-                      <span className="text-xs text-zinc-500">{exp.period}</span>
-                    </div>
-                    {exp.company && <p className="text-xs text-zinc-600">{exp.company}</p>}
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[12.5px] leading-relaxed text-zinc-800">
-                      {exp.highlights
-                        .split(/\r?\n/)
-                        .map((l) => l.replace(/^[-•*]\s*/, "").trim())
-                        .filter(Boolean)
-                        .map((bullet, idx) => (
-                          <li key={`b-${idx}`}>{bullet}</li>
-                        ))}
-                    </ul>
-                  </div>
-                ))}
+      <Canvas aria-label={t.preview}>
+        <CanvasBar title={t.preview} meta={pages ? t.pages(pages.length) : undefined} />
+        <div className="mx-auto grid w-full max-w-[46rem] gap-4">
+          {pages ? (
+            pages.map((url, index) => (
+              <div key={index} className="relative">
+                <img
+                  src={url}
+                  alt={t.pageAlt(index + 1, pages.length)}
+                  className="block w-full rounded-xs bg-white shadow-[0_1px_3px_oklch(0_0_0/12%)]"
+                  style={sheet}
+                />
+                {blank && index === 0 && (
+                  <p className="absolute inset-x-6 top-1/3 text-center text-sm text-pretty text-zinc-500">{t.emptyPreview}</p>
+                )}
               </div>
-            </section>
+            ))
+          ) : (
+            <div className="w-full animate-pulse rounded-xs bg-muted" style={sheet} />
           )}
-
-          {cv.education.some((e) => e.degree.trim() || e.school.trim()) && (
-            <section className="mt-5">
-              <h3 className="border-b border-zinc-200 pb-1 text-xs font-bold tracking-wider uppercase" style={{ color: cv.style === "classic" ? "#18181b" : cv.accentHex }}>
-                {t.sections.education}
-              </h3>
-              <div className="mt-2 grid gap-2">
-                {cv.education.map((edu) => (
-                  <div key={edu.id} className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-zinc-900">{edu.degree}</p>
-                      <p className="text-xs text-zinc-600">{edu.school}</p>
-                    </div>
-                    <span className="text-xs text-zinc-500">{edu.period}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {cv.skills.trim() && (
-            <section className="mt-5">
-              <h3 className="border-b border-zinc-200 pb-1 text-xs font-bold tracking-wider uppercase" style={{ color: cv.style === "classic" ? "#18181b" : cv.accentHex }}>
-                {t.sections.skills}
-              </h3>
-              <p className="mt-2 text-[12.5px] text-zinc-800">
-                {cv.skills
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-                  .join("  ·  ")}
-              </p>
-            </section>
-          )}
-
-          {cv.languages.trim() && (
-            <section className="mt-5">
-              <h3 className="border-b border-zinc-200 pb-1 text-xs font-bold tracking-wider uppercase" style={{ color: cv.style === "classic" ? "#18181b" : cv.accentHex }}>
-                {t.sections.languages}
-              </h3>
-              <p className="mt-2 text-[12.5px] text-zinc-800">
-                {cv.languages
-                  .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-                  .join("  ·  ")}
-              </p>
-            </section>
-          )}
-        </article>
+        </div>
       </Canvas>
 
       <Panel aria-label={texts.name}>
-        <PanelGroup label={t.styleLabel}>
-          <SegmentedControl
-            aria-label={t.styleLabel}
-            value={cv.style}
-            onValueChange={(style: CvStyle) => setCv((p) => ({ ...p, style }))}
-            options={[
-              { value: "classic", label: t.styles.classic },
-              { value: "modern", label: t.styles.modern },
-              { value: "executive", label: t.styles.executive },
-            ]}
-          />
-          <div className="flex items-center gap-2 pt-1">
-            {ACCENTS.map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                aria-label={hex}
-                onClick={() => setCv((p) => ({ ...p, accentHex: hex }))}
-                className="size-6 rounded-full border-2 transition-transform hover:scale-110"
-                style={{ background: hex, borderColor: cv.accentHex === hex ? "var(--foreground)" : "transparent" }}
-              />
-            ))}
-          </div>
-        </PanelGroup>
-
-        <PanelGroup label={t.contactHeading}>
-          <div className="grid gap-2">
-            <Input placeholder={t.namePlaceholder} value={cv.fullName} onChange={(e) => setCv((p) => ({ ...p, fullName: e.target.value }))} />
-            <Input placeholder={t.headlinePlaceholder} value={cv.headline} onChange={(e) => setCv((p) => ({ ...p, headline: e.target.value }))} />
-            <div className="grid grid-cols-2 gap-2">
-              <Input placeholder="Email" value={cv.email} onChange={(e) => setCv((p) => ({ ...p, email: e.target.value }))} />
-              <Input placeholder={t.phonePlaceholder} value={cv.phone} onChange={(e) => setCv((p) => ({ ...p, phone: e.target.value }))} />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Input placeholder={t.locationPlaceholder} value={cv.location} onChange={(e) => setCv((p) => ({ ...p, location: e.target.value }))} />
-              <Input placeholder="LinkedIn / Web" value={cv.website} onChange={(e) => setCv((p) => ({ ...p, website: e.target.value }))} />
-            </div>
-            <Textarea rows={3} placeholder={t.sections.summary} value={cv.summary} onChange={(e) => setCv((p) => ({ ...p, summary: e.target.value }))} className="min-h-16 text-xs" />
-          </div>
-        </PanelGroup>
-
-        <PanelGroup label={t.sections.experience}>
-          <div className="grid max-h-52 gap-2 overflow-y-auto pr-1">
-            {cv.experience.map((exp) => (
-              <div key={exp.id} className="grid gap-1.5 rounded-lg border bg-background p-2">
-                <div className="flex items-center gap-1">
-                  <Input
-                    placeholder={t.rolePlaceholder}
-                    value={exp.role}
-                    onChange={(e) => setCv((p) => ({ ...p, experience: p.experience.map((x) => (x.id === exp.id ? { ...x, role: e.target.value } : x)) }))}
-                    className="h-8 text-xs font-medium"
-                  />
-                  {cv.experience.length > 1 && (
-                    <Button variant="ghost" size="icon-xs" aria-label={t.remove} onClick={() => setCv((p) => ({ ...p, experience: p.experience.filter((x) => x.id !== exp.id) }))}>
-                      <Trash2Icon className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Input
-                    placeholder={t.companyPlaceholder}
-                    value={exp.company}
-                    onChange={(e) => setCv((p) => ({ ...p, experience: p.experience.map((x) => (x.id === exp.id ? { ...x, company: e.target.value } : x)) }))}
-                    className="h-8 text-xs"
-                  />
-                  <Input
-                    placeholder="2023 – 2026"
-                    value={exp.period}
-                    onChange={(e) => setCv((p) => ({ ...p, experience: p.experience.map((x) => (x.id === exp.id ? { ...x, period: e.target.value } : x)) }))}
-                    className="h-8 text-xs"
-                  />
-                </div>
-                <Textarea
-                  rows={2}
-                  placeholder={t.highlightsPlaceholder}
-                  value={exp.highlights}
-                  onChange={(e) => setCv((p) => ({ ...p, experience: p.experience.map((x) => (x.id === exp.id ? { ...x, highlights: e.target.value } : x)) }))}
-                  className="min-h-14 text-xs"
-                />
-              </div>
-            ))}
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCv((p) => ({ ...p, experience: [...p.experience, { id: crypto.randomUUID(), role: "", company: "", period: "", highlights: "" }] }))}
-          >
-            <PlusIcon />
-            {t.addExperience}
-          </Button>
-        </PanelGroup>
-
-        <PanelGroup label={t.sections.education}>
-          <div className="grid gap-2">
-            {cv.education.map((edu) => (
-              <div key={edu.id} className="grid gap-1.5 rounded-lg border bg-background p-2">
-                <Input
-                  placeholder={t.degreePlaceholder}
-                  value={edu.degree}
-                  onChange={(e) => setCv((p) => ({ ...p, education: p.education.map((x) => (x.id === edu.id ? { ...x, degree: e.target.value } : x)) }))}
-                  className="h-8 text-xs font-medium"
-                />
-                <div className="grid grid-cols-2 gap-1.5">
-                  <Input
-                    placeholder={t.schoolPlaceholder}
-                    value={edu.school}
-                    onChange={(e) => setCv((p) => ({ ...p, education: p.education.map((x) => (x.id === edu.id ? { ...x, school: e.target.value } : x)) }))}
-                    className="h-8 text-xs"
-                  />
-                  <Input
-                    placeholder="2018 – 2022"
-                    value={edu.period}
-                    onChange={(e) => setCv((p) => ({ ...p, education: p.education.map((x) => (x.id === edu.id ? { ...x, period: e.target.value } : x)) }))}
-                    className="h-8 text-xs"
-                  />
-                </div>
-              </div>
-            ))}
-            <Input placeholder={t.sections.skills} value={cv.skills} onChange={(e) => setCv((p) => ({ ...p, skills: e.target.value }))} className="h-8 text-xs" />
-            <Input placeholder={t.sections.languages} value={cv.languages} onChange={(e) => setCv((p) => ({ ...p, languages: e.target.value }))} className="h-8 text-xs" />
-          </div>
-        </PanelGroup>
+        <LookGroup cv={cv} t={t} />
+        <PersonalGroup cv={cv} t={t} />
+        <ExperienceGroup items={cv.experience} t={t} />
+        <EducationGroup items={cv.education} t={t} />
+        <ListsGroup cv={cv} t={t} />
 
         <PanelResult>
-          <MainButton size="lg" className="w-full" disabled={exporting} onClick={() => void downloadPdf()}>
+          <MainButton size="lg" className="w-full" disabled={!named || exporting} onClick={() => void download()}>
             <DownloadIcon />
             {t.downloadPdf}
           </MainButton>
+          {!named && <p className="text-xs text-pretty text-muted-foreground">{t.nameNeeded}</p>}
+          {lost.length > 0 && <p className="text-xs text-pretty text-muted-foreground">{t.lost(lost.join(" "))}</p>}
+          <StartOver blank={blank} t={t} />
         </PanelResult>
       </Panel>
     </Workspace>
+  );
+}
+
+function Field({ id, label, className, children }: { id: string; label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("grid min-w-0 gap-1", className)}>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
+      {children}
+    </div>
+  );
+}
+
+function TextField({ id, label, className, ...props }: { id: string; label: string; className?: string } & Omit<ComponentProps<typeof Input>, "id" | "className">) {
+  return (
+    <Field id={id} label={label} className={className}>
+      <Input id={id} className="h-9 min-w-0" {...props} />
+    </Field>
+  );
+}
+
+function LookGroup({ cv, t }: { cv: CvData; t: Texts }) {
+  const id = useId();
+  return (
+    <PanelGroup label={t.styleLabel} labelId={`${id}-style`}>
+      <SegmentedControl
+        aria-labelledby={`${id}-style`}
+        value={cv.style}
+        onValueChange={(style: CvStyle) => change({ style })}
+        options={cvStyles.map((style) => ({ value: style, label: t.styles[style] }))}
+      />
+      {cv.style !== "classic" && (
+        <div role="group" aria-label={t.colorLabel} className="flex items-center gap-2 pt-1">
+          {accents.map((accent) => (
+            <button
+              key={accent.name}
+              type="button"
+              aria-label={t.colors[accent.name]}
+              aria-pressed={cv.accent === accent.name}
+              title={t.colors[accent.name]}
+              onClick={() => change({ accent: accent.name })}
+              className="size-6 rounded-full border-2 outline-offset-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring"
+              style={{ background: accent.hex, borderColor: cv.accent === accent.name ? "var(--foreground)" : "transparent" }}
+            />
+          ))}
+        </div>
+      )}
+    </PanelGroup>
+  );
+}
+
+function PersonalGroup({ cv, t }: { cv: CvData; t: Texts }) {
+  const id = useId();
+  return (
+    <PanelGroup label={t.personalHeading}>
+      <TextField id={`${id}-name`} label={t.name} autoComplete="name" value={cv.fullName} onChange={(event) => change({ fullName: event.target.value })} />
+      <TextField
+        id={`${id}-headline`}
+        label={t.headline}
+        autoComplete="organization-title"
+        value={cv.headline}
+        onChange={(event) => change({ headline: event.target.value })}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <TextField
+          id={`${id}-email`}
+          label={t.email}
+          type="email"
+          autoComplete="email"
+          placeholder={t.emailPlaceholder}
+          value={cv.email}
+          onChange={(event) => change({ email: event.target.value })}
+        />
+        <TextField
+          id={`${id}-phone`}
+          label={t.phone}
+          type="tel"
+          autoComplete="tel"
+          placeholder={t.phonePlaceholder}
+          value={cv.phone}
+          onChange={(event) => change({ phone: event.target.value })}
+        />
+        <TextField
+          id={`${id}-location`}
+          label={t.location}
+          placeholder={t.locationPlaceholder}
+          value={cv.location}
+          onChange={(event) => change({ location: event.target.value })}
+        />
+        <TextField
+          id={`${id}-website`}
+          label={t.website}
+          inputMode="url"
+          autoComplete="url"
+          placeholder={t.websitePlaceholder}
+          value={cv.website}
+          onChange={(event) => change({ website: event.target.value })}
+        />
+      </div>
+      <Field id={`${id}-summary`} label={t.sections.summary}>
+        <Textarea
+          id={`${id}-summary`}
+          rows={3}
+          placeholder={t.summaryPlaceholder}
+          value={cv.summary}
+          onChange={(event) => change({ summary: event.target.value })}
+          className="min-h-20"
+        />
+      </Field>
+    </PanelGroup>
+  );
+}
+
+function ExperienceGroup({ items, t }: { items: CvExperience[]; t: Texts }) {
+  const id = useId();
+  return (
+    <PanelGroup label={t.sections.experience}>
+      {items.map((item, index) => (
+        <div key={item.id} className="grid gap-2 rounded-lg border bg-card/60 p-2.5">
+          <div className="flex items-end gap-1.5">
+            <TextField
+              id={`${id}-${item.id}-role`}
+              label={t.role}
+              className="flex-1"
+              value={item.role}
+              onChange={(event) => changeJob(item.id, { role: event.target.value })}
+            />
+            {items.length > 1 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="mb-1"
+                aria-label={t.removeExperience(index + 1)}
+                onClick={() => draft.update((current) => ({ ...current, experience: current.experience.filter((entry) => entry.id !== item.id) }))}
+              >
+                <Trash2Icon />
+              </Button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <TextField
+              id={`${id}-${item.id}-company`}
+              label={t.company}
+              value={item.company}
+              onChange={(event) => changeJob(item.id, { company: event.target.value })}
+            />
+            <TextField
+              id={`${id}-${item.id}-period`}
+              label={t.period}
+              placeholder={t.jobPeriodPlaceholder}
+              value={item.period}
+              onChange={(event) => changeJob(item.id, { period: event.target.value })}
+            />
+          </div>
+          <Field id={`${id}-${item.id}-highlights`} label={t.highlights}>
+            <Textarea
+              id={`${id}-${item.id}-highlights`}
+              rows={3}
+              placeholder={t.highlightsPlaceholder}
+              value={item.highlights}
+              onChange={(event) => changeJob(item.id, { highlights: event.target.value })}
+              className="min-h-20"
+            />
+          </Field>
+        </div>
+      ))}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => draft.update((current) => ({ ...current, experience: [...current.experience, blankExperience(crypto.randomUUID())] }))}
+      >
+        <PlusIcon />
+        {t.addExperience}
+      </Button>
+    </PanelGroup>
+  );
+}
+
+function EducationGroup({ items, t }: { items: CvEducation[]; t: Texts }) {
+  const id = useId();
+  return (
+    <PanelGroup label={t.sections.education}>
+      {items.map((item, index) => (
+        <div key={item.id} className="grid gap-2 rounded-lg border bg-card/60 p-2.5">
+          <div className="flex items-end gap-1.5">
+            <TextField
+              id={`${id}-${item.id}-degree`}
+              label={t.degree}
+              className="flex-1"
+              value={item.degree}
+              onChange={(event) => changeStudy(item.id, { degree: event.target.value })}
+            />
+            {items.length > 1 && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="mb-1"
+                aria-label={t.removeEducation(index + 1)}
+                onClick={() => draft.update((current) => ({ ...current, education: current.education.filter((entry) => entry.id !== item.id) }))}
+              >
+                <Trash2Icon />
+              </Button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <TextField
+              id={`${id}-${item.id}-school`}
+              label={t.school}
+              value={item.school}
+              onChange={(event) => changeStudy(item.id, { school: event.target.value })}
+            />
+            <TextField
+              id={`${id}-${item.id}-period`}
+              label={t.period}
+              placeholder={t.studyPeriodPlaceholder}
+              value={item.period}
+              onChange={(event) => changeStudy(item.id, { period: event.target.value })}
+            />
+          </div>
+        </div>
+      ))}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => draft.update((current) => ({ ...current, education: [...current.education, blankEducation(crypto.randomUUID())] }))}
+      >
+        <PlusIcon />
+        {t.addEducation}
+      </Button>
+    </PanelGroup>
+  );
+}
+
+function ListsGroup({ cv, t }: { cv: CvData; t: Texts }) {
+  const id = useId();
+  return (
+    <PanelGroup label={t.listsHeading}>
+      <TextField
+        id={`${id}-skills`}
+        label={t.sections.skills}
+        placeholder={t.skillsPlaceholder}
+        value={cv.skills}
+        onChange={(event) => change({ skills: event.target.value })}
+      />
+      <TextField
+        id={`${id}-languages`}
+        label={t.sections.languages}
+        placeholder={t.languagesPlaceholder}
+        value={cv.languages}
+        onChange={(event) => change({ languages: event.target.value })}
+      />
+    </PanelGroup>
+  );
+}
+
+function StartOver({ blank, t }: { blank: boolean; t: Texts }) {
+  const [asking, setAsking] = useState(false);
+
+  if (asking && !blank) {
+    return (
+      <div className="grid gap-2.5 rounded-lg border p-3">
+        <p className="text-sm text-pretty">{t.startOverQuestion}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => {
+              draft.clear();
+              setAsking(false);
+            }}
+          >
+            {t.confirmStartOver}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setAsking(false)}>
+            {t.keep}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid justify-items-start gap-1.5">
+      <p className="text-xs text-pretty text-muted-foreground">{t.savedHere}</p>
+      <Button variant="ghost" size="sm" className="-ml-2" disabled={blank} onClick={() => setAsking(true)}>
+        <RotateCcwIcon />
+        {t.startOver}
+      </Button>
+    </div>
   );
 }

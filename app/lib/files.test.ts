@@ -1,6 +1,6 @@
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { baseName, extensionOf, formatBytes, moveItem, outputName, uniqueNames, withExtension, zipFiles } from "./files";
+import { baseName, extensionOf, fileSlug, formatBytes, moveItem, outputName, uniqueNames, withExtension, zipFiles } from "./files";
 
 describe("formatBytes", () => {
   it("uses the largest unit that keeps the number readable", () => {
@@ -17,6 +17,13 @@ describe("file names", () => {
     expect(baseName(".env")).toBe(".env");
     expect(extensionOf("Foto.JPG")).toBe("jpg");
     expect(withExtension("foto.png", "webp")).toBe("foto.webp");
+  });
+
+  it("turns any text into a plain file name", () => {
+    expect(fileSlug("José Ñúñez Peña")).toBe("jose-nunez-pena");
+    expect(fileSlug("  Cotización N.º 0042 ")).toBe("cotizacion-n-o-0042");
+    expect(fileSlug("Łódź → São Paulo")).toBe("odz-sao-paulo");
+    expect(fileSlug("東京")).toBe("");
   });
 
   it("adds the suffix to an output name only when the extension stays the same", () => {

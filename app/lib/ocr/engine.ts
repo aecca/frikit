@@ -94,9 +94,9 @@ export function workingSize(width: number, height: number): Size {
 type Corner = [number, number];
 export type Line = { text: string; box: [Corner, Corner, Corner, Corner] };
 
-type Item = { text: string; left: number; right: number; top: number; bottom: number };
+type Item = { text: string; line: number; left: number; right: number; top: number; bottom: number };
 type Row = Item[];
-type Run = Item & { height: number; middle: number; table: boolean };
+type Run = Item & { items: Row; height: number; middle: number; table: boolean };
 type Region = { from: number; to: number; low: number; high: number; columns: boolean; paired: number; left: Item[]; right: Item[] };
 
 const layout = {
@@ -155,14 +155,14 @@ function skewOf(lines: Line[]) {
   return 0;
 }
 
-function straighten(lines: Line[]): Item[] {
+function straighten(lines: (Line & { line: number })[]): Item[] {
   const angle = skewOf(lines);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  return lines.map(({ text, box }) => {
+  return lines.map(({ text, box, line }) => {
     const xs = box.map(([x, y]) => x * cos + y * sin);
     const ys = box.map(([x, y]) => y * cos - x * sin);
-    return { text, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+    return { text, line, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   });
 }
 
@@ -317,6 +317,8 @@ function runOf(row: Row): Run {
   const height = median(row.map(heightOf));
   return {
     text: sideText(row),
+    line: row[0].line,
+    items: row,
     left: Math.min(...row.map((item) => item.left)),
     right: Math.max(...row.map((item) => item.right)),
     top: Math.min(...row.map((item) => item.top)),
@@ -372,24 +374,52 @@ function centered(run: Run, block: Run[]) {
   return run.left - left > tolerance && right - run.right > tolerance && Math.abs(run.left + run.right - left - right) / 2 <= tolerance;
 }
 
-function joinParagraph(runs: Run[], block: Run[]) {
+class Writer {
+  text = "";
+  readonly spans: (OcrSpan | undefined)[] = [];
+  private last: number | undefined;
+
+  write(separator: string) {
+    this.text += separator;
+  }
+
+  run(run: Run) {
+    run.items.forEach((item, index) => {
+      if (index > 0) this.text += " ";
+      const start = this.text.length;
+      this.text += item.text;
+      this.spans[item.line] = { start, end: this.text.length, hyphen: false };
+      this.last = item.line;
+    });
+  }
+
+  joinWord() {
+    this.text = this.text.slice(0, -1);
+    const span = this.last === undefined ? undefined : this.spans[this.last];
+    if (!span) return;
+    span.end -= 1;
+    span.hyphen = true;
+  }
+}
+
+function joinParagraph(runs: Run[], block: Run[], writer: Writer) {
   const right = Math.max(...runs.map((run) => run.right));
-  let text = runs[0].text;
+  writer.run(runs[0]);
   for (let index = 1; index < runs.length; index += 1) {
     const previous = runs[index - 1];
     const next = runs[index];
     const wrapped =
       centered(previous, block) && centered(next, block)
         ? /^\p{Ll}/u.test(next.text)
-        : atMargin(previous, next, block) || (!fits(previous, next, right) && continues(text, next.text));
-    if (!wrapped) text += `\n${next.text}`;
-    else if (/\p{L}-$/u.test(text) && /^\p{Ll}/u.test(next.text)) text = text.slice(0, -1) + next.text;
-    else text += ` ${next.text}`;
+        : atMargin(previous, next, block) || (!fits(previous, next, right) && continues(writer.text, next.text));
+    if (!wrapped) writer.write("\n");
+    else if (/\p{L}-$/u.test(writer.text) && /^\p{Ll}/u.test(next.text)) writer.joinWord();
+    else writer.write(" ");
+    writer.run(next);
   }
-  return text;
 }
 
-function blockText(rows: Row[]) {
+function blockText(rows: Row[], writer: Writer) {
   const runs = rows.map(runOf);
   const typical = median(runs.map((run) => run.height));
   const paragraphs: Run[][] = [];
@@ -398,15 +428,15 @@ function blockText(rows: Row[]) {
     if (current && !startsParagraph(current, run, typical)) current.push(run);
     else paragraphs.push([run]);
   }
-  return paragraphs
-    .map((paragraph, index) => {
-      if (index === 0) return joinParagraph(paragraph, runs);
+  paragraphs.forEach((paragraph, index) => {
+    if (index > 0) {
       const previous = paragraphs[index - 1][paragraphs[index - 1].length - 1];
       const next = paragraph[0];
       const blank = !(previous.table && next.table) && spaced(previous, next, typical);
-      return `${blank ? "\n\n" : "\n"}${joinParagraph(paragraph, runs)}`;
-    })
-    .join("");
+      writer.write(blank ? "\n\n" : "\n");
+    }
+    joinParagraph(paragraph, runs, writer);
+  });
 }
 
 function digits(word: string) {
@@ -418,14 +448,22 @@ export function cleanLine(text: string) {
   return text.replaceAll("\u3000", " ").replace(/\s+/g, " ").trim().split(" ").map(digits).join(" ");
 }
 
+export type OcrSpan = { start: number; end: number; hyphen: boolean };
+
+export function composeSpans(lines: Line[]) {
+  const writer = new Writer();
+  const items = straighten(lines.map((line, index) => ({ ...line, text: cleanLine(line.text), line: index })).filter((line) => line.text));
+  if (items.length > 0) {
+    arrange(items).forEach((rows, index) => {
+      if (index > 0) writer.write("\n\n");
+      blockText(rows, writer);
+    });
+  }
+  return { text: writer.text, spans: writer.spans };
+}
+
 export function composeText(lines: Line[]) {
-  const items = straighten(lines.map((line) => ({ ...line, text: cleanLine(line.text) })).filter((line) => line.text));
-  if (items.length === 0) return "";
-  return arrange(items)
-    .map(blockText)
-    .join("\n\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  return composeSpans(lines).text;
 }
 
 export type OcrBox = {
@@ -434,13 +472,14 @@ export type OcrBox = {
   y: number;
   width: number;
   height: number;
+  span?: OcrSpan;
 };
 
-export function normalizeLines(lines: Line[], width: number, height: number): OcrBox[] {
+export function normalizeLines(lines: Line[], width: number, height: number, spans: readonly (OcrSpan | undefined)[] = []): OcrBox[] {
   const w = Math.max(1, width);
   const h = Math.max(1, height);
   const result: OcrBox[] = [];
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const text = cleanLine(line.text);
     if (!text) continue;
     const xs = line.box.map(([x]) => x);
@@ -452,7 +491,8 @@ export function normalizeLines(lines: Line[], width: number, height: number): Oc
     const bw = maxX - minX;
     const bh = maxY - minY;
     if (bw <= 0 || bh <= 0) continue;
-    result.push({ text, x: minX / w, y: minY / h, width: bw / w, height: bh / h });
+    const span = spans[index];
+    result.push({ text, x: minX / w, y: minY / h, width: bw / w, height: bh / h, ...(span ? { span } : {}) });
   }
   return result;
 }

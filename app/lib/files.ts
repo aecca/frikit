@@ -18,6 +18,16 @@ export function baseName(filename: string) {
   return dot > 0 ? filename.slice(0, dot) : filename;
 }
 
+export function fileSlug(text: string) {
+  return text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, "");
+}
+
 export function extensionOf(filename: string) {
   const dot = filename.lastIndexOf(".");
   return dot > 0 ? filename.slice(dot + 1).toLowerCase() : "";

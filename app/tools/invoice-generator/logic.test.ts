@@ -1,63 +1,217 @@
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
-import { buildInvoicePdf, computeTotals, formatMoney, lineTotal } from "./logic";
+import {
+  blankParty,
+  buildInvoicePdf,
+  documentLocale,
+  documentText,
+  emptySettings,
+  formatDate,
+  type InvoiceInput,
+  invoiceView,
+  nextNumber,
+  readSettings,
+  standardTax,
+  startingCurrency,
+  totalsOf,
+} from "./logic";
 
-describe("invoice-generator logic", () => {
-  it("computes line totals, subtotal, tax, and grand total accurately", () => {
-    const items = [
-      { quantity: 2, unitPrice: 150.5 },
-      { quantity: 1, unitPrice: 99 },
-    ];
-    expect(lineTotal(items[0])).toBe(301);
-    expect(computeTotals(items, 18)).toEqual({
-      subtotal: 400,
-      tax: 72,
-      total: 472,
+const viewLabels = {
+  kinds: { quote: "Cotización", receipt: "Recibo", invoice: "Factura" },
+  issueDate: "Fecha",
+  validUntil: "Válida hasta",
+  dueDate: "Vencimiento",
+  tax: "Impuesto",
+};
+
+const pdfLabels = {
+  client: "Cliente",
+  description: "Descripción",
+  qty: "Cant.",
+  unitPrice: "Precio",
+  amount: "Importe",
+  subtotal: "Subtotal",
+  total: "Total",
+  notes: "Notas",
+};
+
+const input: InvoiceInput = {
+  kind: "invoice",
+  number: "FAC-0007",
+  issueDate: "2026-12-07",
+  endDate: "2026-12-22",
+  currency: "EUR",
+  tax: { name: "IVA", rate: 21 },
+  issuer: { name: "Taller Núñez", taxId: "NIF B12345678", contact: "Calle Mayor 3, Madrid\nhola@tallernunez.es" },
+  client: { name: "Óptica Peña", taxId: "", contact: "" },
+  lines: [
+    { description: "Diseño de logotipo → 3 propuestas ✓", quantity: 1, unitPrice: 1250.5 },
+    { description: "", quantity: 1, unitPrice: 0 },
+    { description: "Horas de ajuste", quantity: 1.5, unitPrice: 40 },
+  ],
+  notes: "Transferencia a la cuenta ES12 3456 7890.",
+};
+
+async function readPdf(bytes: Uint8Array) {
+  const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+  const pdf = await task.promise;
+  const texts: string[] = [];
+  for (let number = 1; number <= pdf.numPages; number += 1) {
+    const content = await (await pdf.getPage(number)).getTextContent();
+    for (const item of content.items) if ("str" in item && item.str.trim()) texts.push(item.str);
+  }
+  const info = await pdf.getMetadata();
+  await task.destroy();
+  return { pages: pdf.numPages, text: texts.join("\n").replace(/\u00a0/g, " "), info: info.info as Record<string, unknown> };
+}
+
+describe("readSettings", () => {
+  it("keeps what was saved and drops anything malformed", () => {
+    expect(readSettings(null)).toEqual(emptySettings);
+    expect(readSettings({ kind: "bill", currency: "XYZ", accent: "red", issuer: "x", taxes: { PEN: { name: 1 } }, last: { quote: 5 } })).toEqual(emptySettings);
+    const saved = readSettings({
+      kind: "invoice",
+      currency: "EUR",
+      accent: "#0f766e",
+      issuer: { name: "Taller Núñez", taxId: "B123", contact: "Madrid", extra: true },
+      taxes: { EUR: { name: "IVA", rate: "21" } },
+      notes: { invoice: "Pago a 30 días" },
+      last: { invoice: "FAC-0007" },
+    });
+    expect(saved).toEqual({
+      kind: "invoice",
+      currency: "EUR",
+      accent: "#0f766e",
+      issuer: { name: "Taller Núñez", taxId: "B123", contact: "Madrid" },
+      taxes: { EUR: { name: "IVA", rate: "21" } },
+      notes: { invoice: "Pago a 30 días" },
+      last: { invoice: "FAC-0007" },
     });
   });
+});
 
-  it("formats currencies cleanly across locales", () => {
-    expect(formatMoney(1250.5, "PEN", "es-PE")).toContain("S/");
-    expect(formatMoney(1250, "CLP", "es-CL")).toContain("$");
-    expect(formatMoney(49.9, "BRL", "pt-BR")).toContain("R$");
+describe("currency, tax and locale", () => {
+  it("starts with the currency of the browser's country, else one per language", () => {
+    expect(startingCurrency("es", "es-MX")).toBe("MXN");
+    expect(startingCurrency("es", "es-EC")).toBe("USD");
+    expect(startingCurrency("es", "es-419")).toBe("PEN");
+    expect(startingCurrency("pt", "pt-PT")).toBe("EUR");
+    expect(startingCurrency("en", "en-GB")).toBe("USD");
   });
 
-  it("generates a valid PDF document with pdf-lib", async () => {
-    const bytes = await buildInvoicePdf(
-      {
-        kind: "quote",
-        number: "COT-001",
-        issueDate: "2026-12-06",
-        dueDate: "2026-12-20",
-        currency: "PEN",
-        taxRate: 18,
-        issuerName: "Estudio Norte SAC",
-        issuerTaxId: "RUC 20601234567",
-        issuerContact: "hola@estudionorte.pe",
-        clientName: "Cliente Demo",
-        clientTaxId: "RUC 20100047218",
-        clientContact: "compras@cliente.pe",
-        notes: "Validez de 15 días.",
-        accentColor: "#1d4ed8",
-        items: [{ id: "1", description: "Diseño web corporativo", quantity: 1, unitPrice: 1200 }],
-      },
-      {
-        kindTitle: "Cotización",
-        from: "Emisor",
-        to: "Cliente",
-        issueDate: "Fecha",
-        dueDate: "Vencimiento",
-        description: "Concepto",
-        qty: "Cant.",
-        unitPrice: "Precio",
-        amount: "Importe",
-        subtotal: "Subtotal",
-        tax: "IGV",
-        total: "Total",
-        notes: "Notas",
-        locale: "es-PE",
-      },
-    );
-    expect(bytes.byteLength).toBeGreaterThan(800);
-    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
+  it("suggests the tax of the country the currency points to", () => {
+    expect(standardTax("PEN", "es-419")).toEqual({ name: "IGV", rate: "18" });
+    expect(standardTax("COP", "en-US")).toEqual({ name: "IVA", rate: "19" });
+    expect(standardTax("USD", "es-EC")).toEqual({ name: "IVA", rate: "15" });
+    expect(standardTax("EUR", "pt-PT")).toEqual({ name: "IVA", rate: "23" });
+    expect(standardTax("EUR", "es-419")).toEqual({ name: "", rate: "" });
+    expect(standardTax("USD", "en-US")).toEqual({ name: "", rate: "" });
+    expect(standardTax("BRL", "pt-BR")).toEqual({ name: "", rate: "" });
+  });
+
+  it("writes amounts the way the currency's country does in the page language", () => {
+    const money = (currency: Parameters<typeof documentLocale>[0], lang: Parameters<typeof documentLocale>[1], locale: string) =>
+      new Intl.NumberFormat(documentLocale(currency, lang, locale), { style: "currency", currency }).format(1234.5);
+    expect(money("PEN", "es", "es-419")).toBe("S/ 1,234.50");
+    expect(money("EUR", "es", "es-ES")).toBe("1234,50 €");
+    expect(money("EUR", "es", "es-419")).toBe("EUR 1,234.50");
+    expect(money("BRL", "pt", "pt-PT")).toBe("R$ 1.234,50");
+    expect(money("USD", "en", "en-US")).toBe("$1,234.50");
+    expect(money("PEN", "en", "en-US")).toBe("PEN 1,234.50");
+    expect(money("ARS", "es", "es")).toBe("$ 1.234,50");
+  });
+});
+
+describe("nextNumber", () => {
+  it("adds one to the last number and keeps its shape", () => {
+    expect(nextNumber(undefined, "FAC")).toBe("FAC-0001");
+    expect(nextNumber("FAC-0007", "FAC")).toBe("FAC-0008");
+    expect(nextNumber("F001-00000123", "FAC")).toBe("F001-00000124");
+    expect(nextNumber("2026-099", "COT")).toBe("2026-100");
+    expect(nextNumber("999", "COT")).toBe("1000");
+    expect(nextNumber("COT-001-B", "COT")).toBe("COT-002-B");
+    expect(nextNumber("Sin número", "COT")).toBe("COT-0001");
+  });
+});
+
+describe("formatDate", () => {
+  it("writes the date in the page language without shifting the day", () => {
+    expect(formatDate("2026-12-07", "es-PE")).toBe("7 de diciembre de 2026");
+    expect(formatDate("2026-12-07", "pt-BR")).toBe("7 de dezembro de 2026");
+    expect(formatDate("2026-12-07", "en-US")).toBe("December 7, 2026");
+    expect(formatDate("", "es-PE")).toBe("");
+  });
+});
+
+describe("totalsOf", () => {
+  it("rounds each line to the currency's digits so the sums add up", () => {
+    expect(totalsOf([{ description: "a", quantity: 1, unitPrice: 1.005 }], 0, 2).total).toBe(1.01);
+    expect(totalsOf([{ description: "a", quantity: 3, unitPrice: 33.333 }], 18, 2)).toEqual({ amounts: [100], subtotal: 100, tax: 18, total: 118 });
+    expect(totalsOf([{ description: "a", quantity: 1, unitPrice: 1234.5 }], 19, 0)).toEqual({ amounts: [1235], subtotal: 1235, tax: 235, total: 1470 });
+    expect(totalsOf([{ description: "a", quantity: 2, unitPrice: 100 }, { description: "Descuento", quantity: 1, unitPrice: -50 }], 0, 2).total).toBe(150);
+  });
+});
+
+describe("invoiceView", () => {
+  it("formats every figure and date for the document's locale", () => {
+    const view = invoiceView(input, viewLabels, "es-ES");
+    expect(view.title).toBe("Factura");
+    expect(view.dates).toEqual([
+      { label: "Fecha", value: "7 de diciembre de 2026" },
+      { label: "Vencimiento", value: "22 de diciembre de 2026" },
+    ]);
+    expect(view.rows).toEqual([
+      { description: "Diseño de logotipo → 3 propuestas ✓", quantity: "1", unitPrice: "1250,50 €", amount: "1250,50 €" },
+      { description: "Horas de ajuste", quantity: "1,5", unitPrice: "40,00 €", amount: "60,00 €" },
+    ]);
+    expect(view.subtotal).toBe("1310,50 €");
+    expect(view.tax).toEqual({ label: "IVA (21 %)", amount: "275,21 €" });
+    expect(view.total).toBe("1585,71 €");
+  });
+
+  it("names the second date by document type and leaves out what is empty", () => {
+    const quote = invoiceView({ ...input, kind: "quote", tax: { name: "", rate: 7.5 } }, viewLabels, "es-PE");
+    expect(quote.dates.map((date) => date.label)).toEqual(["Fecha", "Válida hasta"]);
+    expect(quote.tax?.label).toBe("Impuesto (7.5%)");
+    const receipt = invoiceView({ ...input, kind: "receipt", client: blankParty, tax: { name: "IVA", rate: 0 }, notes: "  " }, viewLabels, "es-PE");
+    expect(receipt.dates.map((date) => date.label)).toEqual(["Fecha"]);
+    expect(receipt.client).toBeNull();
+    expect(receipt.tax).toBeNull();
+    expect(receipt.notes).toBe("");
+    expect(invoiceView({ ...input, tax: { name: "IVA", rate: 140 } }, viewLabels, "es-ES").tax).toBeNull();
+  });
+
+  it("collects the text a person typed", () => {
+    const text = documentText(invoiceView(input, viewLabels, "es-ES"));
+    expect(text).toContain("Diseño de logotipo → 3 propuestas ✓");
+    expect(text).toContain("hola@tallernunez.es");
+    expect(text).not.toContain("Factura");
+  });
+});
+
+describe("buildInvoicePdf", () => {
+  it("writes the euro sign, the dates and the tax as shown on screen", async () => {
+    const view = invoiceView(input, viewLabels, "es-ES");
+    const pdf = await readPdf(await buildInvoicePdf(view, pdfLabels, { accent: "#1d4ed8", logo: null, locale: "es-ES" }));
+    expect(pdf.pages).toBe(1);
+    expect(pdf.info.Title).toBe("Factura FAC-0007");
+    expect(pdf.info.Language).toBe("es-ES");
+    for (const piece of ["FACTURA", "FAC-0007", "Taller Núñez", "Calle Mayor 3, Madrid", "CLIENTE", "Óptica Peña", "7 de diciembre de 2026", "22 de diciembre de 2026", "1250,50 €", "IVA (21 %)", "275,21 €", "1585,71 €", "Transferencia a la cuenta ES12 3456 7890."]) {
+      expect(pdf.text).toContain(piece);
+    }
+    expect(pdf.text).toContain("Diseño de logotipo ? 3 propuestas ?");
+  });
+
+  it("adds pages for long documents and keeps the logo", async () => {
+    const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const lines = Array.from({ length: 60 }, (_, index) => ({ description: `Servicio ${index + 1}`, quantity: 1, unitPrice: 10 }));
+    const view = invoiceView({ ...input, currency: "PEN", lines }, viewLabels, "es-PE");
+    const bytes = await buildInvoicePdf(view, pdfLabels, { accent: "#000000", logo, locale: "es-PE" });
+    const pdf = await readPdf(bytes);
+    expect(pdf.pages).toBe(3);
+    expect(pdf.text.match(/Descripción/g)?.length).toBe(3);
+    expect(pdf.text).toContain("Servicio 60");
+    expect(pdf.text).toContain("S/ 600.00");
+    expect(new TextDecoder("latin1").decode(bytes)).toContain("/Subtype /Image");
   });
 });

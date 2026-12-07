@@ -1,5 +1,6 @@
 import { type PDFDocument, type PDFFont, type PDFPage, type RGB, rgb, StandardFonts } from "pdf-lib";
 import { newPdf } from "~/lib/pdf-edit";
+import { canPrint, charsetOf, printableText } from "~/lib/pdf-text";
 import type { Lang } from "~/lib/paths";
 import { vocabulary } from "./labels";
 import type { Invoice } from "./model";
@@ -15,52 +16,6 @@ const muted = rgb(0.4, 0.4, 0.4);
 const rule = rgb(0.84, 0.84, 0.84);
 const good = rgb(0.09, 0.45, 0.26);
 const bad = rgb(0.72, 0.13, 0.09);
-
-const replacements: Record<string, string> = {
-  "\u2010": "-",
-  "\u2011": "-",
-  "\u2012": "-",
-  "\u2212": "-",
-  "\u2002": " ",
-  "\u2003": " ",
-  "\u2004": " ",
-  "\u2005": " ",
-  "\u2006": " ",
-  "\u2007": " ",
-  "\u2008": " ",
-  "\u2009": " ",
-  "\u200A": " ",
-  "\u202F": " ",
-  "\u205F": " ",
-  "\u3000": " ",
-  "\u200B": "",
-  "\u200C": "",
-  "\u200D": "",
-  "\u200E": "",
-  "\u200F": "",
-  "\u2060": "",
-  "\uFEFF": "",
-};
-
-export function printableText(text: string, charset: ReadonlySet<number>) {
-  let result = "";
-  for (const character of text.normalize("NFC")) {
-    const code = character.codePointAt(0) ?? 0;
-    if (character === "\n") {
-      result += "\n";
-    } else if (charset.has(code)) {
-      result += character;
-    } else if (character === "\t" || character === "\r") {
-      result += " ";
-    } else if (character in replacements) {
-      result += replacements[character];
-    } else {
-      const bare = character.normalize("NFD").replace(/\p{M}/gu, "");
-      result += bare && [...bare].every((part) => charset.has(part.codePointAt(0) ?? 0)) ? bare : "?";
-    }
-  }
-  return result;
-}
 
 type Style = { font: PDFFont; size: number; color: RGB; lead: number };
 
@@ -471,9 +426,8 @@ export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
     document.embedFont(StandardFonts.Helvetica),
     document.embedFont(StandardFonts.HelveticaBold),
   ]);
-  const charset = new Set(regular.getCharacterSet());
-  const printable = (text: string) =>
-    [...text.normalize("NFC")].every((character) => charset.has(character.codePointAt(0) ?? 0) || character in replacements);
+  const charset = charsetOf(regular);
+  const printable = (text: string) => canPrint(text, charset);
   const view = invoiceView(invoice, lang, locale, { printable });
   const vocab = vocabulary[lang];
   const layout = new Layout(document, regular, bold, charset);

@@ -1,7 +1,7 @@
 import { initDet, initRec, setOCREnv } from "esearch-ocr";
 import type { Size } from "~/lib/geometry";
 import { decodeImage, scaleSteps } from "~/lib/image";
-import { composeText, normalizeLines, type OcrBox, readDictionary, workingSize } from "./engine";
+import { composeSpans, normalizeLines, type OcrBox, readDictionary, workingSize } from "./engine";
 
 type Ort = typeof import("onnxruntime-web/wasm");
 type Detector = Awaited<ReturnType<typeof initDet>>;
@@ -106,11 +106,12 @@ async function read(command: Extract<Command, { type: "read" }>) {
   current = command.id;
   const lines = await recognizer.rec(detected);
   current = undefined;
+  const composed = composeSpans(lines);
   reply({
     type: "read",
     id: command.id,
-    text: composeText(lines),
-    boxes: normalizeLines(lines, image.width, image.height),
+    text: composed.text,
+    boxes: normalizeLines(lines, image.width, image.height, composed.spans),
   });
 }
 
