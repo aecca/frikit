@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { cn } from "cn";
+import { type CSSProperties, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, FileUpIcon, ImageOffIcon } from "~/components/icons";
@@ -8,21 +9,16 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
-import { useNumberLocale } from "~/lib/numbers";
+import { imageFormats } from "~/lib/image";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import {
-  isValidSvg,
-  optimizeSvg,
-  parseSvgDimensions,
-  renderSvgToRaster,
-  sampleSvg,
-  sanitizeSvg,
-  type SvgRasterFormat,
-} from "./logic";
+import { fitStage, stage } from "~/lib/stage";
+import { exportSize, optimizeSvg, parseSvg, rasterizeSvg, rootAttributes, sampleSvg, sizedSvg, type SvgRasterFormat, svgSize } from "./logic";
 
 type ScaleOption = "1" | "2" | "4";
 type BgOption = "transparent" | "white";
@@ -37,6 +33,8 @@ const scaleOptions: { value: ScaleOption; label: string }[] = [
   { value: "2", label: "2×" },
   { value: "4", label: "4×" },
 ];
+const previewHeight = { "--stage-h": "min(42dvh, 20rem)" } as CSSProperties;
+const lightCheckers = "bg-white bg-[repeating-conic-gradient(#e7e5e4_0_25%,#ffffff_0_50%)] bg-size-[16px_16px]";
 
 export default function SvgConverter({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["svg-converter"];
@@ -63,21 +61,27 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
     });
   }, []);
 
-  const valid = isValidSvg(markup);
-  const baseDims = useMemo(() => parseSvgDimensions(markup), [markup]);
-  const outWidth = Math.min(8192, Math.max(1, baseDims.width * Number(scale)));
-  const outHeight = Math.min(8192, Math.max(1, baseDims.height * Number(scale)));
+  const browser = useBrowserValue(() => true, false);
+  const source = useDeferredValue(markup);
+  const doc = useMemo(() => (browser ? parseSvg(source) : undefined), [browser, source]);
+  const size = useMemo(() => (doc ? svgSize(rootAttributes(doc)) : null), [doc]);
+  const base = size ? { width: Math.max(1, Math.round(size.width)), height: Math.max(1, Math.round(size.height)) } : null;
+  const target = size ? exportSize(size, Number(scale)) : null;
+  const optimized = useMemo(() => (doc ? optimizeSvg(doc) : null), [doc]);
+  const rawBytes = useMemo(() => new Blob([source]).size, [source]);
+  const optBytes = useMemo(() => (optimized ? new Blob([optimized]).size : 0), [optimized]);
+  const smaller = optimized !== null && optBytes < rawBytes;
+  const savedPct = smaller ? Math.max(1, Math.round(((rawBytes - optBytes) / rawBytes) * 100)) : 0;
+  const white = bg === "white" || format === "jpeg";
 
-  const optimized = useMemo(() => (valid ? optimizeSvg(markup) : ""), [markup, valid]);
-  const rawBytes = useMemo(() => new Blob([markup]).size, [markup]);
-  const optBytes = useMemo(() => new Blob([optimized]).size, [optimized]);
-  const savedPct = rawBytes > 0 ? Math.max(0, Math.round(((rawBytes - optBytes) / rawBytes) * 100)) : 0;
-
-  const previewBlob = useMemo(
-    () => (valid ? new Blob([sanitizeSvg(markup)], { type: "image/svg+xml;charset=utf-8" }) : null),
-    [markup, valid],
-  );
+  const previewBlob = useMemo(() => {
+    if (!doc || !size) return null;
+    const width = Math.max(1, Math.round(size.width));
+    const height = Math.max(1, Math.round(size.height));
+    return new Blob([sizedSvg(doc, size, width, height)], { type: "image/svg+xml" });
+  }, [doc, size]);
   const previewUrl = useObjectUrl(previewBlob);
+  const pixels = (width: number, height: number) => `${formatNumber(width, locale)} × ${formatNumber(height, locale)} px`;
 
   async function openFile(file: File | undefined) {
     if (!file) return;
@@ -89,14 +93,14 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
   }
 
   async function downloadRaster() {
-    if (!valid) return;
+    if (!doc || !size || !target) return;
     setBusy(true);
     setExportError(false);
     try {
-      const blob = await renderSvgToRaster(markup, outWidth, outHeight, format, bg === "white" ? "#ffffff" : null);
-      const ext = format === "jpeg" ? "jpg" : format;
-      const name = `${baseName(fileName)}.${ext}`;
-      const output = new File([blob], name, { type: blob.type });
+      const sized = sizedSvg(doc, size, target.width, target.height);
+      const result = await rasterizeSvg(sized, target.width, target.height, format, white ? "#ffffff" : null);
+      const name = `${baseName(fileName)}.${imageFormats[result.format].extension}`;
+      const output = new File([result.blob], name, { type: result.blob.type });
       saveBlob(output, name);
       setLastOutput(output);
     } catch {
@@ -108,19 +112,19 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
 
   function downloadOptimizedSvg() {
     if (!optimized) return;
-    const blob = new Blob([optimized], { type: "image/svg+xml;charset=utf-8" });
-    saveBlob(blob, `${baseName(fileName)}-${t.minSuffix}.svg`);
+    saveBlob(new Blob([optimized], { type: "image/svg+xml" }), `${baseName(fileName)}-${t.minSuffix}.svg`);
   }
 
   function applyOptimized() {
     if (!optimized) return;
     setMarkup(optimized);
+    setLastOutput(null);
   }
 
   return (
     <Workspace>
       <Canvas aria-label={fileName}>
-        <CanvasBar title={fileName} meta={`${baseDims.width} × ${baseDims.height} px · ${formatBytes(rawBytes, locale)}`}>
+        <CanvasBar title={fileName} meta={base ? `${pixels(base.width, base.height)} · ${formatBytes(rawBytes, locale)}` : formatBytes(rawBytes, locale)}>
           <input
             ref={fileInput}
             type="file"
@@ -137,24 +141,20 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
           </Button>
         </CanvasBar>
 
-        {valid && previewUrl ? (
-          <div
-            className="grid min-h-52 flex-1 place-items-center overflow-hidden rounded-xl border p-6"
-            style={
-              bg === "white" || format === "jpeg"
-                ? { backgroundColor: "#ffffff" }
-                : {
-                    backgroundImage:
-                      "linear-gradient(45deg, var(--color-muted) 25%, transparent 25%), linear-gradient(-45deg, var(--color-muted) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--color-muted) 75%), linear-gradient(-45deg, transparent 75%, var(--color-muted) 75%)",
-                    backgroundSize: "16px 16px",
-                    backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0px",
-                  }
-            }
-          >
-            <img src={previewUrl} alt={fileName} className="max-h-[min(42dvh,20rem)] max-w-full object-contain" />
+        {doc === null && <CanvasProblem icon={<ImageOffIcon />}>{t.invalidSvg}</CanvasProblem>}
+        {doc !== null && (
+          <div className={stage} style={previewHeight}>
+            {base && previewUrl ? (
+              <div
+                style={fitStage(base.width / base.height)}
+                className={cn("overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]", white ? "bg-white" : lightCheckers)}
+              >
+                <img src={previewUrl} alt={fileName} className="block size-full" />
+              </div>
+            ) : (
+              <div style={fitStage(3 / 2)} className="animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
+            )}
           </div>
-        ) : (
-          <CanvasProblem icon={<ImageOffIcon />}>{t.invalidSvg}</CanvasProblem>
         )}
 
         <div className="grid gap-1.5">
@@ -207,26 +207,33 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
               ]}
             />
           )}
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {outWidth} × {outHeight} px
-          </p>
+          {target && <p className="text-xs text-muted-foreground tabular-nums">{pixels(target.width, target.height)}</p>}
+          {target?.reduced && <p className="text-xs text-pretty text-muted-foreground">{t.reduced(pixels(target.full.width, target.full.height))}</p>}
+          {size && !size.declared && base && <p className="text-xs text-pretty text-muted-foreground">{t.assumedSize(pixels(base.width, base.height))}</p>}
         </PanelGroup>
 
         <PanelGroup label={t.optimizeSvg}>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {valid
-              ? t.savedSummary(formatBytes(rawBytes, locale), formatBytes(optBytes, locale), savedPct)
-              : t.invalidSvg}
-          </p>
+          <p className="text-xs text-pretty text-muted-foreground">{t.optimizeNote}</p>
+          {doc !== undefined && (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {!doc
+                ? t.invalidSvg
+                : !optimized
+                  ? t.cannotOptimize
+                  : smaller
+                    ? t.savedSummary(formatBytes(rawBytes, locale), formatBytes(optBytes, locale), savedPct)
+                    : t.nothingToRemove}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!valid || savedPct === 0} onClick={applyOptimized}>
+            <Button type="button" variant="outline" size="sm" disabled={!smaller} onClick={applyOptimized}>
               {t.applyOptimized}
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={!valid} onClick={downloadOptimizedSvg}>
+            <Button type="button" variant="outline" size="sm" disabled={!optimized} onClick={downloadOptimizedSvg}>
               <DownloadIcon />
               .svg
             </Button>
-            {valid && <CopyButton value={optimized} label={t.copySvg} />}
+            {optimized && <CopyButton value={optimized} label={t.copySvg} />}
           </div>
         </PanelGroup>
 
@@ -236,9 +243,9 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
               {t.exportFailed}
             </p>
           )}
-          <MainButton size="lg" className="w-full" disabled={!valid || busy} onClick={() => void downloadRaster()}>
+          <MainButton size="lg" className="w-full" disabled={!doc || busy} onClick={() => void downloadRaster()}>
             <DownloadIcon />
-            {t.downloadRaster(format === "jpeg" ? "JPG" : format.toUpperCase())}
+            {t.downloadRaster(imageFormats[format].label)}
           </MainButton>
           {lastOutput && <ContinueWith className="w-full justify-center" files={() => [lastOutput]} />}
         </PanelResult>

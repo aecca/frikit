@@ -1,5 +1,15 @@
 import { cn } from "cn";
-import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, Redo2Icon, ScanFaceIcon, Trash2Icon, Undo2Icon, XIcon } from "~/components/icons";
@@ -8,159 +18,297 @@ import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { Tip } from "~/components/ui/tooltip";
-import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import { fitCanvas } from "~/lib/canvas-size";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
-import { useNumberLocale } from "~/lib/numbers";
-import { useObjectUrl } from "~/lib/object-url";
+import type { Box } from "~/lib/geometry";
+import { decodeImage, encodeCanvas, fitWithin, formatOfType, type ImageFormat, imageFormats, paint, UnsupportedFormatError } from "~/lib/image";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { fitStage, stage } from "~/lib/stage";
 import { detectFacesInImage, type FaceBox } from "./face-detector";
 import {
   applyRedactionsToCanvas,
-  type ExportFormat,
-  mimeForFormat,
+  type Corner,
+  emptyHistory,
+  historyReducer,
+  type Look,
+  moveBox,
   normalizeBox,
-  redactedFileName,
+  placeRegion,
   type RedactMode,
   type RedactRegion,
+  redactedFileName,
+  removeRegion,
+  resizeBox,
+  restyleRegion,
+  type Step,
 } from "./logic";
-import { fitStage, stage } from "~/lib/stage";
 
 type DraftBox = { startX: number; startY: number; endX: number; endY: number };
+type Change = "commit" | "patch";
+type Decoded = { status: "ready"; bitmap: ImageBitmap; preview: HTMLCanvasElement };
+type Picture = { status: "loading" } | { status: "unreadable" } | Decoded;
+type Exported = { file: File; size: number; reduced: { width: number; height: number } | null };
 
+const previewSide = 1400;
 const solidColors = ["#111111", "#ffffff", "#dc2626"];
+const handles: Corner[] = ["nw", "sw", "se"];
+const arrows = new Map<string, [number, number]>([
+  ["ArrowLeft", [-1, 0]],
+  ["ArrowRight", [1, 0]],
+  ["ArrowUp", [0, -1]],
+  ["ArrowDown", [0, 1]],
+]);
 
-type Box = ReturnType<typeof normalizeBox>;
-type Look = Pick<RedactRegion, "mode" | "strength" | "color">;
-type Exported = { file: File; size: number };
+const handlePlace: Record<Corner, string> = {
+  nw: "-top-[5px] -left-[5px] cursor-nwse-resize pointer-coarse:-top-2 pointer-coarse:-left-2",
+  ne: "-top-[5px] -right-[5px] cursor-nesw-resize pointer-coarse:-top-2 pointer-coarse:-right-2",
+  sw: "-bottom-[5px] -left-[5px] cursor-nesw-resize pointer-coarse:-bottom-2 pointer-coarse:-left-2",
+  se: "-right-[5px] -bottom-[5px] cursor-nwse-resize pointer-coarse:-right-2 pointer-coarse:-bottom-2",
+};
 
-function faceRegions(faces: FaceBox[], image: HTMLImageElement, look: Look): RedactRegion[] {
-  const w = Math.max(1, image.naturalWidth);
-  const h = Math.max(1, image.naturalHeight);
+function faceRegions(faces: FaceBox[], image: ImageBitmap, look: Look): RedactRegion[] {
+  const w = Math.max(1, image.width);
+  const h = Math.max(1, image.height);
   return faces.map((face) => {
     const padX = face.width * 0.14;
     const padY = face.height * 0.16;
-    const box = normalizeBox(
-      (face.x - padX) / w,
-      (face.y - padY) / h,
-      (face.x + face.width + padX) / w,
-      (face.y + face.height + padY) / h,
-    );
-    return {
-      id: crypto.randomUUID(),
-      mode: look.mode,
-      ...box,
-      strength: look.strength,
-      color: look.color,
-    };
+    const box = normalizeBox((face.x - padX) / w, (face.y - padY) / h, (face.x + face.width + padX) / w, (face.y + face.height + padY) / h);
+    return { id: crypto.randomUUID(), ...look, ...box };
   });
 }
 
-async function redactedBlob(image: HTMLImageElement, regions: RedactRegion[], mime: string, quality: number | undefined) {
-  const outCanvas = document.createElement("canvas");
-  outCanvas.width = image.naturalWidth;
-  outCanvas.height = image.naturalHeight;
-  const ctx = outCanvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("Canvas unavailable");
-  applyRedactionsToCanvas(ctx, image, outCanvas.width, outCanvas.height, regions);
-  const blob = await new Promise<Blob | null>((resolve) => outCanvas.toBlob(resolve, mime, quality));
-  outCanvas.width = 0;
-  outCanvas.height = 0;
-  return blob;
+async function redactAt(bitmap: ImageBitmap, regions: RedactRegion[], format: ImageFormat, width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  try {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("Canvas unavailable");
+    applyRedactionsToCanvas(ctx, bitmap, width, height, regions, format === "jpeg" ? "#ffffff" : undefined);
+    try {
+      return { blob: await encodeCanvas(canvas, format, imageFormats[format].lossy ? 0.92 : undefined), format };
+    } catch (error) {
+      if (!(error instanceof UnsupportedFormatError)) throw error;
+      return { blob: await encodeCanvas(canvas, "png"), format: "png" as const };
+    }
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
-function useLoadedImage(url: string | null) {
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [unreadable, setUnreadable] = useState(false);
+async function redactedImage(bitmap: ImageBitmap, regions: RedactRegion[], format: ImageFormat) {
+  try {
+    return { ...(await redactAt(bitmap, regions, format, bitmap.width, bitmap.height)), reduced: null };
+  } catch (error) {
+    const fit = fitCanvas(bitmap.width, bitmap.height);
+    if (!fit.reduced) throw error;
+    return { ...(await redactAt(bitmap, regions, format, fit.width, fit.height)), reduced: { width: fit.width, height: fit.height } };
+  }
+}
+
+function useDecodedImage(file: File | null): Picture | null {
+  const [loaded, setLoaded] = useState<{ file: File; picture: Picture } | null>(null);
 
   useEffect(() => {
-    if (!url) {
-      setImage(null);
-      return;
-    }
+    if (!file) return;
     let active = true;
-    const img = new Image();
-    img.onload = () => {
-      if (!active) return;
-      setImage(img);
-      setUnreadable(false);
-    };
-    img.onerror = () => {
-      if (!active) return;
-      setImage(null);
-      setUnreadable(true);
-    };
-    img.src = url;
+    let made: Decoded | null = null;
+    decodeImage(file).then(
+      (bitmap) => {
+        if (!active) {
+          bitmap.close();
+          return;
+        }
+        const size = fitWithin(bitmap.width, bitmap.height, previewSide, previewSide);
+        made = { status: "ready", bitmap, preview: paint(bitmap, size.width, size.height) };
+        setLoaded({ file, picture: made });
+      },
+      () => {
+        if (active) setLoaded({ file, picture: { status: "unreadable" } });
+      },
+    );
     return () => {
       active = false;
+      if (!made) return;
+      made.bitmap.close();
+      made.preview.width = 0;
+      made.preview.height = 0;
     };
-  }, [url]);
+  }, [file]);
 
-  return { image, unreadable, setUnreadable };
+  if (!file) return null;
+  return loaded?.file === file ? loaded.picture : { status: "loading" };
 }
 
-function Preview({
-  image,
-  unreadable,
-  regions,
-  draft,
-  mode,
-  strength,
-  color,
-  selectedId,
-  onDraft,
-  onDraw,
+function Zone({
+  region,
+  number,
+  selected,
+  focused,
+  frame,
+  hint,
   onSelect,
+  onPlace,
+  onRemove,
 }: {
-  image: HTMLImageElement | null;
-  unreadable: boolean;
+  region: RedactRegion;
+  number: number;
+  selected: boolean;
+  focused: boolean;
+  frame: RefObject<HTMLDivElement | null>;
+  hint: string;
+  onSelect: (id: string) => void;
+  onPlace: (id: string, box: Box, change: Change) => void;
+  onRemove: (id: string) => void;
+}) {
+  const t = useMessages().tools["photo-blur"].ui;
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focused) ref.current?.focus({ preventScroll: true });
+  }, [focused]);
+
+  function drag(event: ReactPointerEvent<HTMLElement>, corner: Corner | null) {
+    const bounds = frame.current?.getBoundingClientRect();
+    if (!bounds || bounds.width === 0 || bounds.height === 0) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.stopPropagation();
+    onSelect(region.id);
+    const target: HTMLElement = event.currentTarget;
+    const origin: Box = { x: region.x, y: region.y, width: region.width, height: region.height };
+    const start = { x: event.clientX, y: event.clientY };
+    const controller = new AbortController();
+    const { signal } = controller;
+    let moved = false;
+    target.setPointerCapture(event.pointerId);
+    target.addEventListener(
+      "pointermove",
+      (next) => {
+        if (!moved && Math.hypot(next.clientX - start.x, next.clientY - start.y) < 2) return;
+        const dx = (next.clientX - start.x) / bounds.width;
+        const dy = (next.clientY - start.y) / bounds.height;
+        onPlace(region.id, corner ? resizeBox(origin, corner, dx, dy) : moveBox(origin, dx, dy), moved ? "patch" : "commit");
+        moved = true;
+      },
+      { signal },
+    );
+    target.addEventListener("pointerup", () => controller.abort(), { signal });
+    target.addEventListener("pointercancel", () => controller.abort(), { signal });
+  }
+
+  function press(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const arrow = arrows.get(event.key);
+    if (!arrow || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 0.05 : 0.01;
+    const box = event.altKey ? resizeBox(region, "se", arrow[0] * step, arrow[1] * step) : moveBox(region, arrow[0] * step, arrow[1] * step);
+    onPlace(region.id, box, event.repeat ? "patch" : "commit");
+  }
+
+  return (
+    <div
+      ref={ref}
+      role="group"
+      tabIndex={0}
+      data-zone=""
+      aria-label={t.areaLabel(number)}
+      aria-describedby={hint}
+      onPointerDown={(event) => drag(event, null)}
+      onFocus={() => onSelect(region.id)}
+      onKeyDown={press}
+      style={{
+        left: `${region.x * 100}%`,
+        top: `${region.y * 100}%`,
+        width: `${region.width * 100}%`,
+        height: `${region.height * 100}%`,
+      }}
+      className={cn(
+        "absolute cursor-move touch-none rounded-[2px] outline-none",
+        selected
+          ? "z-10 shadow-[0_0_0_2px_var(--color-brand),0_0_0_3px_rgb(255_255_255/0.85)]"
+          : "shadow-[0_0_0_1px_rgb(255_255_255/0.9),0_0_0_2px_rgb(0_0_0/0.35)] hover:shadow-[0_0_0_2px_rgb(255_255_255/0.95),0_0_0_3px_rgb(0_0_0/0.4)]",
+      )}
+    >
+      {selected && (
+        <>
+          {handles.map((corner) => (
+            <span
+              key={corner}
+              aria-hidden
+              data-handle={corner}
+              onPointerDown={(event) => drag(event, corner)}
+              className={cn(
+                "absolute size-2.5 touch-none rounded-[2px] border border-brand bg-white shadow-xs before:absolute before:-inset-2.5 pointer-coarse:size-4",
+                handlePlace[corner],
+              )}
+            />
+          ))}
+          <button
+            type="button"
+            aria-label={`${t.deleteArea}: ${t.areaLabel(number)}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onRemove(region.id)}
+            className="absolute -top-3 -right-3 grid size-6 place-items-center rounded-full border bg-background text-foreground shadow-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:-top-4 pointer-coarse:-right-4 pointer-coarse:size-8"
+          >
+            <XIcon className="size-3.5" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Stage({
+  picture,
+  regions,
+  look,
+  selectedId,
+  focusId,
+  onSelect,
+  onDraw,
+  onPlace,
+  onRemove,
+}: {
+  picture: Decoded;
   regions: RedactRegion[];
-  draft: DraftBox | null;
-  mode: RedactMode;
-  strength: number;
-  color: string;
+  look: Look;
   selectedId: string | null;
-  onDraft: (draft: DraftBox | null) => void;
+  focusId: string | null;
+  onSelect: (id: string | null) => void;
   onDraw: (box: Box) => void;
-  onSelect: (region: RedactRegion | null) => void;
+  onPlace: (id: string, box: Box, change: Change) => void;
+  onRemove: (id: string) => void;
 }) {
   const t = useMessages().tools["photo-blur"].ui;
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const draftRef = useRef<DraftBox | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const drawing = useRef<DraftBox | null>(null);
+  const [draft, setDraft] = useState<DraftBox | null>(null);
+  const hint = useId();
+  const { preview } = picture;
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !image) return;
-    const maxPreview = 1400;
-    const scale = Math.min(1, maxPreview / Math.max(1, image.naturalWidth, image.naturalHeight));
-    const width = Math.max(1, Math.round(image.naturalWidth * scale));
-    const height = Math.max(1, Math.round(image.naturalHeight * scale));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    if (!canvas) return;
+    if (canvas.width !== preview.width || canvas.height !== preview.height) {
+      canvas.width = preview.width;
+      canvas.height = preview.height;
     }
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
-
-    const previewRegions = draft
-      ? [
-          ...regions,
-          {
-            id: "__draft__",
-            mode,
-            ...normalizeBox(draft.startX, draft.startY, draft.endX, draft.endY),
-            strength,
-            color,
-          },
-        ]
+    const shown = draft
+      ? [...regions, { id: "draft", ...look, ...normalizeBox(draft.startX, draft.startY, draft.endX, draft.endY) }]
       : regions;
-    applyRedactionsToCanvas(ctx, image, width, height, previewRegions);
-  }, [image, regions, draft, mode, strength, color]);
+    applyRedactionsToCanvas(ctx, preview, preview.width, preview.height, shown);
+  }, [preview, regions, draft, look]);
 
-  function pointerPoint(event: ReactPointerEvent<HTMLDivElement>) {
-    const rect = stageRef.current?.getBoundingClientRect();
+  function pointAt(event: ReactPointerEvent<HTMLDivElement>) {
+    const rect = frameRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
     return {
       x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
@@ -168,85 +316,62 @@ function Preview({
     };
   }
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || !image) return;
-    const pt = pointerPoint(event);
+  function start(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const point = pointAt(event);
     onSelect(null);
     event.currentTarget.setPointerCapture(event.pointerId);
-    const next: DraftBox = { startX: pt.x, startY: pt.y, endX: pt.x, endY: pt.y };
-    draftRef.current = next;
-    onDraft(next);
+    drawing.current = { startX: point.x, startY: point.y, endX: point.x, endY: point.y };
+    setDraft(drawing.current);
   }
 
-  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const current = draftRef.current;
+  function extend(event: ReactPointerEvent<HTMLDivElement>) {
+    const current = drawing.current;
     if (!current) return;
-    const pt = pointerPoint(event);
-    const next: DraftBox = { ...current, endX: pt.x, endY: pt.y };
-    draftRef.current = next;
-    onDraft(next);
+    const point = pointAt(event);
+    drawing.current = { ...current, endX: point.x, endY: point.y };
+    setDraft(drawing.current);
   }
 
-  function handlePointerUp() {
-    const current = draftRef.current;
+  function finish(event: ReactPointerEvent<HTMLDivElement>) {
+    const current = drawing.current;
     if (!current) return;
-    draftRef.current = null;
-    onDraft(null);
+    drawing.current = null;
+    setDraft(null);
+    if (event.type !== "pointerup") return;
     const box = normalizeBox(current.startX, current.startY, current.endX, current.endY);
     if (box.width < 0.015 || box.height < 0.015) return;
     onDraw(box);
   }
 
-  if (unreadable) {
-    return (
-      <div className="grid place-content-center justify-items-center gap-3 py-16 text-center">
-        <ImageOffIcon className="size-8 stroke-[1.5] text-muted-foreground" />
-        <p className="text-sm text-destructive">{t.unreadable}</p>
-      </div>
-    );
-  }
-
-  const ratio = image ? image.naturalWidth / Math.max(1, image.naturalHeight) : 4 / 3;
   const draftBox = draft ? normalizeBox(draft.startX, draft.startY, draft.endX, draft.endY) : null;
 
   return (
     <div className={stage}>
       <div
-        ref={stageRef}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        style={fitStage(ratio)}
-        className="relative cursor-crosshair overflow-hidden rounded-md bg-card shadow-[0_1px_3px_oklch(0_0_0/12%)] select-none touch-none"
+        ref={frameRef}
+        onPointerDown={start}
+        onPointerMove={extend}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        style={fitStage(preview.width / preview.height)}
+        className="relative cursor-crosshair touch-none rounded-md bg-card shadow-[0_1px_3px_oklch(0_0_0/12%)] select-none"
       >
-        <canvas ref={canvasRef} className="pointer-events-none block size-full" />
-        {regions.map((region) => {
-          const isSelected = region.id === selectedId;
-          return (
-            <button
-              key={region.id}
-              type="button"
-              aria-label={t.areaLabel}
-              onPointerDown={(event) => {
-                event.stopPropagation();
-                onSelect(region);
-              }}
-              style={{
-                left: `${region.x * 100}%`,
-                top: `${region.y * 100}%`,
-                width: `${region.width * 100}%`,
-                height: `${region.height * 100}%`,
-              }}
-              className={cn(
-                "absolute rounded-xs transition-shadow",
-                isSelected
-                  ? "ring-2 ring-brand ring-offset-1"
-                  : "hover:ring-1 hover:ring-white/80 hover:ring-offset-1",
-              )}
-            />
-          );
-        })}
+        <canvas ref={canvasRef} className="pointer-events-none block size-full rounded-md" />
+        {regions.map((region, index) => (
+          <Zone
+            key={region.id}
+            region={region}
+            number={index + 1}
+            selected={region.id === selectedId}
+            focused={region.id === focusId}
+            frame={frameRef}
+            hint={hint}
+            onSelect={onSelect}
+            onPlace={onPlace}
+            onRemove={onRemove}
+          />
+        ))}
         {draftBox && (
           <div
             aria-hidden
@@ -256,38 +381,28 @@ function Preview({
               width: `${draftBox.width * 100}%`,
               height: `${draftBox.height * 100}%`,
             }}
-            className="pointer-events-none absolute rounded-xs border-2 border-dashed border-brand bg-brand/10"
+            className="pointer-events-none absolute rounded-[2px] border-2 border-dashed border-brand bg-brand/10"
           />
         )}
       </div>
+      <p id={hint} className="sr-only">
+        {t.keyboardHint}
+      </p>
     </div>
   );
 }
 
-function EffectControls({
-  mode,
-  strength,
-  color,
-  onMode,
-  onStrength,
-  onColor,
-}: {
-  mode: RedactMode;
-  strength: number;
-  color: string;
-  onMode: (mode: RedactMode) => void;
-  onStrength: (strength: number) => void;
-  onColor: (color: string) => void;
-}) {
+function EffectControls({ look, onChange }: { look: Look; onChange: (change: Partial<Look>, mode: Change) => void }) {
   const t = useMessages().tools["photo-blur"].ui;
   const id = useId();
+  const sliding = useRef(false);
   return (
     <>
       <PanelGroup label={t.effect} labelId={`${id}-mode`}>
         <SegmentedControl
           aria-labelledby={`${id}-mode`}
-          value={mode}
-          onValueChange={onMode}
+          value={look.mode}
+          onValueChange={(mode: RedactMode) => onChange({ mode }, "commit")}
           options={[
             { value: "blur", label: t.modes.blur },
             { value: "pixelate", label: t.modes.pixelate },
@@ -296,15 +411,21 @@ function EffectControls({
         />
       </PanelGroup>
 
-      {mode !== "solid" ? (
-        <PanelGroup label={t.strength} labelId={`${id}-strength`} value={`${strength} %`}>
+      {look.mode !== "solid" ? (
+        <PanelGroup label={t.strength} labelId={`${id}-strength`} value={`${look.strength} %`}>
           <Slider
             aria-labelledby={`${id}-strength`}
             min={15}
             max={100}
             step={5}
-            value={[strength]}
-            onValueChange={(value) => onStrength(Array.isArray(value) ? value[0] : value)}
+            value={[look.strength]}
+            onValueChange={(value) => {
+              onChange({ strength: Array.isArray(value) ? value[0] : value }, sliding.current ? "patch" : "commit");
+              sliding.current = true;
+            }}
+            onValueCommit={() => {
+              sliding.current = false;
+            }}
             className="flex h-8 items-center"
           />
         </PanelGroup>
@@ -316,11 +437,11 @@ function EffectControls({
                 key={swatch}
                 type="button"
                 aria-label={swatch}
-                aria-pressed={color === swatch}
-                onClick={() => onColor(swatch)}
+                aria-pressed={look.color === swatch}
+                onClick={() => onChange({ color: swatch }, "commit")}
                 className={cn(
                   "size-7 rounded-full border transition-transform",
-                  color === swatch ? "scale-110 ring-2 ring-foreground ring-offset-2" : "hover:scale-105",
+                  look.color === swatch ? "scale-110 ring-2 ring-foreground ring-offset-2" : "hover:scale-105",
                 )}
                 style={{ backgroundColor: swatch }}
               />
@@ -387,17 +508,19 @@ function ExportControls({
   format,
   ready,
   exporting,
+  failed,
   exported,
   locale,
   onFormat,
   onDownload,
 }: {
-  format: ExportFormat;
+  format: ImageFormat;
   ready: boolean;
   exporting: boolean;
+  failed: boolean;
   exported: Exported | null;
   locale: string;
-  onFormat: (format: ExportFormat) => void;
+  onFormat: (format: ImageFormat) => void;
   onDownload: () => void;
 }) {
   const t = useMessages().tools["photo-blur"].ui;
@@ -423,17 +546,21 @@ function ExportControls({
           <DownloadIcon />
           {exporting ? t.exporting : t.download}
         </MainButton>
-        {exported && (
-          <>
-            <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
-              {t.saved(formatBytes(exported.size, locale))}
-            </p>
-            <ContinueWith className="w-full justify-center" files={() => [exported.file]} />
-          </>
-        )}
+        <div aria-live="polite" className="grid gap-1 text-xs text-pretty text-muted-foreground tabular-nums empty:hidden">
+          {failed && <p className="text-destructive">{t.failed}</p>}
+          {exported && <p>{t.saved(formatBytes(exported.size, locale))}</p>}
+          {exported?.reduced && (
+            <p>{t.reduced(formatNumber(exported.reduced.width, locale), formatNumber(exported.reduced.height, locale))}</p>
+          )}
+        </div>
+        {exported && <ContinueWith className="w-full justify-center" files={() => [exported.file]} />}
       </PanelResult>
     </>
   );
+}
+
+function initialFormat(file: File): ImageFormat {
+  return formatOfType(file.type) ?? "jpeg";
 }
 
 export default function PhotoBlur({ lang }: { lang: Lang }) {
@@ -442,130 +569,132 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
   const locale = useNumberLocale(lang);
 
   const [file, setFile] = useState<File | null>(null);
-  const [regions, setRegions] = useState<RedactRegion[]>([]);
-  const [history, setHistory] = useState<RedactRegion[][]>([]);
-  const [future, setFuture] = useState<RedactRegion[][]>([]);
+  const [history, dispatch] = useReducer(historyReducer, emptyHistory);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [mode, setMode] = useState<RedactMode>("blur");
-  const [strength, setStrength] = useState(55);
-  const [solidColor, setSolidColor] = useState("#111111");
-  const [format, setFormat] = useState<ExportFormat>("jpeg");
-  const [draft, setDraft] = useState<DraftBox | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [look, setLook] = useState<Look>({ mode: "blur", strength: 55, color: "#111111" });
+  const [format, setFormat] = useState<ImageFormat>("jpeg");
   const [exporting, setExporting] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [exported, setExported] = useState<Exported | null>(null);
   const [detectingFaces, setDetectingFaces] = useState(false);
   const [faceMessage, setFaceMessage] = useState<string | null>(null);
 
-  const fileUrl = useObjectUrl(file);
-  const { image: loadedImage, unreadable, setUnreadable } = useLoadedImage(fileUrl);
+  const picture = useDecodedImage(file);
+  const ready = picture?.status === "ready" ? picture : null;
+  const { regions } = history;
+  const selected = regions.find((region) => region.id === selectedId) ?? null;
+  const shown: Look = selected ? { mode: selected.mode, strength: selected.strength, color: selected.color } : look;
 
-  const commit = useCallback(
-    (next: RedactRegion[]) => {
-      setHistory((prev) => [...prev.slice(-39), regions]);
-      setFuture([]);
-      setRegions(next);
-      setExported(null);
-      setFaceMessage(null);
-    },
-    [regions],
-  );
-
-  const undo = useCallback(() => {
-    const last = history.at(-1);
-    if (!last) return;
-    setHistory((prev) => prev.slice(0, -1));
-    setFuture((prev) => [regions, ...prev.slice(0, 39)]);
-    setRegions(last);
-    setSelectedId(null);
+  function changed() {
     setExported(null);
-  }, [history, regions]);
+    setFailed(false);
+  }
 
-  const redo = useCallback(() => {
-    const next = future[0];
-    if (!next) return;
-    setFuture((prev) => prev.slice(1));
-    setHistory((prev) => [...prev.slice(-39), regions]);
-    setRegions(next);
-    setSelectedId(null);
-    setExported(null);
-  }, [future, regions]);
+  function commit(step: Step, mode: Change = "commit") {
+    dispatch({ type: mode, step });
+    changed();
+  }
 
-  const removeSelected = useCallback(() => {
-    if (!selectedId) return;
-    commit(regions.filter((region) => region.id !== selectedId));
-    setSelectedId(null);
-  }, [selectedId, regions, commit]);
+  function undo() {
+    dispatch({ type: "undo" });
+    changed();
+  }
+
+  function redo() {
+    dispatch({ type: "redo" });
+    changed();
+  }
+
+  function remove(id: string) {
+    commit(removeRegion(id));
+    if (id === selectedId) setSelectedId(null);
+  }
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+    if (event.metaKey || event.ctrlKey) {
+      const key = event.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
       event.preventDefault();
-      if (event.shiftKey) redo();
+      if (key === "y" || event.shiftKey) redo();
       else undo();
-    } else if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
+      return;
+    }
+    if (!selected) return;
+    if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      removeSelected();
+      remove(selected.id);
+    } else if (event.key === "Escape") {
+      setSelectedId(null);
+      if (target instanceof HTMLElement && target.closest("[data-zone]")) target.blur();
     }
   });
 
   useEffect(() => {
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
   }, []);
+
+  useEffect(() => {
+    if (selectedId && !regions.some((region) => region.id === selectedId)) setSelectedId(null);
+  }, [regions, selectedId]);
 
   function openFiles(files: File[]) {
     const chosen = files[0];
     if (!chosen) return;
     setFile(chosen);
-    setRegions([]);
-    setHistory([]);
-    setFuture([]);
+    dispatch({ type: "reset" });
     setSelectedId(null);
-    setDraft(null);
-    setExported(null);
-    setUnreadable(false);
+    setFocusId(null);
     setFaceMessage(null);
-    setFormat(chosen.type === "image/png" ? "png" : chosen.type === "image/webp" ? "webp" : "jpeg");
+    setFormat(initialFormat(chosen));
+    changed();
   }
 
-  function select(region: RedactRegion | null) {
-    setSelectedId(region?.id ?? null);
-    if (!region) return;
-    setMode(region.mode);
-    setStrength(region.strength);
-    if (region.color) setSolidColor(region.color);
+  function close() {
+    setFile(null);
+    dispatch({ type: "reset" });
+    setSelectedId(null);
+    setFaceMessage(null);
+    changed();
   }
 
   function addBox(box: Box) {
-    const added: RedactRegion = {
-      id: crypto.randomUUID(),
-      mode,
-      ...box,
-      strength,
-      color: solidColor,
-    };
-    commit([...regions, added]);
+    const added: RedactRegion = { id: crypto.randomUUID(), ...look, ...box };
+    commit((current) => [...current, added]);
     setSelectedId(added.id);
+    setFocusId(added.id);
+  }
+
+  function place(id: string, box: Box, change: Change) {
+    commit(placeRegion(id, box), change);
+  }
+
+  function restyle(change: Partial<Look>, mode: Change) {
+    setLook((current) => ({ ...current, ...change }));
+    if (selected) commit(restyleRegion(selected.id, change), mode);
   }
 
   function clearAll() {
-    commit([]);
+    commit(() => []);
     setSelectedId(null);
   }
 
   async function detectFaces() {
-    if (!loadedImage) return;
+    if (!ready) return;
     setDetectingFaces(true);
     setFaceMessage(null);
     try {
-      const faces = await detectFacesInImage(loadedImage);
+      const faces = await detectFacesInImage(ready.bitmap);
       if (faces.length === 0) {
         setFaceMessage(t.noFaces);
         return;
       }
-      const added = faceRegions(faces, loadedImage, { mode, strength, color: solidColor });
-      commit([...regions, ...added]);
+      const added = faceRegions(faces, ready.bitmap, look);
+      commit((current) => [...current, ...added]);
       setFaceMessage(t.facesFound(added.length));
     } catch {
       setFaceMessage(t.noFaces);
@@ -575,40 +704,20 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
   }
 
   async function handleDownload() {
-    if (!file || !loadedImage) return;
+    if (!file || !ready) return;
     setExporting(true);
+    setFailed(false);
     try {
-      const mime = mimeForFormat(format);
-      const blob = await redactedBlob(loadedImage, regions, mime, format === "png" ? undefined : 0.92);
-      if (!blob) return;
-      const outName = redactedFileName(file.name, format, texts.suffix);
-      const outFile = new File([blob], outName, { type: mime });
-      saveBlob(outFile, outName);
-      setExported({ file: outFile, size: blob.size });
+      const result = await redactedImage(ready.bitmap, regions, format);
+      const name = redactedFileName(file.name, imageFormats[result.format].extension, texts.suffix);
+      const output = new File([result.blob], name, { type: result.blob.type });
+      saveBlob(output, name);
+      setExported({ file: output, size: result.blob.size, reduced: result.reduced });
+    } catch {
+      setFailed(true);
     } finally {
       setExporting(false);
     }
-  }
-
-  function updateMode(nextMode: RedactMode) {
-    setMode(nextMode);
-    if (!selectedId) return;
-    setRegions((current) => current.map((r) => (r.id === selectedId ? { ...r, mode: nextMode } : r)));
-    setExported(null);
-  }
-
-  function updateStrength(nextStrength: number) {
-    setStrength(nextStrength);
-    if (!selectedId) return;
-    setRegions((current) => current.map((r) => (r.id === selectedId ? { ...r, strength: nextStrength } : r)));
-    setExported(null);
-  }
-
-  function updateColor(nextColor: string) {
-    setSolidColor(nextColor);
-    if (!selectedId) return;
-    setRegions((current) => current.map((r) => (r.id === selectedId ? { ...r, color: nextColor } : r)));
-    setExported(null);
   }
 
   if (!file) {
@@ -625,78 +734,79 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
         <CanvasBar
           title={file.name}
           meta={
-            loadedImage
-              ? `${loadedImage.naturalWidth} × ${loadedImage.naturalHeight} · ${t.areasCount(regions.length)}`
+            ready
+              ? `${formatNumber(ready.bitmap.width, locale)} × ${formatNumber(ready.bitmap.height, locale)} · ${t.areasCount(regions.length)}`
               : formatBytes(file.size, locale)
           }
         >
           <Tip label={t.undo} shortcut="mod+z">
-            <Button variant="ghost" size="icon-sm" aria-label={t.undo} disabled={history.length === 0} onClick={undo}>
+            <Button variant="ghost" size="icon-sm" aria-label={t.undo} disabled={history.past.length === 0} onClick={undo}>
               <Undo2Icon />
             </Button>
           </Tip>
           <Tip label={t.redo} shortcut="mod+shift+z">
-            <Button variant="ghost" size="icon-sm" aria-label={t.redo} disabled={future.length === 0} onClick={redo}>
+            <Button variant="ghost" size="icon-sm" aria-label={t.redo} disabled={history.future.length === 0} onClick={redo}>
               <Redo2Icon />
             </Button>
           </Tip>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t.close}
-            onClick={() => {
-              setFile(null);
-              setRegions([]);
-              setExported(null);
-            }}
-          >
+          <Button variant="ghost" size="icon-sm" aria-label={t.close} onClick={close}>
             <XIcon />
           </Button>
           <FileDrop lang={lang} kind="image" compact onFiles={openFiles} />
         </CanvasBar>
 
-        <Preview
-          image={loadedImage}
-          unreadable={unreadable}
-          regions={regions}
-          draft={draft}
-          mode={mode}
-          strength={strength}
-          color={solidColor}
-          selectedId={selectedId}
-          onDraft={setDraft}
-          onDraw={addBox}
-          onSelect={select}
-        />
-        <p className="text-center text-xs text-muted-foreground">{t.dragHint}</p>
+        {picture?.status === "unreadable" && <CanvasProblem icon={<ImageOffIcon />}>{t.unreadable}</CanvasProblem>}
+        {picture?.status === "loading" && (
+          <div className={stage}>
+            <div
+              role="status"
+              aria-label={t.loading}
+              style={fitStage(4 / 3)}
+              className="animate-pulse rounded-md bg-muted motion-reduce:animate-none"
+            />
+          </div>
+        )}
+        {ready && (
+          <>
+            <Stage
+              picture={ready}
+              regions={regions}
+              look={look}
+              selectedId={selectedId}
+              focusId={focusId}
+              onSelect={setSelectedId}
+              onDraw={addBox}
+              onPlace={place}
+              onRemove={remove}
+            />
+            <p className="text-center text-xs text-pretty text-muted-foreground">{t.dragHint}</p>
+          </>
+        )}
       </Canvas>
 
       <Panel aria-label={texts.name}>
-        <EffectControls
-          mode={mode}
-          strength={strength}
-          color={solidColor}
-          onMode={updateMode}
-          onStrength={updateStrength}
-          onColor={updateColor}
-        />
+        <EffectControls look={shown} onChange={restyle} />
         <AreaControls
-          canDetect={loadedImage !== null}
+          canDetect={ready !== null}
           detecting={detectingFaces}
           message={faceMessage}
-          selected={selectedId !== null}
+          selected={selected !== null}
           hasRegions={regions.length > 0}
           onDetect={detectFaces}
-          onDelete={removeSelected}
+          onDelete={() => selected && remove(selected.id)}
           onClear={clearAll}
         />
         <ExportControls
           format={format}
-          ready={loadedImage !== null}
+          ready={ready !== null}
           exporting={exporting}
+          failed={failed}
           exported={exported}
           locale={locale}
-          onFormat={setFormat}
+          onFormat={(next) => {
+            setFormat(next);
+            changed();
+          }}
           onDownload={handleDownload}
         />
       </Panel>

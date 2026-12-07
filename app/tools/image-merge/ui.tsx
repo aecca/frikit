@@ -1,7 +1,8 @@
+import { cn } from "cn";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, Trash2Icon } from "~/components/icons";
+import { ArrowLeftIcon, ArrowRightIcon, DownloadIcon, ImageOffIcon, Trash2Icon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -11,40 +12,158 @@ import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { usePreviews } from "~/lib/codecs/thumbnail";
+import { isHeif } from "~/lib/codecs/types";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import { decodeImage, encodeCanvas, fitWithin, type ImageFormat, imageFormats, paint, UnsupportedFormatError } from "~/lib/image";
+import { mapLimit } from "~/lib/limit";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { checkers } from "~/lib/stage";
 import {
-  computeMergeLayout,
+  autoColumns,
+  defaultFormat,
   drawMergedCanvas,
+  fillFor,
+  hasTransparency,
   type MergeBackground,
-  mergeExtension,
-  type MergeFormat,
   type MergeLayout,
-  mergeMime,
+  type MergePlan,
+  planMerge,
+  scaleLayout,
 } from "./logic";
 
-type LoadedItem = {
+type Item = {
   id: string;
   file: File;
-  url: string;
-  image: HTMLImageElement;
+  status: "loading" | "ready" | "broken";
   width: number;
   height: number;
+  transparent: boolean;
+  preview?: HTMLCanvasElement;
+  thumb?: string;
 };
+type Ready = Item & { status: "ready"; preview: HTMLCanvasElement };
+type Exported = { file: File; size: number };
 
-const checkers = "bg-[repeating-conic-gradient(oklch(0_0_0/6%)_0_25%,transparent_0_50%)] bg-size-[16px_16px]";
+const previewSide = 1400;
 
-function loadImage(file: File, url: string): Promise<LoadedItem | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      resolve({ id: crypto.randomUUID(), file, url, image: img, width: img.naturalWidth, height: img.naturalHeight });
+function isReady(item: Item): item is Ready {
+  return item.status === "ready" && item.preview !== undefined;
+}
+
+async function readImage(file: File) {
+  const bitmap = await decodeImage(file);
+  try {
+    const size = fitWithin(bitmap.width, bitmap.height, previewSide, previewSide);
+    const preview = paint(bitmap, size.width, size.height);
+    const opaque = file.type === "image/jpeg";
+    const pixels = opaque ? null : preview.getContext("2d")?.getImageData(0, 0, preview.width, preview.height).data;
+    return { preview, width: bitmap.width, height: bitmap.height, transparent: pixels ? hasTransparency(pixels) : false };
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function encodeMerged(canvas: HTMLCanvasElement, format: ImageFormat) {
+  try {
+    return { blob: await encodeCanvas(canvas, format, imageFormats[format].lossy ? 0.92 : undefined), format };
+  } catch (error) {
+    if (!(error instanceof UnsupportedFormatError)) throw error;
+    return { blob: await encodeCanvas(canvas, "png"), format: "png" as const };
+  }
+}
+
+async function renderMerged(items: Ready[], plan: MergePlan, fill: string | null, format: ImageFormat) {
+  const canvas = document.createElement("canvas");
+  canvas.width = plan.width;
+  canvas.height = plan.height;
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    drawMergedCanvas(ctx, [], plan, fill);
+    for (const [index, item] of items.entries()) {
+      const rect = plan.placements[index];
+      const bitmap = await decodeImage(item.file);
+      try {
+        ctx.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height);
+      } finally {
+        bitmap.close();
+      }
+    }
+    return await encodeMerged(canvas, format);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+function useImages(onChange: () => void) {
+  const [items, setItems] = useState<Item[]>([]);
+  const previews = usePreviews();
+  const alive = useRef(true);
+  const removed = useRef(new Set<string>());
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
     };
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
+  }, []);
+
+  function update(id: string, patch: Partial<Item>) {
+    setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }
+
+  async function add(files: File[]) {
+    const added: Item[] = files.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      status: "loading",
+      width: 0,
+      height: 0,
+      transparent: false,
+      thumb: previews.direct(file),
+    }));
+    setItems((current) => [...current, ...added]);
+    onChange();
+    await mapLimit(added, 2, async (item) => {
+      if (!alive.current || removed.current.has(item.id)) return;
+      try {
+        const read = await readImage(item.file);
+        if (!alive.current || removed.current.has(item.id)) {
+          read.preview.width = 0;
+          return;
+        }
+        const thumb = item.thumb ?? (isHeif(item.file) ? previews.track(await encodeCanvas(read.preview, "jpeg", 0.85)) : undefined);
+        update(item.id, { status: "ready", ...read, thumb });
+      } catch {
+        update(item.id, { status: "broken" });
+      }
+    });
+  }
+
+  function remove(item: Item) {
+    removed.current.add(item.id);
+    previews.release(item.thumb);
+    if (item.preview) item.preview.width = 0;
+    setItems((current) => current.filter((other) => other.id !== item.id));
+    onChange();
+  }
+
+  function move(index: number, delta: -1 | 1) {
+    setItems((current) => {
+      const target = index + delta;
+      if (target < 0 || target >= current.length) return current;
+      const copy = [...current];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
+    onChange();
+  }
+
+  return { items, add, remove, move };
 }
 
 export default function ImageMerge({ lang }: { lang: Lang }) {
@@ -52,107 +171,79 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
   const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
-  const [items, setItems] = useState<LoadedItem[]>([]);
   const [layout, setLayout] = useState<MergeLayout>("horizontal");
   const [matchSide, setMatchSide] = useState(true);
   const [gap, setGap] = useState(16);
   const [padding, setPadding] = useState(16);
+  const [columns, setColumns] = useState<number | null>(null);
   const [background, setBackground] = useState<MergeBackground>("white");
-  const [format, setFormat] = useState<MergeFormat>("png");
+  const [chosenFormat, setChosenFormat] = useState<ImageFormat | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [exported, setExported] = useState<{ file: File; size: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [exported, setExported] = useState<Exported | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const previews = usePreviews();
+  const { items, add, remove, move } = useImages(reset);
 
-  const computed = useMemo(
+  const ready = useMemo(() => items.filter(isReady), [items]);
+  const broken = items.filter((item) => item.status === "broken");
+  const loading = items.some((item) => item.status === "loading");
+  const brokenNames = new Intl.ListFormat(locale, { type: "conjunction" }).format(broken.map((item) => item.file.name));
+  const transparent = ready.some((item) => item.transparent);
+  const format = chosenFormat ?? defaultFormat(transparent, background);
+  const fill = fillFor(background, format);
+  const cols = Math.min(Math.max(1, ready.length), columns ?? autoColumns(ready.length));
+
+  const plan = useMemo(
     () =>
-      computeMergeLayout(
-        items.map((item) => ({ width: item.width, height: item.height })),
-        layout,
-        gap,
-        padding,
-        matchSide,
+      planMerge(
+        ready.map((item) => ({ width: item.width, height: item.height })),
+        { layout, gap, padding, matchSide, columns: cols },
       ),
-    [items, layout, gap, padding, matchSide],
+    [ready, layout, gap, padding, matchSide, cols],
   );
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || items.length === 0 || computed.width === 0 || computed.height === 0) return;
-    const maxPreview = 1400;
-    const scale = Math.min(1, maxPreview / Math.max(computed.width, computed.height));
-    const pw = Math.max(1, Math.round(computed.width * scale));
-    const ph = Math.max(1, Math.round(computed.height * scale));
-    canvas.width = pw;
-    canvas.height = ph;
+    if (!canvas || plan.width === 0) return;
+    const scale = Math.min(1, previewSide / Math.max(plan.width, plan.height));
+    const width = Math.max(1, Math.round(plan.width * scale));
+    const height = Math.max(1, Math.round(plan.height * scale));
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const scaledLayout = {
-      width: pw,
-      height: ph,
-      placements: computed.placements.map((p) => ({
-        x: Math.round(p.x * scale),
-        y: Math.round(p.y * scale),
-        width: Math.max(1, Math.round(p.width * scale)),
-        height: Math.max(1, Math.round(p.height * scale)),
-      })),
-    };
-    drawMergedCanvas(ctx, items, scaledLayout, background, format);
-  }, [items, computed, background, format]);
-
-  async function addFiles(files: File[]) {
-    const results = await Promise.all(
-      files.map(async (file) => {
-        const url = previews.track(file);
-        const item = await loadImage(file, url);
-        if (!item) previews.release(url);
-        return item;
-      }),
+    drawMergedCanvas(
+      ctx,
+      ready.map((item) => item.preview),
+      scaleLayout(plan, scale, width, height),
+      fill,
     );
-    const loaded = results.filter((item): item is LoadedItem => item !== null);
-    if (loaded.length === 0) return;
-    setItems((current) => [...current, ...loaded]);
+  }, [ready, plan, fill]);
+
+  function reset() {
     setExported(null);
+    setFailed(false);
   }
 
-  function move(index: number, delta: -1 | 1) {
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    setItems((current) => {
-      const copy = [...current];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(target, 0, moved);
-      return copy;
-    });
-    setExported(null);
-  }
-
-  function remove(targetId: string) {
-    const found = items.find((item) => item.id === targetId);
-    if (found) previews.release(found.url);
-    setItems((current) => current.filter((item) => item.id !== targetId));
-    setExported(null);
+  function choose<T>(set: (value: T) => void) {
+    return (value: T) => {
+      set(value);
+      reset();
+    };
   }
 
   async function handleDownload() {
-    if (items.length === 0 || computed.width === 0) return;
+    if (ready.length === 0 || plan.width === 0) return;
     setExporting(true);
+    setFailed(false);
     try {
-      const out = document.createElement("canvas");
-      out.width = computed.width;
-      out.height = computed.height;
-      const ctx = out.getContext("2d");
-      if (!ctx) return;
-      drawMergedCanvas(ctx, items, computed, background, format);
-      const mime = mergeMime(format);
-      const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, mime, format === "png" ? undefined : 0.92));
-      out.width = 0;
-      out.height = 0;
-      if (!blob) return;
-      const fileName = `${t.fileName}.${mergeExtension(format)}`;
-      const file = new File([blob], fileName, { type: mime });
+      const result = await renderMerged(ready, plan, fill, format);
+      const fileName = `${t.fileName}.${imageFormats[result.format].extension}`;
+      const file = new File([result.blob], fileName, { type: result.blob.type });
       saveBlob(file, fileName);
-      setExported({ file, size: blob.size });
+      setExported({ file, size: result.blob.size });
+    } catch {
+      setFailed(true);
     } finally {
       setExporting(false);
     }
@@ -161,45 +252,56 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
   if (items.length === 0) {
     return (
       <WorkspaceEmpty>
-        <FileDrop lang={lang} kind="image" multiple onFiles={addFiles} />
+        <FileDrop lang={lang} kind="image" multiple onFiles={add} />
       </WorkspaceEmpty>
     );
   }
 
+  const size = `${formatNumber(plan.width, locale)} × ${formatNumber(plan.height, locale)} px`;
+
   return (
     <Workspace>
       <Canvas aria-label={texts.name}>
-        <CanvasBar
-          title={t.count(items.length)}
-          meta={`${formatNumber(computed.width, locale)} × ${formatNumber(computed.height, locale)} px`}
-        >
-          <FileDrop lang={lang} kind="image" multiple compact onFiles={addFiles} />
+        <CanvasBar title={t.count(ready.length)} meta={plan.width > 0 ? size : undefined}>
+          <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
         </CanvasBar>
 
         <div className="grid place-items-center">
-          <div className={`overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)] ${checkers}`}>
-            <canvas ref={canvasRef} className="block max-h-(--stage-h) max-w-full" />
-          </div>
+          {ready.length > 0 ? (
+            <div className={cn("overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]", checkers)}>
+              <canvas ref={canvasRef} className="block max-h-(--stage-h) max-w-full" />
+            </div>
+          ) : (
+            loading && <div role="status" aria-label={t.reading} className="aspect-4/3 w-full max-w-md animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
+          )}
         </div>
+
+        {broken.length > 0 && (
+          <p role="alert" className="text-sm text-pretty text-destructive">
+            {t.unreadable(broken.length, brokenNames)}
+          </p>
+        )}
 
         <ul data-strip="" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
           {items.map((item, index) => (
-            <li key={item.id} className="flex shrink-0 flex-col items-center gap-1 rounded-lg border bg-card p-1.5">
-              <img src={item.url} alt={item.file.name} className="size-16 rounded-sm object-cover" />
+            <li key={item.id} title={item.file.name} className="flex shrink-0 flex-col items-center gap-1 rounded-lg border bg-card p-1.5">
+              {item.status === "broken" ? (
+                <span className="grid size-16 place-items-center rounded-sm bg-muted text-muted-foreground">
+                  <ImageOffIcon role="img" aria-label={t.brokenItem(item.file.name)} className="size-5 stroke-[1.5]" />
+                </span>
+              ) : item.thumb ? (
+                <img src={item.thumb} alt={item.file.name} className="size-16 rounded-sm object-cover" />
+              ) : (
+                <span className="size-16 animate-pulse rounded-sm bg-muted motion-reduce:animate-none" />
+              )}
               <div className="flex items-center gap-0.5">
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t.moveLeft}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
+                <Button variant="ghost" size="icon-xs" aria-label={`${t.moveLeft}: ${item.file.name}`} disabled={index === 0} onClick={() => move(index, -1)}>
                   <ArrowLeftIcon />
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={t.moveRight}
+                  aria-label={`${t.moveRight}: ${item.file.name}`}
                   disabled={index === items.length - 1}
                   onClick={() => move(index, 1)}
                 >
@@ -209,7 +311,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
                   variant="ghost"
                   size="icon-xs"
                   aria-label={`${t.remove}: ${item.file.name}`}
-                  onClick={() => remove(item.id)}
+                  onClick={() => remove(item)}
                   className="text-muted-foreground hover:text-destructive"
                 >
                   <Trash2Icon />
@@ -225,10 +327,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
           <SegmentedControl
             aria-labelledby={`${id}-layout`}
             value={layout}
-            onValueChange={(next) => {
-              setLayout(next);
-              setExported(null);
-            }}
+            onValueChange={choose(setLayout)}
             options={[
               { value: "horizontal", label: t.layouts.horizontal },
               { value: "vertical", label: t.layouts.vertical },
@@ -236,16 +335,24 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
             ]}
           />
           <Label className="flex w-fit items-center gap-2 pt-1 text-sm font-normal">
-            <Checkbox
-              checked={matchSide}
-              onCheckedChange={(checked) => {
-                setMatchSide(checked === true);
-                setExported(null);
-              }}
-            />
+            <Checkbox checked={matchSide} onCheckedChange={(checked) => choose(setMatchSide)(checked === true)} />
             {t.matchSize}
           </Label>
         </PanelGroup>
+
+        {layout === "grid" && ready.length > 1 && (
+          <PanelGroup label={t.columns} labelId={`${id}-cols`} value={cols}>
+            <Slider
+              aria-labelledby={`${id}-cols`}
+              min={1}
+              max={ready.length}
+              step={1}
+              value={[cols]}
+              onValueChange={(v) => choose(setColumns)(Array.isArray(v) ? v[0] : v)}
+              className="flex h-8 items-center"
+            />
+          </PanelGroup>
+        )}
 
         <PanelGroup label={t.gap} labelId={`${id}-gap`} value={`${gap} px`}>
           <Slider
@@ -254,10 +361,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
             max={48}
             step={4}
             value={[gap]}
-            onValueChange={(v) => {
-              setGap(Array.isArray(v) ? v[0] : v);
-              setExported(null);
-            }}
+            onValueChange={(v) => choose(setGap)(Array.isArray(v) ? v[0] : v)}
             className="flex h-8 items-center"
           />
         </PanelGroup>
@@ -269,10 +373,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
             max={48}
             step={4}
             value={[padding]}
-            onValueChange={(v) => {
-              setPadding(Array.isArray(v) ? v[0] : v);
-              setExported(null);
-            }}
+            onValueChange={(v) => choose(setPadding)(Array.isArray(v) ? v[0] : v)}
             className="flex h-8 items-center"
           />
         </PanelGroup>
@@ -281,10 +382,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
           <SegmentedControl
             aria-labelledby={`${id}-bg`}
             value={background}
-            onValueChange={(next) => {
-              setBackground(next);
-              setExported(null);
-            }}
+            onValueChange={choose(setBackground)}
             options={[
               { value: "white", label: t.backgrounds.white },
               { value: "transparent", label: t.backgrounds.transparent },
@@ -297,34 +395,33 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
           <SegmentedControl
             aria-labelledby={`${id}-format`}
             value={format}
-            onValueChange={(next) => {
-              setFormat(next);
-              setExported(null);
-            }}
+            onValueChange={choose(setChosenFormat)}
             options={[
-              { value: "png", label: "PNG" },
               { value: "jpeg", label: "JPG" },
+              { value: "png", label: "PNG" },
               { value: "webp", label: "WebP" },
             ]}
           />
+          {format === "jpeg" && background === "transparent" && <p className="text-xs text-pretty text-muted-foreground">{t.jpegOpaque}</p>}
         </PanelGroup>
 
         <PanelResult>
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {formatNumber(computed.width, locale)} × {formatNumber(computed.height, locale)} px
-          </p>
-          <MainButton size="lg" className="w-full" disabled={exporting || items.length < 1} onClick={handleDownload}>
+          <div aria-live="polite" className="grid gap-1 text-sm text-pretty text-muted-foreground tabular-nums">
+            {loading && <p>{t.reading}</p>}
+            {!loading && plan.width > 0 && <p>{size}</p>}
+            {!loading && plan.reduced && (
+              <p className="text-xs">
+                {t.reduced(`${formatNumber(plan.full.width, locale)} × ${formatNumber(plan.full.height, locale)} px`)}
+              </p>
+            )}
+            {failed && <p className="text-xs text-destructive">{t.failed}</p>}
+            {exported && <p className="text-xs">{t.saved(formatBytes(exported.size, locale))}</p>}
+          </div>
+          <MainButton size="lg" className="w-full" disabled={exporting || loading || ready.length === 0} onClick={handleDownload}>
             <DownloadIcon />
             {exporting ? t.exporting : t.download}
           </MainButton>
-          {exported && (
-            <>
-              <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
-                {t.saved(formatBytes(exported.size, locale))}
-              </p>
-              <ContinueWith className="w-full justify-center" files={() => [exported.file]} />
-            </>
-          )}
+          {exported && <ContinueWith className="w-full justify-center" files={() => [exported.file]} />}
         </PanelResult>
       </Panel>
     </Workspace>

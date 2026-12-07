@@ -24,12 +24,11 @@ function clamp01(value: number) {
 export function rgbaToYuNetInput(rgba: Uint8ClampedArray, size = YUNET_INPUT_SIZE): Float32Array {
   const area = size * size;
   const out = new Float32Array(3 * area);
-  // OpenCV YuNet expects NCHW float32 BGR in [0, 255]
   for (let i = 0; i < area; i += 1) {
     const off = i * 4;
-    out[i] = rgba[off + 2]; // B
-    out[area + i] = rgba[off + 1]; // G
-    out[area * 2 + i] = rgba[off]; // R
+    out[i] = rgba[off + 2];
+    out[area + i] = rgba[off + 1];
+    out[area * 2 + i] = rgba[off];
   }
   return out;
 }
@@ -137,9 +136,9 @@ type NativeFaceDetectorCtor = new (options?: { fastMode?: boolean }) => {
   detect(image: ImageBitmapSource): Promise<{ boundingBox: { x: number; y: number; width: number; height: number } }[]>;
 };
 
-export async function detectFacesInImage(image: HTMLImageElement): Promise<FaceBox[]> {
-  const origWidth = Math.max(1, image.naturalWidth);
-  const origHeight = Math.max(1, image.naturalHeight);
+export async function detectFacesInImage(image: ImageBitmap): Promise<FaceBox[]> {
+  const origWidth = Math.max(1, image.width);
+  const origHeight = Math.max(1, image.height);
   try {
     const { ort, session } = await loadYuNet();
     const scale = Math.min(YUNET_INPUT_SIZE / origWidth, YUNET_INPUT_SIZE / origHeight);

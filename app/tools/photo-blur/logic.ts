@@ -1,24 +1,28 @@
 import { baseName } from "~/lib/files";
+import type { Box } from "~/lib/geometry";
 
 export type RedactMode = "blur" | "pixelate" | "solid";
-export type ExportFormat = "jpeg" | "png" | "webp";
+export type Look = { mode: RedactMode; strength: number; color: string };
+export type RedactRegion = Box & Look & { id: string };
+export type Corner = "nw" | "ne" | "sw" | "se";
+export type Step = (regions: RedactRegion[]) => RedactRegion[];
+export type HistoryState = { past: RedactRegion[][]; regions: RedactRegion[]; future: RedactRegion[][] };
+export type HistoryAction = { type: "commit" | "patch"; step: Step } | { type: "undo" } | { type: "redo" } | { type: "reset" };
 
-export type RedactRegion = {
-  id: string;
-  mode: RedactMode;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  strength: number;
-  color?: string;
-};
+export const minSide = 0.01;
+const depth = 40;
 
-export function clamp01(value: number) {
-  return Math.min(1, Math.max(0, value));
+export const emptyHistory: HistoryState = { past: [], regions: [], future: [] };
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
 }
 
-export function normalizeBox(startX: number, startY: number, endX: number, endY: number) {
+export function clamp01(value: number) {
+  return clamp(value, 0, 1);
+}
+
+export function normalizeBox(startX: number, startY: number, endX: number, endY: number): Box {
   const x1 = clamp01(startX);
   const y1 = clamp01(startY);
   const x2 = clamp01(endX);
@@ -29,6 +33,57 @@ export function normalizeBox(startX: number, startY: number, endX: number, endY:
     width: Math.abs(x2 - x1),
     height: Math.abs(y2 - y1),
   };
+}
+
+export function moveBox(box: Box, dx: number, dy: number): Box {
+  return {
+    x: clamp(box.x + dx, 0, 1 - box.width),
+    y: clamp(box.y + dy, 0, 1 - box.height),
+    width: box.width,
+    height: box.height,
+  };
+}
+
+export function resizeBox(box: Box, corner: Corner, dx: number, dy: number): Box {
+  let left = box.x;
+  let top = box.y;
+  let right = box.x + box.width;
+  let bottom = box.y + box.height;
+  if (corner === "nw" || corner === "sw") left = clamp(left + dx, 0, right - minSide);
+  else right = clamp(right + dx, left + minSide, 1);
+  if (corner === "nw" || corner === "ne") top = clamp(top + dy, 0, bottom - minSide);
+  else bottom = clamp(bottom + dy, top + minSide, 1);
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+export function placeRegion(id: string, box: Box): Step {
+  return (regions) => regions.map((region) => (region.id === id ? { ...region, ...box } : region));
+}
+
+export function restyleRegion(id: string, look: Partial<Look>): Step {
+  return (regions) => regions.map((region) => (region.id === id ? { ...region, ...look } : region));
+}
+
+export function removeRegion(id: string): Step {
+  return (regions) => regions.filter((region) => region.id !== id);
+}
+
+export function historyReducer(state: HistoryState, action: HistoryAction): HistoryState {
+  if (action.type === "reset") return emptyHistory;
+  if (action.type === "undo") {
+    const last = state.past.at(-1);
+    if (!last) return state;
+    return { past: state.past.slice(0, -1), regions: last, future: [state.regions, ...state.future].slice(0, depth) };
+  }
+  if (action.type === "redo") {
+    const [next, ...rest] = state.future;
+    if (!next) return state;
+    return { past: [...state.past, state.regions].slice(-depth), regions: next, future: rest };
+  }
+  const regions = action.step(state.regions);
+  if (regions === state.regions) return state;
+  if (action.type === "patch") return { ...state, regions };
+  return { past: [...state.past, state.regions].slice(-depth), regions, future: [] };
 }
 
 export function pixelateImageData(data: Uint8ClampedArray, width: number, height: number, blockSize: number) {
@@ -74,8 +129,13 @@ export function applyRedactionsToCanvas(
   width: number,
   height: number,
   regions: RedactRegion[],
+  background?: string,
 ) {
   ctx.clearRect(0, 0, width, height);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.drawImage(source, 0, 0, width, height);
   const shortSide = Math.max(1, Math.min(width, height));
 
@@ -87,7 +147,7 @@ export function applyRedactionsToCanvas(
     if (rw < 2 || rh < 2) continue;
 
     if (region.mode === "solid") {
-      ctx.fillStyle = region.color ?? "#111111";
+      ctx.fillStyle = region.color;
       ctx.fillRect(rx, ry, rw, rh);
       continue;
     }
@@ -100,7 +160,6 @@ export function applyRedactionsToCanvas(
       continue;
     }
 
-    // Blur: combine downscale-upscale smooth pass with CSS canvas filter when supported so Safari, Firefox & Chrome all produce strong, clean blur without edge halos.
     const radius = Math.max(3, Math.round((region.strength / 100) * shortSide * 0.045 + 3));
     const factor = Math.max(3, Math.round(radius * 0.75));
     const smallW = Math.max(2, Math.round(rw / factor));
@@ -130,11 +189,6 @@ export function applyRedactionsToCanvas(
   }
 }
 
-export function redactedFileName(originalName: string, format: ExportFormat, suffix: string) {
-  const ext = format === "jpeg" ? "jpg" : format;
-  return `${baseName(originalName)}-${suffix}.${ext}`;
-}
-
-export function mimeForFormat(format: ExportFormat) {
-  return format === "jpeg" ? "image/jpeg" : format === "png" ? "image/png" : "image/webp";
+export function redactedFileName(originalName: string, extension: string, suffix: string) {
+  return `${baseName(originalName)}-${suffix}.${extension}`;
 }

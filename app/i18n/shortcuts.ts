@@ -1,7 +1,20 @@
 import type { Localized } from "~/lib/paths";
 import type { ToolId } from "~/lib/types";
 
-type Action = "undo" | "redo" | "remove" | "deselect" | "move" | "resize" | "selectAll" | "movePage" | "removePage" | "play";
+type Action =
+  | "undo"
+  | "redo"
+  | "remove"
+  | "deselect"
+  | "move"
+  | "resize"
+  | "resizeArea"
+  | "aimColor"
+  | "pickColor"
+  | "selectAll"
+  | "movePage"
+  | "removePage"
+  | "play";
 
 export type ShortcutTexts = {
   title: string;
@@ -38,6 +51,9 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       deselect: "Quitar la selección",
       move: "Mover lo elegido",
       resize: "Agrandar o achicar la firma",
+      resizeArea: "Cambiar el tamaño de la zona",
+      aimColor: "Mover el cuentagotas",
+      pickColor: "Copiar el color de ese punto",
       selectAll: "Elegir todas las páginas",
       movePage: "Mover la página elegida",
       removePage: "Quitar la página elegida",
@@ -63,6 +79,9 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       deselect: "Tirar a seleção",
       move: "Mover o selecionado",
       resize: "Aumentar ou diminuir a assinatura",
+      resizeArea: "Mudar o tamanho da área",
+      aimColor: "Mover o conta-gotas",
+      pickColor: "Copiar a cor desse ponto",
       selectAll: "Selecionar todas as páginas",
       movePage: "Mover a página selecionada",
       removePage: "Remover a página selecionada",
@@ -88,6 +107,9 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       deselect: "Clear the selection",
       move: "Move the selection",
       resize: "Make the signature bigger or smaller",
+      resizeArea: "Resize the area",
+      aimColor: "Move the eyedropper",
+      pickColor: "Copy the color at that spot",
       selectAll: "Select all pages",
       movePage: "Move the selected page",
       removePage: "Remove the selected page",
@@ -98,6 +120,10 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
 
 export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: string, action: Action])[]>> = {
   "audio-trim": [["space", "play"]],
+  "image-palette": [
+    ["arrows", "aimColor"],
+    ["enter", "pickColor"],
+  ],
   "pdf-editor": [
     ["mod+z", "undo"],
     ["mod+shift+z", "redo"],
@@ -120,6 +146,9 @@ export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: str
   "photo-blur": [
     ["mod+z", "undo"],
     ["mod+shift+z", "redo"],
+    ["arrows", "move"],
+    ["alt+arrows", "resizeArea"],
     ["delete", "remove"],
+    ["escape", "deselect"],
   ],
 };
