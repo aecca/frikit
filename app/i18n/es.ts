@@ -19,6 +19,7 @@ import type { Texts as NumberToWordsTexts } from "~/tools/number-to-words/ui";
 import type { Problem } from "~/tools/regex-tester/logic";
 import type { FileProblem } from "~/tools/regex-tester/ui";
 import type { Finding as SeoFinding, FindingFormat as SeoFindingFormat, FindingId as SeoFindingId, Severity as SeoSeverity, Topic as SeoTopic } from "~/tools/seo-checker/logic";
+import type { ValueKind as SeoValueKind } from "~/tools/seo-checker/structured";
 import type { IssueId as SitemapIssueId } from "~/tools/sitemap-generator/check";
 import type { FileProblem as SitemapFileProblem } from "~/tools/sitemap-generator/check-view";
 import type { ChangeFrequency, LineProblem as SitemapLineProblem } from "~/tools/sitemap-generator/logic";
@@ -33,6 +34,18 @@ import type { Country as VatCalculatorCountry } from "~/tools/vat-calculator/log
 import type { Texts as VatCalculatorTexts } from "~/tools/vat-calculator/ui";
 import type { Left } from "~/tools/video-compress/logic";
 import type { Widen } from "./widen";
+
+function schemaItem({ other = "", text = "" }: { other?: string; text?: string }) {
+  return text ? `${other} «${text}»` : other;
+}
+
+const schemaValues: Record<SeoValueKind, string> = {
+  price: "los precios solo con números y punto decimal, sin símbolo de moneda (199.90)",
+  currency: "la moneda con su código de tres letras (PEN, USD, MXN)",
+  availability: "la disponibilidad con un valor de schema.org (https://schema.org/InStock)",
+  date: "las fechas en formato ISO 8601 (2026-12-31 o 2026-12-31T20:00-05:00)",
+  number: "las calificaciones, cantidades y posiciones con números",
+};
 
 const es = {
   app: {
@@ -1540,9 +1553,12 @@ const es = {
       keywords: ["densidad de keywords", "palabras repetidas", "palabras más usadas", "frecuencia de palabras", "analizar palabras clave", "densidad seo"],
       ui: {
         label: "Texto",
-        placeholder: "Pega el texto de tu página o artículo",
-        common: "Palabras comunes",
-        ignore: { es: "Ignorar las del español", pt: "Ignorar las del portugués", en: "Ignorar las del inglés", none: "No ignorar" },
+        placeholder: "Pega el texto o el HTML de tu página o artículo",
+        note: "Google no premia una densidad exacta. Úsala para ver qué repites demasiado y qué términos faltan.",
+        htmlNote: "Pegaste HTML: contamos solo el texto que se ve en la página.",
+        language: "Idioma del texto",
+        languages: { es: "Español", pt: "Portugués", en: "Inglés" },
+        ignoreCommon: "Quitar palabras comunes",
         keyword: "Palabra clave",
         optional: "opcional",
         keywordPlaceholder: "Ej.: zapatillas para correr",
@@ -1553,13 +1569,13 @@ const es = {
         views: { single: "Palabras", pairs: "Frases de 2", triples: "Frases de 3" },
         word: "Palabra",
         phrase: "Frase",
+        alsoAs: (forms: string) => `También: ${forms}`,
         noRepeats: "Ninguna frase se repite.",
         timesCount: (count: number, shown: string) => (count === 1 ? "1 vez" : `${shown} veces`),
         status: {
-          missing: () => "No aparece en el texto. Agrégala donde suene natural.",
-          low: (times: string, percent: string) => `Aparece ${times} (${percent}). Es poco: úsala un poco más, de forma natural.`,
-          good: (times: string, percent: string) => `Aparece ${times} (${percent}). Está bien.`,
-          high: (times: string, percent: string) => `Aparece ${times} (${percent}). Es mucho y puede sonar forzado: usa sinónimos.`,
+          missing: () => "No aparece en el texto. Si es el tema de la página, menciónala donde suene natural.",
+          present: (times: string, percent: string) => `Aparece ${times} (${percent}).`,
+          repeated: (times: string, percent: string) => `Aparece ${times} (${percent}). Se repite mucho y puede sonar forzado: prueba con sinónimos o pronombres.`,
         } satisfies Record<KeywordStatus, (times: string, percent: string) => string> as Record<
           KeywordStatus,
           (times: string, percent: string) => string
@@ -2366,6 +2382,7 @@ const es = {
           title: "Título",
           description: "Descripción",
           headings: "Encabezados",
+          outline: "Estructura y accesibilidad",
           canonical: "URL canónica",
           social: "Redes sociales",
           structured: "Datos estructurados",
@@ -2380,21 +2397,22 @@ const es = {
           robotsGood: () => "Google puede indexarla.",
           titleMissing: () => "No tiene. Agrega un <title> que diga de qué trata la página.",
           titleMany: ({ count = 0 }, f) => `Hay ${f.number(count)}. Deja uno solo.`,
-          titleShort: ({ text = "", chars = 0 }, f) => `«${text}» tiene ${f.number(chars)} caracteres. Es muy corto: describe mejor la página.`,
-          titleLong: ({ chars = 0, pixels = 0 }, f) =>
-            `Tiene ${f.number(chars)} caracteres, unos ${f.number(pixels)} px. Google puede cortarlo: déjalo en unos ${f.number(60)}.`,
-          titleGood: ({ text = "", chars = 0 }, f) => `«${text}», ${f.number(chars)} caracteres.`,
+          titleShort: ({ text = "", chars = 0 }, f) => `«${text}» tiene ${f.number(chars)} caracteres. Es corto: cuenta un poco más de qué trata la página.`,
+          titleLong: ({ chars = 0, pixels = 0, total = 0, text = "" }, f) =>
+            `Tiene ${f.number(chars)} caracteres, unos ${f.number(pixels)} px. En computadora, Google muestra unos ${f.number(total)} px y lo corta así: «${text}».`,
+          titleGood: ({ text = "", chars = 0, pixels = 0 }, f) => `«${text}»: ${f.number(chars)} caracteres, unos ${f.number(pixels)} px. Cabe entero.`,
           descriptionMissing: () => 'No tiene. Agrega <meta name="description"> con un resumen de una o dos frases.',
           descriptionMany: ({ count = 0 }, f) => `Hay ${f.number(count)}. Deja una sola.`,
-          descriptionShort: ({ chars = 0 }, f) => `Tiene ${f.number(chars)} caracteres. Es corta: cuenta un poco más, hasta unos ${f.number(155)}.`,
-          descriptionLong: ({ chars = 0, pixels = 0 }, f) =>
-            `Tiene ${f.number(chars)} caracteres, unos ${f.number(pixels)} px. Google puede cortarla: déjala en unos ${f.number(155)}.`,
-          descriptionGood: ({ chars = 0 }, f) => `${f.number(chars)} caracteres. Buen largo.`,
+          descriptionShort: ({ chars = 0 }, f) => `Tiene ${f.number(chars)} caracteres. Es corta: tienes espacio para contar más.`,
+          descriptionLong: ({ chars = 0, pixels = 0, total = 0, text = "" }, f) =>
+            `Tiene ${f.number(chars)} caracteres, unos ${f.number(pixels)} px. En computadora, Google muestra unos ${f.number(total)} px y la corta después de «${text}».`,
+          descriptionGood: ({ chars = 0, pixels = 0 }, f) => `${f.number(chars)} caracteres, unos ${f.number(pixels)} px. Cabe entera.`,
           h1Missing: () => "No hay H1. Agrega uno con el tema principal de la página.",
           h1Empty: () => "El H1 no tiene texto. Escribe en él el tema de la página.",
           h1Many: ({ count = 0 }, f) => `Hay ${f.number(count)} H1. Con uno solo queda más claro el tema principal.`,
           h1Good: ({ text = "" }) => `H1: «${text}».`,
-          headingSkip: ({ text = "", other = "" }) => `Salta de ${text} a ${other}. Usa los niveles en orden, sin saltar ninguno.`,
+          headingSkip: ({ text = "", other = "" }) =>
+            `Salta de ${text} a ${other}. A Google no le afecta, pero quien usa lector de pantalla recorre la página por niveles: úsalos en orden.`,
           headingsGood: ({ count = 0 }, f) => `${f.number(count)} encabezados, en orden.`,
           canonicalMissing: () => 'No tiene. Agrega <link rel="canonical"> con la URL principal de la página.',
           canonicalMany: ({ count = 0 }, f) => `Hay ${f.number(count)}. Google puede ignorarlas todas: deja una sola.`,
@@ -2408,8 +2426,19 @@ const es = {
           twitterGood: ({ text = "" }) => `twitter:card: ${text}.`,
           jsonLdNone: () => "No tiene JSON-LD. Agrégalo si quieres resultados con estrellas, precios u otros datos.",
           jsonLdInvalid: ({ count = 0, json }, f) => `El bloque ${f.number(count)} no es JSON válido.${json ? ` ${f.json(json)}` : ""}`,
-          jsonLdGood: ({ count = 0, items = [] }, f) =>
-            `${count === 1 ? "Un bloque válido" : `${f.number(count)} bloques válidos`}${items.length > 0 ? `: ${f.list(items)}` : ", sin @type"}.`,
+          jsonLdContext: ({ count = 0 }, f) => `El bloque ${f.number(count)} no tiene "@context": "https://schema.org". Sin él, Google no reconoce los tipos.`,
+          jsonLdNoType: ({ count = 0 }, f) => `El bloque ${f.number(count)} no tiene @type: Google no sabe qué describe.`,
+          jsonLdMissing: (finding, f) =>
+            `${schemaItem(finding)}: ${finding.count === 1 ? "falta" : "faltan"} ${f.list(finding.items ?? [])}. Google lo exige para mostrarlo como resultado enriquecido.`,
+          jsonLdOneOf: (finding, f) => `${schemaItem(finding)}: necesita ${f.either(finding.items ?? [])}. Sin ninguno, Google lo marca como no válido.`,
+          jsonLdValues: (finding, f) =>
+            `${schemaItem(finding)}: Google no entiende estos valores. Escribe ${f.list((finding.kinds ?? []).map((kind) => schemaValues[kind]))}.`,
+          jsonLdExpired: (finding) => `${schemaItem(finding)}: priceValidUntil (${finding.items?.[0] ?? ""}) ya pasó. Google puede dejar de mostrar el precio.`,
+          jsonLdRecommended: (finding, f) => `${schemaItem(finding)}: Google recomienda agregar ${f.list(finding.items ?? [])}.`,
+          jsonLdFaq: (finding) =>
+            `${schemaItem(finding)}: desde agosto de 2023, Google solo muestra preguntas frecuentes de sitios conocidos del gobierno o de salud.`,
+          jsonLdGood: ({ count = 0, items = [] }, f) => `${f.list(items)} ${count === 1 ? "tiene" : "tienen"} lo que Google exige.`,
+          jsonLdOther: ({ items = [] }, f) => `No revisamos las reglas de ${f.list(items)}. Para eso, usa la prueba de resultados enriquecidos de Google.`,
           langMissing: () => 'Falta lang en <html>. Agrega el idioma de la página, como lang="es".',
           langGood: ({ text = "" }) => `lang="${text}".`,
           hreflangNone: () => "No tiene hreflang. Solo hace falta si la página tiene versiones en otros idiomas o países.",
@@ -2445,7 +2474,7 @@ const es = {
         modes: { create: "Crear", check: "Revisar" },
         urls: "URL de tus páginas",
         urlsPlaceholder: "https://ejemplo.com/\nhttps://ejemplo.com/contacto",
-        urlsHint: "Una por línea. Después de la URL puedes poner su fecha, frecuencia y prioridad, como https://ejemplo.com/ 2026-12-01 weekly 0.8.",
+        urlsHint: "Una por línea; si no pones https://, lo agregamos. Después de la URL puedes poner su fecha, frecuencia y prioridad, como https://ejemplo.com/ 2026-12-01 weekly 0.8.",
         looksLikeXml: "Esto parece un sitemap. Para revisarlo, usa Revisar.",
         lastmod: "Fecha de cambio",
         lastmodToggle: "Poner la misma fecha a todas",
@@ -2464,7 +2493,8 @@ const es = {
         defaultsHint: "Se aplican a las URL que no traen la suya. Google ignora la frecuencia y la prioridad.",
         skippedTitle: (count: number, shown: string) => (count === 1 ? "Esta línea quedó fuera:" : `Estas ${shown} líneas quedaron fuera:`),
         skipped: {
-          url: (text: string) => `«${text}» no es una URL completa: debe empezar con https://.`,
+          url: (text: string) => `«${text}» no es una URL completa: le falta el dominio, como en https://tusitio.com/pagina.`,
+          space: (text: string) => `«${text}» tiene un espacio: en una URL se escribe %20.`,
           long: (_text: string, limit: string) => `La URL pasa de ${limit} caracteres.`,
           field: (text: string) => `«${text}» no es una fecha, una frecuencia ni una prioridad.`,
           duplicate: () => "Esta URL ya está en la lista.",
@@ -2549,16 +2579,20 @@ const es = {
         noLimit: "Sin límite",
         range: (min: string, max: string) => `Escribe un número del ${min} al ${max}, o déjalo vacío.`,
         shortWords: "Quitar palabras cortas",
-        language: "Idioma de las palabras cortas",
+        language: "Idioma",
         languages: { es: "Español", pt: "Portugués", en: "Inglés" },
+        languageHint: "El idioma decide cómo queda «&» (y, e o and) y qué palabras cortas se quitan.",
         removes: {
           es: "Se quitan palabras como «de», «la», «y» y «para».",
           pt: "Se quitan palabras como «de», «o», «e» y «para».",
           en: "Se quitan palabras como «the», «of», «and» y «for».",
         },
+        repeated: "Algunos títulos dan el mismo slug. Dos páginas no pueden tener la misma URL.",
+        numberRepeats: (example: string) => `Numerar los repetidos (${example}-2…)`,
+        repeatedMark: "repetido",
         result: "Slugs",
         copyAll: "Copiar todo",
-        empty: "Sin letras de la a a la z ni números",
+        empty: "Sin letras que podamos pasar a la a–z ni números",
       },
     },
     "sort-lines": {
@@ -2795,16 +2829,23 @@ const es = {
         urls: "Enlaces",
         urlsPlaceholder: "https://ejemplo.com/oferta",
         urlsHint: "Uno por línea. Si ya tienen UTM, se reemplazan.",
-        fields: { source: "Fuente", medium: "Medio", campaign: "Campaña", term: "Término", content: "Contenido" },
+        fields: { source: "Fuente", medium: "Medio", campaign: "Campaña", term: "Término", content: "Contenido", id: "ID de campaña" },
         placeholders: {
           source: "google, newsletter",
           medium: "cpc, email, social",
           campaign: "rebajas_verano",
           term: "zapatillas_running",
           content: "banner_azul",
+          id: "camp_001",
         },
         required: "obligatorio",
-        clean: "Pasar a minúsculas y cambiar espacios por _",
+        clean: "Pasar a minúsculas y cambiar espacios por _ (menos el ID)",
+        missing: {
+          medium: "Falta el medio: GA4 lo mostrará como «(not set)».",
+          campaign: "Falta la campaña: GA4 la mostrará como «(not set)».",
+          both: "Faltan el medio y la campaña: GA4 los mostrará como «(not set)».",
+        },
+        readable: "Ves los enlaces legibles; al copiarlos van codificados para que funcionen en todas partes.",
         needSource: "Escribe la fuente para crear los enlaces.",
         result: "Enlaces con UTM",
         copyAll: "Copiar todo",
@@ -3492,30 +3533,72 @@ $$
       description: "Simula resultados de Google y tarjetas Open Graph y genera etiquetas meta.",
       keywords: ["seo", "serp", "google preview", "open graph", "meta tags", "og image", "etiquetas meta", "snippet google"],
       ui: {
-        sampleTitle: "Convierte PDF a Word gratis sin subir archivos",
-        sampleDescription: "Pasa documentos PDF a .docx editable y Word a PDF directamente en tu navegador, rápido y privado.",
         serpHeading: "Resultado en Google",
         desktop: "Escritorio",
         mobile: "Móvil",
-        socialHeading: "Tarjeta al compartir (WhatsApp, X, LinkedIn)",
-        remotePreviewHint: "Imagen externa indicada en las etiquetas (elige una local para previsualizarla aquí).",
-        noImageHint: "Agrega una URL o imagen local (1200×630 px recomendado).",
-        htmlHeading: "Etiquetas HTML <head>",
-        titleLabel: "Título SEO",
-        descLabel: "Meta descripción",
-        statusHint: {
-          empty: "Escribe un texto para medir el ancho visible en Google.",
-          short: "Un poco corto: puedes aprovechar más espacio descriptivo.",
-          good: "Longitud ideal para evitar cortes en buscadores.",
-          long: "Supera el ancho habitual: Google puede recortarlo con «…».",
+        serpNote: "Aproximado. En computadora, Google muestra unos 600 px del título y unos 920 px de la descripción, y a veces muestra otro texto.",
+        socialHeading: "Al compartir el enlace",
+        networks: { whatsapp: "WhatsApp", x: "X", linkedin: "LinkedIn" },
+        socialNote: "Aproximado: cada red cambia su diseño de vez en cuando.",
+        from: "De",
+        noImage: "Sin imagen",
+        imageElsewhere: "Imagen de otro sitio",
+        remoteImage: "Aquí no podemos cargar imágenes de otros sitios: elige el archivo en tu equipo para verla.",
+        titlePlaceholder: "Título de la página",
+        descPlaceholder: "Resumen de la página en una o dos frases",
+        siteNamePlaceholder: "Nombre de tu sitio",
+        hostPlaceholder: "tusitio.com",
+        urlPlaceholder: "https://tusitio.com/pagina",
+        htmlHeading: "Etiquetas para el <head>",
+        titleLabel: "Título",
+        descLabel: "Descripción",
+        hints: {
+          title: {
+            empty: "Escribe el título para medirlo.",
+            short: "Es corto: cuenta un poco más de qué trata la página.",
+            good: "Cabe entero en computadora.",
+            long: "No cabe: en computadora, Google lo corta donde ves «...».",
+          },
+          description: {
+            empty: "Escribe la descripción para medirla.",
+            short: "Es corta: tienes espacio para contar más.",
+            good: "Cabe entera en computadora.",
+            long: "No cabe: en computadora, Google la corta donde ves «...».",
+          },
         },
-        urlLabel: "URL canónica",
+        urlLabel: "URL de la página",
+        urlInvalid: "Escribe una dirección web completa y sin espacios.",
         importUrl: "Importar",
+        importHint: "Importar trae el título, la descripción y la imagen de una página pública.",
+        importProblems: {
+          invalid: "Escribe una dirección web completa y sin espacios.",
+          tooLong: "La dirección es muy larga: podemos importar hasta 500 caracteres.",
+          private: "Solo podemos leer páginas públicas, no direcciones locales ni de redes privadas.",
+          unreachable: "No pudimos abrir esa página. Revisa la dirección o prueba en unos minutos.",
+          redirects: "La página redirige demasiadas veces o a una dirección privada: no pudimos leerla.",
+          notFound: "Esa página no existe. Revisa la dirección.",
+          empty: "La página no tiene título, descripción ni imagen en su HTML. Si los carga con JavaScript, escríbelos a mano.",
+          offline: "No tienes conexión a internet. Conéctate y vuelve a intentarlo.",
+          unavailable: "El importador no está disponible ahora. Prueba en unos minutos.",
+        },
+        importRefused: (status: number) => `La página respondió con el error ${status} y no pudimos leerla.`,
         siteNameLabel: "Nombre del sitio",
-        imageLabel: "Imagen Open Graph",
-        pickLocalImage: "Probar imagen local",
-        robotsLabel: "Directiva robots",
-        copyHtml: "Copiar etiquetas HTML",
+        imageLabel: "Imagen para compartir",
+        imagePlaceholder: "https://tusitio.com/imagen.jpg",
+        imageHint: "Usa una imagen de 1200 × 630 px.",
+        imageInvalid: "Escribe la dirección completa de la imagen, con su dominio y sin espacios.",
+        pickLocalImage: "Verla con un archivo de tu equipo",
+        removeLocalImage: "Quitar",
+        cardLabel: "Tarjeta en X",
+        cards: { summary_large_image: "Imagen grande", summary: "Imagen pequeña" },
+        robotsLabel: "Buscadores",
+        robots: {
+          "index, follow": "Mostrar en buscadores",
+          "noindex, follow": "No mostrar en buscadores",
+          "index, nofollow": "Mostrar, sin seguir sus enlaces",
+          "noindex, nofollow": "No mostrar ni seguir sus enlaces",
+        },
+        copyHtml: "Copiar etiquetas",
       },
     },
     "schema-robots": {

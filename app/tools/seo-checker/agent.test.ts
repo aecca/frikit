@@ -58,7 +58,7 @@ describe("check_page_seo", () => {
       topic: "Indexación",
       message: "Tiene noindex: Google no la mostrará. Quítalo si quieres que aparezca.",
     });
-    expect(findings.find((finding) => finding.id === "titleShort")?.message).toBe("«Inicio» tiene 6 caracteres. Es muy corto: describe mejor la página.");
+    expect(findings.find((finding) => finding.id === "titleShort")?.message).toBe("«Inicio» tiene 6 caracteres. Es corto: cuenta un poco más de qué trata la página.");
     expect(findings.find((finding) => finding.id === "imagesNoAlt")).toMatchObject({ examples: ["/foto.jpg"] });
     expect(findings.find((finding) => finding.id === "jsonLdInvalid")?.message).toMatch(/^El bloque 1 no es JSON válido\. Línea 1, columna \d+\./);
   });

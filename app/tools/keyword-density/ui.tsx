@@ -1,5 +1,6 @@
 import { useDeferredValue, useId, useMemo, useState } from "react";
 import { type Severity, SeverityMark } from "~/components/severity-mark";
+import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
@@ -8,19 +9,23 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { langs, type Lang } from "~/lib/paths";
-import { type Density, densityOf, type KeywordCheck, type KeywordStatus, keywordIn, prepare, type Term } from "./logic";
+import { type Density, densityOf, type KeywordCheck, type KeywordStatus, keywordIn, looksLikeHtml, prepare, type Term, visibleText } from "./logic";
 
-type Ignore = Lang | "none";
 type View = "single" | "pairs" | "triples";
 
-const ignoreOptions: Ignore[] = [...langs, "none"];
 const views: View[] = ["single", "pairs", "triples"];
-const severities: Record<KeywordStatus, Severity> = { missing: "error", low: "warning", good: "ok", high: "warning" };
+const severities: Record<KeywordStatus, Severity> = { missing: "warning", present: "ok", repeated: "warning" };
 
 function useFormat(lang: Lang) {
   const locale = useNumberLocale(lang);
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }), [locale]);
-  return { locale, number: (value: number) => formatNumber(value, locale), percent: (value: number) => percent.format(value / 100) };
+  const list = useMemo(() => new Intl.ListFormat(lang, { type: "conjunction" }), [lang]);
+  return {
+    locale,
+    number: (value: number) => formatNumber(value, locale),
+    percent: (value: number) => percent.format(value / 100),
+    list: (items: string[]) => list.format(items),
+  };
 }
 
 type Format = ReturnType<typeof useFormat>;
@@ -85,11 +90,14 @@ function TermTable({ terms, heading, format }: { terms: Term[]; heading: string;
       </thead>
       <tbody className="divide-y">
         {terms.map((term, index) => (
-          <tr key={term.term}>
-            <td className="py-2 pr-3 text-muted-foreground tabular-nums">{format.number(index + 1)}</td>
-            <td className="py-2 pr-4 break-words">{term.term}</td>
-            <td className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">{format.number(term.count)}</td>
-            <td className="py-2 text-right whitespace-nowrap tabular-nums">{format.percent(term.percent)}</td>
+          <tr key={term.forms.join("|")}>
+            <td className="py-2 pr-3 align-top text-muted-foreground tabular-nums">{format.number(index + 1)}</td>
+            <td className="py-2 pr-4 break-words">
+              {term.term}
+              {term.forms.length > 1 && <span className="block text-xs text-muted-foreground">{t.alsoAs(format.list(term.forms.slice(1)))}</span>}
+            </td>
+            <td className="py-2 pr-4 text-right align-top whitespace-nowrap tabular-nums">{format.number(term.count)}</td>
+            <td className="py-2 text-right align-top whitespace-nowrap tabular-nums">{format.percent(term.percent)}</td>
           </tr>
         ))}
       </tbody>
@@ -123,18 +131,20 @@ export default function KeywordDensity({ lang }: { lang: Lang }) {
   const id = useId();
   const format = useFormat(lang);
   const [text, setText] = useState("");
-  const [chosenIgnore, setIgnore] = useState<Ignore | null>(null);
-  const ignore = chosenIgnore ?? lang;
+  const [chosenLanguage, setLanguage] = useState<Lang | null>(null);
+  const language = chosenLanguage ?? lang;
+  const [ignoreCommon, setIgnoreCommon] = useState(true);
   const [keyword, setKeyword] = useState("");
   const shownText = useDeferredValue(text);
-  const prepared = useMemo(() => prepare(shownText, format.locale), [shownText, format.locale]);
-  const density = useMemo(() => densityOf(prepared, ignore === "none" ? null : ignore), [prepared, ignore]);
-  const found = useMemo(() => keywordIn(prepared, keyword, format.locale), [prepared, keyword, format.locale]);
-  const ignoreItems = ignoreOptions.map((value) => ({ value, label: t.ignore[value] }));
+  const html = useMemo(() => looksLikeHtml(shownText), [shownText]);
+  const prepared = useMemo(() => prepare(html ? visibleText(shownText) : shownText, format.locale), [html, shownText, format.locale]);
+  const density = useMemo(() => densityOf(prepared, language, ignoreCommon), [prepared, language, ignoreCommon]);
+  const found = useMemo(() => keywordIn(prepared, keyword, format.locale, language), [prepared, keyword, format.locale, language]);
+  const languageItems = langs.map((value) => ({ value, label: t.languages[value] }));
 
   return (
     <div className="grid gap-6">
-      <div>
+      <div className="grid gap-2">
         <label htmlFor={`${id}-text`} className="sr-only">
           {t.label}
         </label>
@@ -143,26 +153,34 @@ export default function KeywordDensity({ lang }: { lang: Lang }) {
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={t.placeholder}
+          aria-describedby={`${id}-note`}
           className="min-h-64 p-4 md:text-base"
         />
+        <p id={`${id}-note`} aria-live="polite" className="text-sm text-pretty text-muted-foreground">
+          {html ? t.htmlNote : t.note}
+        </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-ignore`}>{t.common}</Label>
-          <Select items={ignoreItems} value={ignore} onValueChange={(next: Ignore | null) => next && setIgnore(next)}>
-            <SelectTrigger id={`${id}-ignore`} className="w-full">
+        <div className="grid content-start gap-2">
+          <Label htmlFor={`${id}-language`}>{t.language}</Label>
+          <Select items={languageItems} value={language} onValueChange={(next: Lang | null) => next && setLanguage(next)}>
+            <SelectTrigger id={`${id}-language`} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {ignoreItems.map((item) => (
+              {languageItems.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
                   {item.label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          <Label className="flex w-fit items-center gap-2 pt-1 text-sm font-normal">
+            <Checkbox checked={ignoreCommon} onCheckedChange={(checked) => setIgnoreCommon(checked === true)} />
+            {t.ignoreCommon}
+          </Label>
         </div>
-        <div className="grid gap-2">
+        <div className="grid content-start gap-2">
           <Label htmlFor={`${id}-keyword`}>
             {t.keyword} <span className="font-normal text-muted-foreground">({t.optional})</span>
           </Label>
@@ -179,6 +197,7 @@ export default function KeywordDensity({ lang }: { lang: Lang }) {
         <div className="grid gap-6">
           <Stats density={density} found={found} format={format} />
           {found && <KeywordLine found={found} format={format} />}
+          {html && <p className="text-sm text-pretty text-muted-foreground">{t.note}</p>}
           <Results density={density} format={format} />
         </div>
       )}

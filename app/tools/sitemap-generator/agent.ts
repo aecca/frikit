@@ -5,7 +5,8 @@ import { changeFrequencies, type Defaults, isFrequency, isPriority, isW3cDate, t
 import type { XmlFailure, XmlProblem } from "./xml";
 
 const skippedTexts: Record<LineProblem, (text: string) => string> = {
-  url: (text) => `"${text}" is not a full http or https URL.`,
+  url: (text) => `"${text}" is not a web address with a domain, like https://example.com/page.`,
+  space: (text) => `"${text}" has a space: in a URL, write it as %20.`,
   long: () => "The URL is longer than 2,048 characters.",
   field: (text) => `"${text}" is not a date, a change frequency or a priority.`,
   duplicate: () => "The URL is already listed.",
@@ -90,7 +91,7 @@ export function agentTools(_lang: Lang): AgentTool[] {
     {
       name: "create_sitemap",
       description:
-        "Builds an XML sitemap (sitemap.xml) from a list of page URLs, like this page. Each item is a full URL, optionally followed by its last change date (2026-12-01), change frequency (weekly) and priority (0.8), separated by spaces; lastmod, changefreq and priority set a value for the items that don't have their own. Normalizes and escapes each URL, drops #fragments and duplicates, and past 50,000 URLs or 50 MB splits the result into sitemap-1.xml, sitemap-2.xml… plus a sitemap.xml index that assumes the files go in the site root. Returns { files: [{ name, kind, urls, xml }], skipped: [{ item, reason }] }.",
+        "Builds an XML sitemap (sitemap.xml) from a list of page URLs, like this page. Each item is a URL (https:// is added when it has none), optionally followed by its last change date (2026-12-01), change frequency (weekly) and priority (0.8), separated by spaces; lastmod, changefreq and priority set a value for the items that don't have their own. Normalizes and escapes each URL, drops #fragments and duplicates, points at addresses with spaces, and past 50,000 URLs or 50 MB splits the result into sitemap-1.xml, sitemap-2.xml… plus a sitemap.xml index that assumes the files go in the site root. Returns { files: [{ name, kind, urls, xml }], skipped: [{ item, reason }] }.",
       input: {
         type: "object",
         properties: {

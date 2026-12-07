@@ -19,9 +19,14 @@ describe("build_utm_links", () => {
         { url: "https://ejemplo.com/a?x=1#top", link: "https://ejemplo.com/a?x=1&utm_source=newsletter&utm_campaign=black_friday#top" },
         { url: "nada", link: null },
       ],
+      missing: ["utm_medium"],
     });
     expect(buildLinks.run({ urls: ["ejemplo.com"], source: "Mi Blog", clean: false }, signal)).toEqual({
       links: [{ url: "ejemplo.com", link: "https://ejemplo.com/?utm_source=Mi%20Blog" }],
+      missing: ["utm_medium", "utm_campaign"],
+    });
+    expect(buildLinks.run({ urls: ["niño.pe"], source: "google", medium: "cpc", campaign: "verano", id: "AB-12" }, signal)).toEqual({
+      links: [{ url: "niño.pe", link: "https://xn--nio-8ma.pe/?utm_source=google&utm_medium=cpc&utm_campaign=verano&utm_id=AB-12" }],
     });
   });
 

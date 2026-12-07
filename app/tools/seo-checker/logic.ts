@@ -1,11 +1,13 @@
 import { readHreflang, xDefault } from "~/lib/hreflang";
-import { formatJson, type JsonError } from "~/lib/json";
+import type { JsonError } from "~/lib/json";
+import { serpEllipsis, serpFit, serpRules } from "~/lib/serp";
+import { webAddress } from "~/lib/web-url";
 import type { Heading, Image, Link, RawPage } from "./page";
-import { textWidth } from "./width";
+import { structuredFindings, type ValueKind } from "./structured";
 
 export type Severity = "error" | "warning" | "ok" | "info";
 
-export const topics = ["indexing", "title", "description", "headings", "canonical", "social", "structured", "languages", "images", "links", "mobile"] as const;
+export const topics = ["indexing", "title", "description", "headings", "outline", "canonical", "social", "structured", "languages", "images", "links", "mobile"] as const;
 
 export type Topic = (typeof topics)[number];
 
@@ -27,8 +29,8 @@ export const topicOf = {
   h1Empty: "headings",
   h1Many: "headings",
   h1Good: "headings",
-  headingSkip: "headings",
-  headingsGood: "headings",
+  headingSkip: "outline",
+  headingsGood: "outline",
   canonicalMissing: "canonical",
   canonicalMany: "canonical",
   canonicalRelative: "canonical",
@@ -41,7 +43,16 @@ export const topicOf = {
   twitterGood: "social",
   jsonLdNone: "structured",
   jsonLdInvalid: "structured",
+  jsonLdContext: "structured",
+  jsonLdNoType: "structured",
+  jsonLdMissing: "structured",
+  jsonLdOneOf: "structured",
+  jsonLdValues: "structured",
+  jsonLdExpired: "structured",
+  jsonLdRecommended: "structured",
+  jsonLdFaq: "structured",
   jsonLdGood: "structured",
+  jsonLdOther: "structured",
   langMissing: "languages",
   langGood: "languages",
   hreflangNone: "languages",
@@ -72,13 +83,17 @@ export type Finding = {
   text?: string;
   other?: string;
   items?: string[];
+  kinds?: ValueKind[];
   examples?: string[];
   json?: JsonError;
 };
 
-export type FindingFormat = { number: (value: number) => string; list: (items: string[]) => string; json: (error: JsonError) => string };
-
-export const lengths = { titleShort: 20, titlePixels: 580, descriptionShort: 70, descriptionPixels: 920 };
+export type FindingFormat = {
+  number: (value: number) => string;
+  list: (items: string[]) => string;
+  either: (items: string[]) => string;
+  json: (error: JsonError) => string;
+};
 
 const order: Record<Severity, number> = { error: 0, warning: 1, ok: 2, info: 3 };
 const openGraphTags = ["og:title", "og:description", "og:image", "og:url"];
@@ -115,28 +130,31 @@ function robotsFindings(page: RawPage): Finding[] {
   return findings.length > 0 ? findings : [{ id: "robotsGood", severity: "ok" }];
 }
 
-function sized(text: string, size: number) {
-  return { text, chars: [...text].length, pixels: textWidth(text, size) };
+function lastWords(shown: string) {
+  const words = shown.slice(0, -serpEllipsis.length).split(" ");
+  return words.length > 6 ? `…${words.slice(-6).join(" ")}` : words.join(" ");
 }
 
 function titleFindings(page: RawPage): Finding[] {
   const titles = page.titles.filter(Boolean);
   if (titles.length === 0) return [{ id: "titleMissing", severity: "error" }];
   const many: Finding[] = titles.length > 1 ? [{ id: "titleMany", severity: "warning", count: titles.length }] : [];
-  const title = sized(titles[0], 20);
-  if (title.pixels > lengths.titlePixels) return [...many, { id: "titleLong", severity: "warning", ...title }];
-  if (title.chars < lengths.titleShort) return [...many, { id: "titleShort", severity: "warning", ...title }];
-  return [...many, { id: "titleGood", severity: "ok", ...title }];
+  const fit = serpFit("title", titles[0]);
+  const size = { chars: fit.chars, pixels: fit.pixels, total: serpRules.title.pixels };
+  if (fit.status === "long") return [...many, { id: "titleLong", severity: "warning", ...size, text: fit.shown }];
+  if (fit.status === "short") return [...many, { id: "titleShort", severity: "warning", ...size, text: fit.text }];
+  return [...many, { id: "titleGood", severity: "ok", ...size, text: fit.text }];
 }
 
 function descriptionFindings(page: RawPage): Finding[] {
   const found = contents(page, "description");
   if (found.length === 0) return [{ id: "descriptionMissing", severity: "warning" }];
   const many: Finding[] = found.length > 1 ? [{ id: "descriptionMany", severity: "warning", count: found.length }] : [];
-  const description = sized(found[0], 14);
-  if (description.pixels > lengths.descriptionPixels) return [...many, { id: "descriptionLong", severity: "warning", ...description }];
-  if (description.chars < lengths.descriptionShort) return [...many, { id: "descriptionShort", severity: "warning", ...description }];
-  return [...many, { id: "descriptionGood", severity: "ok", ...description }];
+  const fit = serpFit("description", found[0]);
+  const size = { chars: fit.chars, pixels: fit.pixels, total: serpRules.description.pixels };
+  if (fit.status === "long") return [...many, { id: "descriptionLong", severity: "warning", ...size, text: lastWords(fit.shown) }];
+  if (fit.status === "short") return [...many, { id: "descriptionShort", severity: "warning", ...size }];
+  return [...many, { id: "descriptionGood", severity: "ok", ...size }];
 }
 
 function firstSkip(headings: Heading[]) {
@@ -158,7 +176,7 @@ function h1Finding(headings: Heading[]): Finding {
 
 function headingFindings(page: RawPage): Finding[] {
   const skip = firstSkip(page.headings);
-  if (skip) return [h1Finding(page.headings), { id: "headingSkip", severity: "warning", text: `H${skip.from}`, other: `H${skip.to}` }];
+  if (skip) return [h1Finding(page.headings), { id: "headingSkip", severity: "info", text: `H${skip.from}`, other: `H${skip.to}` }];
   if (page.headings.length > 1) return [h1Finding(page.headings), { id: "headingsGood", severity: "ok", count: page.headings.length }];
   return [h1Finding(page.headings)];
 }
@@ -187,25 +205,6 @@ function socialFindings(page: RawPage): Finding[] {
   if (!present) return [{ id: "openGraphMissing", severity: "warning" }, twitter];
   if (missing.length > 0) return [{ id: "openGraphPartial", severity: "warning", count: missing.length, items: missing }, twitter];
   return [{ id: "openGraphGood", severity: "ok" }, twitter];
-}
-
-function typesOf(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(typesOf);
-  if (typeof value !== "object" || value === null) return [];
-  const own = "@type" in value ? value["@type"] : undefined;
-  const types = typeof own === "string" ? [own] : Array.isArray(own) ? own.filter((type): type is string => typeof type === "string") : [];
-  return [...types, ...("@graph" in value ? typesOf(value["@graph"]) : [])];
-}
-
-function structuredFindings(page: RawPage): Finding[] {
-  const results = page.jsonLd.flatMap((block, index) => (block.trim() ? [{ number: index + 1, result: formatJson(block, "none") }] : []));
-  if (results.length === 0) return [{ id: "jsonLdNone", severity: "info" }];
-  const invalid: Finding[] = results.flatMap(({ number, result }) =>
-    result.valid ? [] : [{ id: "jsonLdInvalid", severity: "error", count: number, json: result.error }],
-  );
-  const valid = results.flatMap(({ result }) => (result.valid ? [JSON.parse(result.text)] : []));
-  if (valid.length === 0) return invalid;
-  return [...invalid, { id: "jsonLdGood", severity: "ok", count: valid.length, items: [...new Set(valid.flatMap(typesOf))] }];
 }
 
 function codeFindings(alternates: Link[]): Finding[] {
@@ -291,8 +290,13 @@ function baseOf(page: RawPage, pageUrl: URL | null) {
   return webUrl(canonical) ?? webUrl(shared);
 }
 
-export function auditPage(page: RawPage, address = ""): Finding[] {
-  const pageUrl = webUrl(address.trim());
+function todayText() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+export function auditPage(page: RawPage, address = "", today = todayText()): Finding[] {
+  const pageUrl = webAddress(address);
   const findings = [
     ...robotsFindings(page),
     ...titleFindings(page),
@@ -300,7 +304,7 @@ export function auditPage(page: RawPage, address = ""): Finding[] {
     ...headingFindings(page),
     canonicalFindings(page, pageUrl),
     ...socialFindings(page),
-    ...structuredFindings(page),
+    ...structuredFindings(page.jsonLd, today),
     ...languageFindings(page, pageUrl),
     ...imageFindings(page),
     ...linkFindings(page, baseOf(page, pageUrl)),

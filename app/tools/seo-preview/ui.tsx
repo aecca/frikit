@@ -1,152 +1,282 @@
 import { cn } from "cn";
-import { useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
-import { DownloadIcon, GlobeIcon, ImageIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon } from "~/components/icons";
+import { DownloadIcon, GlobeIcon, ImageIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon, XIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
+import type { Messages } from "~/i18n/es";
 import { useMessages } from "~/i18n/context";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import { buildSeoHeadHtml, descriptionStatus, type MetricStatus, parseBreadcrumb, type SeoInput, titleStatus } from "./logic";
+import { type SerpFit, type SerpPart, serpFit, serpRules } from "~/lib/serp";
+import {
+  absoluteUrl,
+  breadcrumbOf,
+  emptyInput,
+  type Imported,
+  importTarget,
+  readImport,
+  type Robots,
+  robotsOptions,
+  type SeoInput,
+  type TwitterCard,
+  buildSeoHeadHtml,
+} from "./logic";
 
-function badgeColor(status: MetricStatus) {
-  if (status === "good") return "text-success";
-  if (status === "long") return "text-destructive";
+type Texts = Messages["tools"]["seo-preview"]["ui"];
+
+type Network = "whatsapp" | "x" | "linkedin";
+
+type Problem = Extract<Imported, { problem: unknown }>;
+
+type Card = { title: ReactNode; description: ReactNode; host: ReactNode; link: ReactNode; image: string | null; remote: boolean; texts: Texts };
+
+const networks: Network[] = ["whatsapp", "x", "linkedin"];
+
+function Muted({ children }: { children: ReactNode }) {
+  return <span className="text-zinc-400">{children}</span>;
+}
+
+function statusColor(fit: SerpFit) {
+  if (fit.status === "good") return "text-success";
+  if (fit.status === "long") return "text-destructive";
   return "text-muted-foreground";
 }
 
-export default function SeoPreview({ lang: _lang }: { lang: Lang }) {
+function CardImage({ image, remote, texts, compact = false, className }: { image: string | null; remote: boolean; texts: Texts; compact?: boolean; className?: string }) {
+  return (
+    <div className={cn("grid place-items-center overflow-hidden bg-zinc-100 text-zinc-500", className)}>
+      {image ? (
+        <img src={image} alt="" className="size-full object-cover" />
+      ) : (
+        <span className="grid justify-items-center gap-1 px-3 text-center text-xs">
+          <ImageIcon className="size-5 opacity-60" />
+          {!compact && (remote ? texts.imageElsewhere : texts.noImage)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function WhatsAppCard({ title, description, host, link, image, remote, texts }: Card) {
+  return (
+    <div className="rounded-xl bg-[#efeae2] p-4">
+      <div className="ml-auto w-full max-w-[330px] rounded-lg bg-[#d9fdd3] p-1 text-[#111b21] shadow-xs">
+        <div className="overflow-hidden rounded-md bg-[#d1f4cc]">
+          {(image || remote) && <CardImage image={image} remote={remote} texts={texts} className="aspect-[1.91/1]" />}
+          <div className="grid gap-0.5 px-2.5 py-2">
+            <p className="line-clamp-2 text-[14px] leading-snug font-semibold">{title}</p>
+            <p className="line-clamp-2 text-[13px] leading-snug text-[#667781]">{description}</p>
+            <p className="truncate text-[12px] text-[#667781]">{host}</p>
+          </div>
+        </div>
+        <p className="px-1.5 pt-1.5 pb-0.5 text-[14px] break-all text-[#027eb5] underline">{link}</p>
+      </div>
+    </div>
+  );
+}
+
+function XCard({ title, description, host, image, remote, texts, card }: Card & { card: TwitterCard }) {
+  if (card === "summary") {
+    return (
+      <div className="rounded-xl border bg-white p-4 text-[#0f1419]">
+        <div className="flex max-w-[506px] overflow-hidden rounded-2xl border border-[#cfd9de]">
+          <CardImage image={image} remote={remote} texts={texts} compact className="aspect-square w-[108px] shrink-0 border-r border-[#cfd9de] sm:w-[130px]" />
+          <div className="grid min-w-0 content-center gap-0.5 px-3 py-2 text-[15px] leading-snug">
+            <p className="truncate text-[#536471]">{host}</p>
+            <p className="truncate">{title}</p>
+            <p className="line-clamp-2 text-[#536471]">{description}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border bg-white p-4 text-[#0f1419]">
+      <div className="max-w-[506px]">
+        <div className="relative overflow-hidden rounded-2xl border border-[#cfd9de]">
+          <CardImage image={image} remote={remote} texts={texts} className="aspect-[2/1]" />
+          <span className="absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] truncate rounded bg-black/70 px-1.5 py-0.5 text-[13px] text-white">{title}</span>
+        </div>
+        <p className="mt-1 truncate text-[13px] text-[#536471]">
+          {texts.from} {host}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LinkedInCard({ title, host, image, remote, texts }: Card) {
+  return (
+    <div className="rounded-xl border bg-white p-4 text-black/90">
+      <div className="max-w-[552px] overflow-hidden rounded-lg border border-[#e0dfdc]">
+        <CardImage image={image} remote={remote} texts={texts} className="aspect-[1.91/1]" />
+        <div className="grid gap-0.5 bg-[#eef3f8] px-3 py-2">
+          <p className="line-clamp-2 text-[14px] leading-snug font-semibold">{title}</p>
+          <p className="truncate text-[12px] text-black/60">{host}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SerpPreview({ device, form, texts }: { device: "desktop" | "mobile"; form: SeoInput; texts: Texts }) {
+  const crumb = breadcrumbOf(form.url);
+  const title = serpFit("title", form.title);
+  const description = serpFit("description", form.description);
+  const desktop = device === "desktop";
+  return (
+    <div className="overflow-x-auto rounded-xl border bg-white text-zinc-900 shadow-xs">
+      <div className={cn("p-4", desktop ? "w-[632px]" : "w-full max-w-[390px]")} style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600">
+            <GlobeIcon className="size-3.5" />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm text-[#202124]">{form.siteName.trim() || crumb?.host || <Muted>{texts.siteNamePlaceholder}</Muted>}</p>
+            <p className="truncate text-xs text-[#4d5156]">{crumb?.trail ?? <Muted>{texts.urlPlaceholder}</Muted>}</p>
+          </div>
+        </div>
+        {desktop ? (
+          <>
+            <p className="mt-2 overflow-hidden text-[20px] leading-[26px] whitespace-nowrap text-[#1a0dab]">{title.shown || <Muted>{texts.titlePlaceholder}</Muted>}</p>
+            <p className="mt-1 text-[14px] leading-[22px] text-[#4d5156]">{description.shown || <Muted>{texts.descPlaceholder}</Muted>}</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 line-clamp-2 text-[18px] leading-snug text-[#1a0dab]">{title.text || <Muted>{texts.titlePlaceholder}</Muted>}</p>
+            <p className="mt-1 line-clamp-2 text-[14px] leading-relaxed text-[#4d5156]">{description.text || <Muted>{texts.descPlaceholder}</Muted>}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FitValue({ fit, part, locale }: { fit: SerpFit; part: SerpPart; locale: string }) {
+  return (
+    <span className={cn("text-xs tabular-nums", statusColor(fit))}>
+      {formatNumber(fit.chars, locale)} · {formatNumber(fit.pixels, locale)}/{formatNumber(serpRules[part].pixels, locale)} px
+    </span>
+  );
+}
+
+export default function SeoPreview({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["seo-preview"];
   const t = texts.ui;
   const id = useId();
+  const locale = useNumberLocale(lang);
   const imgInput = useRef<HTMLInputElement>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [network, setNetwork] = useState<Network>("whatsapp");
   const [localImage, setLocalImage] = useState<File | null>(null);
   const localImageUrl = useObjectUrl(localImage);
   const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [form, setForm] = useState<SeoInput>({
-    title: t.sampleTitle,
-    description: t.sampleDescription,
-    url: "https://frikit.app/pdf-a-word",
-    siteName: "frikit",
-    imageUrl: "https://frikit.app/og/es-pdf.png",
-    twitterCard: "summary_large_image",
-    robots: "index, follow",
-  });
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [form, setForm] = useState<SeoInput>(emptyInput);
 
-  const titleMetric = useMemo(() => titleStatus(form.title), [form.title]);
-  const descMetric = useMemo(() => descriptionStatus(form.description), [form.description]);
-  const crumb = useMemo(() => parseBreadcrumb(form.url), [form.url]);
+  const titleFit = useMemo(() => serpFit("title", form.title), [form.title]);
+  const descFit = useMemo(() => serpFit("description", form.description), [form.description]);
   const html = useMemo(() => buildSeoHeadHtml(form), [form]);
-  const sameOriginPreview = form.imageUrl.startsWith("/")
-    ? form.imageUrl
-    : form.imageUrl.startsWith("https://frikit.app/")
-      ? form.imageUrl.slice("https://frikit.app".length)
-      : null;
-  const previewSrc = localImageUrl ?? sameOriginPreview;
+  const crumb = breadcrumbOf(form.url);
+  const pageUrl = absoluteUrl(form.url);
+  const imageUrl = absoluteUrl(form.imageUrl);
+  const urlInvalid = form.url.trim() !== "" && !pageUrl;
+  const imageInvalid = form.imageUrl.trim() !== "" && !imageUrl;
+
+  function update<Key extends keyof SeoInput>(key: Key, value: SeoInput[Key]) {
+    setForm((previous) => ({ ...previous, [key]: value }));
+  }
 
   async function importFromUrl() {
-    const clean = form.url.trim();
-    if (!clean) return;
+    const target = importTarget(form.url);
+    if ("problem" in target) {
+      setProblem(target);
+      return;
+    }
     setImporting(true);
-    setImportError(null);
+    setProblem(null);
     try {
-      const res = await fetch(`/api/inspect?url=${encodeURIComponent(clean)}`);
-      const data = (await res.json()) as {
-        finalUrl?: string;
-        seo?: { title?: string; description?: string; canonical?: string; robots?: string; ogImage?: string; ogSiteName?: string };
-        error?: string;
-      };
-      if (!res.ok || !data.seo) {
-        setImportError(data.error ?? "Error");
-        return;
+      const response = await fetch(`/api/inspect?url=${encodeURIComponent(target.href)}`);
+      const body: unknown = await response.json().catch(() => null);
+      const result = readImport(response.status, body);
+      if ("problem" in result) {
+        setProblem(result);
+      } else {
+        setForm(result.input);
+        setLocalImage(null);
       }
-      const rawRobots = (data.seo.robots ?? "").toLowerCase();
-      const nextRobots: SeoInput["robots"] = rawRobots.includes("noindex")
-        ? rawRobots.includes("nofollow")
-          ? "noindex, nofollow"
-          : "noindex, follow"
-        : "index, follow";
-      setForm((prev) => ({
-        ...prev,
-        title: data.seo?.title || prev.title,
-        description: data.seo?.description || prev.description,
-        url: data.seo?.canonical || data.finalUrl || prev.url,
-        siteName: data.seo?.ogSiteName || prev.siteName,
-        imageUrl: data.seo?.ogImage || prev.imageUrl,
-        robots: data.seo?.robots ? nextRobots : prev.robots,
-      }));
     } catch {
-      setImportError("Offline");
+      setProblem({ problem: navigator.onLine ? "unavailable" : "offline" });
     } finally {
       setImporting(false);
     }
   }
 
+  const card: Card = {
+    title: titleFit.text || <Muted>{t.titlePlaceholder}</Muted>,
+    description: descFit.text || <Muted>{t.descPlaceholder}</Muted>,
+    host: crumb?.host ?? <Muted>{t.hostPlaceholder}</Muted>,
+    link: pageUrl ?? <Muted>{t.urlPlaceholder}</Muted>,
+    image: localImageUrl,
+    remote: !localImageUrl && imageUrl !== null,
+    texts: t,
+  };
+
   return (
     <Workspace>
       <Canvas aria-label={texts.name} className="gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{t.serpHeading}</h2>
-          <SegmentedControl
-            aria-label={t.serpHeading}
-            value={device}
-            onValueChange={setDevice}
-            options={[
-              { value: "desktop", label: <span className="inline-flex items-center gap-1.5"><MonitorIcon className="size-3.5" />{t.desktop}</span> },
-              { value: "mobile", label: <span className="inline-flex items-center gap-1.5"><SmartphoneIcon className="size-3.5" />{t.mobile}</span> },
-            ]}
-          />
-        </div>
-
-        {/* Google SERP Preview */}
-        <div className={cn("rounded-xl border bg-white p-5 text-zinc-900 shadow-xs", device === "mobile" ? "max-w-[390px]" : "max-w-[650px]")}>
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600">
-              <GlobeIcon className="size-3.5" />
-            </span>
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-medium text-zinc-900">{form.siteName || crumb.host}</p>
-              <p className="truncate text-xs text-zinc-600">{crumb.trail}</p>
-            </div>
-          </div>
-          <p className={cn("mt-2 font-normal text-[#1a0dab] hover:underline", device === "mobile" ? "text-[18px] leading-snug line-clamp-2" : "text-[20px] leading-snug truncate")}>
-            {form.title || t.sampleTitle}
-          </p>
-          <p className="mt-1 line-clamp-2 text-[14px] leading-relaxed text-[#4d5156]">
-            {form.description || t.sampleDescription}
-          </p>
-        </div>
-
-        {/* Social Card Preview (OG / WhatsApp / LinkedIn / X) */}
         <div className="grid gap-2">
-          <h2 className="text-sm font-semibold">{t.socialHeading}</h2>
-          <div className="max-w-[520px] overflow-hidden rounded-xl border bg-card shadow-xs">
-            <div className="grid aspect-[1200/630] w-full place-items-center overflow-hidden bg-muted/60">
-              {previewSrc ? (
-                <img src={previewSrc} alt="" className="size-full object-cover" />
-              ) : (
-                <div className="grid justify-items-center gap-1.5 px-6 text-center text-xs text-muted-foreground">
-                  <ImageIcon className="size-6 opacity-60" />
-                  <span>{form.imageUrl ? t.remotePreviewHint : t.noImageHint}</span>
-                </div>
-              )}
-            </div>
-            <div className="grid gap-1 border-t p-3.5">
-              <p className="truncate text-xs uppercase tracking-wide text-muted-foreground">{crumb.host}</p>
-              <p className="line-clamp-2 text-[15px] font-semibold leading-snug">{form.title || t.sampleTitle}</p>
-              <p className="line-clamp-2 text-xs text-muted-foreground">{form.description || t.sampleDescription}</p>
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t.serpHeading}</h2>
+            <SegmentedControl
+              aria-label={t.serpHeading}
+              value={device}
+              onValueChange={setDevice}
+              options={[
+                {
+                  value: "desktop",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MonitorIcon className="size-3.5" />
+                      {t.desktop}
+                    </span>
+                  ),
+                },
+                {
+                  value: "mobile",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <SmartphoneIcon className="size-3.5" />
+                      {t.mobile}
+                    </span>
+                  ),
+                },
+              ]}
+            />
           </div>
+          <SerpPreview device={device} form={form} texts={t} />
+          <p className="text-xs text-pretty text-muted-foreground">{t.serpNote}</p>
         </div>
 
-        {/* Highlighted HTML Output */}
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t.socialHeading}</h2>
+            <SegmentedControl aria-label={t.socialHeading} value={network} onValueChange={setNetwork} options={networks.map((value) => ({ value, label: t.networks[value] }))} />
+          </div>
+          {network === "whatsapp" && <WhatsAppCard {...card} />}
+          {network === "x" && <XCard {...card} card={form.twitterCard} />}
+          {network === "linkedin" && <LinkedInCard {...card} />}
+          <p className="text-xs text-pretty text-muted-foreground">{card.remote ? `${t.remoteImage} ${t.socialNote}` : t.socialNote}</p>
+        </div>
+
         <div className="grid gap-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t.htmlHeading}</h2>
@@ -157,63 +287,79 @@ export default function SeoPreview({ lang: _lang }: { lang: Lang }) {
       </Canvas>
 
       <Panel aria-label={texts.name}>
-        <PanelGroup
-          label={t.titleLabel}
-          value={
-            <span className={cn("text-xs tabular-nums", badgeColor(titleMetric.status))}>
-              {titleMetric.chars} · {titleMetric.px}/600 px
-            </span>
-          }
-        >
-          <Input
-            id={`${id}-title`}
-            value={form.title}
-            onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
-          />
-          <p className="text-xs text-muted-foreground">{t.statusHint[titleMetric.status]}</p>
+        <PanelGroup label={<label htmlFor={`${id}-title`}>{t.titleLabel}</label>} value={<FitValue fit={titleFit} part="title" locale={locale} />}>
+          <Input id={`${id}-title`} value={form.title} placeholder={t.titlePlaceholder} onChange={(event) => update("title", event.target.value)} aria-describedby={`${id}-title-hint`} />
+          <p id={`${id}-title-hint`} className="text-xs text-pretty text-muted-foreground">
+            {t.hints.title[titleFit.status]}
+          </p>
         </PanelGroup>
 
-        <PanelGroup
-          label={t.descLabel}
-          value={
-            <span className={cn("text-xs tabular-nums", badgeColor(descMetric.status))}>
-              {descMetric.chars} · {descMetric.px}/920 px
-            </span>
-          }
-        >
+        <PanelGroup label={<label htmlFor={`${id}-desc`}>{t.descLabel}</label>} value={<FitValue fit={descFit} part="description" locale={locale} />}>
           <Textarea
             id={`${id}-desc`}
             rows={3}
             value={form.description}
-            onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
+            placeholder={t.descPlaceholder}
+            onChange={(event) => update("description", event.target.value)}
+            aria-describedby={`${id}-desc-hint`}
             className="min-h-20 text-sm"
           />
-          <p className="text-xs text-muted-foreground">{t.statusHint[descMetric.status]}</p>
+          <p id={`${id}-desc-hint`} className="text-xs text-pretty text-muted-foreground">
+            {t.hints.description[descFit.status]}
+          </p>
         </PanelGroup>
 
-        <PanelGroup label={t.urlLabel}>
+        <PanelGroup label={<label htmlFor={`${id}-url`}>{t.urlLabel}</label>}>
           <div className="flex gap-1.5">
-            <Input value={form.url} onChange={(event) => setForm((prev) => ({ ...prev, url: event.target.value }))} className="min-w-0 flex-1" />
-            <Button variant="outline" size="sm" disabled={importing} onClick={() => void importFromUrl()}>
+            <Input
+              id={`${id}-url`}
+              value={form.url}
+              placeholder={t.urlPlaceholder}
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={urlInvalid || undefined}
+              aria-describedby={`${id}-url-hint`}
+              onChange={(event) => {
+                update("url", event.target.value);
+                setProblem(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !importing) void importFromUrl();
+              }}
+              className="min-w-0 flex-1"
+            />
+            <Button variant="outline" size="sm" className="h-10" disabled={importing || !form.url.trim()} onClick={() => void importFromUrl()}>
               {importing ? <LoaderCircleIcon className="size-3.5 animate-spin" /> : <DownloadIcon className="size-3.5" />}
               {t.importUrl}
             </Button>
           </div>
-          {importError && <p className="text-xs text-destructive">{importError}</p>}
+          <p id={`${id}-url-hint`} aria-live="polite" className={cn("text-xs text-pretty", problem || urlInvalid ? "text-destructive" : "text-muted-foreground")}>
+            {problem ? (problem.problem === "refused" ? t.importRefused(problem.status ?? 0) : t.importProblems[problem.problem]) : urlInvalid ? t.urlInvalid : t.importHint}
+          </p>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-site`} className="text-xs font-normal text-muted-foreground">
               {t.siteNameLabel}
             </Label>
-            <Input id={`${id}-site`} value={form.siteName} onChange={(event) => setForm((prev) => ({ ...prev, siteName: event.target.value }))} />
+            <Input id={`${id}-site`} value={form.siteName} placeholder={t.siteNamePlaceholder} onChange={(event) => update("siteName", event.target.value)} />
           </div>
         </PanelGroup>
 
-        <PanelGroup label={t.imageLabel}>
+        <PanelGroup label={<label htmlFor={`${id}-image`}>{t.imageLabel}</label>}>
           <Input
+            id={`${id}-image`}
             value={form.imageUrl}
-            placeholder="https://…"
-            onChange={(event) => setForm((prev) => ({ ...prev, imageUrl: event.target.value }))}
+            placeholder={t.imagePlaceholder}
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={imageInvalid || undefined}
+            aria-describedby={`${id}-image-hint`}
+            onChange={(event) => update("imageUrl", event.target.value)}
           />
+          <p id={`${id}-image-hint`} className={cn("text-xs text-pretty", imageInvalid ? "text-destructive" : "text-muted-foreground")}>
+            {imageInvalid ? t.imageInvalid : t.imageHint}
+          </p>
           <input
             ref={imgInput}
             type="file"
@@ -225,23 +371,46 @@ export default function SeoPreview({ lang: _lang }: { lang: Lang }) {
               if (file) setLocalImage(file);
             }}
           />
-          <Button variant="outline" size="sm" onClick={() => imgInput.current?.click()}>
-            <ImageIcon />
-            {t.pickLocalImage}
-          </Button>
+          <div className="flex flex-wrap gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => imgInput.current?.click()}>
+              <ImageIcon />
+              {t.pickLocalImage}
+            </Button>
+            {localImage && (
+              <Button variant="ghost" size="sm" onClick={() => setLocalImage(null)}>
+                <XIcon />
+                {t.removeLocalImage}
+              </Button>
+            )}
+          </div>
         </PanelGroup>
 
-        <PanelGroup label={t.robotsLabel}>
+        <PanelGroup label={<span id={`${id}-card`}>{t.cardLabel}</span>}>
           <SegmentedControl
-            aria-label={t.robotsLabel}
-            value={form.robots}
-            onValueChange={(robots) => setForm((prev) => ({ ...prev, robots }))}
-            options={[
-              { value: "index, follow", label: "index" },
-              { value: "noindex, follow", label: "noindex" },
-              { value: "noindex, nofollow", label: "none" },
-            ]}
+            aria-labelledby={`${id}-card`}
+            value={form.twitterCard}
+            onValueChange={(twitterCard) => update("twitterCard", twitterCard)}
+            options={(["summary_large_image", "summary"] as const).map((value) => ({ value, label: t.cards[value] }))}
           />
+        </PanelGroup>
+
+        <PanelGroup label={<label htmlFor={`${id}-robots`}>{t.robotsLabel}</label>}>
+          <Select
+            items={robotsOptions.map((value) => ({ value, label: t.robots[value] }))}
+            value={form.robots}
+            onValueChange={(next: Robots | null) => next && update("robots", next)}
+          >
+            <SelectTrigger id={`${id}-robots`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {robotsOptions.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t.robots[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </PanelGroup>
 
         <PanelResult>

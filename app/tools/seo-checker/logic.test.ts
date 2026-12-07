@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditPage, type Finding, looksLikeAddress, looksLikeHtml } from "./logic";
 import type { RawPage } from "./page";
-import { textWidth } from "./width";
 
 const goodPage: RawPage = {
   lang: "es",
@@ -39,7 +38,22 @@ const goodPage: RawPage = {
     { href: "#arriba", rel: [] },
     { href: "mailto:hola@ejemplo.com", rel: [] },
   ],
-  jsonLd: ['{"@context":"https://schema.org","@graph":[{"@type":"Organization"},{"@type":["WebSite","Thing"]}]}', '{"@type": "Product"}'],
+  jsonLd: [
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [
+        { "@type": "Organization", name: "Tienda Ejemplo", url: "https://ejemplo.com/", logo: "https://ejemplo.com/logo.png" },
+        { "@type": ["WebSite", "Thing"], name: "Tienda Ejemplo" },
+      ],
+    }),
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: "Zapatilla Ruta",
+      image: "https://ejemplo.com/a.jpg",
+      offers: { "@type": "Offer", price: "199.90", priceCurrency: "PEN", availability: "https://schema.org/InStock" },
+    }),
+  ],
 };
 
 const emptyPage: RawPage = { lang: null, titles: [], metas: [], links: [], headings: [], images: [], anchors: [], jsonLd: [] };
@@ -48,29 +62,21 @@ function byId(findings: Finding[]) {
   return Object.fromEntries(findings.map(({ id, ...rest }) => [id, rest]));
 }
 
-describe("textWidth", () => {
-  it("measures text like Arial", () => {
-    expect(textWidth("iiii", 20)).toBe(18);
-    expect(textWidth("WWWW", 20)).toBe(76);
-    expect(textWidth("Ñandú", 20)).toBe(textWidth("Nandu", 20));
-    expect(textWidth("日本", 20)).toBe(40);
-  });
-});
-
 describe("auditPage", () => {
   it("passes a complete page", () => {
-    const findings = auditPage(goodPage, "https://ejemplo.com/zapatillas");
+    const findings = auditPage(goodPage, "https://ejemplo.com/zapatillas", "2026-12-07");
     expect(findings.filter((finding) => finding.severity === "error" || finding.severity === "warning")).toEqual([]);
     expect(byId(findings)).toMatchObject({
       robotsGood: {},
-      titleGood: { chars: 47, text: "Zapatillas para correr en Lima | Tienda Ejemplo" },
-      descriptionGood: { chars: 104 },
+      titleGood: { chars: 47, total: 600, text: "Zapatillas para correr en Lima | Tienda Ejemplo" },
+      descriptionGood: { chars: 104, total: 920 },
       h1Good: { text: "Zapatillas para correr" },
       headingsGood: { count: 4 },
       canonicalGood: { text: "https://ejemplo.com/zapatillas" },
       openGraphGood: {},
       twitterGood: { text: "summary_large_image" },
-      jsonLdGood: { count: 2, items: ["Organization", "WebSite", "Thing", "Product"] },
+      jsonLdGood: { count: 2, items: ["Organization", "Product"] },
+      jsonLdOther: { severity: "info", items: ["WebSite", "Thing"] },
       langGood: { text: "es" },
       hreflangGood: { count: 3 },
       imagesGood: { count: 2 },
@@ -117,15 +123,29 @@ describe("auditPage", () => {
       robotsNoindex: { severity: "error" },
       robotsNofollow: { severity: "warning" },
       titleMany: { count: 2 },
-      titleLong: { chars: 88 },
+      titleLong: { chars: 88, total: 600, text: "Una página con un título larguísimo que Google seguramente va ..." },
       descriptionMany: { count: 2 },
       descriptionShort: { chars: 10 },
       h1Many: { count: 2, examples: ["Uno", "Dos"] },
-      headingSkip: { text: "H1", other: "H3" },
+      headingSkip: { severity: "info", text: "H1", other: "H3" },
     });
     expect(byId(auditPage({ ...emptyPage, titles: ["Inicio"], headings: [{ level: 1, text: "" }] }))).toMatchObject({
-      titleShort: { chars: 6 },
+      titleShort: { chars: 6, text: "Inicio" },
       h1Empty: {},
+    });
+  });
+
+  it("measures the description in pixels and quotes where Google cuts it", () => {
+    const description =
+      "Compra zapatillas para correr de las mejores marcas con envío gratis a todo el Perú, cambios fáciles en treinta días y pagos en cuotas sin intereses con todas las tarjetas.";
+    const page: RawPage = { ...emptyPage, metas: [{ name: "description", property: "", content: description }] };
+    const finding = auditPage(page).find((item) => item.id === "descriptionLong");
+    expect(finding).toMatchObject({ severity: "warning", chars: [...description].length, total: 920 });
+    expect(finding?.pixels).toBeGreaterThan(920);
+    expect(finding?.text).toMatch(/^…/);
+    expect(description).toContain(finding?.text?.slice(1) ?? "-");
+    expect(byId(auditPage({ ...emptyPage, metas: [{ name: "description", property: "", content: "Zapatillas para correr con envío gratis a todo el Perú y cambios fáciles." }] }))).toMatchObject({
+      descriptionGood: { chars: 73 },
     });
   });
 
@@ -139,7 +159,7 @@ describe("auditPage", () => {
       ],
       jsonLd: ['{"@type": "Product",}', "  ", "{"],
     };
-    const findings = byId(auditPage(page, "https://ejemplo.com/pagina"));
+    const findings = byId(auditPage(page, "ejemplo.com/pagina"));
     expect(findings).toMatchObject({
       canonicalOther: { severity: "info", text: "https://ejemplo.com/otra" },
       hreflangInvalid: { severity: "error", items: ["en-UK"], examples: ["en-UK → en-GB"] },

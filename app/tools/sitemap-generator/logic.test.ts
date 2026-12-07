@@ -45,15 +45,38 @@ describe("readList", () => {
   });
 
   it("skips lines it can't use and says why", () => {
-    const list = readList(["ejemplo.com/a", "https://a.com/ semanal", "https://a.com/", "https://a.com/#otra", `https://a.com/${"x".repeat(2100)}`].join("\n"));
+    const list = readList(
+      ["/contacto", "https://a.com/ semanal", "https://a.com/", "https://a.com/#otra", `https://a.com/${"x".repeat(2100)}`, "https://a.com/b 06/12/2026", "mailto:hola@a.com"].join("\n"),
+    );
     expect(list.entries).toEqual([{ loc: "https://a.com/" }]);
-    expect(list.skipped.map(({ line, problem }) => [line, problem])).toEqual([
-      [1, "url"],
-      [2, "field"],
-      [4, "duplicate"],
-      [5, "long"],
+    expect(list.skipped.map(({ line, problem, text }) => [line, problem, text.slice(0, 20)])).toEqual([
+      [1, "url", "/contacto"],
+      [2, "field", "semanal"],
+      [4, "duplicate", "https://a.com/"],
+      [5, "long", "https://a.com/xxxxxx"],
+      [6, "field", "06/12/2026"],
+      [7, "url", "mailto:hola@a.com"],
     ]);
-    expect(list.skipped[1].text).toBe("semanal");
+  });
+
+  it("points at a space inside an address instead of blaming the next word", () => {
+    const list = readList(["https://ejemplo.com/mi página", "https://ejemplo.com/mi página de ofertas 2026-12-01 weekly"].join("\n"));
+    expect(list.entries).toEqual([]);
+    expect(list.skipped).toEqual([
+      { line: 1, problem: "space", text: "https://ejemplo.com/mi página" },
+      { line: 2, problem: "space", text: "https://ejemplo.com/mi página de ofertas" },
+    ]);
+  });
+
+  it("accepts addresses without https://, like the other tools", () => {
+    const list = readList(["ejemplo.com/x", "www.ejemplo.com 2026-12-01", "//ejemplo.com/y", "niño.pe/año"].join("\n"));
+    expect(list.entries).toEqual([
+      { loc: "https://ejemplo.com/x" },
+      { loc: "https://www.ejemplo.com/", lastmod: "2026-12-01" },
+      { loc: "https://ejemplo.com/y" },
+      { loc: "https://xn--nio-8ma.pe/a%C3%B1o" },
+    ]);
+    expect(list.skipped).toEqual([]);
   });
 });
 

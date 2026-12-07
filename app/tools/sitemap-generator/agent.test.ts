@@ -13,13 +13,13 @@ describe("create_sitemap", () => {
 
   it("builds the file and lists what it skipped", () => {
     const result = createSitemap.run(
-      { urls: ["https://ejemplo.com/", "https://ejemplo.com/blog 2026-12-01 weekly", "ejemplo.com/x", "https://ejemplo.com/"], lastmod: "2026-12-06", priority: 0.5 },
+      { urls: ["https://ejemplo.com/", "https://ejemplo.com/blog 2026-12-01 weekly", "ejemplo.com/mi página", "ejemplo.com/"], lastmod: "2026-12-06", priority: 0.5 },
       signal,
     );
     expect(result).toMatchObject({
       files: [{ name: "sitemap.xml", kind: "urlset", urls: 2 }],
       skipped: [
-        { item: 3, reason: '"ejemplo.com/x" is not a full http or https URL.' },
+        { item: 3, reason: '"ejemplo.com/mi página" has a space: in a URL, write it as %20.' },
         { item: 4, reason: "The URL is already listed." },
       ],
     });

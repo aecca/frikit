@@ -1,4 +1,5 @@
 import { utf8Length } from "~/lib/text";
+import { webAddress } from "~/lib/web-url";
 
 export const changeFrequencies = ["always", "hourly", "daily", "weekly", "monthly", "yearly", "never"] as const;
 
@@ -14,7 +15,7 @@ export type Entry = { loc: string; lastmod?: string; changefreq?: ChangeFrequenc
 
 export type Defaults = Omit<Entry, "loc">;
 
-export type LineProblem = "url" | "long" | "field" | "duplicate";
+export type LineProblem = "url" | "space" | "long" | "field" | "duplicate";
 
 export type Skipped = { line: number; problem: LineProblem; text: string };
 
@@ -25,6 +26,9 @@ export type SitemapFile = { name: string; kind: "urlset" | "index"; urls: number
 const datePattern = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2})))?$/;
 const header = /^(?:urls?|loc|links?|enlaces?|páginas?|pages?)$/i;
 const quotes = /^["']+|["']+$/g;
+const fieldWords = new Set(
+  "siempre hora horario diario diaria diariamente semanal semanalmente quincenal mensual mensualmente anual anualmente nunca sempre diário diária mensal alta alto media medio baja bajo baixa baixo média médio high medium low".split(" "),
+);
 
 function upTo(value: string | undefined, max: number) {
   return value === undefined || Number(value) <= max;
@@ -68,6 +72,10 @@ function fieldOf(token: string): Defaults | null {
   return null;
 }
 
+function looksLikeField(token: string) {
+  return /^[\d.,:/+-]+(?:t[\d:.,+-]*z?)?$/i.test(token) || fieldWords.has(token.toLowerCase());
+}
+
 function unquote(token: string) {
   return token.replace(quotes, "");
 }
@@ -85,15 +93,20 @@ function tokensOf(line: string) {
 }
 
 function entryOf([first, ...rest]: string[], defaults: Defaults): Entry | { problem: LineProblem; text: string } {
-  const url = webUrl(first);
+  const url = webAddress(first);
   if (!url) return { problem: "url", text: first };
   url.hash = "";
   if (url.href.length > limits.urlLength) return { problem: "long", text: first };
   const entry: Entry = { loc: url.href, ...defaults };
-  for (const token of rest) {
+  for (const [index, token] of rest.entries()) {
     const field = fieldOf(token);
-    if (!field) return { problem: "field", text: token };
-    Object.assign(entry, field);
+    if (field) {
+      Object.assign(entry, field);
+      continue;
+    }
+    if (looksLikeField(token)) return { problem: "field", text: token };
+    const end = rest.findIndex((item, at) => at > index && (fieldOf(item) || looksLikeField(item)));
+    return { problem: "space", text: [first, ...rest.slice(0, end === -1 ? rest.length : end)].join(" ") };
   }
   return entry;
 }

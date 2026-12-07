@@ -21,9 +21,11 @@ function useFormat(lang: Lang): FindingFormat {
   const { jsonProblems } = useMessages();
   return useMemo(() => {
     const list = new Intl.ListFormat(lang, { type: "conjunction" });
+    const either = new Intl.ListFormat(lang, { type: "disjunction" });
     return {
       number: (value) => formatNumber(value, locale),
       list: (items) => list.format(items),
+      either: (items) => either.format(items),
       json: (error) => describeJsonError(jsonProblems, error),
     };
   }, [lang, locale, jsonProblems]);
@@ -73,8 +75,8 @@ function Report({ findings, format }: { findings: Finding[]; format: FindingForm
     <div className="grid gap-4">
       <Counts findings={findings} format={format} />
       <ul className="divide-y rounded-xl border bg-card px-4">
-        {findings.map((finding) => (
-          <FindingItem key={`${finding.id}-${finding.count ?? ""}`} finding={finding} format={format} />
+        {findings.map((finding, index) => (
+          <FindingItem key={`${index}-${finding.id}`} finding={finding} format={format} />
         ))}
       </ul>
     </div>

@@ -1,18 +1,17 @@
 import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { SeverityMark } from "~/components/severity-mark";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
-import { buildUtmLinks, type UtmField, utmFields, type UtmLink, type UtmValues } from "./logic";
+import { buildUtmLinks, emptyValues, missingFields, type UtmField, utmFields, type UtmLink, type UtmValues } from "./logic";
 
 const suggestions: Partial<Record<UtmField, string[]>> = {
   source: ["google", "facebook", "instagram", "tiktok", "linkedin", "newsletter", "whatsapp"],
   medium: ["cpc", "email", "social", "paid_social", "display", "affiliate", "referral"],
 };
-
-const empty: UtmValues = { source: "", medium: "", campaign: "", term: "", content: "" };
 
 function Field({ id, field, value, onChange }: { id: string; field: UtmField; value: string; onChange: (value: string) => void }) {
   const t = useMessages().tools["utm-builder"].ui;
@@ -48,6 +47,7 @@ function Field({ id, field, value, onChange }: { id: string; field: UtmField; va
 function Links({ id, links }: { id: string; links: UtmLink[] }) {
   const t = useMessages().tools["utm-builder"].ui;
   const built = links.flatMap((link) => (link.url ? [link.url] : []));
+  const readable = links.some((link) => link.shown !== link.url);
   return (
     <div className="grid gap-3">
       <div className="flex items-center justify-between gap-4">
@@ -59,10 +59,11 @@ function Links({ id, links }: { id: string; links: UtmLink[] }) {
       <ol aria-labelledby={`${id}-result`} className="divide-y rounded-xl border bg-card">
         {links.map((link) => (
           <li key={link.line} className="px-4 py-3 font-mono text-[13px] leading-relaxed break-all">
-            {link.url ?? <span className="font-sans text-sm text-destructive">{t.notUrl(link.base)}</span>}
+            {link.shown ?? <span className="font-sans text-sm text-destructive">{t.notUrl(link.base)}</span>}
           </li>
         ))}
       </ol>
+      {readable && <p className="text-sm text-pretty text-muted-foreground">{t.readable}</p>}
     </div>
   );
 }
@@ -71,10 +72,11 @@ export default function UtmBuilder() {
   const t = useMessages().tools["utm-builder"].ui;
   const id = useId();
   const [text, setText] = useState("");
-  const [values, setValues] = useState<UtmValues>(empty);
+  const [values, setValues] = useState<UtmValues>(emptyValues);
   const [clean, setClean] = useState(true);
   const links = useMemo(() => buildUtmLinks(text, values, clean), [text, values, clean]);
   const ready = values.source.trim() !== "";
+  const missing = missingFields(values);
 
   return (
     <div className="grid gap-6">
@@ -104,6 +106,14 @@ export default function UtmBuilder() {
         <Checkbox checked={clean} onCheckedChange={(checked) => setClean(checked === true)} />
         {t.clean}
       </Label>
+      {ready && missing.length > 0 && (
+        <p aria-live="polite" className="flex items-start gap-2 text-sm text-pretty">
+          <span aria-hidden="true">
+            <SeverityMark severity="warning" label="" />
+          </span>
+          {missing.length === 2 ? t.missing.both : t.missing[missing[0]]}
+        </p>
+      )}
       {links.length > 0 &&
         (ready ? <Links id={id} links={links} /> : <p className="text-sm text-muted-foreground">{t.needSource}</p>)}
     </div>

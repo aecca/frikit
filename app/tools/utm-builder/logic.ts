@@ -1,10 +1,14 @@
-export const utmFields = ["source", "medium", "campaign", "term", "content"] as const;
+import { readableUrl, webAddress } from "~/lib/web-url";
+
+export const utmFields = ["source", "medium", "campaign", "term", "content", "id"] as const;
 
 export type UtmField = (typeof utmFields)[number];
 
 export type UtmValues = Record<UtmField, string>;
 
-export type UtmLink = { line: number; base: string; url: string | null };
+export type UtmLink = { line: number; base: string; url: string | null; shown: string | null };
+
+export const emptyValues: UtmValues = { source: "", medium: "", campaign: "", term: "", content: "", id: "" };
 
 const utmKeys = new Set(utmFields.map((field) => `utm_${field}`));
 
@@ -21,32 +25,19 @@ function decodedKey(pair: string) {
   }
 }
 
-function toUrl(text: string) {
-  try {
-    return new URL(text);
-  } catch {
-    return null;
-  }
-}
-
-export function parseBase(text: string) {
-  const trimmed = text.trim();
-  if (!trimmed || /\s/.test(trimmed)) return null;
-  const written = /^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed.replace(/^\/\//, "")}`;
-  const url = toUrl(written);
-  if (!url || (url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname.includes(".")) return null;
-  return url;
+export function missingFields(values: UtmValues) {
+  return (["medium", "campaign"] as const).filter((field) => !values[field].trim());
 }
 
 export function buildUtmUrl(base: string, values: UtmValues, clean: boolean) {
-  const url = parseBase(base);
+  const url = webAddress(base);
   if (!url) return null;
   const kept = url.search
     .slice(1)
     .split("&")
     .filter((pair) => pair && !utmKeys.has(decodedKey(pair)));
   const added = utmFields.flatMap((field) => {
-    const value = clean ? cleanValue(values[field]) : values[field].trim();
+    const value = clean && field !== "id" ? cleanValue(values[field]) : values[field].trim();
     return value ? [`utm_${field}=${encodeURIComponent(value)}`] : [];
   });
   const query = [...kept, ...added].join("&");
@@ -56,6 +47,8 @@ export function buildUtmUrl(base: string, values: UtmValues, clean: boolean) {
 export function buildUtmLinks(text: string, values: UtmValues, clean: boolean): UtmLink[] {
   return text.split(/\r\n|\r|\n/).flatMap((line, index) => {
     const base = line.trim();
-    return base ? [{ line: index + 1, base, url: buildUtmUrl(base, values, clean) }] : [];
+    if (!base) return [];
+    const url = buildUtmUrl(base, values, clean);
+    return [{ line: index + 1, base, url, shown: url && readableUrl(url) }];
   });
 }
