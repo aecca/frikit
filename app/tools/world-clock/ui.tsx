@@ -53,6 +53,7 @@ function ZoneSearch({ lang, locale, t, onPick }: { lang: Lang; locale: string; t
   const results = useMemo(() => searchZones(options, query), [options, query]);
   const now = Date.now();
   const showing = open && query.trim() !== "";
+  const listing = showing && results.length > 0;
 
   function choose(match: ZoneMatch) {
     onPick({ zone: match.option.zone, alias: match.alias });
@@ -68,8 +69,8 @@ function ZoneSearch({ lang, locale, t, onPick }: { lang: Lang; locale: string; t
         role="combobox"
         aria-label={t.searchLabel}
         aria-autocomplete="list"
-        aria-expanded={showing && results.length > 0}
-        aria-controls={`${id}-list`}
+        aria-expanded={listing}
+        aria-controls={listing ? `${id}-list` : undefined}
         aria-activedescendant={showing && results[active] ? `${id}-${active}` : undefined}
         placeholder={t.searchLabel}
         value={query}

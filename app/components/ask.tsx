@@ -186,11 +186,13 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
           </button>
         </div>
       </div>
-      {reading && (
+      {reading ? (
         <div className="mt-2 animate-in overflow-hidden rounded-[16px] border border-foreground/[0.1] bg-card text-left shadow-[0_14px_36px_-18px_oklch(0_0_0/22%)] duration-200 fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
           {shown && <InstantAnswer answer={shown} onAgain={() => answerLater(query, lang, setAnswer)} />}
           <Results reading={reading} answered={shown?.tool} />
         </div>
+      ) : (
+        <CommandList hidden />
       )}
       {!reading && !files && (
         <Examples
@@ -210,7 +212,7 @@ function InstantAnswer({ answer, onAgain }: { answer: Answer; onAgain: () => voi
   const t = messages.home.ask;
   const tool = toolById(answer.tool);
   return (
-    <section className="animate-in px-4 pt-3.5 pb-4 duration-200 fade-in-0 not-last:border-b motion-reduce:animate-none">
+    <section className="animate-in px-4 pt-3.5 pb-4 duration-200 fade-in-0 motion-reduce:animate-none">
       <p className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
         <ToolIcon tool={tool} className="size-4 text-(--tone)" />
         <span className="min-w-0 truncate">{answer.label ?? messages.tools[answer.tool].name}</span>
@@ -258,7 +260,6 @@ function Results({ reading, answered }: { reading: Reading; answered?: ToolId })
   const { intent, plan, best } = reading;
   const listed = reading.listed.filter((id) => id !== answered);
   const quiet = Boolean(answered);
-  if (quiet && !plan && listed.length === 0) return null;
 
   function hint(id: ToolId) {
     if (!intent) return undefined;
@@ -274,7 +275,7 @@ function Results({ reading, answered }: { reading: Reading; answered?: ToolId })
   return (
     <>
       {intent.kindOnly && !quiet && <p className="px-4 pt-3.5 pb-1 text-sm text-pretty text-muted-foreground">{t.none}</p>}
-      <CommandList className="max-h-[min(24rem,50dvh)] overflow-y-auto overscroll-contain p-1.5 empty:hidden">
+      <CommandList className={cn("max-h-[min(24rem,50dvh)] overflow-y-auto overscroll-contain p-1.5 empty:hidden", quiet && "border-t")}>
         {plan && (
           <CommandGroup>
             <CommandGroupLabel className="px-2.5 pt-2 pb-1.5 text-xs font-medium text-muted-foreground">{t.steps(plan.length)}</CommandGroupLabel>
