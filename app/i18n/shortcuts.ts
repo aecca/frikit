@@ -14,7 +14,9 @@ type Action =
   | "selectAll"
   | "movePage"
   | "removePage"
-  | "play";
+  | "play"
+  | "nextChange"
+  | "previousChange";
 
 export type ShortcutTexts = {
   title: string;
@@ -58,6 +60,8 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       movePage: "Mover la página elegida",
       removePage: "Quitar la página elegida",
       play: "Reproducir o pausar",
+      nextChange: "Siguiente cambio",
+      previousChange: "Cambio anterior",
     },
   },
   pt: {
@@ -86,6 +90,8 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       movePage: "Mover a página selecionada",
       removePage: "Remover a página selecionada",
       play: "Tocar ou pausar",
+      nextChange: "Próxima alteração",
+      previousChange: "Alteração anterior",
     },
   },
   en: {
@@ -114,6 +120,8 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       movePage: "Move the selected page",
       removePage: "Remove the selected page",
       play: "Play or pause",
+      nextChange: "Next change",
+      previousChange: "Previous change",
     },
   },
 };
@@ -123,6 +131,10 @@ export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: str
   "image-palette": [
     ["arrows", "aimColor"],
     ["enter", "pickColor"],
+  ],
+  "pdf-compare": [
+    ["j", "nextChange"],
+    ["k", "previousChange"],
   ],
   "pdf-editor": [
     ["mod+z", "undo"],

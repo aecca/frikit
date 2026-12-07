@@ -1,3 +1,4 @@
+import type { Count as PdfCompareCount, Tally as PdfCompareTally } from "~/tools/pdf-compare/ui";
 import type { Problem } from "~/tools/regex-tester/logic";
 import type { FileProblem } from "~/tools/regex-tester/ui";
 import type { Count as SortLinesCount, Summary } from "~/tools/sort-lines/ui";
@@ -3312,39 +3313,82 @@ $$
     },
     "pdf-compare": {
       name: "Comparar PDF",
-      description: "Compare dois PDFs página a página com cortina visual e texto.",
+      description: "Encontre cada alteração de texto entre dois PDFs, mesmo que as margens mudem.",
       keywords: ["comparar pdf", "diferenças pdf", "diff pdf", "comparar contratos pdf", "revisar versões pdf"],
       ui: {
         originalLabel: "PDF original",
         revisedLabel: "PDF revisado",
-        twoFilesHint: "Você pode soltar os dois PDFs juntos de uma vez ou escolher cada um separado.",
-        reading: "Preparando os dois PDFs…",
-        analyzing: "Analisando diferenças…",
-        workspaceLabel: "Comparação de páginas PDF",
-        panelLabel: "Opções de comparação",
-        viewMode: "Modo de vista",
-        views: { curtain: "Cortina", side: "Lado a lado", text: "Texto" },
+        twoFilesHint: "Você pode soltar os dois PDFs juntos ou escolher cada um separadamente.",
+        opening: "Abrindo os PDFs…",
+        reading: (done: number, total: number, number: PdfCompareCount) => `Lendo o texto: página ${number(done)} de ${number(total)}`,
+        comparing: "Comparando o texto…",
+        failed: "Não foi possível comparar o texto destes PDFs.",
+        workspaceLabel: "Os dois PDFs com as alterações",
+        panelLabel: "Comparação",
+        viewMode: "Visualização",
+        views: { changes: "Alterações", overlay: "Sobrepor" },
         documents: "Documentos",
-        swap: "Inverter A e B",
-        sliderLabel: "Deslizante entre PDF A e PDF B",
-        prevPage: "Página anterior",
-        nextPage: "Próxima página",
-        pageOf: (page: number, total: number) => `Página ${page} de ${total}`,
-        pagesCount: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
-        noPage: "Este documento não tem esta página.",
-        noTextOnPage: "Nenhum texto selecionável foi encontrado nesta página (pode ser uma imagem digitalizada).",
-        identicalText: "O texto extraído desta página é idêntico.",
-        status: {
-          same: "Sem alterações de texto",
-          onlyLeft: "Apenas no PDF A",
-          onlyRight: "Apenas no PDF B",
+        swap: "Trocar A e B",
+        pagesCount: (count: number, number: PdfCompareCount) => (count === 1 ? "1 página" : `${number(count)} páginas`),
+        pageOf: (page: number, total: number, number: PdfCompareCount) => `Pág. ${number(page)} de ${number(total)}`,
+        shownDocument: "Documento em exibição",
+        previousChange: "Alteração anterior",
+        nextChange: "Próxima alteração",
+        changeOf: (index: number, total: number, number: PdfCompareCount) => `Alteração ${number(index)} de ${number(total)}`,
+        changes: (count: number, number: PdfCompareCount) => (count === 1 ? "1 alteração" : `${number(count)} alterações`),
+        same: "O texto é o mesmo nos dois PDFs.",
+        sameHint: "Quebras de linha, margens e hifens de fim de linha não contam.",
+        kinds: { insert: "Adicionado", delete: "Removido", replace: "Alterado", move: "Movido" },
+        tally: (tally: PdfCompareTally, number: PdfCompareCount) =>
+          [
+            tally.insert ? `${number(tally.insert)} ${tally.insert === 1 ? "adicionado" : "adicionados"}` : "",
+            tally.delete ? `${number(tally.delete)} ${tally.delete === 1 ? "removido" : "removidos"}` : "",
+            tally.replace ? `${number(tally.replace)} ${tally.replace === 1 ? "alterado" : "alterados"}` : "",
+            tally.move ? `${number(tally.move)} ${tally.move === 1 ? "movido" : "movidos"}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        words: (added: number, removed: number, number: PdfCompareCount) =>
+          [
+            added ? `${number(added)} ${added === 1 ? "palavra adicionada" : "palavras adicionadas"}` : "",
+            removed ? `${number(removed)} ${removed === 1 ? "palavra removida" : "palavras removidas"}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        where: (a: number | null, b: number | null, number: PdfCompareCount) =>
+          a !== null && b !== null && a !== b ? `A pág. ${number(a)} · B pág. ${number(b)}` : `Pág. ${number(a ?? b ?? 1)}`,
+        edge: "Cabeçalho ou rodapé",
+        list: "Lista de alterações",
+        repeated: "Cabeçalhos e rodapés que se repetem em cada página são comparados uma vez só, e os números de página não contam.",
+        textless: (where: string) => `Não têm texto selecionável e não são comparadas: ${where}.`,
+        textlessPages: (side: string, pages: number[], number: PdfCompareCount) => {
+          if (pages.length > 6) return `${number(pages.length)} páginas de ${side}`;
+          const shown = pages.map((page) => number(page));
+          const joined = shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} e ${shown.at(-1)}`;
+          return `${shown.length === 1 ? "a página" : "as páginas"} ${joined} de ${side}`;
         },
-        pageDelta: (added: number, removed: number) => `+${added} / −${removed} palavras`,
-        allSame: "Nenhuma diferença de texto encontrada entre os dois PDFs.",
-        changedSummary: (changed: number, total: number) =>
-          changed === 1 ? `1 de ${total} páginas com mudanças` : `${changed} de ${total} páginas com mudanças`,
-        wordTotals: (added: number, removed: number) => `+${added} palavras adicionadas · −${removed} removidas`,
-        nextChange: "Ir para a próxima mudança",
+        rough: "Os PDFs são muito diferentes, então algumas alterações aparecem agrupadas em blocos grandes.",
+        noTextTitle: "Não há texto para comparar",
+        noTextOne: (side: string) => `${side} não tem texto selecionável, então não há texto para comparar.`,
+        noTextBoth: "Nenhum dos dois PDFs tem texto selecionável, então não há texto para comparar.",
+        noTextHint: (both: boolean) =>
+          both
+            ? "Se forem digitalizações, compare as páginas com Sobrepor ou passe os PDFs pelo OCR antes."
+            : "Se for uma digitalização, compare as páginas com Sobrepor ou passe o PDF pelo OCR antes.",
+        ocr: (side: string) => `Passar ${side} pelo OCR`,
+        overlayPages: "Páginas",
+        pageOfA: "Página de A",
+        pageOfB: "Página de B",
+        pagePick: (page: number, number: PdfCompareCount) => `Página ${number(page)}`,
+        overlayTitle: (a: number, b: number, number: PdfCompareCount) => `Página ${number(a)} de A sobre a página ${number(b)} de B`,
+        previousPages: "Páginas anteriores",
+        nextPages: "Próximas páginas",
+        legend: { onlyA: "Só em A", onlyB: "Só em B", both: "Nos dois" },
+        overlayHint: "As duas páginas se alinham pelo canto superior esquerdo, na mesma escala.",
+        overlaySame: "Não há diferenças visíveis nestas páginas.",
+        overlayDifferent: "As diferenças aparecem em cor.",
+        rendering: "Preparando as páginas…",
+        renderFailed: "Não foi possível desenhar estas páginas.",
       },
     },
     "photo-blur": {

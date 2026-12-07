@@ -1,3 +1,4 @@
+import type { Count as PdfCompareCount, Tally as PdfCompareTally } from "~/tools/pdf-compare/ui";
 import type { Problem } from "~/tools/regex-tester/logic";
 import type { FileProblem } from "~/tools/regex-tester/ui";
 import type { Count as SortLinesCount, Summary } from "~/tools/sort-lines/ui";
@@ -3254,39 +3255,82 @@ $$
     },
     "pdf-compare": {
       name: "Compare PDF",
-      description: "Compare two PDFs page by page with a visual slider and text diff.",
+      description: "Find every text change between two PDFs, even when the margins differ.",
       keywords: ["compare pdf", "pdf diff", "diff pdf", "compare contracts", "visual pdf compare"],
       ui: {
         originalLabel: "Original PDF",
         revisedLabel: "Revised PDF",
-        twoFilesHint: "Drop two PDFs together at once, or pick each version separately.",
-        reading: "Loading both PDFs…",
-        analyzing: "Checking differences…",
-        workspaceLabel: "PDF page comparison",
-        panelLabel: "Comparison controls",
+        twoFilesHint: "Drop both PDFs at once or choose each one separately.",
+        opening: "Opening the PDFs…",
+        reading: (done: number, total: number, number: PdfCompareCount) => `Reading the text: page ${number(done)} of ${number(total)}`,
+        comparing: "Comparing the text…",
+        failed: "Couldn't compare the text of these PDFs.",
+        workspaceLabel: "Both PDFs with their changes",
+        panelLabel: "Comparison",
         viewMode: "View",
-        views: { curtain: "Curtain", side: "Side by side", text: "Text" },
+        views: { changes: "Changes", overlay: "Overlay" },
         documents: "Documents",
-        swap: "Swap A & B",
-        sliderLabel: "Before and after slider between PDF A and PDF B",
-        prevPage: "Previous page",
-        nextPage: "Next page",
-        pageOf: (page: number, total: number) => `Page ${page} of ${total}`,
-        pagesCount: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
-        noPage: "This document does not have this page.",
-        noTextOnPage: "No selectable text was found on this page (it may be a scanned image).",
-        identicalText: "The extracted text on this page is identical.",
-        status: {
-          same: "No text changes",
-          onlyLeft: "Only in PDF A",
-          onlyRight: "Only in PDF B",
+        swap: "Swap A and B",
+        pagesCount: (count: number, number: PdfCompareCount) => (count === 1 ? "1 page" : `${number(count)} pages`),
+        pageOf: (page: number, total: number, number: PdfCompareCount) => `Page ${number(page)} of ${number(total)}`,
+        shownDocument: "Document shown",
+        previousChange: "Previous change",
+        nextChange: "Next change",
+        changeOf: (index: number, total: number, number: PdfCompareCount) => `Change ${number(index)} of ${number(total)}`,
+        changes: (count: number, number: PdfCompareCount) => (count === 1 ? "1 change" : `${number(count)} changes`),
+        same: "The text is the same in both PDFs.",
+        sameHint: "Line breaks, margins and end-of-line hyphens don't count.",
+        kinds: { insert: "Added", delete: "Deleted", replace: "Changed", move: "Moved" },
+        tally: (tally: PdfCompareTally, number: PdfCompareCount) =>
+          [
+            tally.insert ? `${number(tally.insert)} added` : "",
+            tally.delete ? `${number(tally.delete)} deleted` : "",
+            tally.replace ? `${number(tally.replace)} changed` : "",
+            tally.move ? `${number(tally.move)} moved` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        words: (added: number, removed: number, number: PdfCompareCount) =>
+          [
+            added ? `${number(added)} ${added === 1 ? "word added" : "words added"}` : "",
+            removed ? `${number(removed)} ${removed === 1 ? "word deleted" : "words deleted"}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        where: (a: number | null, b: number | null, number: PdfCompareCount) =>
+          a !== null && b !== null && a !== b ? `A page ${number(a)} · B page ${number(b)}` : `Page ${number(a ?? b ?? 1)}`,
+        edge: "Header or footer",
+        list: "List of changes",
+        repeated: "Headers and footers repeated on every page are compared once, and page numbers don't count.",
+        textless: (where: string) => `These pages have no selectable text and aren't compared: ${where}.`,
+        textlessPages: (side: string, pages: number[], number: PdfCompareCount) => {
+          if (pages.length > 6) return `${number(pages.length)} pages of ${side}`;
+          const shown = pages.map((page) => number(page));
+          const joined = shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+          return `${shown.length === 1 ? "page" : "pages"} ${joined} of ${side}`;
         },
-        pageDelta: (added: number, removed: number) => `+${added} / −${removed} words`,
-        allSame: "No text differences were detected between the two PDFs.",
-        changedSummary: (changed: number, total: number) =>
-          changed === 1 ? `1 of ${total} pages changed` : `${changed} of ${total} pages changed`,
-        wordTotals: (added: number, removed: number) => `+${added} words added · −${removed} removed`,
-        nextChange: "Jump to next change",
+        rough: "The PDFs are very different, so some changes are grouped into large blocks.",
+        noTextTitle: "No text to compare",
+        noTextOne: (side: string) => `${side} has no selectable text, so there's no text to compare.`,
+        noTextBoth: "Neither PDF has selectable text, so there's no text to compare.",
+        noTextHint: (both: boolean) =>
+          both
+            ? "If they're scans, compare the pages with Overlay or run the PDFs through OCR first."
+            : "If it's a scan, compare the pages with Overlay or run the PDF through OCR first.",
+        ocr: (side: string) => `Run OCR on ${side}`,
+        overlayPages: "Pages",
+        pageOfA: "Page of A",
+        pageOfB: "Page of B",
+        pagePick: (page: number, number: PdfCompareCount) => `Page ${number(page)}`,
+        overlayTitle: (a: number, b: number, number: PdfCompareCount) => `Page ${number(a)} of A over page ${number(b)} of B`,
+        previousPages: "Previous pages",
+        nextPages: "Next pages",
+        legend: { onlyA: "Only in A", onlyB: "Only in B", both: "In both" },
+        overlayHint: "Both pages are aligned at the top-left corner, at the same scale.",
+        overlaySame: "No visible differences on these pages.",
+        overlayDifferent: "Differences show in color.",
+        rendering: "Preparing the pages…",
+        renderFailed: "Couldn't draw these pages.",
       },
     },
     "photo-blur": {
