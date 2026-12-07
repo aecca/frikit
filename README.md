@@ -1,8 +1,55 @@
 # frikit
 
-Browser-only tools for PDFs, images, video, audio, text, calculators, developer utilities, and Latin American documents. Files stay on your device; heavy work runs locally with WebAssembly, WebCodecs, and ONNX models, with offline support after first visit.
+**120+ free tools that run in your browser. Your files never leave your device.**
 
-Live at [frikit.app](https://frikit.app) in Spanish (`/`), Portuguese (`/pt`), and English (`/en`).
+Edit and sign PDFs, compress photos, remove backgrounds, trim video, transcribe audio and open e-invoices from Peru, Mexico and Colombia. No sign-up, no uploads, no watermarks.
+
+**[Open frikit.app](https://frikit.app)** in [Spanish](https://frikit.app), [Portuguese](https://frikit.app/pt) or [English](https://frikit.app/en).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.webp">
+  <img src="docs/screenshots/home.webp" alt="The frikit home page: a box to type what you need or drop a file, and the nine tool categories.">
+</picture>
+
+## Why frikit
+
+- **Nothing gets uploaded.** Every tool runs on your device with WebAssembly, WebCodecs and on-device AI models, so private documents stay private.
+- **Say what you need.** Type "merge these PDFs and compress them under 2 MB" and frikit lines up the tools in order. Drop any file and it shows what you can do with it.
+- **Works offline.** Tools you have opened keep working without a connection.
+- **Built for Latin America.** Read SUNAT, SAT (CFDI) and DIAN e-invoices, validate IDs and bank account numbers from eight countries, and work out net salary, VAT and business days.
+- **Keyboard-friendly.** ⌘K finds a tool, ⌘Enter runs it and `?` lists every shortcut (Ctrl on Windows and Linux).
+- **Ready for AI agents.** Every page exposes its tools through WebMCP, and the site publishes `llms.txt`, `tools.json` and an agent skill.
+- **Free and open source,** in Spanish, Portuguese and English.
+
+## A quick look
+
+**Say what you need.** A plain request becomes a plan you can start with one click.
+
+![Typing "merge these PDFs and compress them under 2 MB" suggests Merge PDF, then Compress PDF under 2 MB.](docs/screenshots/ask.webp)
+
+**Edit PDFs without uploading them.** Add text, highlight, redact, draw, sign, rotate and insert pages.
+
+![The PDF editor with an eight-page sales report open on its chart page.](docs/screenshots/pdf-editor.webp)
+
+**Open e-invoices from their XML.** Turn SUNAT, SAT and DIAN files into a readable invoice, a PDF or an Excel sheet.
+
+![A Colombian DIAN invoice opened from its XML, with issuer, customer and items.](docs/screenshots/e-invoice.webp)
+
+## What's inside
+
+| Category | Including |
+| --- | --- |
+| PDF | edit, merge, split, compress, sign, OCR, PDF to Word and Excel |
+| Images | compress, remove background, HEIC to JPG, upscale, passport photos |
+| Video and audio | compress, trim and convert video, video to GIF or MP3, transcribe, remove noise |
+| Text | Markdown and LaTeX editor, word counter, OCR, compare text |
+| Data and files | CSV and Excel viewer, JSON, YAML and TOML, ZIP, GeoJSON and GPX maps |
+| Calculators | percentage, VAT, loans, net salary, compound interest, graphing |
+| Documents | invoices and quotes, resumes, e-invoice XML, ID validators |
+| Generators | QR codes, WhatsApp links, barcodes, passwords, email signatures |
+| Developers | JSON formatter, SQLite explorer, diagrams, regex, JWT, SEO audits |
+
+[`tools.json`](https://frikit.app/tools.json) lists every tool with its description.
 
 ## Run locally
 
@@ -50,6 +97,15 @@ npx skills add aecca/frikit
 ```
 
 The site also publishes it at [`/.well-known/agent-skills/index.json`](https://frikit.app/.well-known/agent-skills/index.json).
+
+## Contributing
+
+Bug reports, tool requests and pull requests are welcome, including code written with AI. Two rules come first:
+
+- **You answer for what you send.** Read it, run it and be ready to explain every line.
+- **No AI co-authors.** Commits and pull requests credit people only: no `Co-Authored-By` trailers or "Generated with" lines for agents or tools.
+
+The rest is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
