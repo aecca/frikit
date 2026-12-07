@@ -27,8 +27,8 @@ import {
 } from "pdf-lib";
 import type { Box } from "~/lib/geometry";
 import { loadPdf } from "~/lib/pdf-edit";
+import { charsetOf, printableText } from "~/lib/pdf-text";
 import { forgetAnnotations } from "./arrange";
-import { winAnsiText } from "./charset";
 import { tidyName } from "./labels";
 
 type FieldPlace = { page: number; rect: Box };
@@ -133,10 +133,10 @@ function picked(value: string | boolean) {
   return typeof value === "string" ? value : "";
 }
 
-function fill(field: PDFField, value: string | boolean) {
+function fill(field: PDFField, value: string | boolean, charset: ReadonlySet<number>) {
   if (field instanceof PDFTextField) {
     const limit = field.getMaxLength();
-    const text = winAnsiText(String(value)).slice(0, limit);
+    const text = printableText(String(value), charset).slice(0, limit);
     if ((field.getText() ?? "") === text) return false;
     field.setText(text);
     return true;
@@ -238,10 +238,11 @@ export function fillForm(doc: PDFDocument, values: FormFieldValues, flatten: boo
   const form = doc.getForm();
   const fields = fieldsOf(form);
   const changed = new Set<PDFField>();
+  const charset = charsetOf(font);
   for (const field of fields) {
     try {
       const fieldName = field.getName();
-      if (Object.hasOwn(values, fieldName) && fill(field, values[fieldName])) changed.add(field);
+      if (Object.hasOwn(values, fieldName) && fill(field, values[fieldName], charset)) changed.add(field);
     } catch {
       continue;
     }

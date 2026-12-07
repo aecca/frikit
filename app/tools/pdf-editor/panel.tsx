@@ -28,7 +28,7 @@ import type { Size } from "~/lib/geometry";
 import { PdfEngineStatus, type usePdfEngine } from "~/lib/mupdf/engine";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { lostCharacters } from "./charset";
+import { useLostCharacters } from "~/lib/printable";
 import { type AnnotationChange, type Look, lookOf, type Mode, type Outcome, resizedImage } from "./document";
 import type { FormFieldValues, PdfFormField } from "./form";
 import type { Annotation, CropMargins, EditorTool, ImageAnnotation, PdfMeta } from "./logic";
@@ -216,7 +216,7 @@ function StyleFields({ kind, look, onChange }: { kind: Annotation["kind"]; look:
 
 function LostCharacters({ texts }: { texts: string[] }) {
   const t = useMessages().tools["pdf-editor"].ui;
-  const lost = lostCharacters(texts);
+  const lost = useLostCharacters(texts.join("\n"));
   if (lost.length === 0) return null;
   return (
     <p role="status" className="flex items-start gap-2 rounded-lg border border-brand/30 bg-brand/8 px-3 py-2 text-[13px] leading-snug text-pretty">

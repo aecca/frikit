@@ -137,8 +137,8 @@ describe("pdf-editor forms", () => {
       formValues: { [company]: "ACME — Łódź", f1_02: "1500012", acepto: true, pais: "PE", plan: "anual" },
     });
     const fields = await readPdfFormFields(bytes);
-    expect(fields.map((field) => (field.kind === "checkbox" ? field.checked : field.value))).toEqual(["ACME — ?ód?", "15000", true, "PE", "anual"]);
-    expect(shownText(bytes)).toContain("ACME — ?ód?");
+    expect(fields.map((field) => (field.kind === "checkbox" ? field.checked : field.value))).toEqual(["ACME — ?ódz", "15000", true, "PE", "anual"]);
+    expect(shownText(bytes)).toContain("ACME — ?ódz");
     expect(widgets(bytes)).toBe(6);
     const before = await looks(original);
     const after = await looks(bytes);

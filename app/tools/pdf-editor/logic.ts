@@ -14,8 +14,8 @@ import {
 import type { Box, Point } from "~/lib/geometry";
 import type { RedactBox } from "~/lib/mupdf/redact";
 import { loadPdf, normalizeRotation, rotationOf, shownSize, visibleBox } from "~/lib/pdf-edit";
+import { charsetOf, printableText } from "~/lib/pdf-text";
 import { arrangePages, dropUnreachable, type Placement } from "./arrange";
-import { winAnsiText } from "./charset";
 import { fillForm, type FormFieldValues } from "./form";
 
 export type EditorTool = "select" | "text" | "highlight" | "redact" | "rect" | "draw";
@@ -218,7 +218,7 @@ async function drawImage(page: PDFPage, frame: Frame, annotation: ImageAnnotatio
 
 async function drawText(page: PDFPage, frame: Frame, annotation: TextAnnotation, painter: Painter) {
   const font = await painter.font();
-  const lines = winAnsiText(annotation.text).split("\n");
+  const lines = printableText(annotation.text, charsetOf(font)).split("\n");
   const lineHeight = annotation.size * 1.25;
   const { width, height } = frame.shown;
   if (annotation.cover) {
