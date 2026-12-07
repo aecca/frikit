@@ -3117,11 +3117,29 @@ const es = {
         choose: "Elegir PDF o Word",
         otherFile: "Otro archivo",
         reading: "Leyendo documento…",
-        scannedHint: "Este PDF parece un escaneo sin texto seleccionable. Pásalo primero por OCR de PDF escaneado.",
         unreadable: "No se pudo leer este archivo. Comprueba que sea un PDF o .docx válido sin contraseña.",
-        summary: "Conversión detectada",
+        summary: "Resultado",
         stats: (blocks: number, words: number) => `${blocks} ${blocks === 1 ? "bloque" : "bloques"} · ${words} ${words === 1 ? "palabra" : "palabras"}`,
-        toWordNote: "Extrae títulos, párrafos y viñetas en un archivo .docx editable compatible con Word y Google Docs.",
+        toWordNote: "Conserva párrafos, tablas, listas, imágenes, encabezado y pie de página.",
+        pages: (count: number) => (count === 1 ? "1 página" : `${count} páginas`),
+        pageLabel: (page: number) => `Página ${page}`,
+        previewCut: (shown: number, total: number) => `Vista previa de las primeras ${shown} de ${total} páginas. El Word lleva todas.`,
+        problems: {
+          password: "Tiene contraseña. Quítala primero con «Desbloquear PDF».",
+          broken: "No se pudo abrir: el archivo está dañado.",
+          failed: "No se pudo convertir este PDF.",
+        },
+        empty: "Este PDF no tiene texto ni imágenes que convertir.",
+        drawnText: (pages: number, total: number) =>
+          pages === total
+            ? "Este PDF trae el texto dibujado, no como texto. Lo leemos con OCR en tu equipo."
+            : `${pages} de ${total} páginas traen el texto dibujado. Las leemos con OCR en tu equipo.`,
+        ocrProgress: (page: number, total: number) => `Leyendo el texto: página ${page} de ${total}`,
+        skip: "Seguir sin leer el texto",
+        skipping: "Preparando las páginas como imagen…",
+        readWithOcr: (count: number) => `Leímos con OCR el texto de ${count === 1 ? "1 página" : `${count} páginas`}. Revísalo: puede tener errores.`,
+        asImages: (count: number) =>
+          count === 1 ? "1 página va como imagen porque no se pudo leer su texto." : `${count} páginas van como imagen porque no se pudo leer su texto.`,
         toPdfNote: "Genera un PDF paginado en A4 preservando títulos, párrafos, viñetas y tablas de tu archivo Word.",
         downloadPdf: "Descargar PDF",
         downloadDocx: "Descargar Word (.docx)",

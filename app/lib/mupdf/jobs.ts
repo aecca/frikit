@@ -3,6 +3,7 @@ import { compressPdf } from "./compress";
 import { faultOf, inspectPdf, protectPdf, unlockPdf } from "./document";
 import { extractText } from "./text";
 import type { EngineReply, EngineRequest } from "./types";
+import { readWordSource, renderPageImage } from "./word";
 
 mupdf.setLog(() => {});
 
@@ -19,13 +20,23 @@ async function runJob(request: EngineRequest, onProgress: (value: number) => voi
       return unlockPdf(data, request.password);
     case "text":
       return extractText(data);
+    case "word":
+      return readWordSource(data, onProgress);
+    case "render":
+      return renderPageImage(data, request.page, request.longest);
   }
+}
+
+function transfers(result: Awaited<ReturnType<typeof runJob>>): Transferable[] {
+  if (result instanceof Uint8Array) return [result.buffer];
+  if (result && "title" in result) return [...new Set(result.pages.flatMap((page) => page.pictures.map((picture) => picture.data.buffer)))];
+  return [];
 }
 
 export async function handleJob(request: EngineRequest, reply: (message: EngineReply, transfer?: Transferable[]) => void) {
   try {
     const result = await runJob(request, (value) => reply({ type: "progress", id: request.id, value }));
-    reply({ type: "done", id: request.id, result }, result instanceof Uint8Array ? [result.buffer] : []);
+    reply({ type: "done", id: request.id, result }, transfers(result));
   } catch (error) {
     reply({ type: "error", id: request.id, fault: faultOf(error) });
   }

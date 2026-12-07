@@ -1,4 +1,5 @@
 import type { CompressLevel, EngineJobs, EngineReply, EngineRequest, JobType, PdfFault } from "./types";
+import type { SourceDocument } from "./word";
 
 class PdfEngineError extends Error {
   constructor(readonly fault: PdfFault) {
@@ -23,6 +24,8 @@ type PdfEngine = {
   protect: (file: Blob, password: string) => Promise<Uint8Array>;
   unlock: (file: Blob, password?: string) => Promise<Uint8Array>;
   text: (file: Blob) => Promise<string[]>;
+  word: (file: Blob, onProgress: (value: number) => void) => Promise<SourceDocument>;
+  render: (file: Blob, page: number, longest: number) => Promise<Uint8Array>;
   close: () => void;
 };
 
@@ -96,6 +99,8 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
     protect: (file, password) => run("protect", { file, password }),
     unlock: (file, password) => run("unlock", { file, password }),
     text: (file) => run("text", { file }),
+    word: (file, onProgress) => run("word", { file }, onProgress),
+    render: (file, page, longest) => run("render", { file, page, longest }),
     close: stop,
   };
 }

@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib";
 
 export type DocBlock =
@@ -7,15 +7,6 @@ export type DocBlock =
   | { kind: "bullet"; text: string }
   | { kind: "table"; rows: string[][] }
   | { kind: "pageBreak" };
-
-function escapeXml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-}
 
 function decodeXml(value: string) {
   return value
@@ -36,102 +27,6 @@ function safeWinAnsi(text: string) {
     .replace(/\u2022/g, "*")
     .replace(/\u00A0/g, " ")
     .replace(/[^\x20-\x7E\xA0-\xFF]/g, " ");
-}
-
-export function buildDocx(blocks: DocBlock[]): Uint8Array {
-  const bodyParts: string[] = [];
-
-  for (const block of blocks) {
-    if (block.kind === "pageBreak") {
-      bodyParts.push(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`);
-      continue;
-    }
-    if (block.kind === "heading") {
-      const style = block.level === 1 ? "Heading1" : "Heading2";
-      bodyParts.push(
-        `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t xml:space="preserve">${escapeXml(block.text)}</w:t></w:r></w:p>`,
-      );
-      continue;
-    }
-    if (block.kind === "bullet") {
-      bodyParts.push(
-        `<w:p><w:pPr><w:ind w:left="480"/></w:pPr><w:r><w:t xml:space="preserve">• ${escapeXml(block.text)}</w:t></w:r></w:p>`,
-      );
-      continue;
-    }
-    if (block.kind === "table") {
-      const rowsXml = block.rows
-        .map(
-          (row) =>
-            `<w:tr>${row
-              .map(
-                (cell) =>
-                  `<w:tc><w:p><w:r><w:t xml:space="preserve">${escapeXml(cell)}</w:t></w:r></w:p></w:tc>`,
-              )
-              .join("")}</w:tr>`,
-        )
-        .join("");
-      bodyParts.push(`<w:tbl>${rowsXml}</w:tbl>`);
-      continue;
-    }
-    const rPr = block.bold ? "<w:rPr><w:b/></w:rPr>" : "";
-    bodyParts.push(
-      `<w:p><w:r>${rPr}<w:t xml:space="preserve">${escapeXml(block.text)}</w:t></w:r></w:p>`,
-    );
-  }
-
-  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
-    ${bodyParts.join("\n    ")}
-    <w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>
-  </w:body>
-</w:document>`;
-
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
-    <w:name w:val="Normal"/>
-    <w:pPr><w:spacing w:after="140" w:line="276" w:lineRule="auto"/></w:pPr>
-    <w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading1">
-    <w:name w:val="heading 1"/>
-    <w:pPr><w:spacing w:before="240" w:after="120"/></w:pPr>
-    <w:rPr><w:b/><w:sz w:val="34"/></w:rPr>
-  </w:style>
-  <w:style w:type="paragraph" w:styleId="Heading2">
-    <w:name w:val="heading 2"/>
-    <w:pPr><w:spacing w:before="200" w:after="100"/></w:pPr>
-    <w:rPr><w:b/><w:sz w:val="28"/></w:rPr>
-  </w:style>
-</w:styles>`;
-
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
-</Types>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`;
-
-  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-</Relationships>`;
-
-  return zipSync({
-    "[Content_Types].xml": strToU8(contentTypesXml),
-    "_rels/.rels": strToU8(rootRelsXml),
-    "word/_rels/document.xml.rels": strToU8(docRelsXml),
-    "word/styles.xml": strToU8(stylesXml),
-    "word/document.xml": strToU8(documentXml),
-  });
 }
 
 function extractParagraphText(pXml: string) {
@@ -315,56 +210,4 @@ export async function renderBlocksToPdf(blocks: DocBlock[]): Promise<Uint8Array>
   }
 
   return pdf.save();
-}
-
-export type PdfTextItem = { str: string; x: number; y: number; height: number; hasEOL?: boolean };
-
-export function blocksFromPdfPageItems(items: PdfTextItem[]): DocBlock[] {
-  const clean = items.filter((item) => item.str.trim().length > 0);
-  if (clean.length === 0) return [];
-
-  const heights = clean.map((i) => i.height || 10).sort((a, b) => a - b);
-  const bodySize = heights[Math.floor(heights.length / 2)] || 10;
-
-  // Group into visual lines by Y proximity
-  const sorted = [...clean].sort((a, b) => b.y - a.y || a.x - b.x);
-  const rows: { y: number; height: number; text: string }[] = [];
-  for (const item of sorted) {
-    const h = item.height || bodySize;
-    const last = rows.at(-1);
-    if (last && Math.abs(last.y - item.y) <= Math.max(last.height, h) * 0.55) {
-      last.text = `${last.text} ${item.str.trim()}`.replace(/\s+/g, " ");
-      last.height = Math.max(last.height, h);
-    } else {
-      rows.push({ y: item.y, height: h, text: item.str.trim() });
-    }
-  }
-
-  const blocks: DocBlock[] = [];
-  let paragraph = "";
-  let prevY: number | null = null;
-
-  const flush = () => {
-    if (paragraph.trim()) blocks.push({ kind: "paragraph", text: paragraph.trim() });
-    paragraph = "";
-  };
-
-  for (const row of rows) {
-    const gap = prevY === null ? 0 : prevY - row.y;
-    if (row.height >= bodySize * 1.32 && row.text.length <= 120) {
-      flush();
-      blocks.push({ kind: "heading", level: row.height >= bodySize * 1.6 ? 1 : 2, text: row.text });
-    } else if (/^[•\-–]\s+/.test(row.text)) {
-      flush();
-      blocks.push({ kind: "bullet", text: row.text.replace(/^[•\-–]\s+/, "") });
-    } else if (prevY !== null && gap > bodySize * 1.75) {
-      flush();
-      paragraph = row.text;
-    } else {
-      paragraph = paragraph ? `${paragraph} ${row.text}` : row.text;
-    }
-    prevY = row.y;
-  }
-  flush();
-  return blocks;
 }

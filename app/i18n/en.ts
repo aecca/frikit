@@ -3052,11 +3052,29 @@ const en = {
         choose: "Choose PDF or Word",
         otherFile: "Another file",
         reading: "Reading document…",
-        scannedHint: "This PDF looks scanned with no selectable text. Run it through Scanned PDF OCR first.",
         unreadable: "Could not read this file. Make sure it is a valid, unprotected PDF or .docx file.",
-        summary: "Detected conversion",
+        summary: "Result",
         stats: (blocks: number, words: number) => `${blocks} ${blocks === 1 ? "block" : "blocks"} · ${words} ${words === 1 ? "word" : "words"}`,
-        toWordNote: "Extracts headings, paragraphs, and bullets into an editable .docx file for Word or Google Docs.",
+        toWordNote: "Keeps paragraphs, tables, lists, images, header and footer.",
+        pages: (count: number) => (count === 1 ? "1 page" : `${count} pages`),
+        pageLabel: (page: number) => `Page ${page}`,
+        previewCut: (shown: number, total: number) => `Previewing the first ${shown} of ${total} pages. The Word file has them all.`,
+        problems: {
+          password: "It has a password. Remove it first with “Unlock PDF”.",
+          broken: "It could not be opened: the file is damaged.",
+          failed: "This PDF could not be converted.",
+        },
+        empty: "This PDF has no text or images to convert.",
+        drawnText: (pages: number, total: number) =>
+          pages === total
+            ? "This PDF has its text drawn as shapes, not as text. We read it with OCR on your device."
+            : `${pages} of ${total} pages have their text drawn as shapes. We read them with OCR on your device.`,
+        ocrProgress: (page: number, total: number) => `Reading text: page ${page} of ${total}`,
+        skip: "Continue without reading the text",
+        skipping: "Preparing pages as images…",
+        readWithOcr: (count: number) => `We read the text of ${count === 1 ? "1 page" : `${count} pages`} with OCR. Check it for mistakes.`,
+        asImages: (count: number) =>
+          count === 1 ? "1 page goes in as an image because its text could not be read." : `${count} pages go in as images because their text could not be read.`,
         toPdfNote: "Generates a paginated A4 PDF preserving headings, paragraphs, lists, and tables from Word.",
         downloadPdf: "Download PDF",
         downloadDocx: "Download Word (.docx)",

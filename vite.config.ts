@@ -19,8 +19,19 @@ const crossOriginIsolation: Plugin = {
   configurePreviewServer: (server) => void server.middlewares.use(isolate),
 };
 
+const vendorPaths: Connect.NextHandleFunction = (request, _response, next) => {
+  if (request.url?.startsWith("/vendor/")) request.url = request.url.replaceAll("%40", "@");
+  next();
+};
+
+const vendorFiles: Plugin = {
+  name: "vendor-files",
+  configureServer: (server) => void server.middlewares.use(vendorPaths),
+  configurePreviewServer: (server) => void server.middlewares.use(vendorPaths),
+};
+
 export default defineConfig({
-  plugins: [crossOriginIsolation, tailwindcss(), reactRouter()],
+  plugins: [crossOriginIsolation, vendorFiles, tailwindcss(), reactRouter()],
   resolve: { tsconfigPaths: true, conditions: ["onnxruntime-web-use-extern-wasm", ...defaultClientConditions] },
   worker: { format: "es" },
   optimizeDeps: {

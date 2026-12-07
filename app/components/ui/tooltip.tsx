@@ -13,8 +13,9 @@ function Tip({
   shortcut?: string
   side?: "top" | "right" | "bottom" | "left"
   describes?: boolean
-  children: ReactElement
+  children: ReactElement<{ disabled?: boolean }>
 }) {
+  if (children.props.disabled) return children
   return (
     <Tooltip shortcut={shortcut} delay={500} type={label && !describes ? "label" : "description"}>
       <TooltipTrigger render={children} />

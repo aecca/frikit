@@ -1,3 +1,5 @@
+import type { SourceDocument } from "./word";
+
 export type CompressLevel = "recommended" | "strong";
 
 export type PdfFault = "password" | "wrong-password" | "broken" | "failed";
@@ -10,6 +12,8 @@ export type EngineJobs = {
   protect: { input: { file: Blob; password: string }; output: Uint8Array };
   unlock: { input: { file: Blob; password?: string }; output: Uint8Array };
   text: { input: { file: Blob }; output: string[] };
+  word: { input: { file: Blob }; output: SourceDocument };
+  render: { input: { file: Blob; page: number; longest: number }; output: Uint8Array };
 };
 
 export type JobType = keyof EngineJobs;
