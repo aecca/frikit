@@ -1,15 +1,17 @@
 import * as mupdf from "mupdf";
 import { replaced } from "~/lib/docx/fonts";
-import { acrossOf, type Anchored, blocksHtml, downOf, escape, type Face, fontCss, type HtmlOptions, type Measure, type PageBox } from "~/lib/docx/html";
+import { acrossOf, type Anchored, blocksHtml, downOf, escape, type Face, type Frames, fontCss, type HtmlOptions, type Measure, type PageBox } from "~/lib/docx/html";
 import type { Block, DocxDocument, ImageRun, Section } from "~/lib/docx/model";
 import { readDocx } from "~/lib/docx/read";
 import { EngineFault } from "./document";
 
 type Float = { image: ImageRun; rect: [number, number, number, number]; behind: boolean };
 
-type Layout = { document: mupdf.Document; pages: number; floats: Float[][] };
+type Boxed = { page: mupdf.Page; x: number; y: number };
 
-type Placed = { document: mupdf.Document; page: mupdf.Page; extent: number; shift: number; floats: Float[] };
+type Layout = { document: mupdf.Document; pages: number; floats: Float[][]; boxes: Boxed[][] };
+
+type Placed = { document: mupdf.Document; page: mupdf.Page; extent: number; shift: number; floats: Float[]; boxes: Boxed[] };
 
 const fontNames: Record<Face["family"], string[]> = {
   sans: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"],
@@ -125,6 +127,68 @@ function floatsOf(document: mupdf.Document, anchors: Anchored[], frame: PageBox,
   return pages;
 }
 
+function extentOf(page: mupdf.Page) {
+  const text = page.toStructuredText("preserve-whitespace");
+  let start = Infinity;
+  let end = -Infinity;
+  for (const block of JSON.parse(text.asJSON()).blocks ?? []) {
+    for (const line of block.lines ?? []) {
+      start = Math.min(start, line.bbox.x);
+      end = Math.max(end, line.bbox.x + line.bbox.w);
+    }
+  }
+  text.destroy();
+  return end > start ? { start, end } : undefined;
+}
+
+class Boxes {
+  private readonly documents: mupdf.Document[] = [];
+  private readonly pages: mupdf.Page[] = [];
+
+  constructor(private readonly em: number) {}
+
+  place(frames: Frames | undefined, body: mupdf.Document, frame: PageBox, top: number, shift: number, room: number) {
+    const placed: Boxed[][] = [];
+    if (!frames) return placed;
+    const height = Math.max(frame.height * 3, 2000);
+    const document = open(frames.html, frames.width, height, this.em);
+    this.documents.push(document);
+    const count = document.countPages();
+    frames.list.forEach((framed, index) => {
+      const destination = spotOf(body, framed.id, room);
+      if (!destination || index >= count) return;
+      const end = spotOf(document, `e${index}`, height);
+      const tall = end && end.page === index ? end.y : height;
+      const page = document.loadPage(index);
+      this.pages.push(page);
+      let width = framed.width;
+      let start = 0;
+      if (framed.frame.width === undefined) {
+        const extent = extentOf(page);
+        if (extent) {
+          start = extent.start;
+          width = extent.end - extent.start;
+        }
+      }
+      const x = acrossOf(framed.frame.x, width, frame) - start;
+      const y = downOf(framed.frame.y, tall, frame, top + destination.y + shift);
+      (placed[destination.page] ??= []).push({ page, x, y });
+    });
+    return placed;
+  }
+
+  static draw(device: mupdf.Device, boxes: Boxed[] | undefined) {
+    for (const { page, x, y } of boxes ?? []) page.run(device, mupdf.Matrix.translate(x, y));
+  }
+
+  close() {
+    for (const page of this.pages) page.destroy();
+    for (const document of this.documents) document.destroy();
+    this.pages.length = 0;
+    this.documents.length = 0;
+  }
+}
+
 function pageOf(document: mupdf.Document, index: number, room: number) {
   return spotOf(document, `b${index}`, room)?.page ?? -1;
 }
@@ -156,14 +220,17 @@ function keepBreaks(blocks: Block[], document: mupdf.Document, room: number) {
   return breaks;
 }
 
-function layoutBody(section: Section, box: PageBox, options: HtmlOptions, em: number): Layout {
+function layoutBody(section: Section, box: PageBox, options: HtmlOptions, em: number, boxes: Boxes): Layout {
   const room = box.height - box.top - box.bottom;
   let breaks = new Set<number>();
   for (let attempt = 0; ; attempt += 1) {
-    const { html, anchors } = blocksHtml(section.blocks, box, { ...options, breaks, ids: true });
+    const { html, anchors, frames } = blocksHtml(section.blocks, box, { ...options, breaks, ids: true });
     const document = open(html, box.width, box.height, em);
     const extra = attempt < 3 ? [...keepBreaks(section.blocks, document, room)].filter((index) => !breaks.has(index)) : [];
-    if (extra.length === 0) return { document, pages: document.countPages(), floats: floatsOf(document, anchors, frameOf(section), box.top, 0, room) };
+    if (extra.length === 0) {
+      const frame = frameOf(section);
+      return { document, pages: document.countPages(), floats: floatsOf(document, anchors, frame, box.top, 0, room), boxes: boxes.place(frames, document, frame, box.top, 0, room) };
+    }
     document.destroy();
     breaks = new Set([...breaks, ...extra]);
   }
@@ -175,6 +242,7 @@ class Margins {
   constructor(
     private readonly options: HtmlOptions,
     private readonly em: number,
+    private readonly boxes: Boxes,
   ) {}
 
   place(blocks: Block[] | undefined, section: Section, kind: "header" | "footer", page: number, pages: number) {
@@ -182,7 +250,7 @@ class Margins {
     const { width, height, margins } = section;
     const top = kind === "header" ? margins.header : 0;
     const box: PageBox = { width, height, top, bottom: 0, left: margins.left, right: margins.right };
-    const { html, anchors } = blocksHtml(blocks, box, { ...this.options, page, pages });
+    const { html, anchors, frames } = blocksHtml(blocks, box, { ...this.options, page, pages });
     const key = `${width}x${height}|${html}`;
     let placed = this.cache.get(key);
     if (!placed) {
@@ -191,7 +259,15 @@ class Margins {
       const content = end.page === 0 ? end.y : height;
       const shift = kind === "footer" ? height - margins.footer - content : 0;
       const extent = kind === "header" ? top + content : margins.footer + content;
-      placed = { document, page: document.loadPage(0), extent, shift, floats: floatsOf(document, anchors, frameOf(section), top, shift, height - top)[0] ?? [] };
+      const frame = frameOf(section);
+      placed = {
+        document,
+        page: document.loadPage(0),
+        extent,
+        shift,
+        floats: floatsOf(document, anchors, frame, top, shift, height - top)[0] ?? [],
+        boxes: this.boxes.place(frames, document, frame, top, shift, height - top)[0] ?? [],
+      };
       this.cache.set(key, placed);
     }
     return placed;
@@ -222,6 +298,7 @@ class Pictures {
     if (!placed) return;
     this.draw(device, placed.floats, true);
     placed.page.run(device, mupdf.Matrix.translate(0, placed.shift));
+    Boxes.draw(device, placed.boxes);
     this.draw(device, placed.floats, false);
   }
 
@@ -328,7 +405,8 @@ export function docxToPdf(data: Uint8Array) {
   const { measure, close } = measurer();
   const em = word.size;
   const options: HtmlOptions = { measure, tab: word.tab, heights: heightsOf(em) };
-  const margins = new Margins(options, em);
+  const boxes = new Boxes(em);
+  const margins = new Margins(options, em, boxes);
   const pictures = new Pictures();
   const layouts: Layout[] = [];
   const buffer = new mupdf.Buffer();
@@ -339,7 +417,7 @@ export function docxToPdf(data: Uint8Array) {
       const top = Math.max(section.margins.top, header ? header.extent : 0);
       const bottom = Math.max(section.margins.bottom, footer ? footer.extent : 0);
       const { width, height, margins: edges } = section;
-      layouts.push(layoutBody(section, { width, height, top, bottom, left: edges.left, right: edges.right }, options, em));
+      layouts.push(layoutBody(section, { width, height, top, bottom, left: edges.left, right: edges.right }, options, em, boxes));
     }
     const total = layouts.reduce((sum, layout) => sum + layout.pages, 0);
     const writer = new mupdf.DocumentWriter(buffer, "pdf", "compress");
@@ -358,6 +436,7 @@ export function docxToPdf(data: Uint8Array) {
         const page = layout.document.loadPage(index);
         page.run(device, mupdf.Matrix.identity);
         page.destroy();
+        Boxes.draw(device, layout.boxes[index]);
         pictures.draw(device, floats, false);
         writer.endPage();
       }
@@ -368,6 +447,7 @@ export function docxToPdf(data: Uint8Array) {
   } finally {
     for (const layout of layouts) layout.document.destroy();
     margins.close();
+    boxes.close();
     pictures.close();
     close();
     buffer.destroy();

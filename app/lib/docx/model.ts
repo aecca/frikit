@@ -34,6 +34,8 @@ export type Anchor = { image: ImageRun; x: Across; y: Down; behind: boolean };
 
 export type Figure = { kind: "figure"; image: ImageRun; x: Across; before: number; after: number };
 
+export type Frame = { x: Across; y: Down; width?: number };
+
 export type Run = TextRun | ImageRun | { kind: "break" } | { kind: "tab"; font: Font; underline: boolean };
 
 export type TabStop = { at: number; align: "left" | "center" | "right" | "decimal"; leader: string };
@@ -59,6 +61,7 @@ export type Paragraph = {
   keepNext: boolean;
   marker?: Marker;
   anchors?: Anchor[];
+  frame?: Frame;
 };
 
 export type Cell = {

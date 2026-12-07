@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readDocx } from "~/lib/docx/read";
 import type { Box, SourceDocument, SourceLine, SourcePage, SourceSpan } from "~/lib/mupdf/word";
+import { writeDocx } from "./docx";
 import { buildWordDocument, type OcrLine } from "./layout";
 import type { Block, Paragraph, Table } from "./model";
 
@@ -199,6 +201,33 @@ describe("pdf to word layout", () => {
 
     expect(doc.pages[0].blocks.map((block) => block.kind)).toEqual(["paragraph", "picture"]);
     expect(paragraphs(doc.pages[0].blocks).map(textOf)).toEqual(["Antes del gráfico."]);
+  });
+
+  it("keeps designed pages as a background with each text in a frame where it was", () => {
+    const backdrop = { box: [0, 0, 595, 842] as Box, data: new Uint8Array([1]), type: "png" as const, figure: false };
+    const poster = page(
+      [
+        line(span("GRAN VENTA", 197.5, 200, { size: 40, bold: true, right: 397.5, color: 0xffffff })),
+        line(span("Todo con", 100, 400, { size: 20, right: 200 })),
+        line(span("descuento", 100, 425, { size: 20, right: 210 })),
+      ],
+      { pictures: [backdrop], designed: true },
+    );
+    const doc = buildWordDocument(source(poster));
+    const [background, ...rest] = doc.pages[0].blocks;
+    expect(background).toMatchObject({ kind: "picture", width: 595, height: 842, anchor: { x: 0, y: 0, behind: true } });
+    const [title, body] = paragraphs(rest);
+    expect([title, body].map(textOf)).toEqual(["GRAN VENTA", "Todo con\ndescuento"]);
+    expect(title.align).toBe("center");
+    expect(title.heading).toBeUndefined();
+    expect(title.frame!.x + title.frame!.width / 2).toBeCloseTo(297.5, 1);
+    expect(body.frame).toMatchObject({ x: 100 });
+    expect(body.frame!.y).toBeCloseTo(379.8, 0);
+    expect(body.frame!.width).toBeGreaterThan(110);
+    const word = readDocx(writeDocx(doc));
+    const frames = word.sections[0].blocks.flatMap((block) => (block.kind === "paragraph" && block.frame ? [block.frame] : []));
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({ x: { from: "page", offset: 100 }, y: { from: "page" } });
   });
 
   it("keeps a page that could not be read as a full-page image", () => {

@@ -169,6 +169,17 @@ describe("readDocx", () => {
     expect((blocks[3] as Paragraph).tabs).toEqual([{ at: 451.3, align: "right", leader: "." }]);
   });
 
+  it("reads frames placed on the page and leaves drop caps in the text", () => {
+    const placed = p(r("Sello"), '<w:framePr w:w="2880" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="7200" w:y="1440"/>');
+    const aligned = p(r("7"), '<w:framePr w:wrap="around" w:vAnchor="text" w:hAnchor="margin" w:xAlign="right" w:y="1"/>');
+    const drop = p(r("E"), '<w:framePr w:dropCap="drop" w:lines="3" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>');
+    const word = read(`${placed}${aligned}${drop}${p(r("ra una vez"))}${a4}`);
+    const [first, second, third] = paragraphs(word.sections[0].blocks);
+    expect(first.frame).toEqual({ x: { from: "page", offset: 360 }, y: { from: "page", offset: 72 }, width: 144 });
+    expect(second.frame).toEqual({ x: { from: "margin", offset: 0, align: "right" }, y: { from: "paragraph", offset: 0.05 } });
+    expect(third.frame).toBeUndefined();
+  });
+
   it("refuses files that are not Word documents", () => {
     expect(() => readDocx(new Uint8Array([1, 2, 3]))).toThrow();
     expect(() => readDocx(sampleDocx({ body: "" }).slice(0, 40))).toThrow();

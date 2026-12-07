@@ -128,7 +128,11 @@ class Writer {
     let properties = "";
     if (paragraph.heading) properties += `<w:pStyle w:val="Heading${paragraph.heading}"/>`;
     if (paragraph.heading) properties += "<w:keepNext/>";
-    if (paragraph.pageBreak) properties += "<w:pageBreakBefore/>";
+    if (paragraph.pageBreak && !paragraph.frame) properties += "<w:pageBreakBefore/>";
+    if (paragraph.frame) {
+      const { x, y, width } = paragraph.frame;
+      properties += `<w:framePr w:w="${twips(width)}" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="${twips(x)}" w:y="${twips(y)}"/>`;
+    }
     if (paragraph.list) properties += `<w:numPr><w:ilvl w:val="${paragraph.list.level}"/><w:numId w:val="${this.numbering(paragraph.list)}"/></w:numPr>`;
     if (paragraph.borderLeft || paragraph.borderBottom) {
       properties += "<w:pBdr>";
@@ -155,7 +159,8 @@ class Writer {
     if (paragraph.align && paragraph.align !== "left") properties += `<w:jc w:val="${paragraph.align === "justify" ? "both" : paragraph.align}"/>`;
     const lead = paragraph.runs.find((run) => run.text.trim());
     if (lead) properties += this.runProperties({ ...lead, link: undefined, shade: undefined, underline: undefined, strike: undefined, script: undefined, text: "" });
-    return `<w:p>${properties ? `<w:pPr>${properties}</w:pPr>` : ""}${paragraph.runs.map((run) => this.run(run)).join("")}</w:p>`;
+    const xml = `<w:p>${properties ? `<w:pPr>${properties}</w:pPr>` : ""}${paragraph.runs.map((run) => this.run(run)).join("")}</w:p>`;
+    return paragraph.frame && paragraph.pageBreak ? spacer.replace("<w:pPr>", "<w:pPr><w:pageBreakBefore/>") + xml : xml;
   }
 
   graphic(picture: Picture, id: number) {
@@ -231,11 +236,14 @@ class Writer {
 
   blocks(blocks: Block[]) {
     let xml = "";
-    for (const block of blocks) {
+    blocks.forEach((block, index) => {
       if (block.kind === "paragraph") xml += this.paragraph(block);
       else if (block.kind === "picture") xml += this.picture(block);
       else xml += this.table(block);
-    }
+      const next = blocks[index + 1];
+      const anchored = next?.kind === "paragraph" && (next.frame || !next.pageBreak);
+      if (block.kind === "paragraph" && block.frame && !anchored) xml += spacer;
+    });
     return xml;
   }
 

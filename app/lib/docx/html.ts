@@ -1,6 +1,6 @@
 import { encodeBytes } from "~/lib/base64";
 import { type Family, substitute } from "./fonts";
-import type { Across, Anchor, Block, Border, Borders, Cell, Down, Figure, Font, ImageRun, Paragraph, Run, Table, TabStop, TextRun } from "./model";
+import type { Across, Anchor, Block, Border, Borders, Cell, Down, Figure, Font, Frame, ImageRun, Paragraph, Run, Table, TabStop, TextRun } from "./model";
 
 export type Face = { family: Family | "dingbats"; bold: boolean; italic: boolean; size: number };
 
@@ -19,6 +19,12 @@ export type HtmlOptions = {
 };
 
 export type Anchored = { id: string; anchor: Anchor; indent: number };
+
+export type Framed = { id: string; frame: Frame; width: number };
+
+export type Frames = { html: string; width: number; list: Framed[] };
+
+type Group = { id: string; frame: Frame; paragraphs: Paragraph[] };
 
 type TabRun = Extract<Run, { kind: "tab" }>;
 
@@ -166,9 +172,14 @@ function decimalAt(text: string) {
   return match ? match.index : text.length;
 }
 
+function sameFrame(a: Frame, b: Frame) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 class Writer {
   readonly anchors: Anchored[] = [];
   private readonly blank: number;
+  private readonly groups: Group[] = [];
   private spots = 0;
 
   constructor(
@@ -182,9 +193,32 @@ class Writer {
     return this.parts(blocks, width, top).join("");
   }
 
+  frames(width: number): Frames | undefined {
+    if (this.groups.length === 0) return undefined;
+    const list = this.groups.map((group): Framed => ({ id: group.id, frame: group.frame, width: group.frame.width ?? width }));
+    const body = list
+      .map((framed, at) => {
+        const inner = this.blocks(this.groups[at].paragraphs, framed.width, false);
+        return `${at > 0 ? pageBreak : ""}<table style="border-collapse:collapse;width:${pt(framed.width)}"><tr><td style="width:${pt(framed.width)};padding:0">${inner}</td></tr></table><div id="e${at}"></div>`;
+      })
+      .join("");
+    return { html: documentHtml(body), width: Math.max(...list.map((framed) => framed.width)), list };
+  }
+
   private parts(blocks: Block[], width: number, top: boolean) {
     let after = 0;
+    let open: Group | undefined;
     return blocks.map((block, index) => {
+      if (top && block.kind === "paragraph" && block.frame) {
+        if (open && sameFrame(open.frame, block.frame)) {
+          open.paragraphs.push(block);
+          return "";
+        }
+        open = { id: `g${this.groups.length}`, frame: block.frame, paragraphs: [block] };
+        this.groups.push(open);
+        return `<div id="${open.id}"></div>`;
+      }
+      open = undefined;
       let html = "";
       if (top && this.options.breaks?.has(index)) {
         html += pageBreak;
@@ -464,5 +498,6 @@ export function blocksHtml(blocks: Block[], page: PageBox, options: HtmlOptions)
   const writer = new Writer(options, page);
   const body = writer.blocks(blocks, width, true);
   const html = documentHtml(`${body}<div id="end"></div>`, [page.top, page.right, page.bottom, page.left]);
-  return { html, anchors: writer.anchors };
+  const anchors = [...writer.anchors];
+  return { html, anchors, frames: writer.frames(width) };
 }

@@ -39,6 +39,7 @@ export type SourcePage = {
   needsOcr: boolean;
   glyphs: Box[];
   dots: SourceDot[];
+  designed?: boolean;
 };
 
 export type SourceDocument = { title: string; pages: SourcePage[] };
@@ -49,6 +50,8 @@ const thin = 2.5;
 const pictureDpi = 200;
 const figureDpi = 220;
 const largestPicture = 2400;
+const backgroundDpi = 150;
+const largestBackground = 2000;
 const white = 0xffffff;
 
 function toRgb(colorspace: mupdf.ColorSpace, color: number[]) {
@@ -64,6 +67,16 @@ function toRgb(colorspace: mupdf.ColorSpace, color: number[]) {
 
 function luminance(color: number) {
   return (0.2126 * ((color >> 16) & 255) + 0.7152 * ((color >> 8) & 255) + 0.0722 * (color & 255)) / 255;
+}
+
+function spotKey(x: number, y: number) {
+  return `${Math.round(x)}:${Math.round(y)}`;
+}
+
+function faintAt(faint: Set<string>, x: number, y: number) {
+  if (faint.size === 0) return false;
+  for (const dx of [-0.3, 0.3]) for (const dy of [-0.3, 0.3]) if (faint.has(spotKey(x + dx, y + dy))) return true;
+  return false;
 }
 
 function transform(ctm: mupdf.Matrix, x: number, y: number): [number, number] {
@@ -162,7 +175,10 @@ class PageReader {
   dots: SourceDot[] = [];
   invisible = 0;
   images: Box[] = [];
+  backdrops: Box[] = [];
+  faint = new Set<string>();
   masking = 0;
+  private alphas: number[] = [];
   private clip: Box | null = null;
   private clips: (Box | null)[] = [];
   private masks: Box[] = [];
@@ -176,6 +192,38 @@ class PageReader {
 
   popClip() {
     this.clip = this.clips.pop() ?? null;
+  }
+
+  beginGroup(alpha: number) {
+    this.alphas.push(alpha);
+  }
+
+  endGroup() {
+    this.alphas.pop();
+  }
+
+  opacity(alpha: number) {
+    return this.alphas.reduce((value, item) => value * item, alpha);
+  }
+
+  fade(text: mupdf.Text, ctm: mupdf.Matrix) {
+    text.walk({
+      showGlyph: (_font, trm) => {
+        const [x, y] = transform(ctm, trm[4], trm[5]);
+        this.faint.add(spotKey(x, y));
+      },
+    });
+  }
+
+  shade(shade: mupdf.Shade, ctm: mupdf.Matrix) {
+    const [x0, y0, x1, y1] = shade.getBounds();
+    const found = intersect(boundsOf([transform(ctm, x0, y0), transform(ctm, x1, y0), transform(ctm, x0, y1), transform(ctm, x1, y1)]), this.page);
+    const box = found ? this.visible(found) : null;
+    if (box) this.backdrops.push(box);
+  }
+
+  wide(box: Box | null, color: number) {
+    if (box && color !== white && luminance(color) < 0.97 && area(box) >= area(this.page) * 0.25) this.backdrops.push(box);
   }
 
   beginMask(box: Box) {
@@ -245,6 +293,7 @@ class PageReader {
         if (width < 2 && height < 2) continue;
         if (Math.min(width, height) <= thin && Math.max(width, height) > 3 * Math.min(width, height)) this.rule(rectangle, color);
         else if (color !== white && area(rectangle) < area(this.page) * 0.9) this.fill(rectangle, color);
+        this.wide(this.visible(rectangle), color);
         continue;
       }
       if (stroke !== null && !sub.curved && sub.points.length >= 2) {
@@ -260,6 +309,7 @@ class PageReader {
     }
     if (shape) shape = this.visible(shape);
     if (!shape || !freeform) return;
+    if (stroke === null) this.wide(shape, color);
     this.dot(shape, parts, color, stroke);
     const width = shape[2] - shape[0];
     const height = shape[3] - shape[1];
@@ -308,7 +358,11 @@ function forward(target: mupdf.Device, reader: PageReader) {
       path.destroy();
       stroke.destroy();
     },
-    fillText(text, _ctm, colorspace) {
+    fillText(text, ctm, colorspace, color, alpha) {
+      if (reader.opacity(alpha) < 0.5) {
+        reader.fade(text, ctm);
+        target.fillText(text, ctm, colorspace, color as mupdf.Color, alpha);
+      }
       text.destroy();
       colorspace.destroy();
     },
@@ -337,6 +391,7 @@ function forward(target: mupdf.Device, reader: PageReader) {
       text.destroy();
     },
     fillShade(shade, ctm, alpha) {
+      reader.shade(shade, ctm);
       target.fillShade(shade, ctm, alpha);
       borrowed(shade);
     },
@@ -367,10 +422,12 @@ function forward(target: mupdf.Device, reader: PageReader) {
       target.endMask();
     },
     beginGroup(bbox, colorspace, isolated, knockout, blendmode, alpha) {
+      reader.beginGroup(alpha);
       target.beginGroup(bbox, colorspace, isolated, knockout, blendmode, alpha);
       colorspace.destroy();
     },
     endGroup() {
+      reader.endGroup();
       target.endGroup();
     },
     beginTile(area, view, xstep, ystep, ctm, id, docId) {
@@ -392,7 +449,7 @@ function cleanFontName(name: string) {
   return name.replace(/^[A-Z]{6}\+/, "");
 }
 
-function readText(page: mupdf.PDFPage) {
+function readText(page: mupdf.PDFPage, faint: Set<string>, bounds: Box) {
   const structured = page.toStructuredText("preserve-images");
   const lines: SourceLine[] = [];
   let spans: SourceSpan[] = [];
@@ -431,6 +488,10 @@ function readText(page: mupdf.PDFPage) {
         finishLine();
       },
       onChar(c, origin, font, size, quad, color) {
+        if (faintAt(faint, origin[0] - bounds[0], origin[1] - bounds[1])) {
+          font.destroy();
+          return;
+        }
         const box = boundsOf([
           [quad[0], quad[1]],
           [quad[2], quad[3]],
@@ -572,6 +633,33 @@ function figureAreas(reader: PageReader, texts: TextArea[], pageArea: number) {
   return figures;
 }
 
+function coverage(boxes: Box[], page: Box) {
+  const steps = 48;
+  let covered = 0;
+  for (let row = 0; row < steps; row += 1) {
+    const y = page[1] + ((row + 0.5) / steps) * (page[3] - page[1]);
+    for (let column = 0; column < steps; column += 1) {
+      const x = page[0] + ((column + 0.5) / steps) * (page[2] - page[0]);
+      if (boxes.some((box) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])) covered += 1;
+    }
+  }
+  return covered / (steps * steps);
+}
+
+function designed(reader: PageReader, texts: TextArea[], page: Box) {
+  const backdrop = [...reader.images, ...reader.backdrops];
+  if (coverage(backdrop, page) < 0.5) return false;
+  const total = texts.reduce((sum, text) => sum + text.chars, 0);
+  const over = texts
+    .filter((text) => {
+      const x = (text.box[0] + text.box[2]) / 2;
+      const y = (text.box[1] + text.box[3]) / 2;
+      return backdrop.some((box) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]);
+    })
+    .reduce((sum, text) => sum + text.chars, 0);
+  return over >= total * 0.3;
+}
+
 function crop(list: mupdf.DisplayList, box: Box, dpi: number, longest: number): { data: Uint8Array; type: "png" | "jpeg" } {
   const scale = Math.min(dpi / 72, longest / Math.max(1, box[2] - box[0], box[3] - box[1]));
   const bbox: Box = [Math.floor(box[0] * scale), Math.floor(box[1] * scale), Math.ceil(box[2] * scale), Math.ceil(box[3] * scale)];
@@ -615,7 +703,7 @@ function readPage(page: mupdf.PDFPage): SourcePage {
     page.run(device, mupdf.Matrix.translate(-bounds[0], -bounds[1]));
     device.close();
     listDevice.close();
-    const { lines: rawLines, chars } = readText(page);
+    const { lines: rawLines, chars } = readText(page, reader.faint, bounds);
     const lines = rawLines.map((line) => shift(line, bounds));
     const pageArea = area(box);
     const imageArea = reader.images.reduce((sum, image) => sum + overlap(image, box), 0);
@@ -623,6 +711,11 @@ function readPage(page: mupdf.PDFPage): SourcePage {
     const layered = reader.invisible > 20 && reader.invisible >= chars * 0.5;
     const pictures: SourcePicture[] = [];
     const texts: TextArea[] = lines.map((line) => ({ box: line.box, chars: line.spans.reduce((sum, item) => sum + item.text.length, 0) }));
+    const links = readLinks(page).map((link) => ({ ...link, box: offset(link.box, bounds) }));
+    if (!needsOcr && !layered && designed(reader, texts, box)) {
+      const backdrop: SourcePicture = { box, ...crop(list, box, backgroundDpi, largestBackground), figure: false };
+      return { width: box[2], height: box[3], lines, rules: [], fills: [], pictures: [backdrop], links, needsOcr, glyphs: [], dots: [], designed: true };
+    }
     const figures = figureAreas(reader, needsOcr ? [...texts, ...glyphRows(reader.glyphs)] : texts, pageArea);
     for (const figure of figures) pictures.push({ box: figure, ...crop(list, figure, figureDpi, largestPicture), figure: true });
     for (const image of cluster(reader.images.map((item) => clamp(item, box)).filter((item) => area(item) > 36), 0)) {
@@ -638,7 +731,7 @@ function readPage(page: mupdf.PDFPage): SourcePage {
       rules: reader.rules,
       fills: reader.fills,
       pictures,
-      links: readLinks(page).map((link) => ({ ...link, box: offset(link.box, bounds) })),
+      links,
       needsOcr,
       glyphs: needsOcr ? reader.glyphs : [],
       dots: reader.dots,

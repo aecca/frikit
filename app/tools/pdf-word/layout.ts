@@ -1428,17 +1428,95 @@ function flowBlocks(items: Item[], frame: Box, context: Context, start: number |
   return { blocks, bottom };
 }
 
+function alignsOf(rows: TextRow[]) {
+  const near = (values: number[]) => Math.max(...values) - Math.min(...values) <= 3;
+  const aligns: ("left" | "center" | "right")[] = [];
+  if (near(rows.map((row) => row.box[0]))) aligns.push("left");
+  if (near(rows.map((row) => (row.box[0] + row.box[2]) / 2))) aligns.push("center");
+  if (near(rows.map((row) => row.box[2]))) aligns.push("right");
+  return aligns;
+}
+
+function follows(rows: TextRow[], row: TextRow) {
+  const last = rows[rows.length - 1];
+  const size = Math.max(row.size, last.size);
+  const pitch = row.baseline - last.baseline;
+  if (Math.abs(row.size - last.size) > Math.max(0.5, size * 0.05) || pitch < size * 0.8 || pitch > size * 1.9) return undefined;
+  if (rows.length > 1 && Math.abs(pitch - (last.baseline - rows[rows.length - 2].baseline)) > size * 0.15) return undefined;
+  const shared = Math.min(row.box[2], last.box[2]) - Math.max(row.box[0], last.box[0]);
+  if (shared < Math.min(row.box[2] - row.box[0], last.box[2] - last.box[0]) * 0.5) return undefined;
+  return alignsOf([...rows, row]).length > 0 ? pitch : undefined;
+}
+
+function framedParagraph(rows: TextRow[], page: SourcePage, context: Context): Paragraph {
+  const box = rows.map((row) => row.box).reduce(union);
+  const size = median(rows.map((row) => row.size), context.body);
+  const aligns = alignsOf(rows);
+  const body = rows.slice(0, -1);
+  const justified = rows.length >= 3 && aligns.includes("left") && body.every((row) => Math.abs(row.box[2] - body[0].box[2]) <= 3);
+  const middle = (box[0] + box[2]) / 2;
+  const centered = Math.abs(middle - page.width / 2) <= Math.max(4, page.width * 0.01);
+  const align = justified ? "justify" : aligns.includes("center") && (centered || !aligns.includes("left")) ? "center" : aligns.includes("left") ? "left" : "right";
+  const pitches = rows.slice(1).map((row, index) => row.baseline - rows[index].baseline);
+  const ratio = rows.length > 1 ? median(pitches) / (size * single) : 1;
+  const line = ratio > 0.7 && ratio < 3.5 ? Math.round(ratio * 100) / 100 : 1;
+  const natural = box[2] - box[0];
+  const width = justified ? natural + 2 : natural * 1.2 + size;
+  const x = align === "center" ? middle - width / 2 : align === "right" ? box[2] - width : box[0];
+  const paragraph: Paragraph = { kind: "paragraph", runs: joinRows(rows, context, !justified), align, frame: { x, y: Math.max(0, rowTop(rows[0], line)), width } };
+  if (line !== 1) paragraph.line = line;
+  return paragraph;
+}
+
+function designedBlocks(page: SourcePage, lines: SourceLine[], context: Context): Block[] {
+  const blocks: Block[] = page.pictures.map((picture) => ({
+    kind: "picture",
+    data: picture.data,
+    type: picture.type,
+    width: picture.box[2] - picture.box[0],
+    height: picture.box[3] - picture.box[1],
+    anchor: { x: picture.box[0], y: picture.box[1], behind: true },
+  }));
+  const groups: TextRow[][] = [];
+  const rows = lines.map((line) => toRows([line])[0]).sort((a, b) => a.baseline - b.baseline || a.box[0] - b.box[0]);
+  for (const row of rows) {
+    let best: TextRow[] | undefined;
+    let closest = Infinity;
+    for (const group of groups) {
+      const pitch = follows(group, row);
+      if (pitch !== undefined && pitch < closest) {
+        best = group;
+        closest = pitch;
+      }
+    }
+    if (best) best.push(row);
+    else groups.push([row]);
+  }
+  const boxed = groups.map((group) => ({ group, box: group.map((row) => row.box).reduce(union) }));
+  boxed.sort((a, b) => {
+    const shared = Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]);
+    return shared > Math.min(a.box[3] - a.box[1], b.box[3] - b.box[1]) * 0.5 ? a.box[0] - b.box[0] : a.box[1] - b.box[1];
+  });
+  blocks.push(...boxed.map(({ group }) => framedParagraph(group, page, context)));
+  return blocks;
+}
+
 const pageNumberPattern = /^(p[áa]g(ina)?\.?\s*|page\s*|-\s*)?(\d{1,4})(\s*(de|of|\/)\s*(\d{1,4}))?(\s*-)?$/i;
 
 function zoneKey(text: string) {
   return text.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
 }
 
+function backdropped(page: SourcePage) {
+  return page.pictures.some((picture) => area(picture.box) > page.width * page.height * 0.5);
+}
+
 function findRunning(pages: { page: SourcePage; lines: SourceLine[] }[]) {
   const counts = new Map<string, number>();
   const zone = (page: SourcePage, line: SourceLine) =>
     line.box[3] <= page.height * 0.1 ? "top" : line.box[1] >= page.height * 0.9 ? "bottom" : null;
-  for (const { page, lines } of pages) {
+  const open = pages.filter(({ page }) => !backdropped(page));
+  for (const { page, lines } of open) {
     const seen = new Set<string>();
     for (const line of lines) {
       const where = zone(page, line);
@@ -1448,15 +1526,17 @@ function findRunning(pages: { page: SourcePage; lines: SourceLine[] }[]) {
       seen.add(key);
     }
   }
-  const needed = Math.max(2, Math.ceil(pages.length * 0.5));
+  const needed = Math.max(2, Math.ceil(open.length * 0.5));
   return pages.map(({ page, lines }) =>
-    lines.filter((line) => {
-      const where = zone(page, line);
-      if (!where) return false;
-      const text = textOf(line).trim();
-      if (pageNumberPattern.test(text)) return true;
-      return pages.length >= 2 && (counts.get(`${where}:${zoneKey(text)}`) ?? 0) >= needed;
-    }),
+    backdropped(page)
+      ? []
+      : lines.filter((line) => {
+          const where = zone(page, line);
+          if (!where) return false;
+          const text = textOf(line).trim();
+          if (pageNumberPattern.test(text)) return true;
+          return open.length >= 2 && (counts.get(`${where}:${zoneKey(text)}`) ?? 0) >= needed;
+        }),
   );
 }
 
@@ -1609,7 +1689,7 @@ function assignHeadings(pages: { blocks: Block[] }[], body: number) {
   const candidates: { paragraph: Paragraph; size: number }[] = [];
   for (const page of pages) {
     for (const block of page.blocks) {
-      if (block.kind !== "paragraph" || block.list) continue;
+      if (block.kind !== "paragraph" || block.list || block.frame) continue;
       const text = block.runs.map((run) => run.text).join("").trim();
       if (!text || text.length > 160 || /[.:;,]$/.test(text) && text.length > 60) continue;
       const size = sizeOfParagraph(block);
@@ -1645,8 +1725,9 @@ export function buildWordDocument(source: SourceDocument, ocr: Map<number, OcrLi
     const outside = (box: Box) => !boxes.some((zone) => inBand(box, zone, 1));
     const bodyPage: SourcePage = boxes.length ? { ...page, rules: page.rules.filter((rule) => outside(rule.box)), fills: page.fills.filter((fill) => outside(fill.box)) } : page;
     const body = lines.filter((line) => !skip.has(line));
+    if (page.designed) return { page: bodyPage, items: [], horizontal: [], vertical: [], gridRules: [], body };
     const { items, horizontal, vertical, gridRules } = pageItems(bodyPage, body);
-    return { page: bodyPage, items, horizontal, vertical, gridRules };
+    return { page: bodyPage, items, horizontal, vertical, gridRules, body };
   });
   const firstWithHeader = zones.findIndex((zone) => zone.top.length > 0);
   const firstWithFooter = zones.findIndex((zone) => zone.bottom.length > 0);
@@ -1654,9 +1735,10 @@ export function buildWordDocument(source: SourceDocument, ocr: Map<number, OcrLi
   const headerBox = firstWithHeader >= 0 ? zoneBox(source.pages[firstWithHeader], zones[firstWithHeader].top) : null;
   const footerBox = firstWithFooter >= 0 ? zoneBox(source.pages[firstWithFooter], zones[firstWithFooter].bottom) : null;
   const margins = marginsOf(laid, headerBox, footerBox, firstPage);
-  const pages = laid.map(({ page, items, horizontal, vertical, gridRules }) => {
+  const pages = laid.map(({ page, items, horizontal, vertical, gridRules, body }) => {
     const frame: Box = [margins.left, margins.top, page.width - margins.right, page.height - margins.bottom];
     const context: Context = { page, body: style.size, font: style.font, usedRules: new Set(gridRules), usedFills: new Set(), lists, horizontal, vertical, bounds: frame };
+    if (page.designed) return { width: page.width, height: page.height, blocks: designedBlocks(page, body, context) };
     const background = items.filter((item) => item.kind === "picture" && area(item.box) > page.width * page.height * 0.5);
     const blocks: Block[] = background.map((item) => {
       const picture = (item as Extract<Item, { kind: "picture" }>).picture;

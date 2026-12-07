@@ -37,6 +37,7 @@ export type Paragraph = {
   borderLeft?: Line;
   borderBottom?: Line;
   pageBreak?: boolean;
+  frame?: { x: number; y: number; width: number };
 };
 
 export type Picture = {

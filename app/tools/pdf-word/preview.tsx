@@ -272,7 +272,11 @@ function TableView({ table, ...props }: { table: Table; doc: WordDocument; marke
 
 function Blocks({ blocks, ...props }: { blocks: Block[]; doc: WordDocument; markers: Markers; source: Source; page: number; pages: number }) {
   return blocks.map((block, index) =>
-    block.kind === "paragraph" ? (
+    block.kind === "paragraph" && block.frame ? (
+      <div key={index} className="absolute z-1" style={{ left: unit(block.frame.x), top: unit(block.frame.y), width: unit(block.frame.width) }}>
+        <ParagraphView paragraph={block} doc={props.doc} markers={props.markers} page={props.page} pages={props.pages} />
+      </div>
+    ) : block.kind === "paragraph" ? (
       <ParagraphView key={index} paragraph={block} doc={props.doc} markers={props.markers} page={props.page} pages={props.pages} />
     ) : block.kind === "picture" ? (
       <PictureView key={index} picture={block} source={props.source} />

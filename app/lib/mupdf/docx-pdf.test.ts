@@ -26,6 +26,18 @@ function pages(data: Uint8Array) {
   return result;
 }
 
+function linesOf(data: Uint8Array) {
+  const document = mupdf.Document.openDocument(data, "application/pdf");
+  const page = document.loadPage(0);
+  const text = page.toStructuredText("preserve-whitespace");
+  const json = JSON.parse(text.asJSON()) as { blocks: { lines?: { text: string; bbox: { x: number; y: number } }[] }[] };
+  const result = new Map(json.blocks.flatMap((block) => block.lines ?? []).map((item) => [item.text.trim(), { x: item.bbox.x, y: item.bbox.y }]));
+  text.destroy();
+  page.destroy();
+  document.destroy();
+  return result;
+}
+
 const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="), (char) => char.charCodeAt(0));
 
 describe("docxToPdf", () => {
@@ -84,6 +96,20 @@ describe("docxToPdf", () => {
     expect(page.images).toHaveLength(1);
     const [image] = page.images;
     expect([image.x, image.y, image.w, image.h].map(Math.round)).toEqual([300, 400, 100, 50]);
+  });
+
+  it("draws framed paragraphs in their place without moving the text", () => {
+    const frame = '<w:framePr w:w="2880" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="7200" w:y="8000"/>';
+    const body = `${line("Primera")}${line("Sello aprobado", frame)}${line("Segunda")}${a4}`;
+    const lines = linesOf(docxToPdf(sampleDocx({ body })).data);
+    const stamp = lines.get("Sello aprobado");
+    const first = lines.get("Primera");
+    const second = lines.get("Segunda");
+    expect(stamp && first && second).toBeTruthy();
+    expect(stamp!.x).toBeCloseTo(360, 0);
+    expect(stamp!.y).toBeGreaterThanOrEqual(400);
+    expect(stamp!.y).toBeLessThan(420);
+    expect(second!.y - first!.y).toBeCloseTo(20, 0);
   });
 
   it("lists only the fonts it had to replace", () => {

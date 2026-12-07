@@ -10,6 +10,7 @@ import type {
   Down,
   Figure,
   Font,
+  Frame,
   ImageRun,
   LineSpacing,
   Marker,
@@ -64,6 +65,7 @@ type ParaProps = {
   style?: string;
   mark?: RunProps;
   section?: XmlNode;
+  frame?: Frame;
 };
 
 type CellProps = { shade?: string; borders?: Edges; valign?: Cell["valign"]; padding?: Partial<Record<Side, number>> };
@@ -238,6 +240,24 @@ function margins(node: XmlNode | undefined) {
   return result;
 }
 
+const sideAligns: Record<string, "left" | "center" | "right"> = { left: "left", center: "center", right: "right", inside: "left", outside: "right" };
+
+const heightAligns: Record<string, "top" | "center" | "bottom"> = { top: "top", center: "center", bottom: "bottom", inside: "top", outside: "bottom" };
+
+function frameProps(node: XmlNode): Frame | undefined {
+  const { attrs } = node;
+  if (attrs.dropCap === "drop" || attrs.dropCap === "margin") return undefined;
+  const across = sideAligns[attrs.xAlign ?? ""];
+  const down = heightAligns[attrs.yAlign ?? ""];
+  const from = attrs.vAnchor === "page" ? "page" : attrs.vAnchor === "margin" ? "margin" : "paragraph";
+  const width = twips(attrs.w);
+  return {
+    x: { from: attrs.hAnchor === "page" ? "page" : "margin", offset: twips(attrs.x) ?? 0, ...(across ? { align: across } : {}) },
+    y: { from, offset: twips(attrs.y) ?? 0, ...(down && from !== "paragraph" ? { align: down } : {}) },
+    ...(width ? { width } : {}),
+  };
+}
+
 function paraProps(node: XmlNode | undefined, theme: Theme): ParaProps {
   const props: ParaProps = {};
   if (!node) return props;
@@ -282,6 +302,7 @@ function paraProps(node: XmlNode | undefined, theme: Theme): ParaProps {
         });
     } else if (item.name === "rPr") props.mark = runProps(item, theme);
     else if (item.name === "sectPr") props.section = item;
+    else if (item.name === "framePr") props.frame = frameProps(item);
   }
   return props;
 }
@@ -827,6 +848,7 @@ class PartReader {
       shade: props.shade || undefined,
       borders: this.borders(props.borders),
       keepNext: props.keepNext ?? false,
+      ...(props.frame ? { frame: props.frame } : {}),
     });
     if (props.pageBreakBefore) out.push({ kind: "pageBreak" });
     const pieces = [0, ...inline.breaks, inline.runs.length];
