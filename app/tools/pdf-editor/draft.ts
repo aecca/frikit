@@ -32,6 +32,15 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+const textDefaults = { font: "sans", bold: false, italic: false, align: "left" } as const;
+const frameDefaults = { fill: null, stroke: 2 } as const;
+
+export function upgraded(annotation: Annotation): Annotation {
+  if (annotation.kind === "text") return { ...textDefaults, ...annotation };
+  if (annotation.kind === "rect") return { ...frameDefaults, ...annotation };
+  return annotation;
+}
+
 export function draftByteSize(draft: Pick<SavedDraft, "baseBytes" | "extraSources" | "annotations">): number {
   let total = draft.baseBytes.byteLength;
   for (const extra of draft.extraSources) total += extra.byteLength;
@@ -77,7 +86,7 @@ export async function loadDraft(): Promise<SavedDraft | null> {
       baseBytes: candidate.baseBytes,
       extraSources: Array.isArray(candidate.extraSources) ? candidate.extraSources : [],
       pages: candidate.pages,
-      annotations: Array.isArray(candidate.annotations) ? candidate.annotations : [],
+      annotations: Array.isArray(candidate.annotations) ? candidate.annotations.map(upgraded) : [],
       meta: candidate.meta ?? { title: "", author: "", subject: "", keywords: "" },
     };
   } catch {

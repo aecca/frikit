@@ -3,8 +3,7 @@ import type { KeyboardEvent, PointerEvent, RefObject } from "react";
 import { XIcon } from "~/components/icons";
 import { useMessages } from "~/i18n/context";
 import type { Size } from "~/lib/geometry";
-import { fitPlacement, heightRatio, type Placement, resizePlacement } from "./logic";
-import type { Placed } from "./signature";
+import { fitPlacement, heightRatio, type Placed, type Placement, resizePlacement } from "./logic";
 
 const moves = new Map<string, [number, number]>([
   ["ArrowLeft", [-1, 0]],

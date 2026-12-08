@@ -7,6 +7,11 @@ type Action =
   | "remove"
   | "deselect"
   | "move"
+  | "moveFar"
+  | "duplicate"
+  | "copy"
+  | "paste"
+  | "editText"
   | "resize"
   | "resizeArea"
   | "aimColor"
@@ -59,6 +64,11 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       remove: "Borrar lo elegido",
       deselect: "Quitar la selección",
       move: "Mover lo elegido",
+      moveFar: "Mover de 10 en 10 pt",
+      duplicate: "Duplicar lo elegido",
+      copy: "Copiar lo elegido",
+      paste: "Pegar en esta página",
+      editText: "Escribir en el texto elegido",
       resize: "Agrandar o achicar la firma",
       resizeArea: "Cambiar el tamaño de la zona",
       aimColor: "Mover el cuentagotas",
@@ -96,6 +106,11 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       remove: "Apagar o selecionado",
       deselect: "Tirar a seleção",
       move: "Mover o selecionado",
+      moveFar: "Mover de 10 em 10 pt",
+      duplicate: "Duplicar o selecionado",
+      copy: "Copiar o selecionado",
+      paste: "Colar nesta página",
+      editText: "Escrever no texto selecionado",
       resize: "Aumentar ou diminuir a assinatura",
       resizeArea: "Mudar o tamanho da área",
       aimColor: "Mover o conta-gotas",
@@ -133,6 +148,11 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       remove: "Delete the selection",
       deselect: "Clear the selection",
       move: "Move the selection",
+      moveFar: "Move 10 pt at a time",
+      duplicate: "Duplicate the selection",
+      copy: "Copy the selection",
+      paste: "Paste on this page",
+      editText: "Type in the selected text",
       resize: "Make the signature bigger or smaller",
       resizeArea: "Resize the area",
       aimColor: "Move the eyedropper",
@@ -179,7 +199,12 @@ export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: str
     ["mod+z", "undo"],
     ["mod+shift+z", "redo"],
     ["delete", "remove"],
+    ["mod+d", "duplicate"],
+    ["mod+c", "copy"],
+    ["mod+v", "paste"],
     ["arrows", "move"],
+    ["shift+arrows", "moveFar"],
+    ["enter", "editText"],
     ["escape", "deselect"],
   ],
   "pdf-organize": [

@@ -6,7 +6,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Cómo agrego texto a un PDF?",
       answer:
-        "Abre el PDF, elige «Texto» y toca la página donde va. Aparece «Nuevo texto»: cámbialo por el tuyo en el panel y ajusta el tamaño y el color. Al terminar, usa «Exportar PDF» para descargar el archivo editado.",
+        "Abre el PDF, elige «Texto», toca la página donde va y escribe ahí mismo. En el panel eliges la fuente, el tamaño, el color y la alineación. Para cambiar un texto que agregaste, tócalo dos veces. Al terminar, usa «Exportar PDF» para descargar el archivo editado.",
     },
     {
       question: "¿Puedo cambiar o borrar el texto que ya tiene el PDF?",
@@ -16,7 +16,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Puedo rellenar un formulario o firmar un PDF?",
       answer:
-        "Sí. Si el PDF trae campos, aparecen en «Formulario» para que los completes, y con «Aplanar campos al exportar» los valores quedan fijos. Para firmar, elige una imagen de tu firma (PNG, JPG o WebP) en «Imagen / firma», o firma a mano con «Dibujar».",
+        "Sí. Si el PDF trae campos, aparecen en «Formulario», y con «Aplanar campos al exportar» los valores quedan fijos. Si no los trae, escribe con «Texto» y usa «Marcas» para poner ✓, ✗, ● o la fecha de hoy. Para firmar, elige «Firma»: dibuja tu firma o usa una foto, y toca la página donde va.",
     },
     {
       question: "¿Mi PDF se sube a algún servidor?",
@@ -28,7 +28,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Como adiciono texto em um PDF?",
       answer:
-        "Abra o PDF, escolha «Texto» e toque na página onde ele vai. Aparece «Novo texto»: troque pelo seu no painel e ajuste o tamanho e a cor. No fim, use «Exportar PDF» para baixar o arquivo editado.",
+        "Abra o PDF, escolha «Texto», toque na página onde ele vai e escreva ali mesmo. No painel você escolhe a fonte, o tamanho, a cor e o alinhamento. Para mudar um texto que você adicionou, toque nele duas vezes. No fim, use «Exportar PDF» para baixar o arquivo editado.",
     },
     {
       question: "Posso mudar ou apagar o texto que o PDF já tem?",
@@ -38,7 +38,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Posso preencher um formulário ou assinar um PDF?",
       answer:
-        "Sim. Se o PDF tem campos, eles aparecem em «Formulário» para você preencher, e com «Achatar campos ao exportar» os valores ficam fixos. Para assinar, escolha uma imagem da sua assinatura (PNG, JPG ou WebP) em «Imagem / assinatura» ou assine à mão com «Desenhar».",
+        "Sim. Se o PDF tem campos, eles aparecem em «Formulário», e com «Achatar campos ao exportar» os valores ficam fixos. Se não tem, escreva com «Texto» e use «Marcas» para pôr ✓, ✗, ● ou a data de hoje. Para assinar, escolha «Assinatura»: desenhe sua assinatura ou use uma foto, e toque na página onde ela vai.",
     },
     {
       question: "Meu PDF é enviado para algum servidor?",
@@ -50,7 +50,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "How do I add text to a PDF?",
       answer:
-        "Open the PDF, choose “Text” and tap the page where it goes. “New text” appears: replace it with yours in the panel and set the size and color. When you are done, use “Export PDF” to download the edited file.",
+        "Open the PDF, choose “Text”, tap the page where it goes and type right there. In the panel you pick the font, size, color and alignment. To change text you added, tap it twice. When you are done, use “Export PDF” to download the edited file.",
     },
     {
       question: "Can I change or delete the text that is already in the PDF?",
@@ -60,7 +60,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Can I fill in a form or sign a PDF?",
       answer:
-        "Yes. If the PDF has fields, they show up under “Form” for you to fill in, and “Flatten fields on export” locks the values in place. To sign, pick an image of your signature (PNG, JPG or WebP) with “Image / signature”, or sign by hand with “Draw”.",
+        "Yes. If the PDF has fields, they show up under “Form”, and “Flatten fields on export” locks the values in place. If it has none, type with “Text” and use “Marks” to add ✓, ✗, ● or today’s date. To sign, choose “Sign”: draw your signature or use a photo, then tap the page where it goes.",
     },
     {
       question: "Is my PDF uploaded to a server?",

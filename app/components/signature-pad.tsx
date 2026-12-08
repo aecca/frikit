@@ -2,17 +2,17 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useEffectEvent, useR
 import { EraserIcon, Undo2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n/context";
-import { paint, type Stroke } from "./logic";
+import { paintStrokes, type Stroke } from "~/lib/signature";
 
 function repaint(element: HTMLCanvasElement, strokes: Stroke[]) {
   const context = element.getContext("2d");
   if (!context) return;
   context.clearRect(0, 0, element.width, element.height);
-  paint(context, strokes, element.width);
+  paintStrokes(context, strokes, element.width);
 }
 
 export function SignaturePad({ strokes, onStrokesChange }: { strokes: Stroke[]; onStrokesChange: (strokes: Stroke[]) => void }) {
-  const t = useMessages().tools["pdf-sign"].signaturePad;
+  const t = useMessages().components.signature;
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<{ pointer: number; stroke: Stroke } | null>(null);
 

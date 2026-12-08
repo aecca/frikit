@@ -3,10 +3,17 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import {
   AlertTriangleIcon,
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  BoldIcon,
   ChevronDownIcon,
+  CopyIcon,
   DownloadIcon,
   FilePlus2Icon,
   FileUpIcon,
+  type IconComponent,
+  ItalicIcon,
   RotateCcwIcon,
   RotateCwIcon,
   Trash2Icon,
@@ -17,8 +24,10 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { Textarea } from "~/components/ui/textarea";
+import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { PanelGroup, PanelResult } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -30,12 +39,17 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { useLostCharacters } from "~/lib/printable";
 import { type AnnotationChange, type Look, lookOf, type Mode, type Outcome, resizedImage } from "./document";
+import { alignments, cssFamily, fontFamilies, type TextAlign } from "./fonts";
 import type { FormFieldValues, PdfFormField } from "./form";
-import type { Annotation, CropMargins, EditorTool, ImageAnnotation, PdfMeta } from "./logic";
+import { itemLabel } from "./layers";
+import type { Annotation, CropMargins, EditorTool, ImageAnnotation, PdfMeta, ShapeKind } from "./logic";
+import type { MarkTool } from "./toolbar";
 
 type Texts = Messages["tools"]["pdf-editor"]["ui"];
 type Engine = ReturnType<typeof usePdfEngine>;
 type Swatch = { color: string; name: keyof Texts["colors"] };
+type Restyle = (change: Partial<Look>, mode?: Mode) => void;
+type Fields = { font: boolean; size: "font" | "mark" | null; color: "ink" | "mark" | "border" | null; fill: boolean; stroke: boolean; cover: boolean };
 
 const inks: Swatch[] = [
   { color: "#111111", name: "black" },
@@ -52,6 +66,9 @@ const marks: Swatch[] = [
   { color: "#93c5fd", name: "blue" },
 ];
 
+const strokes = [1, 2, 4, 8];
+const alignIcons: Record<TextAlign, IconComponent> = { left: AlignLeftIcon, center: AlignCenterIcon, right: AlignRightIcon };
+const noFields: Fields = { font: false, size: null, color: null, fill: false, stroke: false, cover: false };
 const edges = ["top", "bottom", "left", "right"] as const;
 const fields = ["title", "author", "subject", "keywords"] as const;
 const steps = new Map([
@@ -64,16 +81,30 @@ function ptToMm(pt: number) {
   return Math.round((pt * 25.4) / 72);
 }
 
-function selectAll(node: HTMLTextAreaElement | null) {
-  if (!node || matchMedia("(pointer: coarse)").matches) return;
-  node.focus({ preventScroll: true });
-  node.select();
-}
-
 function resultNote(t: Texts, outcome: Outcome, pages: number, notes: number, locale: string) {
   if (outcome.status === "done") return t.done(pages, formatBytes(outcome.size, locale));
   if (outcome.status === "failed") return t.failed;
   return t.summary(pages, notes);
+}
+
+function fieldsOf(kind: Annotation["kind"] | EditorTool | ShapeKind, placed: boolean): Fields {
+  switch (kind) {
+    case "text":
+      return { font: true, size: "font", color: "ink", fill: false, stroke: false, cover: true };
+    case "mark":
+      return { ...noFields, size: placed ? null : "mark", color: "ink" };
+    case "highlight":
+      return { ...noFields, color: "mark" };
+    case "rect":
+    case "ellipse":
+      return { ...noFields, color: "border", fill: true, stroke: true };
+    case "line":
+    case "arrow":
+    case "draw":
+      return { ...noFields, color: "ink", stroke: true };
+    default:
+      return noFields;
+  }
 }
 
 function Fold({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
@@ -137,56 +168,190 @@ function DraftNumber({
   );
 }
 
-function ColorField({ swatches, value, onChange }: { swatches: Swatch[]; value: string; onChange: (color: string) => void }) {
-  const t = useMessages().tools["pdf-editor"].ui;
-  const id = useId();
+function Row({ label, labelId, children }: { label: string; labelId?: string; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span id={id} className="text-sm text-muted-foreground">
-        {t.color}
+      <span id={labelId} className="text-sm text-muted-foreground">
+        {label}
       </span>
-      <ToggleGroup
-        aria-labelledby={id}
-        value={[value]}
-        onValueChange={(next) => {
-          if (next[0]) onChange(next[0]);
-        }}
-        deselectable={false}
-        spacing={0.5}
-      >
-        {swatches.map(({ color, name }) => (
-          <ToggleGroupItem
-            key={color}
-            value={color}
-            aria-label={t.colors[name]}
-            title={t.colors[name]}
-            className="size-7 min-w-0 rounded-full p-0 hover:bg-transparent aria-pressed:bg-transparent"
-          >
-            <span
-              aria-hidden
-              className="size-4.5 rounded-full shadow-[inset_0_0_0_1px_oklch(0_0_0/18%)] group-aria-pressed/toggle:outline-2 group-aria-pressed/toggle:outline-offset-2 group-aria-pressed/toggle:outline-foreground"
-              style={{ backgroundColor: color }}
-            />
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      {children}
     </div>
   );
 }
 
-function FontSize({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+function Dot({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden
+      className="size-4.5 rounded-full shadow-[inset_0_0_0_1px_oklch(0_0_0/18%)] group-aria-pressed/toggle:outline-2 group-aria-pressed/toggle:outline-offset-2 group-aria-pressed/toggle:outline-foreground dark:shadow-[inset_0_0_0_1px_oklch(1_0_0/30%)]"
+      style={{ backgroundColor: color }}
+    />
+  );
+}
+
+function ColorField({
+  label,
+  swatches,
+  value,
+  none,
+  onChange,
+}: {
+  label: string;
+  swatches: Swatch[];
+  value: string | null;
+  none?: boolean;
+  onChange: (color: string | null, mode?: Mode) => void;
+}) {
   const t = useMessages().tools["pdf-editor"].ui;
+  const id = useId();
+  const picking = useRef(false);
+  const custom = value !== null && !swatches.some((swatch) => swatch.color === value);
+  const swatch = "size-7 min-w-0 rounded-full p-0 hover:bg-transparent aria-pressed:bg-transparent";
+  return (
+    <div className="grid gap-2">
+      <span id={id} className="text-sm text-muted-foreground">
+        {label}
+      </span>
+      <div className="flex flex-wrap items-center gap-0.5">
+        <ToggleGroup
+          aria-labelledby={id}
+          value={[value ?? "none"]}
+          onValueChange={(next) => {
+            if (next[0]) onChange(next[0] === "none" ? null : next[0]);
+          }}
+          deselectable={false}
+          spacing={0.5}
+          className="flex-wrap"
+        >
+          {none && (
+            <ToggleGroupItem value="none" aria-label={t.noFill} title={t.noFill} className={swatch}>
+              <span
+                aria-hidden
+                className="size-4.5 rounded-full bg-[linear-gradient(135deg,transparent_calc(50%-1px),var(--color-destructive)_calc(50%-1px),var(--color-destructive)_calc(50%+1px),transparent_calc(50%+1px))] shadow-[inset_0_0_0_1px_oklch(0_0_0/18%)] group-aria-pressed/toggle:outline-2 group-aria-pressed/toggle:outline-offset-2 group-aria-pressed/toggle:outline-foreground"
+              />
+            </ToggleGroupItem>
+          )}
+          {swatches.map(({ color, name }) => (
+            <ToggleGroupItem key={color} value={color} aria-label={t.colors[name]} title={t.colors[name]} className={swatch}>
+              <Dot color={color} />
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <label title={t.customColor} className="relative grid size-7 cursor-pointer place-items-center rounded-full">
+          <input
+            type="color"
+            aria-label={t.customColor}
+            value={custom && value ? value : "#7c3aed"}
+            onChange={(event) => {
+              onChange(event.target.value, picking.current ? "patch" : "commit");
+              picking.current = true;
+            }}
+            onBlur={() => {
+              picking.current = false;
+            }}
+            className="peer absolute inset-0 size-full cursor-pointer rounded-full opacity-0"
+          />
+          <span
+            aria-hidden
+            className={cn(
+              "size-4.5 rounded-full shadow-[inset_0_0_0_1px_oklch(0_0_0/18%)] peer-focus-visible:ring-3 peer-focus-visible:ring-ring/30",
+              custom ? "outline-2 outline-offset-2 outline-foreground" : "bg-[conic-gradient(#ef4444,#eab308,#22c55e,#06b6d4,#3b82f6,#a855f7,#ef4444)]",
+            )}
+            style={custom && value ? { backgroundColor: value } : undefined}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function SizeField({ label, value, onChange }: { label: string; value: number; onChange: (size: number) => void }) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-3">
       <Label htmlFor={id} className="font-normal text-muted-foreground">
-        {t.fontSize}
+        {label}
       </Label>
       <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <DraftNumber id={id} value={value} min={6} max={96} onCommit={onChange} />
         pt
       </span>
     </div>
+  );
+}
+
+function StrokeField({ value, onChange }: { value: number; onChange: (stroke: number) => void }) {
+  const t = useMessages().tools["pdf-editor"].ui;
+  const id = useId();
+  return (
+    <Row label={t.stroke} labelId={id}>
+      <ToggleGroup
+        aria-labelledby={id}
+        value={[String(value)]}
+        onValueChange={(next) => {
+          if (next[0]) onChange(Number(next[0]));
+        }}
+        deselectable={false}
+        spacing={0.5}
+      >
+        {strokes.map((width) => (
+          <ToggleGroupItem key={width} value={String(width)} aria-label={t.points(width)} title={t.points(width)} size="sm" className="w-9 px-0">
+            <span aria-hidden className="block w-5 rounded-full bg-current" style={{ height: Math.max(1, width * 0.75) }} />
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </Row>
+  );
+}
+
+function FontFields({ look, onChange }: { look: Look; onChange: Restyle }) {
+  const t = useMessages().tools["pdf-editor"].ui;
+  const id = useId();
+  return (
+    <>
+      <div className="grid gap-2">
+        <span id={id} className="text-sm text-muted-foreground">
+          {t.font}
+        </span>
+        <SegmentedControl
+          aria-labelledby={id}
+          value={look.font}
+          onValueChange={(font) => onChange({ font })}
+          options={fontFamilies.map((font) => ({ value: font, label: <span style={{ fontFamily: cssFamily(font) }}>{t.fonts[font]}</span> }))}
+          className="w-full"
+        />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex gap-0.5">
+          <Toggle size="sm" aria-label={t.bold} title={t.bold} pressed={look.bold} onPressedChange={(bold) => onChange({ bold })}>
+            <BoldIcon />
+          </Toggle>
+          <Toggle size="sm" aria-label={t.italic} title={t.italic} pressed={look.italic} onPressedChange={(italic) => onChange({ italic })}>
+            <ItalicIcon />
+          </Toggle>
+        </div>
+        <ToggleGroup
+          aria-label={t.align}
+          value={[look.align]}
+          onValueChange={(next) => {
+            const align = alignments.find((value) => value === next[0]);
+            if (align) onChange({ align });
+          }}
+          deselectable={false}
+          size="sm"
+          spacing={0.5}
+        >
+          {alignments.map((align) => {
+            const Icon = alignIcons[align];
+            return (
+              <ToggleGroupItem key={align} value={align} aria-label={t.aligns[align]} title={t.aligns[align]}>
+                <Icon />
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+      </div>
+    </>
   );
 }
 
@@ -203,13 +368,28 @@ function CoverField({ checked, onChange }: { checked: boolean; onChange: (cover:
   );
 }
 
-function StyleFields({ kind, look, onChange }: { kind: Annotation["kind"]; look: Look; onChange: (change: Partial<Look>) => void }) {
-  if (kind === "redact" || kind === "image") return null;
+function StyleFields({ kind, placed, look, onChange }: { kind: Annotation["kind"] | EditorTool | ShapeKind; placed: boolean; look: Look; onChange: Restyle }) {
+  const t = useMessages().tools["pdf-editor"].ui;
+  const shown = fieldsOf(kind, placed);
+  const colorLabel = shown.color === "border" ? t.border : t.color;
   return (
     <>
-      {kind === "text" && <FontSize value={look.size} onChange={(size) => onChange({ size })} />}
-      <ColorField swatches={kind === "highlight" ? marks : inks} value={look.color} onChange={(color) => onChange({ color })} />
-      {kind === "text" && <CoverField checked={look.cover} onChange={(cover) => onChange({ cover })} />}
+      {shown.font && <FontFields look={look} onChange={onChange} />}
+      {shown.size && <SizeField label={shown.size === "font" ? t.fontSize : t.size} value={look.size} onChange={(size) => onChange({ size })} />}
+      {shown.color && (
+        <ColorField
+          label={colorLabel}
+          swatches={shown.color === "mark" ? marks : inks}
+          value={look.color}
+          onChange={(color, mode) => {
+            if (color) onChange({ color }, mode);
+          }}
+        />
+      )}
+      {shown.fill && <ColorField label={t.fill} swatches={inks} value={look.fill} none onChange={(fill, mode) => onChange({ fill }, mode)} />}
+      {shown.stroke && <StrokeField value={look.stroke} onChange={(stroke) => onChange({ stroke })} />}
+      {shown.cover && <CoverField checked={look.cover} onChange={(cover) => onChange({ cover })} />}
+      {kind === "whiteout" && <p className="text-[13px] text-pretty text-muted-foreground">{t.whiteoutNote}</p>}
     </>
   );
 }
@@ -223,26 +403,6 @@ function LostCharacters({ texts }: { texts: string[] }) {
       <AlertTriangleIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-brand" />
       <span>{t.lostCharacters(lost.join(" "))}</span>
     </p>
-  );
-}
-
-function TextField({ value, fresh, onChange }: { value: string; fresh: boolean; onChange: (text: string, mode: Mode) => void }) {
-  const t = useMessages().tools["pdf-editor"].ui;
-  const typing = useRef(false);
-  return (
-    <Textarea
-      ref={fresh ? selectAll : undefined}
-      aria-label={t.tools.text}
-      value={value}
-      onFocus={() => {
-        typing.current = false;
-      }}
-      onChange={(event) => {
-        onChange(event.target.value, typing.current ? "patch" : "commit");
-        typing.current = true;
-      }}
-      className="min-h-16 md:text-sm"
-    />
   );
 }
 
@@ -276,48 +436,47 @@ function ImageSize({ image, onChange }: { image: ImageAnnotation; onChange: (cha
 
 export function ItemOptions({
   item,
-  fresh,
   onChange,
   onLook,
+  onDuplicate,
   onDelete,
 }: {
   item: Annotation;
-  fresh: boolean;
   onChange: (change: AnnotationChange, mode: Mode) => void;
-  onLook: (change: Partial<Look>) => void;
+  onLook: Restyle;
+  onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const t = useMessages().tools["pdf-editor"].ui;
   return (
     <PanelGroup
-      label={t.tools[item.kind]}
+      label={itemLabel(item, t)}
       value={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t.deleteItem}
-          title={t.deleteItem}
-          onClick={onDelete}
-          className="-my-1.5 -mr-1.5 hover:text-destructive"
-        >
-          <Trash2Icon />
-        </Button>
+        <span className="-my-1.5 -mr-1.5 flex items-center">
+          <Button variant="ghost" size="icon-sm" aria-label={t.duplicate} title={t.duplicate} onClick={onDuplicate}>
+            <CopyIcon />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label={t.deleteItem} title={t.deleteItem} onClick={onDelete} className="hover:text-destructive">
+            <Trash2Icon />
+          </Button>
+        </span>
       }
     >
-      {item.kind === "text" && <TextField value={item.text} fresh={fresh} onChange={(text, mode) => onChange({ text }, mode)} />}
       {item.kind === "text" && <LostCharacters texts={[item.text]} />}
       {item.kind === "image" && <ImageSize image={item} onChange={onChange} />}
-      <StyleFields kind={item.kind} look={lookOf(item)} onChange={onLook} />
+      <StyleFields kind={item.kind} placed look={lookOf(item)} onChange={onLook} />
     </PanelGroup>
   );
 }
 
-export function ToolOptions({ tool, look, onChange }: { tool: EditorTool; look: Look; onChange: (change: Partial<Look>) => void }) {
+export function ToolOptions({ tool, shape, mark, look, onChange }: { tool: EditorTool; shape: ShapeKind; mark: MarkTool; look: Look; onChange: Restyle }) {
   const t = useMessages().tools["pdf-editor"].ui;
-  if (tool === "select" || tool === "redact") return null;
+  const dated = tool === "mark" && mark === "date";
+  const kind = tool === "shape" ? shape : dated ? "text" : tool;
+  if (fieldsOf(kind, false) === noFields && kind !== "whiteout") return null;
   return (
-    <PanelGroup label={t.tools[tool]}>
-      <StyleFields kind={tool} look={look} onChange={onChange} />
+    <PanelGroup label={tool === "shape" ? t.shapes[shape] : dated ? t.marks.date : t.tools[tool]}>
+      <StyleFields kind={kind} placed={false} look={look} onChange={onChange} />
     </PanelGroup>
   );
 }

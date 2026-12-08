@@ -3,38 +3,48 @@ import type { Box, Point, Size } from "~/lib/geometry";
 import { clamp } from "~/lib/math";
 import { normalizeRotation } from "~/lib/pdf-edit";
 import type { SavedDraft } from "./draft";
+import type { FontFamily, TextAlign } from "./fonts";
 import {
   type Annotation,
   type BoxAnnotation,
   type CropMargins,
   type DrawAnnotation,
   type EditorTool,
+  type FrameAnnotation,
   type ImageAnnotation,
+  type LineAnnotation,
+  type MarkAnnotation,
   type PageItem,
   type PdfMeta,
+  type ShapeKind,
   type TextAnnotation,
   zeroCrop,
 } from "./logic";
+import type { MarkKind } from "./shapes";
 
 export type Doc = { pages: PageItem[]; annotations: Annotation[]; meta: PdfMeta | null };
 export type Step = (doc: Doc) => Doc;
-export type Shape = BoxAnnotation | DrawAnnotation;
-export type ShapeTool = Shape["kind"];
-export type Style = { color: string; highlight: string; size: number; cover: boolean };
-export type Look = { color: string; size: number; cover: boolean };
-export type Mode = "commit" | "patch";
-export type AnnotationChange = Partial<{
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  text: string;
-  size: number;
+export type Shape = BoxAnnotation | FrameAnnotation | LineAnnotation | DrawAnnotation;
+export type Vector = Shape | MarkAnnotation;
+export type ShapeTool = BoxAnnotation["kind"] | ShapeKind | "draw";
+export type Style = {
   color: string;
+  highlight: string;
+  size: number;
   cover: boolean;
-}>;
+  font: FontFamily;
+  bold: boolean;
+  italic: boolean;
+  align: TextAlign;
+  stroke: number;
+  fill: string | null;
+};
+export type Look = Omit<Style, "highlight">;
+export type Mode = "commit" | "patch";
+export type AnnotationChange = Partial<{ x: number; y: number; width: number; height: number; text: string }>;
 export type EncodedImage = { dataUrl: string; mime: ImageAnnotation["mime"]; width: number; height: number };
-export type Handle = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
+export type Corner = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
+export type Handle = Corner | { end: "from" | "to" };
 export type Outcome =
   | { status: "idle" }
   | { status: "working" }
@@ -45,11 +55,22 @@ type History = { past: Doc[]; doc: Doc; future: Doc[]; touched: boolean };
 type Action = { type: Mode; step: Step } | { type: "undo" } | { type: "redo" };
 
 const depth = 40;
-const shapeKinds = new Set<string>(["highlight", "redact", "rect", "draw"]);
+const vectorKinds = new Set<string>(["highlight", "redact", "whiteout", "rect", "ellipse", "line", "arrow", "draw", "mark"]);
 const smallest = 0.01;
 const tiniest = 0.02;
 
-export const defaultStyle: Style = { color: "#111111", highlight: "#fde047", size: 14, cover: false };
+export const defaultStyle: Style = {
+  color: "#111111",
+  highlight: "#fde047",
+  size: 14,
+  cover: false,
+  font: "sans",
+  bold: false,
+  italic: false,
+  align: "left",
+  stroke: 2,
+  fill: null,
+};
 export const zoomSteps = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 function remember(past: Doc[], doc: Doc) {
@@ -101,8 +122,12 @@ export function initialDoc(sizes: Size[], draft?: SavedDraft): Doc {
   };
 }
 
-export function isShape(annotation: Annotation): annotation is Shape {
-  return shapeKinds.has(annotation.kind);
+export function isVector(annotation: Annotation): annotation is Vector {
+  return vectorKinds.has(annotation.kind);
+}
+
+export function isLine(annotation: Annotation): annotation is LineAnnotation {
+  return annotation.kind === "line" || annotation.kind === "arrow";
 }
 
 export function addAnnotation(annotation: Annotation): Step {
@@ -110,7 +135,14 @@ export function addAnnotation(annotation: Annotation): Step {
 }
 
 export function removeAnnotation(id: string): Step {
-  return (doc) => ({ ...doc, annotations: doc.annotations.filter((annotation) => annotation.id !== id) });
+  return (doc) => (doc.annotations.some((annotation) => annotation.id === id) ? { ...doc, annotations: doc.annotations.filter((annotation) => annotation.id !== id) } : doc);
+}
+
+export function dropEmpty(id: string): Step {
+  return (doc) => {
+    const item = doc.annotations.find((annotation) => annotation.id === id);
+    return item?.kind === "text" && !item.text.trim() ? removeAnnotation(id)(doc) : doc;
+  };
 }
 
 export function changeAnnotation(id: string, change: AnnotationChange): Step {
@@ -124,21 +156,32 @@ export function placeAnnotation(next: Annotation): Step {
   return (doc) => ({ ...doc, annotations: doc.annotations.map((annotation) => (annotation.id === next.id ? next : annotation)) });
 }
 
+function spread(values: number[], delta: number) {
+  return Math.min(1 - Math.max(...values), Math.max(-Math.min(...values), delta));
+}
+
 export function shifted(annotation: Annotation, delta: Point): Annotation {
-  if (annotation.kind !== "draw") {
-    const width = annotation.kind === "text" ? 0.04 : annotation.width;
-    const height = annotation.kind === "text" ? 0.04 : annotation.height;
-    return {
-      ...annotation,
-      x: clamp(annotation.x + delta.x, 0, Math.max(0, 1 - width)),
-      y: clamp(annotation.y + delta.y, 0, Math.max(0, 1 - height)),
-    };
+  if (annotation.kind === "draw") {
+    const dx = spread(annotation.points.map((point) => point.x), delta.x);
+    const dy = spread(annotation.points.map((point) => point.y), delta.y);
+    return { ...annotation, points: annotation.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) };
   }
-  const xs = annotation.points.map((point) => point.x);
-  const ys = annotation.points.map((point) => point.y);
-  const dx = Math.min(1 - Math.max(...xs), Math.max(-Math.min(...xs), delta.x));
-  const dy = Math.min(1 - Math.max(...ys), Math.max(-Math.min(...ys), delta.y));
-  return { ...annotation, points: annotation.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) };
+  if (isLine(annotation)) {
+    const dx = spread([annotation.from.x, annotation.to.x], delta.x);
+    const dy = spread([annotation.from.y, annotation.to.y], delta.y);
+    return { ...annotation, from: { x: annotation.from.x + dx, y: annotation.from.y + dy }, to: { x: annotation.to.x + dx, y: annotation.to.y + dy } };
+  }
+  const width = annotation.kind === "text" ? 0.04 : annotation.width;
+  const height = annotation.kind === "text" ? 0.04 : annotation.height;
+  return {
+    ...annotation,
+    x: clamp(annotation.x + delta.x, 0, Math.max(0, 1 - width)),
+    y: clamp(annotation.y + delta.y, 0, Math.max(0, 1 - height)),
+  };
+}
+
+export function copyOf(annotation: Annotation, pageId: string, delta: Point): Annotation {
+  return shifted({ ...annotation, id: crypto.randomUUID(), pageId }, delta);
 }
 
 export function changePage(id: string, change: (page: PageItem) => PageItem): Step {
@@ -195,31 +238,50 @@ export function blankPage(size: Size): PageItem {
 }
 
 export function newText(pageId: string, point: Point, text: string, style: Style): TextAnnotation {
-  return { id: crypto.randomUUID(), kind: "text", pageId, ...point, text, size: style.size, color: style.color, cover: style.cover };
+  const { size, color, cover, font, bold, italic, align } = style;
+  return { id: crypto.randomUUID(), kind: "text", pageId, ...point, text, size, color, cover, font, bold, italic, align };
+}
+
+export function textAt(pageId: string, point: Point, text: string, style: Style, page: Size): TextAnnotation {
+  const lift = (style.size * 0.625) / page.height;
+  return newText(pageId, { x: point.x, y: Math.max(0, point.y - lift) }, text, style);
 }
 
 export function newShape(tool: ShapeTool, pageId: string, point: Point, style: Style): Shape {
   const id = crypto.randomUUID();
-  if (tool === "draw") return { id, kind: "draw", pageId, points: [point], color: style.color, strokeWidth: 2.5 };
-  const color = tool === "highlight" ? style.highlight : tool === "redact" ? "#000000" : style.color;
+  if (tool === "draw") return { id, kind: "draw", pageId, points: [point], color: style.color, strokeWidth: style.stroke };
+  if (tool === "line" || tool === "arrow") return { id, kind: tool, pageId, from: point, to: point, color: style.color, stroke: style.stroke };
+  if (tool === "rect" || tool === "ellipse") return { id, kind: tool, pageId, ...point, width: 0, height: 0, color: style.color, fill: style.fill, stroke: style.stroke };
+  const color = tool === "highlight" ? style.highlight : tool === "redact" ? "#000000" : "#ffffff";
   return { id, kind: tool, pageId, ...point, width: 0, height: 0, color };
 }
 
 export function growShape(shape: Shape, point: Point): Shape {
   if (shape.kind === "draw") return { ...shape, points: [...shape.points, point] };
+  if (isLine(shape)) return { ...shape, to: point };
   return { ...shape, width: point.x - shape.x, height: point.y - shape.y };
 }
 
 export function finishShape(shape: Shape): Shape | null {
   if (shape.kind === "draw") return shape.points.length >= 2 ? shape : null;
-  const box: BoxAnnotation = {
+  if (isLine(shape)) return Math.hypot(shape.to.x - shape.from.x, shape.to.y - shape.from.y) > smallest ? shape : null;
+  const box = {
     ...shape,
     x: Math.min(shape.x, shape.x + shape.width),
     y: Math.min(shape.y, shape.y + shape.height),
     width: Math.abs(shape.width),
     height: Math.abs(shape.height),
   };
-  return box.width > 0.01 && box.height > 0.01 ? box : null;
+  return box.width > smallest && box.height > smallest ? box : null;
+}
+
+function centered(center: Point, width: number, height: number) {
+  return { x: clamp(center.x - width / 2, 0, Math.max(0, 1 - width)), y: clamp(center.y - height / 2, 0, Math.max(0, 1 - height)), width, height };
+}
+
+export function newMark(mark: MarkKind, pageId: string, center: Point, page: Size, style: Style): MarkAnnotation {
+  const side = Math.max(6, style.size);
+  return { id: crypto.randomUUID(), kind: "mark", pageId, mark, ...centered(center, side / page.width, side / page.height), color: style.color };
 }
 
 export function newImage(image: EncodedImage, pageId: string, page: Size): ImageAnnotation {
@@ -237,6 +299,17 @@ export function newImage(image: EncodedImage, pageId: string, page: Size): Image
     dataUrl: image.dataUrl,
     mime: image.mime,
   };
+}
+
+export function newSignature(image: EncodedImage, pageId: string, center: Point, page: Size): ImageAnnotation {
+  let width = clamp(page.width * 0.3, 90, 200);
+  let height = (width * image.height) / image.width;
+  const tallest = page.height * 0.3;
+  if (height > tallest) {
+    width = (width * tallest) / height;
+    height = tallest;
+  }
+  return { id: crypto.randomUUID(), kind: "image", pageId, ...centered(center, width / page.width, height / page.height), dataUrl: image.dataUrl, mime: image.mime, signature: true };
 }
 
 export function resizedImage(image: ImageAnnotation, percent: number): AnnotationChange {
@@ -259,7 +332,17 @@ export function drawBounds(draw: DrawAnnotation): Box {
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
-function stretched(box: BoxAnnotation, handle: Handle, delta: Point): BoxAnnotation {
+export function boundsOf(annotation: Exclude<Annotation, TextAnnotation>): Box {
+  if (annotation.kind === "draw") return drawBounds(annotation);
+  if (isLine(annotation)) {
+    const x = Math.min(annotation.from.x, annotation.to.x);
+    const y = Math.min(annotation.from.y, annotation.to.y);
+    return { x, y, width: Math.abs(annotation.to.x - annotation.from.x), height: Math.abs(annotation.to.y - annotation.from.y) };
+  }
+  return annotation;
+}
+
+function stretched(box: BoxAnnotation | FrameAnnotation, handle: Corner, delta: Point): Annotation {
   let left = box.x;
   let top = box.y;
   let right = box.x + box.width;
@@ -271,7 +354,7 @@ function stretched(box: BoxAnnotation, handle: Handle, delta: Point): BoxAnnotat
   return { ...box, x: left, y: top, width: right - left, height: bottom - top };
 }
 
-function scaled(item: ImageAnnotation | DrawAnnotation, handle: Handle, delta: Point, page: Size): Annotation {
+function scaled(item: ImageAnnotation | DrawAnnotation | MarkAnnotation, handle: Corner, delta: Point, page: Size): Annotation {
   const box = item.kind === "draw" ? drawBounds(item) : item;
   const across = handle.x || 1;
   const down = handle.y || 1;
@@ -291,9 +374,19 @@ function scaled(item: ImageAnnotation | DrawAnnotation, handle: Handle, delta: P
   return { ...item, ...move(item), width: item.width * factor, height: item.height * factor };
 }
 
+function pinned(point: Point) {
+  return { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) };
+}
+
 export function resized(annotation: Annotation, handle: Handle, delta: Point, page: Size): Annotation {
   if (annotation.kind === "text") return annotation;
-  if (annotation.kind === "image" || annotation.kind === "draw") return scaled(annotation, handle, delta, page);
+  if (isLine(annotation)) {
+    if (!("end" in handle)) return annotation;
+    const end = annotation[handle.end];
+    return { ...annotation, [handle.end]: pinned({ x: end.x + delta.x, y: end.y + delta.y }) };
+  }
+  if ("end" in handle) return annotation;
+  if (annotation.kind === "image" || annotation.kind === "draw" || annotation.kind === "mark") return scaled(annotation, handle, delta, page);
   return stretched(annotation, handle, delta);
 }
 
@@ -302,20 +395,56 @@ export function sizedText(text: TextAnnotation, size: number): TextAnnotation {
 }
 
 export function lookOf(item: Annotation): Look {
-  return {
-    color: item.kind === "image" ? "" : item.color,
-    size: item.kind === "text" ? item.size : defaultStyle.size,
-    cover: item.kind === "text" && item.cover,
-  };
+  const base: Look = { ...defaultStyle, color: "" };
+  switch (item.kind) {
+    case "text":
+      return { ...base, color: item.color, size: item.size, cover: item.cover, font: item.font, bold: item.bold, italic: item.italic, align: item.align };
+    case "rect":
+    case "ellipse":
+      return { ...base, color: item.color, stroke: item.stroke, fill: item.fill };
+    case "line":
+    case "arrow":
+      return { ...base, color: item.color, stroke: item.stroke };
+    case "draw":
+      return { ...base, color: item.color, stroke: item.strokeWidth };
+    case "image":
+      return base;
+    default:
+      return { ...base, color: item.color };
+  }
 }
 
 export function toolLook(style: Style, tool: EditorTool): Look {
-  return { color: tool === "highlight" ? style.highlight : style.color, size: style.size, cover: style.cover };
+  const { highlight, ...look } = style;
+  return tool === "highlight" ? { ...look, color: highlight } : look;
 }
 
 export function restyle(style: Style, kind: Annotation["kind"] | EditorTool, change: Partial<Look>): Style {
+  if (kind === "whiteout" || kind === "redact" || kind === "image") return style;
   if (kind !== "highlight") return { ...style, ...change };
   return change.color ? { ...style, highlight: change.color } : style;
+}
+
+export function restyled(item: Annotation, change: Partial<Look>): Annotation {
+  switch (item.kind) {
+    case "text": {
+      const { color = item.color, size = item.size, cover = item.cover, font = item.font, bold = item.bold, italic = item.italic, align = item.align } = change;
+      return { ...item, color, size: clamp(Math.round(size), 6, 96), cover, font, bold, italic, align };
+    }
+    case "rect":
+    case "ellipse":
+      return { ...item, color: change.color ?? item.color, stroke: change.stroke ?? item.stroke, fill: change.fill === undefined ? item.fill : change.fill };
+    case "line":
+    case "arrow":
+      return { ...item, color: change.color ?? item.color, stroke: change.stroke ?? item.stroke };
+    case "draw":
+      return { ...item, color: change.color ?? item.color, strokeWidth: change.stroke ?? item.strokeWidth };
+    case "mark":
+    case "highlight":
+      return { ...item, color: change.color ?? item.color };
+    default:
+      return item;
+  }
 }
 
 export function currentOutcome(outcome: Outcome, doc: Doc): Outcome {

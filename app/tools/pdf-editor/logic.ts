@@ -1,6 +1,7 @@
 import {
   degrees,
   LineCapStyle,
+  LineJoinStyle,
   PDFDict,
   type PDFDocument,
   type PDFFont,
@@ -8,7 +9,10 @@ import {
   type PDFImage,
   PDFName,
   type PDFPage,
+  popGraphicsState,
+  pushGraphicsState,
   rgb,
+  setLineJoin,
   StandardFonts,
 } from "pdf-lib";
 import type { Box, Point } from "~/lib/geometry";
@@ -16,9 +20,11 @@ import type { RedactBox } from "~/lib/mupdf/redact";
 import { loadPdf, normalizeRotation, rotationOf, shownSize, visibleBox } from "~/lib/pdf-edit";
 import { charsetOf, printableText } from "~/lib/pdf-text";
 import { arrangePages, dropUnreachable, type Placement } from "./arrange";
+import { alignShare, baselineOf, type FontFamily, lineHeight, standardFont, type TextAlign } from "./fonts";
 import { fillForm, type FormFieldValues } from "./form";
+import { type Drawing, ellipsePath, freehandPath, lineDrawing, type MarkKind, markDrawing } from "./shapes";
 
-export type EditorTool = "select" | "text" | "highlight" | "redact" | "rect" | "draw";
+export type EditorTool = "select" | "text" | "signature" | "mark" | "highlight" | "shape" | "whiteout" | "redact" | "draw";
 
 export type CropMargins = { top: number; right: number; bottom: number; left: number };
 
@@ -45,12 +51,51 @@ export type TextAnnotation = {
   size: number;
   color: string;
   cover: boolean;
+  font: FontFamily;
+  bold: boolean;
+  italic: boolean;
+  align: TextAlign;
 };
 
 export type BoxAnnotation = {
   id: string;
-  kind: "highlight" | "redact" | "rect";
+  kind: "highlight" | "redact" | "whiteout";
   pageId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+};
+
+export type FrameAnnotation = {
+  id: string;
+  kind: "rect" | "ellipse";
+  pageId: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  fill: string | null;
+  stroke: number;
+};
+
+export type LineAnnotation = {
+  id: string;
+  kind: "line" | "arrow";
+  pageId: string;
+  from: Point;
+  to: Point;
+  color: string;
+  stroke: number;
+};
+
+export type MarkAnnotation = {
+  id: string;
+  kind: "mark";
+  pageId: string;
+  mark: MarkKind;
   x: number;
   y: number;
   width: number;
@@ -77,13 +122,15 @@ export type ImageAnnotation = {
   height: number;
   dataUrl: string;
   mime: "image/png" | "image/jpeg";
+  signature?: boolean;
 };
 
-export type Annotation = TextAnnotation | BoxAnnotation | DrawAnnotation | ImageAnnotation;
+export type Annotation = TextAnnotation | BoxAnnotation | FrameAnnotation | LineAnnotation | MarkAnnotation | DrawAnnotation | ImageAnnotation;
+export type ShapeKind = "rect" | "ellipse" | "line" | "arrow";
 
 type Frame = { box: Box; angle: number; shown: { width: number; height: number } };
 type Redact = (source: Uint8Array, boxes: RedactBox[]) => Promise<Uint8Array>;
-type Painter = { doc: PDFDocument; font: () => Promise<PDFFont>; image: (annotation: ImageAnnotation) => Promise<PDFImage> };
+type Painter = { doc: PDFDocument; font: (face?: TextAnnotation) => Promise<PDFFont>; image: (annotation: ImageAnnotation) => Promise<PDFImage> };
 
 export const zeroCrop: CropMargins = { top: 0, right: 0, bottom: 0, left: 0 };
 export const emptyMeta: PdfMeta = { title: "", author: "", subject: "", keywords: "" };
@@ -194,15 +241,38 @@ function drawBox(page: PDFPage, frame: Frame, annotation: BoxAnnotation) {
   const rect = pdfRect(annotation.x, annotation.y, annotation.width, annotation.height, frame);
   if (annotation.kind === "highlight") page.drawRectangle({ ...rect, color: parseHexColor(annotation.color), opacity: 0.35 });
   else if (annotation.kind === "redact") page.drawRectangle({ ...rect, color: rgb(0, 0, 0) });
-  else page.drawRectangle({ ...rect, borderColor: parseHexColor(annotation.color), borderWidth: 2 });
+  else page.drawRectangle({ ...rect, color: rgb(1, 1, 1) });
 }
 
-function drawLine(page: PDFPage, frame: Frame, annotation: DrawAnnotation) {
-  const color = parseHexColor(annotation.color);
-  const points = annotation.points.map((point) => visualToPdf(point.x, point.y, frame.box, frame.angle));
-  for (let index = 1; index < points.length; index += 1) {
-    page.drawLine({ start: points[index - 1], end: points[index], thickness: annotation.strokeWidth, color, lineCap: LineCapStyle.Round });
+function drawPath(page: PDFPage, frame: Frame, d: string, look: { fill?: string; stroke?: string; width?: number }) {
+  const origin = visualToPdf(0, 0, frame.box, frame.angle);
+  const stroke = look.stroke && look.width ? { borderColor: parseHexColor(look.stroke), borderWidth: look.width, borderLineCap: LineCapStyle.Round } : {};
+  page.pushOperators(pushGraphicsState(), setLineJoin(LineJoinStyle.Round));
+  page.drawSvgPath(d, { ...origin, rotate: degrees(frame.angle), ...(look.fill ? { color: parseHexColor(look.fill) } : {}), ...stroke });
+  page.pushOperators(popGraphicsState());
+}
+
+function drawDrawing(page: PDFPage, frame: Frame, drawing: Drawing, color: string) {
+  for (const fill of drawing.fills) drawPath(page, frame, fill, { fill: color });
+  for (const stroke of drawing.strokes) drawPath(page, frame, stroke.d, { stroke: color, width: stroke.width });
+}
+
+function drawFrame(page: PDFPage, frame: Frame, annotation: FrameAnnotation) {
+  const look = { fill: annotation.fill ?? undefined, stroke: annotation.color, width: annotation.stroke };
+  if (annotation.kind === "ellipse") {
+    drawPath(page, frame, ellipsePath(annotation, frame.shown), look);
+    return;
   }
+  const rect = pdfRect(annotation.x, annotation.y, annotation.width, annotation.height, frame);
+  page.drawRectangle({
+    ...rect,
+    ...(look.fill ? { color: parseHexColor(look.fill) } : {}),
+    ...(look.width > 0 ? { borderColor: parseHexColor(look.stroke), borderWidth: look.width } : {}),
+  });
+}
+
+function drawFreehand(page: PDFPage, frame: Frame, annotation: DrawAnnotation) {
+  drawPath(page, frame, freehandPath(annotation.points, frame.shown), { stroke: annotation.color, width: annotation.strokeWidth });
 }
 
 async function drawImage(page: PDFPage, frame: Frame, annotation: ImageAnnotation, painter: Painter) {
@@ -217,48 +287,92 @@ async function drawImage(page: PDFPage, frame: Frame, annotation: ImageAnnotatio
 }
 
 async function drawText(page: PDFPage, frame: Frame, annotation: TextAnnotation, painter: Painter) {
-  const font = await painter.font();
+  const font = await painter.font(annotation);
   const lines = printableText(annotation.text, charsetOf(font)).split("\n");
-  const lineHeight = annotation.size * 1.25;
+  const { size } = annotation;
+  const leading = size * lineHeight;
   const { width, height } = frame.shown;
+  const widths = lines.map((line) => font.widthOfTextAtSize(line, size));
+  const widest = Math.max(0, ...widths);
   if (annotation.cover) {
     const pad = 3;
-    const widest = Math.max(24, ...lines.map((line) => font.widthOfTextAtSize(line, annotation.size)));
     const left = Math.max(0, annotation.x - pad / width);
     const top = Math.max(0, annotation.y - pad / height);
-    const rect = pdfRect(left, top, Math.min(1 - left, (widest + pad * 2) / width), Math.min(1 - top, (lines.length * lineHeight + pad * 2) / height), frame);
+    const rect = pdfRect(left, top, Math.min(1 - left, (Math.max(24, widest) + pad * 2) / width), Math.min(1 - top, (lines.length * leading + pad * 2) / height), frame);
     page.drawRectangle({ ...rect, color: rgb(1, 1, 1) });
   }
   const color = parseHexColor(annotation.color);
+  const baseline = baselineOf(annotation.font) * size;
   lines.forEach((line, index) => {
     if (!line) return;
-    const origin = visualToPdf(annotation.x, annotation.y + ((index + 0.85) * lineHeight) / height, frame.box, frame.angle);
-    page.drawText(line, { ...origin, size: annotation.size, font, color, rotate: degrees(frame.angle) });
+    const indent = (widest - widths[index]) * alignShare[annotation.align];
+    const origin = visualToPdf(annotation.x + indent / width, annotation.y + (index * leading + baseline) / height, frame.box, frame.angle);
+    page.drawText(line, { ...origin, size, font, color, rotate: degrees(frame.angle) });
   });
 }
 
+const layers: Record<Annotation["kind"], number> = {
+  whiteout: 0,
+  redact: 1,
+  highlight: 2,
+  rect: 3,
+  ellipse: 3,
+  line: 3,
+  arrow: 3,
+  draw: 3,
+  mark: 4,
+  text: 4,
+  image: 4,
+};
+
 function layered(annotations: Annotation[], blank: boolean) {
-  const redactions = blank ? annotations.filter((annotation) => annotation.kind === "redact") : [];
-  const shapes = annotations.filter((annotation) => annotation.kind === "highlight" || annotation.kind === "rect" || annotation.kind === "draw");
-  const rest = annotations.filter((annotation) => annotation.kind === "text" || annotation.kind === "image");
-  return [...redactions, ...shapes, ...rest];
+  return annotations
+    .filter((annotation) => blank || annotation.kind !== "redact")
+    .map((annotation, index) => ({ annotation, index }))
+    .sort((a, b) => layers[a.annotation.kind] - layers[b.annotation.kind] || a.index - b.index)
+    .map(({ annotation }) => annotation);
 }
 
 async function paint(page: PDFPage, frame: Frame, annotations: Annotation[], painter: Painter) {
   for (const annotation of annotations) {
-    if (annotation.kind === "text") await drawText(page, frame, annotation, painter);
-    else if (annotation.kind === "image") await drawImage(page, frame, annotation, painter);
-    else if (annotation.kind === "draw") drawLine(page, frame, annotation);
-    else drawBox(page, frame, annotation);
+    switch (annotation.kind) {
+      case "text":
+        await drawText(page, frame, annotation, painter);
+        break;
+      case "image":
+        await drawImage(page, frame, annotation, painter);
+        break;
+      case "draw":
+        drawFreehand(page, frame, annotation);
+        break;
+      case "rect":
+      case "ellipse":
+        drawFrame(page, frame, annotation);
+        break;
+      case "line":
+      case "arrow":
+        drawDrawing(page, frame, lineDrawing(annotation.from, annotation.to, annotation.stroke, annotation.kind === "arrow", frame.shown), annotation.color);
+        break;
+      case "mark":
+        drawDrawing(page, frame, markDrawing(annotation.mark, annotation, frame.shown), annotation.color);
+        break;
+      default:
+        drawBox(page, frame, annotation);
+    }
   }
 }
 
 function painterFor(doc: PDFDocument): Painter {
-  let font: Promise<PDFFont> | undefined;
+  const fonts = new Map<string, Promise<PDFFont>>();
   const images = new Map<string, Promise<PDFImage>>();
   return {
     doc,
-    font: () => (font ??= doc.embedFont(StandardFonts.Helvetica)),
+    font: (face) => {
+      const name = face ? standardFont(face) : StandardFonts.Helvetica;
+      const found = fonts.get(name) ?? doc.embedFont(name);
+      fonts.set(name, found);
+      return found;
+    },
     image: (annotation) => {
       const found =
         images.get(annotation.dataUrl) ??

@@ -23,6 +23,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { redactPdf } from "~/lib/mupdf/redact";
 import { extractText } from "~/lib/mupdf/text";
+import { baselineOf, lineHeight } from "./fonts";
 import {
   type Annotation,
   clampCrop,
@@ -31,6 +32,7 @@ import {
   needsRedaction,
   type PageItem,
   readPdfMeta,
+  type TextAnnotation,
   visualToPdf,
   zeroCrop,
 } from "./logic";
@@ -65,6 +67,16 @@ function origins(bytes: Uint8Array, index = 0) {
   return found;
 }
 
+function glyphs(bytes: Uint8Array, index = 0) {
+  const found: { char: string; x: number; y: number; font: string }[] = [];
+  walk(bytes, index, "preserve-whitespace", { onChar: (char, origin, font) => found.push({ char, x: origin[0], y: origin[1], font: font.getName() }) });
+  return found;
+}
+
+function note(id: string, x: number, y: number, text: string, look: Partial<TextAnnotation> = {}): TextAnnotation {
+  return { id, kind: "text", pageId: "p0", x, y, text, size: 20, color: "#111111", cover: false, font: "sans", bold: false, italic: false, align: "left", ...look };
+}
+
 function paths(bytes: Uint8Array, index = 0) {
   const strokes: mupdf.Rect[] = [];
   let fills = 0;
@@ -92,6 +104,22 @@ function colorAt(bytes: Uint8Array, x: number, y: number, index = 0) {
     const pixmap = document.loadPage(index).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false, true);
     const at = (Math.round(y) * pixmap.getWidth() + Math.round(x)) * 3;
     return Array.from(pixmap.getPixels().slice(at, at + 3));
+  });
+}
+
+function darkIn(bytes: Uint8Array, area: number[], index = 0) {
+  return inspect(bytes, (document) => {
+    const pixmap = document.loadPage(index).toPixmap(mupdf.Matrix.identity, mupdf.ColorSpace.DeviceRGB, false, true);
+    const pixels = pixmap.getPixels();
+    const width = pixmap.getWidth();
+    let dark = 0;
+    for (let y = area[1]; y < area[3]; y += 1) {
+      for (let x = area[0]; x < area[2]; x += 1) {
+        const at = (y * width + x) * 3;
+        if (pixels[at] + pixels[at + 1] + pixels[at + 2] < 384) dark += 1;
+      }
+    }
+    return dark;
   });
 }
 
@@ -250,9 +278,9 @@ describe("pdf-editor export", () => {
       { id: "blank", source: { kind: "blank", width: 595, height: 842 }, rotation: 0, crop: zeroCrop },
     ];
     const annotations: Annotation[] = [
-      { id: "a1", kind: "text", pageId: "p0", x: 0.1, y: 0.1, text: "Updated note", size: 14, color: "#111111", cover: true },
+      { id: "a1", kind: "text", pageId: "p0", x: 0.1, y: 0.1, text: "Updated note", size: 14, color: "#111111", cover: true, font: "sans", bold: false, italic: false, align: "left" },
       { id: "a2", kind: "highlight", pageId: "blank", x: 0.1, y: 0.2, width: 0.4, height: 0.05, color: "#fde047" },
-      { id: "a3", kind: "rect", pageId: "blank", x: 0.2, y: 0.4, width: 0.3, height: 0.2, color: "#dc2626" },
+      { id: "a3", kind: "rect", pageId: "blank", x: 0.2, y: 0.4, width: 0.3, height: 0.2, color: "#dc2626", fill: null, stroke: 2 },
       {
         id: "a4",
         kind: "draw",
@@ -307,18 +335,23 @@ describe("pdf-editor export", () => {
       baseBytes: await plainPdf(own),
       pages: [base(0, { rotation: turn })],
       annotations: [
-        { id: "t", kind: "text", pageId: "p0", x: 0.1, y: 0.1, text: "Marca", size: 20, color: "#111111", cover: false },
-        { id: "r", kind: "rect", pageId: "p0", x: 0.5, y: 0.6, width: 0.2, height: 0.1, color: "#dc2626" },
+        { id: "t", kind: "text", pageId: "p0", x: 0.1, y: 0.1, text: "Marca", size: 20, color: "#111111", cover: false, font: "sans", bold: false, italic: false, align: "left" },
+        { id: "r", kind: "rect", pageId: "p0", x: 0.5, y: 0.6, width: 0.2, height: 0.1, color: "#dc2626", fill: null, stroke: 2 },
+        { id: "e", kind: "ellipse", pageId: "p0", x: 0.1, y: 0.6, width: 0.3, height: 0.2, color: "#dc2626", fill: null, stroke: 2 },
+        { id: "l", kind: "line", pageId: "p0", from: { x: 0.6, y: 0.2 }, to: { x: 0.9, y: 0.2 }, color: "#111111", stroke: 2 },
         { id: "i", kind: "image", pageId: "p0", x: 0.2, y: 0.3, width: 0.25, height: 0.1, dataUrl: pixel, mime: "image/png" },
       ],
       meta: emptyMeta,
     });
     const [first, second] = origins(bytes);
     expect(first[0]).toBeCloseTo(0.1 * width, 0);
-    expect(first[1]).toBeCloseTo(0.1 * height + 0.85 * 25, 0);
+    expect(first[1]).toBeCloseTo(0.1 * height + baselineOf("sans") * 20, 0);
     expect(second[0]).toBeGreaterThan(first[0]);
     expect(second[1]).toBeCloseTo(first[1], 1);
-    expectRect(paths(bytes).strokes[0], [0.5 * width, 0.6 * height, 0.7 * width, 0.7 * height], 1.5);
+    const [rect, ellipse, line] = paths(bytes).strokes;
+    expectRect(rect, [0.5 * width, 0.6 * height, 0.7 * width, 0.7 * height], 1.5);
+    expectRect(ellipse, [0.1 * width, 0.6 * height, 0.4 * width, 0.8 * height], 1.5);
+    expectRect(line, [0.6 * width, 0.2 * height, 0.9 * width, 0.2 * height], 1.5);
     expectRect(images(bytes)[0], [0.2 * width, 0.3 * height, 0.45 * width, 0.4 * height], 0.5);
   });
 
@@ -326,22 +359,75 @@ describe("pdf-editor export", () => {
     const plain = await exportEditedPdf({
       baseBytes: await plainPdf(),
       pages: [base(0, { crop: { top: 100, right: 0, bottom: 0, left: 100 } })],
-      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.5, y: 0.5, text: "Marca", size: 20, color: "#111111", cover: false }],
+      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.5, y: 0.5, text: "Marca", size: 20, color: "#111111", cover: false, font: "sans", bold: false, italic: false, align: "left" }],
       meta: emptyMeta,
     });
     expect((await PDFDocument.load(plain)).getPage(0).getCropBox()).toEqual({ x: 100, y: 0, width: 500, height: 700 });
     expect(origins(plain)[0][0]).toBeCloseTo(200, 0);
-    expect(origins(plain)[0][1]).toBeCloseTo(321.25, 0);
+    expect(origins(plain)[0][1]).toBeCloseTo(400 - 100 + baselineOf("sans") * 20, 0);
 
     const turned = await exportEditedPdf({
       baseBytes: await plainPdf(),
       pages: [base(0, { rotation: 90, crop: { top: 50, right: 0, bottom: 0, left: 30 } })],
-      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.5, y: 0.5, text: "Marca", size: 20, color: "#111111", cover: false }],
+      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.5, y: 0.5, text: "Marca", size: 20, color: "#111111", cover: false, font: "sans", bold: false, italic: false, align: "left" }],
       meta: emptyMeta,
     });
     expect((await PDFDocument.load(turned)).getPage(0).getCropBox()).toEqual({ x: 50, y: 30, width: 550, height: 770 });
     expect(origins(turned)[0][0]).toBeCloseTo(370, 0);
-    expect(origins(turned)[0][1]).toBeCloseTo(271.25, 0);
+    expect(origins(turned)[0][1]).toBeCloseTo(300 - 50 + baselineOf("sans") * 20, 0);
+  });
+
+  it("writes text in the chosen font, style and alignment", async () => {
+    const helvetica = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+    const bytes = await exportEditedPdf({
+      baseBytes: await plainPdf(),
+      pages: [base(0)],
+      annotations: [
+        note("serif", 0.1, 0.05, "S", { font: "serif", bold: true }),
+        note("mono", 0.1, 0.15, "M", { font: "mono", italic: true }),
+        note("right", 0.1, 0.3, "ab\nabcdef", { align: "right" }),
+        note("center", 0.1, 0.6, "ab\nabcdef", { align: "center" }),
+      ],
+      meta: emptyMeta,
+    });
+    const found = glyphs(bytes);
+    expect(found[0]).toMatchObject({ char: "S", font: "Times-Bold" });
+    expect(found[1]).toMatchObject({ char: "M", font: "Courier-Oblique" });
+    const starts = found.filter((glyph) => glyph.char === "a");
+    const gap = helvetica.widthOfTextAtSize("cdef", 20);
+    expect(starts[0].x - starts[1].x).toBeCloseTo(gap, 1);
+    expect(starts[1].x).toBeCloseTo(60, 1);
+    expect(starts[1].y - starts[0].y).toBeCloseTo(20 * lineHeight, 1);
+    expect(starts[2].x - starts[3].x).toBeCloseTo(gap / 2, 1);
+  });
+
+  it("draws shapes, arrows, marks and signatures and only hides what is under a whiteout", async () => {
+    const bytes = await exportEditedPdf({
+      baseBytes: await secretPdf(),
+      pages: [base(0)],
+      annotations: [
+        { id: "w", kind: "whiteout", pageId: "p0", x: 40 / 600, y: 0.1, width: 110 / 600, height: 30 / 800, color: "#ffffff" },
+        { id: "e", kind: "ellipse", pageId: "p0", x: 0.5, y: 0.3, width: 0.3, height: 0.1, color: "#dc2626", fill: "#fde047", stroke: 2 },
+        { id: "a", kind: "arrow", pageId: "p0", from: { x: 0.1, y: 0.5 }, to: { x: 0.5, y: 0.5 }, color: "#2563eb", stroke: 4 },
+        { id: "c", kind: "mark", pageId: "p0", mark: "check", x: 0.1, y: 0.6, width: 0.04, height: 0.03, color: "#111111" },
+        { id: "x", kind: "mark", pageId: "p0", mark: "cross", x: 0.2, y: 0.6, width: 0.04, height: 0.03, color: "#111111" },
+        { id: "d", kind: "mark", pageId: "p0", mark: "dot", x: 0.3, y: 0.6, width: 0.04, height: 0.03, color: "#111111" },
+        { id: "s", kind: "image", pageId: "p0", x: 0.5, y: 0.8, width: 0.3, height: 0.05, dataUrl: pixel, mime: "image/png", signature: true },
+      ],
+      meta: emptyMeta,
+    });
+    const [text] = await extractText(bytes);
+    expect(text).toContain("Secreto 123");
+    expect(darkIn(await secretPdf(), [40, 80, 150, 110])).toBeGreaterThan(50);
+    expect(darkIn(bytes, [40, 80, 150, 110])).toBe(0);
+    expect(colorAt(bytes, 0.65 * 600, 0.35 * 800)).toEqual([253, 224, 71]);
+    const { strokes, fills } = paths(bytes);
+    expect(strokes).toHaveLength(5);
+    expect(fills).toBe(4);
+    expectRect(strokes[0], [0.5 * 600, 0.3 * 800, 0.8 * 600, 0.4 * 800], 1.5);
+    expect(darkIn(bytes, [0.1 * 600, 0.6 * 800, 0.14 * 600, 0.63 * 800])).toBeGreaterThan(10);
+    expect(darkIn(bytes, [0.3 * 600, 0.6 * 800, 0.34 * 600, 0.63 * 800])).toBeGreaterThan(10);
+    expectRect(images(bytes)[0], [0.5 * 600, 0.8 * 800, 0.8 * 600, 0.85 * 800], 0.5);
   });
 
   it("appends pages from extra PDF sources and embeds image annotations", async () => {
@@ -353,7 +439,7 @@ describe("pdf-editor export", () => {
       pages: [base(0), { id: "x0", source: { kind: "base", sourceIndex: 1, pageIndex: 0 }, rotation: 0, crop: zeroCrop }],
       annotations: [
         { id: "img1", kind: "image", pageId: "x0", x: 0.2, y: 0.2, width: 0.3, height: 0.2, dataUrl: pixel, mime: "image/png" },
-        { id: "note", kind: "text", pageId: "x0", x: 0.1, y: 0.1, text: "Signed", size: 12, color: "#111111", cover: false },
+        { id: "note", kind: "text", pageId: "x0", x: 0.1, y: 0.1, text: "Signed", size: 12, color: "#111111", cover: false, font: "sans", bold: false, italic: false, align: "left" },
         { id: "img2", kind: "image", pageId: "x0", x: 0.5, y: 0.6, width: 0.2, height: 0.1, dataUrl: pixel, mime: "image/png" },
       ],
       meta: emptyMeta,
@@ -420,7 +506,7 @@ describe("pdf-editor keeps the document", () => {
     const bytes = await exportEditedPdf({
       baseBytes: original,
       pages: [base(0), base(1), base(2)],
-      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.1, y: 0.5, text: "Nota", size: 12, color: "#111111", cover: false }],
+      annotations: [{ id: "t", kind: "text", pageId: "p0", x: 0.1, y: 0.5, text: "Nota", size: 12, color: "#111111", cover: false, font: "sans", bold: false, italic: false, align: "left" }],
       meta: await readPdfMeta(original),
     });
     expect(outlineOf(bytes)).toEqual(["Uno:0", "Dos:1", "Tres:2"]);

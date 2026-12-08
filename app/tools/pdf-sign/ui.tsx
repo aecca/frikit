@@ -1,22 +1,16 @@
-import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
 import { type PointerEvent, type RefObject, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageUpIcon, PlusIcon } from "~/components/icons";
+import { DownloadIcon, PlusIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
-import { buttonVariants } from "~/components/ui/button-variants";
-import { Checkbox } from "~/components/ui/checkbox";
-import { Label } from "~/components/ui/label";
-import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
-import { fileAccept } from "~/lib/file-kinds";
 import { formatBytes } from "~/lib/files";
 import type { Point, Size } from "~/lib/geometry";
 import { useNumberLocale } from "~/lib/numbers";
@@ -24,13 +18,12 @@ import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { rangesOf, rangeText } from "~/lib/page-ranges";
-import { useRemembering } from "~/lib/stored";
 import { PageStrip } from "~/components/page-strip";
 import { PageView } from "~/components/page-view";
-import { fitPlacement, freePlacement, heightRatio, placeAt, type Placement, signPdf, startPlacement } from "./logic";
+import { SignatureField } from "~/components/signature-field";
+import { type Signature, type SignatureState, useSignature } from "~/lib/signature";
+import { fitPlacement, freePlacement, heightRatio, placeAt, type Placed, type Placement, signPdf, startPlacement } from "./logic";
 import { PlacedSignature } from "./placed-signature";
-import { type Photo, type Placed, type Signature, useSignature } from "./signature";
-import { SignaturePad } from "./signature-pad";
 
 type Texts = Messages["tools"]["pdf-sign"]["ui"];
 type Source = { id: string; file: File };
@@ -271,67 +264,13 @@ function SignatureMarks({ placements, signature, url, page }: { placements: read
   );
 }
 
-function SignatureGroup({ sign, url }: { sign: ReturnType<typeof useSignature>; url: string | null }) {
+function SignatureGroup({ sign, url }: { sign: SignatureState; url: string | null }) {
   const t = useMessages().tools["pdf-sign"].ui;
   const id = useId();
-  const remember = useRemembering();
   return (
     <PanelGroup label={t.signature} labelId={id}>
-      <SegmentedControl
-        aria-labelledby={id}
-        value={sign.mode}
-        onValueChange={sign.switchMode}
-        options={[
-          { value: "draw", label: t.modes.draw },
-          { value: "photo", label: t.modes.photo },
-        ]}
-        className="w-full"
-      />
-      {sign.mode === "draw" ? (
-        <SignaturePad strokes={sign.strokes} onStrokesChange={sign.draw} />
-      ) : (
-        <PhotoSignature photo={sign.photo} url={url} onChoose={sign.choosePhoto} />
-      )}
-      {remember && sign.signature && (
-        <Label className="flex w-fit items-start gap-2 leading-snug font-normal">
-          <Checkbox className="mt-0.5" checked={sign.keeping} onCheckedChange={(checked) => sign.setKeeping(checked === true)} />
-          {t.remember}
-        </Label>
-      )}
+      <SignatureField sign={sign} url={url} labelledBy={id} />
     </PanelGroup>
-  );
-}
-
-function PhotoStatus({ t, photo, url }: { t: Texts; photo: Photo | null; url: string | null }) {
-  if (photo?.signature && url) {
-    return (
-      <div className="grid aspect-[5/2] w-full place-items-center rounded-lg border border-input bg-white p-4">
-        <img src={url} alt={t.photoAlt} className="max-h-full max-w-full object-contain" />
-      </div>
-    );
-  }
-  if (!photo) return null;
-  return <p className={cn("text-sm", photo.problem ? "text-destructive" : "text-muted-foreground")}>{photo.problem ? t.problems[photo.problem] : t.readingPhoto}</p>;
-}
-
-function PhotoSignature({ photo, url, onChoose }: { photo: Photo | null; url: string | null; onChoose: (file: File) => void }) {
-  const t = useMessages().tools["pdf-sign"].ui;
-  return (
-    <div className="grid justify-items-start gap-3">
-      <PhotoStatus t={t} photo={photo} url={url} />
-      <FileInput
-        accept={fileAccept.image}
-        value={[]}
-        onValueChange={(files) => {
-          if (files[0]) onChoose(files[0]);
-        }}
-      >
-        <FileInputTrigger className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-          <ImageUpIcon />
-          {photo ? t.otherPhoto : t.choosePhoto}
-        </FileInputTrigger>
-      </FileInput>
-    </div>
   );
 }
 

@@ -11,10 +11,11 @@ import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import type { Point } from "~/lib/geometry";
 import { usePdfEngine } from "~/lib/mupdf/engine";
+import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { loadPdfPages } from "~/lib/pdf-pages";
-import { EditorBar, FileBar, PageRail, PageStage } from "./canvas";
+import { FileBar, PageRail, PageStage } from "./canvas";
 import {
   addAnnotation,
   type AnnotationChange,
@@ -22,24 +23,30 @@ import {
   blankPage,
   changeAnnotation,
   changePage,
+  copyOf,
   cropEveryPage,
   currentOutcome,
   type Doc,
   defaultStyle,
+  dropEmpty,
   initialDoc,
   insertPageAfter,
   type Look,
   type Mode,
   newImage,
+  newMark,
+  newSignature,
   type Outcome,
   placeAnnotation,
   removeAnnotation,
   removePage,
   restyle,
+  restyled,
   rotatePage,
   setMeta,
   shifted,
   sourcePages,
+  textAt,
   toolLook,
   useDocHistory,
   zoomSteps,
@@ -58,16 +65,21 @@ import {
   type PageItem,
   type PdfMeta,
   readPdfMeta,
+  type ShapeKind,
+  type TextAnnotation,
   zeroCrop,
 } from "./logic";
 import { CropOptions, ExportResult, FormOptions, ItemOptions, MetaOptions, PageOptions, ToolOptions } from "./panel";
 import { encodeImage, pageSize, type SourcePages } from "./raster";
+import { SignatureDialog, useEditorSignature } from "./signature";
+import { EditorBar, imageKey, type MarkTool, toolKeys } from "./toolbar";
 
 type Source = { id: string; file: File; draft?: SavedDraft };
 type Extra = { data: Uint8Array; pages?: PdfPages | null };
-type Shortcut = "undo" | "redo" | "remove" | "clear" | Point;
+type Shortcut = "undo" | "redo" | "remove" | "clear" | "duplicate" | "copy" | "paste" | "edit" | "image" | { tool: EditorTool } | { nudge: Point };
 type EditorProps = { lang: Lang; file: File; data: Uint8Array; pages: PdfPages; draft?: SavedDraft; onFiles: (files: File[]) => void };
 type Autosave = { name: string; data: Uint8Array; extras: Extra[]; doc: Doc; original: PdfMeta | null; touched: boolean };
+type Typing = { id: string; fresh: TextAnnotation | null; started: boolean };
 type EditorModel = ReturnType<typeof useEditor>;
 
 const nudges = new Map<string, Point>([
@@ -77,21 +89,38 @@ const nudges = new Map<string, Point>([
   ["ArrowDown", { x: 0, y: 1 }],
 ]);
 
+const commands = new Map<string, Shortcut>([
+  ["d", "duplicate"],
+  ["c", "copy"],
+  ["v", "paste"],
+]);
+
 function shortcutOf(event: KeyboardEvent): Shortcut | null {
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest("input, textarea, select, [contenteditable='true'], [role='slider']")) return null;
+  if (target?.closest("input, textarea, select, [contenteditable='true'], [role='slider'], [role='dialog']")) return null;
   const key = event.key.toLowerCase();
+  const onItem = !target || target === document.body || Boolean(target.closest("[data-annotation]"));
   if (event.metaKey || event.ctrlKey) {
+    if (event.altKey) return null;
     if (key === "z") return event.shiftKey ? "redo" : "undo";
-    return key === "y" ? "redo" : null;
+    if (key === "y") return "redo";
+    const command = commands.get(key);
+    return command && onItem && !event.shiftKey ? command : null;
   }
+  if (event.altKey) return null;
   if (key === "delete" || key === "backspace") return "remove";
   if (key === "escape") return "clear";
+  if (key === "enter") return onItem ? "edit" : null;
   const nudge = nudges.get(event.key);
-  const onItem = !target || target === document.body || target.closest("[data-annotation]");
-  if (!nudge || !onItem) return null;
-  const step = event.shiftKey ? 0.02 : 0.004;
-  return { x: nudge.x * step, y: nudge.y * step };
+  if (nudge) return onItem ? { nudge: { x: nudge.x * (event.shiftKey ? 10 : 1), y: nudge.y * (event.shiftKey ? 10 : 1) } } : null;
+  if (event.shiftKey || event.repeat) return null;
+  if (key === imageKey) return "image";
+  const tool = toolKeys.get(key);
+  return tool ? { tool } : null;
+}
+
+function today(locale: string) {
+  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date());
 }
 
 async function openAll(list: Uint8Array[]) {
@@ -236,8 +265,9 @@ function useExtraSources(draft?: SavedDraft) {
 function useView(doc: Doc) {
   const [activeId, setActiveId] = useState("");
   const [tool, setTool] = useState<EditorTool>("select");
+  const [shape, setShape] = useState<ShapeKind>("rect");
+  const [mark, setMark] = useState<MarkTool>("check");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [fresh, setFresh] = useState<string | null>(null);
   const [zoom, setZoom] = useState(() => zoomSteps.indexOf(1));
   const active = doc.pages.find((page) => page.id === activeId) ?? doc.pages[0];
   const selected = doc.annotations.find((annotation) => annotation.id === selectedId && annotation.pageId === active.id);
@@ -246,9 +276,12 @@ function useView(doc: Doc) {
     active,
     selected,
     tool,
+    shape,
+    mark,
     zoom,
-    fresh: fresh !== null && selected?.id === fresh,
     setZoom,
+    setShape,
+    setMark,
     show(id: string) {
       setActiveId(id);
       setSelectedId(null);
@@ -259,21 +292,84 @@ function useView(doc: Doc) {
     },
     select(id: string | null) {
       setSelectedId(id);
-      setFresh(null);
     },
     created(annotation: Annotation) {
       setSelectedId(annotation.id);
-      if (annotation.kind === "text" || annotation.kind === "image") setTool("select");
-      setFresh(annotation.kind === "text" ? annotation.id : null);
+      if (annotation.kind === "image") setTool("select");
     },
   };
 }
 
-function useEditor({ file, data, pages, draft }: EditorProps) {
+function useTyping(history: ReturnType<typeof useDocHistory>, select: (id: string | null) => void) {
+  const [typing, setTyping] = useState<Typing | null>(null);
+  const live = useRef<Typing | null>(null);
+  const { doc } = history;
+  const found = typing && !typing.fresh ? doc.annotations.find((annotation) => annotation.id === typing.id) : undefined;
+  const shown = typing?.fresh ?? (found?.kind === "text" ? found : null);
+
+  function put(next: Typing | null) {
+    live.current = next;
+    setTyping(next);
+  }
+
+  function finish() {
+    const current = live.current;
+    if (!current) return;
+    put(null);
+    if (current.fresh) return;
+    history.apply(dropEmpty(current.id), current.started ? "patch" : "commit");
+    const item = doc.annotations.find((annotation) => annotation.id === current.id);
+    if (item?.kind === "text" && !item.text.trim()) select(null);
+  }
+
+  return {
+    shown,
+    id: typing?.id ?? null,
+    finish,
+    start(fresh: TextAnnotation) {
+      finish();
+      put({ id: fresh.id, fresh, started: false });
+      select(null);
+    },
+    edit(id: string) {
+      if (live.current?.id === id) return;
+      finish();
+      put({ id, fresh: null, started: false });
+      select(id);
+    },
+    type(text: string) {
+      const current = live.current;
+      if (!current) return;
+      if (current.fresh) {
+        const added = { ...current.fresh, text };
+        history.commit(addAnnotation(added));
+        put({ id: added.id, fresh: null, started: true });
+        select(added.id);
+        return;
+      }
+      history.apply(changeAnnotation(current.id, { text }), current.started ? "patch" : "commit");
+      if (!current.started) put({ ...current, started: true });
+    },
+    restyle(change: Partial<Look>) {
+      const current = live.current;
+      if (!current) return;
+      if (!current.fresh) {
+        put({ ...current, started: false });
+        return;
+      }
+      const next = restyled(current.fresh, change);
+      if (next.kind === "text") put({ ...current, fresh: next });
+    },
+  };
+}
+
+function useEditor({ lang, file, data, pages, draft }: EditorProps) {
   const t = useMessages().tools["pdf-editor"].ui;
+  const locale = useNumberLocale(lang);
   const history = useDocHistory(() => initialDoc(pages.sizes, draft), Boolean(draft));
   const { doc } = history;
   const view = useView(doc);
+  const typing = useTyping(history, view.select);
   const { extras, ready, adding, failed, add: addSource } = useExtraSources(draft);
   const original = useOriginalMeta(data, Boolean(draft));
   const formFields = useFormFields(data, pages.document);
@@ -284,9 +380,15 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
   const saved = useAutosave({ name: file.name, data, extras, doc, original, touched: history.touched }, Boolean(draft));
   const [style, setStyle] = useState(defaultStyle);
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
+  const [signing, setSigning] = useState(false);
+  const signature = useEditorSignature();
+  const clipboard = useRef<Annotation | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const sources: SourcePages = [pages, ...extras.map((extra) => extra.pages ?? undefined)];
   const extraBytes = extras.reduce((total, extra) => total + extra.data.byteLength, 0);
   const { active, selected } = view;
+  const size = pageSize(active, sources);
+  const apart = { x: 10 / size.width, y: 10 / size.height };
 
   function add(annotation: Annotation) {
     history.commit(addAnnotation(annotation));
@@ -295,18 +397,58 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
 
   function remove() {
     if (!selected) return;
+    typing.finish();
     history.commit(removeAnnotation(selected.id));
     view.select(null);
+  }
+
+  function duplicate() {
+    if (!selected) return;
+    typing.finish();
+    const copy = copyOf(selected, active.id, apart);
+    history.commit(addAnnotation(copy));
+    view.select(copy.id);
+  }
+
+  function paste() {
+    const source = clipboard.current;
+    if (!source) return false;
+    typing.finish();
+    const copy = copyOf(source, active.id, source.pageId === active.id ? apart : { x: 0, y: 0 });
+    clipboard.current = copy;
+    history.commit(addAnnotation(copy));
+    view.select(copy.id);
+    return true;
+  }
+
+  function choose(next: EditorTool) {
+    typing.finish();
+    view.choose(next);
+    if (next === "signature" && !signature.image) setSigning(true);
+  }
+
+  function place(point: Point) {
+    const { tool, mark } = view;
+    if (tool === "text") typing.start(textAt(active.id, point, "", style, size));
+    else if (tool === "mark") add(mark === "date" ? textAt(active.id, point, today(locale), style, size) : newMark(mark, active.id, point, size, style));
+    else if (tool === "signature" && signature.image) add(newSignature(signature.image, active.id, point, size));
+    else if (tool === "signature") setSigning(true);
   }
 
   function changeItem(change: AnnotationChange, mode: Mode) {
     if (selected) history.apply(changeAnnotation(selected.id, change), mode);
   }
 
-  function restyleItem(change: Partial<Look>) {
+  function restyleItem(change: Partial<Look>, mode: Mode = "commit") {
     if (!selected) return;
-    history.commit(changeAnnotation(selected.id, change));
+    history.apply(placeAnnotation(restyled(selected, change)), mode);
     setStyle((current) => restyle(current, selected.kind, change));
+    if (typing.id === selected.id) typing.restyle(change);
+  }
+
+  function restyleTool(change: Partial<Look>) {
+    setStyle((current) => restyle(current, view.tool === "mark" && view.mark === "date" ? "text" : view.tool, change));
+    typing.restyle(change);
   }
 
   function insertImage(chosen: File) {
@@ -315,7 +457,8 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
   }
 
   function addBlank() {
-    const page = blankPage(pageSize(active, sources));
+    const page = blankPage(size);
+    typing.finish();
     history.commit(insertPageAfter(active.id, page));
     view.show(page.id);
   }
@@ -324,6 +467,7 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     const index = doc.pages.indexOf(active);
     const neighbor = doc.pages[index + 1] ?? doc.pages[index - 1];
     if (!neighbor) return;
+    typing.finish();
     history.commit(removePage(active.id));
     view.show(neighbor.id);
   }
@@ -338,11 +482,11 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
   }
 
   function cropEdge(edge: keyof CropMargins, value: number) {
-    const size = pageSize(active, sources);
     history.commit(changePage(active.id, (page) => ({ ...page, crop: clampCrop({ ...page.crop, [edge]: value }, size.width, size.height) })));
   }
 
   async function exportPdf() {
+    typing.finish();
     const snapshot = doc;
     setOutcome({ status: "working" });
     try {
@@ -351,7 +495,7 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
         baseBytes: data,
         extraSources: extras.map((extra) => extra.data),
         pages: snapshot.pages,
-        annotations: snapshot.annotations,
+        annotations: snapshot.annotations.filter((annotation) => annotation.kind !== "text" || annotation.text.trim()),
         meta,
         formValues: formFields.length > 0 ? formValues : undefined,
         flattenForm: formFields.length > 0 ? flattenForm : false,
@@ -370,15 +514,39 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     }
   }
 
-  useShortcuts((shortcut) => {
-    if (shortcut === "undo") history.undo();
-    else if (shortcut === "redo") history.redo();
-    else if (shortcut === "clear") view.choose("select");
-    else if (!selected) return false;
-    else if (shortcut === "remove") remove();
-    else history.commit(placeAnnotation(shifted(selected, shortcut)));
+  function run(shortcut: Shortcut) {
+    if (shortcut === "undo" || shortcut === "redo") {
+      typing.finish();
+      if (shortcut === "undo") history.undo();
+      else history.redo();
+      return true;
+    }
+    if (shortcut === "clear") {
+      typing.finish();
+      view.choose("select");
+      return true;
+    }
+    if (shortcut === "image") {
+      imageInput.current?.click();
+      return true;
+    }
+    if (shortcut === "paste") return paste();
+    if (typeof shortcut === "object" && "tool" in shortcut) {
+      choose(shortcut.tool);
+      return true;
+    }
+    if (!selected) return false;
+    if (shortcut === "remove") remove();
+    else if (shortcut === "duplicate") duplicate();
+    else if (shortcut === "copy") clipboard.current = selected;
+    else if (shortcut === "edit") {
+      if (selected.kind !== "text") return false;
+      typing.edit(selected.id);
+    } else history.commit(placeAnnotation(shifted(selected, { x: shortcut.nudge.x / size.width, y: shortcut.nudge.y / size.height })));
     return true;
-  });
+  }
+
+  useShortcuts(run);
 
   const kept = new Set(doc.pages.flatMap((page) => (page.source.kind === "base" && (page.source.sourceIndex ?? 0) === 0 ? [page.source.pageIndex] : [])));
 
@@ -386,9 +554,13 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     doc,
     history,
     view,
+    typing,
     sources,
     style,
     saved,
+    signature,
+    signing,
+    imageInput,
     ready: ready && (!redacting || engine.model.state === "ready"),
     engine: redacting ? engine : null,
     adding,
@@ -398,16 +570,32 @@ function useEditor({ file, data, pages, draft }: EditorProps) {
     neededMb: Math.round(30 + ((data.byteLength + extraBytes) / 1048576) * 6),
     add,
     remove,
+    duplicate,
+    choose,
+    place,
     changeItem,
     restyleItem,
+    restyleTool,
     insertImage,
     addBlank,
     deletePage,
     appendPdf,
     cropEdge,
     exportPdf,
+    setSigning,
+    takeSignature() {
+      setSigning(false);
+      if (view.tool !== "signature") choose("signature");
+    },
+    show(id: string) {
+      typing.finish();
+      view.show(id);
+    },
+    select(id: string | null) {
+      if (typing.id && typing.id !== id) typing.finish();
+      view.select(id);
+    },
     move: (annotation: Annotation, first: boolean) => history.apply(placeAnnotation(annotation), first ? "commit" : "patch"),
-    restyleTool: (change: Partial<Look>) => setStyle((current) => restyle(current, view.tool, change)),
     rotate: (delta: number) => history.commit(changePage(active.id, rotatePage(delta))),
     cropAll: () => history.commit(cropEveryPage(active.crop)),
     resetCrop: () => history.commit(changePage(active.id, (page) => ({ ...page, crop: zeroCrop }))),
@@ -446,7 +634,7 @@ function DraftOffer({ draft, onRestore, onDiscard }: { draft: SavedDraft; onRest
 }
 
 function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File; editor: EditorModel; onFiles: (files: File[]) => void }) {
-  const { doc, history, view } = editor;
+  const { doc, history, view, typing, signature } = editor;
   return (
     <Canvas aria-label={file.name} className="@container/canvas gap-3">
       <div className="@2xl/main:hidden">
@@ -454,13 +642,26 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
       </div>
       <EditorBar
         tool={view.tool}
+        shape={view.shape}
+        mark={view.mark}
+        signature={signature.image}
         canUndo={history.canUndo}
         canRedo={history.canRedo}
         zoom={view.zoom}
-        onTool={view.choose}
+        imageInput={editor.imageInput}
+        onTool={editor.choose}
+        onShape={view.setShape}
+        onMark={view.setMark}
+        onSignature={() => editor.setSigning(true)}
         onImage={editor.insertImage}
-        onUndo={history.undo}
-        onRedo={history.redo}
+        onUndo={() => {
+          typing.finish();
+          history.undo();
+        }}
+        onRedo={() => {
+          typing.finish();
+          history.redo();
+        }}
         onZoom={view.setZoom}
       />
       <div className="flex min-h-0 flex-col-reverse gap-3 @max-2xl/main:max-h-[calc(100dvh-7rem)] @xl/canvas:flex-row @2xl/main:h-(--stage-h) @2xl/main:[contain:size]">
@@ -470,7 +671,7 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
             sources={editor.sources}
             activeId={view.active.id}
             marked={new Set(doc.annotations.map((annotation) => annotation.pageId))}
-            onSelect={view.show}
+            onSelect={editor.show}
           />
         )}
         <PageStage
@@ -479,14 +680,27 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
           sources={editor.sources}
           annotations={doc.annotations.filter((annotation) => annotation.pageId === view.active.id)}
           tool={view.tool}
+          shape={view.shape}
           style={editor.style}
           selectedId={view.selected?.id ?? null}
           zoom={view.zoom}
-          onSelect={view.select}
+          typing={typing.shown?.pageId === view.active.id ? typing.shown : null}
+          onSelect={editor.select}
           onAdd={editor.add}
           onMove={editor.move}
+          onPlace={editor.place}
+          onEdit={typing.edit}
+          onType={typing.type}
+          onTyped={typing.finish}
         />
       </div>
+      <SignatureDialog
+        open={editor.signing}
+        sign={signature.sign}
+        ready={signature.image !== null}
+        onOpenChange={editor.setSigning}
+        onUse={editor.takeSignature}
+      />
     </Canvas>
   );
 }
@@ -504,13 +718,13 @@ function EditorPanel({ lang, file, editor, onFiles }: { lang: Lang; file: File; 
         <ItemOptions
           key={view.selected.id}
           item={view.selected}
-          fresh={view.fresh}
           onChange={editor.changeItem}
           onLook={editor.restyleItem}
+          onDuplicate={editor.duplicate}
           onDelete={editor.remove}
         />
       ) : (
-        <ToolOptions tool={view.tool} look={toolLook(editor.style, view.tool)} onChange={editor.restyleTool} />
+        <ToolOptions tool={view.tool} shape={view.shape} mark={view.mark} look={toolLook(editor.style, view.tool)} onChange={editor.restyleTool} />
       )}
       <PageOptions
         number={doc.pages.indexOf(view.active) + 1}
