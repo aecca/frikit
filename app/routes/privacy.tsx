@@ -9,7 +9,7 @@ import { useLang, useMessages } from "~/i18n/context";
 import { formatBytes } from "~/lib/files";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { byLang, langFromRequest, privacyPath, settingsPath } from "~/lib/paths";
-import { author, cloudflareBeacon, coffeeUrl, repoUrl } from "~/lib/project";
+import { author, coffeeUrl, repoUrl } from "~/lib/project";
 import { pageMeta } from "~/lib/seo.server";
 import { inspectLocalStorage, onStorageChange, shownBytes } from "~/lib/storage";
 import { shownSiteUses, useUsageSummary } from "~/lib/usage";
@@ -204,7 +204,7 @@ function Counts() {
       {t.body.map((paragraph) => (
         <p key={paragraph}>{paragraph}</p>
       ))}
-      {cloudflareBeacon && <p>{t.beacon}</p>}
+      <p>{t.beacon}</p>
       {summary && summary.uses >= shownSiteUses && <p className="tabular-nums">{t.total(formatNumber(summary.uses, locale, 0), summary.days)}</p>}
     </Part>
   );

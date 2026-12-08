@@ -53,7 +53,7 @@ describe("_headers", () => {
     }
   });
 
-  test("lets the tools run WebAssembly, workers and local previews, and nothing from other sites", () => {
+  test("lets the tools run WebAssembly, workers and local previews, and from other sites only Cloudflare Web Analytics", () => {
     const policy = directives(headersAt("/").get("Content-Security-Policy") ?? "");
     expect(policy.get("default-src")).toEqual(["'self'"]);
     expect(policy.get("script-src")).toContain("'wasm-unsafe-eval'");
@@ -64,7 +64,10 @@ describe("_headers", () => {
     expect(policy.get("object-src")).toEqual(["'none'"]);
     expect(policy.get("base-uri")).toEqual(["'self'"]);
     expect(policy.get("form-action")).toEqual(["'self'"]);
-    for (const sources of policy.values()) for (const source of sources) expect(source).toMatch(/^('[\w-]+'|blob:|data:)$/);
+    const outside = [...policy].flatMap(([name, sources]) =>
+      sources.filter((source) => !/^('[\w-]+'|blob:|data:)$/.test(source)).map((source) => `${name} ${source}`),
+    );
+    expect(outside).toEqual(["script-src https://static.cloudflareinsights.com", "connect-src https://cloudflareinsights.com"]);
   });
 
   test("lets any site embed a tool", () => {
