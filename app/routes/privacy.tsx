@@ -12,7 +12,7 @@ import { byLang, langFromRequest, privacyPath, settingsPath } from "~/lib/paths"
 import { author, cloudflareBeacon, coffeeUrl, repoUrl } from "~/lib/project";
 import { pageMeta } from "~/lib/seo.server";
 import { inspectLocalStorage, onStorageChange, shownBytes } from "~/lib/storage";
-import { useUsageSummary } from "~/lib/usage";
+import { shownSiteUses, useUsageSummary } from "~/lib/usage";
 import type { Route } from "./+types/privacy";
 
 export function loader({ request }: Route.LoaderArgs) {
@@ -204,7 +204,7 @@ function Counts() {
         <p key={paragraph}>{paragraph}</p>
       ))}
       {cloudflareBeacon && <p>{t.beacon}</p>}
-      {summary && summary.uses > 0 && <p className="tabular-nums">{t.total(formatNumber(summary.uses, locale, 0), summary.days)}</p>}
+      {summary && summary.uses >= shownSiteUses && <p className="tabular-nums">{t.total(formatNumber(summary.uses, locale, 0), summary.days)}</p>}
     </Part>
   );
 }
