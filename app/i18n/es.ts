@@ -352,6 +352,7 @@ const es = {
         "Las últimas 30 búsquedas que no encontraron ninguna herramienta.",
         "Las páginas y los modelos que ya usaste, para abrirlos sin conexión.",
       ],
+      links: "Las calculadoras ponen tus números en la dirección de la página, después del «#», para que puedas copiar el enlace. Esa parte no llega a ningún servidor, pero quien abre el enlace ve esos números.",
       used: (size: string) => `Ahora ocupa ${size} en este navegador.`,
       manage: "Ver y borrar en Ajustes",
       clear: "Si borras los datos del sitio desde tu navegador, también se va todo.",

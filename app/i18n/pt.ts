@@ -315,6 +315,7 @@ const pt = {
         "As últimas 30 buscas que não encontraram nenhuma ferramenta.",
         "As páginas e os modelos que você já usou, para abrir sem conexão.",
       ],
+      links: "As calculadoras colocam seus números no endereço da página, depois do «#», para você copiar o link. Essa parte não chega a nenhum servidor, mas quem abre o link vê esses números.",
       used: (size: string) => `Agora ocupa ${size} neste navegador.`,
       manage: "Ver e apagar em Ajustes",
       clear: "Se você apagar os dados do site pelo navegador, tudo vai embora também.",

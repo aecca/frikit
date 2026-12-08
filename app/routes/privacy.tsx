@@ -151,6 +151,7 @@ function Stored() {
           <li key={item}>{item}</li>
         ))}
       </ul>
+      <p>{t.links}</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border bg-card px-4 py-3">
         <p className="min-h-6 flex-1 tabular-nums">{bytes !== null && bytes > 0 ? t.used(formatBytes(bytes, locale)) : null}</p>
         <Link viewTransition to={settingsPath(lang)} className={buttonVariants({ variant: "outline", size: "sm" })}>

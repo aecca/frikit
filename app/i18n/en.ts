@@ -310,6 +310,7 @@ const en = {
         "The last 30 searches that found no tool.",
         "Pages and models you have already used, to open them offline.",
       ],
+      links: "Calculators put your numbers in the page address, after the “#”, so you can copy the link. That part never reaches a server, but anyone who opens the link sees those numbers.",
       used: (size: string) => `It now takes up ${size} in this browser.`,
       manage: "See and erase in Settings",
       clear: "If you clear site data in your browser, everything goes too.",
