@@ -1,20 +1,29 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import { DownloadIcon, FileSpreadsheetIcon, PlusIcon, TagsIcon, Trash2Icon } from "~/components/icons";
+import { useNavigate } from "react-router";
+import { DownloadIcon, FileScanIcon, FileSpreadsheetIcon, FileWarningIcon, PlusIcon, TagsIcon, Trash2Icon } from "~/components/icons";
+import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
+import { MemoryWarning } from "~/components/memory-warning";
 import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
-import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
-import { baseName } from "~/lib/files";
-import { takeAllFiles } from "~/lib/handoff";
+import { fileAccept, isKind } from "~/lib/file-kinds";
+import { baseName, formatBytes } from "~/lib/files";
+import { handOff, takeAllFiles } from "~/lib/handoff";
+import { faultOf } from "~/lib/mupdf/client";
+import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
+import type { LayoutPage } from "~/lib/mupdf/layout";
+import type { PdfFault } from "~/lib/mupdf/types";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { toolById, toolHref } from "~/lib/registry";
 import { storedValue } from "~/lib/stored";
 import {
   classifyRows,
@@ -26,10 +35,27 @@ import {
   readRules,
   sampleCsv,
 } from "./logic";
+import type { Statement, Statements } from "./statement";
 
-const accept = ".csv,.tsv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+type Engine = ReturnType<typeof usePdfEngine>;
+type Reading = { progress: number } | { problem: PdfFault } | { layouts: LayoutPage[] };
+type Finding = { progress: number } | { failed: true } | { found: Statements };
+type Opened = { id: string; file: File };
+type Picking = { tables: Statement[]; active: number; textless: number[] };
+type Loaded = { headers: string[]; rows: string[][]; textCol?: number; amountCol?: number | null };
+
+const accept = `.csv,.tsv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,${fileAccept.pdf}`;
 const barColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--brand)"];
 const savedRules = storedValue<ClassifyRule[] | null>("frikit:data-classifier", readRules, null);
+const skeleton = ["w-full", "w-11/12", "w-full", "w-10/12", "w-full", "w-9/12"];
+
+function problemKey(fault: PdfFault) {
+  return fault === "wrong-password" ? "password" : fault;
+}
+
+function pageList(pages: number[], lang: Lang) {
+  return new Intl.ListFormat(lang, { type: "conjunction" }).format(pages.map((page) => String(page + 1)));
+}
 
 function changeRules(change: (rules: ClassifyRule[]) => ClassifyRule[]) {
   savedRules.set(change(savedRules.get() ?? defaultRules));
@@ -46,12 +72,19 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
   const [amountCol, setAmountCol] = useState<number | null>(null);
   const rules = savedRules.use() ?? defaultRules;
   const [overrides, setOverrides] = useState<Record<number, string>>({});
+  const [pdf, setPdf] = useState<Opened | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
 
-  function loadTable(nextName: string, parsed: { headers: string[]; rows: string[][] }) {
+  function loadTable(nextName: string, parsed: Loaded) {
     setFileName(nextName);
     setHeaders(parsed.headers);
     setRows(parsed.rows);
     setOverrides({});
+    if (parsed.textCol !== undefined) {
+      setTextCol(parsed.textCol);
+      setAmountCol(parsed.amountCol ?? null);
+      return;
+    }
     const textGuess = parsed.headers.findIndex((h) => /concept|descrip|detalle|nombre|item|merchant|text/i.test(h));
     setTextCol(textGuess >= 0 ? textGuess : Math.min(1, Math.max(0, parsed.headers.length - 1)));
     const amountGuess = parsed.headers.findIndex((h) => /monto|total|importe|amount|valor|precio|saldo/i.test(h));
@@ -61,9 +94,17 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
   const openFiles = useEffectEvent(async (files: File[]) => {
     const file = files[0];
     if (!file) return;
+    if (isKind(file, "pdf")) {
+      setPdf({ id: crypto.randomUUID(), file });
+      setPicking(null);
+      return;
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const parsed = parseClassifierFile(bytes, file.name);
-    if (parsed.headers.length > 0) loadTable(file.name, parsed);
+    if (parsed.headers.length === 0) return;
+    setPdf(null);
+    setPicking(null);
+    loadTable(file.name, parsed);
   });
 
   useEffect(() => {
@@ -72,7 +113,21 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
   }, []);
 
   function loadSample() {
+    setPdf(null);
+    setPicking(null);
     loadTable("gastos-ejemplo.csv", parseClassifierFile(new TextEncoder().encode(sampleCsv), "gastos-ejemplo.csv"));
+  }
+
+  function readPdf(found: Statements) {
+    if (!pdf) return;
+    setPicking({ tables: found.tables, active: found.main, textless: found.textless });
+    loadTable(pdf.file.name, found.tables[found.main]);
+  }
+
+  function pickTable(index: number) {
+    if (!pdf || !picking) return;
+    setPicking({ ...picking, active: index });
+    loadTable(pdf.file.name, picking.tables[index]);
   }
 
   const result = useMemo(
@@ -87,6 +142,10 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
       }),
     [rows, textCol, amountCol, rules, overrides, t.uncategorized],
   );
+
+  if (pdf && !picking) {
+    return <StatementReader key={pdf.id} lang={lang} file={pdf.file} onRead={readPdf} onFiles={(files) => void openFiles(files)} />;
+  }
 
   if (!fileName) {
     return (
@@ -151,7 +210,23 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
           </FileInput>
         </CanvasBar>
 
-        {/* Visual Summary & SVG Bar Chart */}
+        {picking && picking.tables.length > 1 && (
+          <div role="tablist" aria-label={t.tables} className="flex flex-wrap gap-1.5">
+            {picking.tables.map((_, index) => (
+              <Button
+                key={index}
+                variant={index === picking.active ? "default" : "outline"}
+                size="sm"
+                role="tab"
+                aria-selected={index === picking.active}
+                onClick={() => pickTable(index)}
+              >
+                {t.table(index + 1)}
+              </Button>
+            ))}
+          </div>
+        )}
+
         <section aria-label={t.summaryTitle} className="grid gap-3 rounded-xl border bg-card p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold">{t.summaryTitle}</h2>
@@ -183,7 +258,6 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
           </div>
         </section>
 
-        {/* Classified Table Preview with per-row manual override */}
         <div tabIndex={0} role="region" aria-label={fileName} className="max-h-[min(50dvh,28rem)] overflow-auto rounded-xl border bg-card">
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 bg-card text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
@@ -314,6 +388,13 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
           <SavedNote saved={t.savedHere} unsaved={t.notSaved} manage={t.manage} />
         </PanelGroup>
 
+        {pdf && picking && picking.textless.length > 0 && (
+          <div className="grid gap-2.5">
+            <p className="text-sm text-pretty text-muted-foreground">{t.textless(pageList(picking.textless, lang), picking.textless.length)}</p>
+            <OcrButton lang={lang} file={pdf.file} />
+          </div>
+        )}
+
         <PanelResult>
           <MainButton size="lg" className="w-full" onClick={downloadXlsx}>
             <FileSpreadsheetIcon />
@@ -325,6 +406,143 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
           </Button>
         </PanelResult>
       </Panel>
+    </Workspace>
+  );
+}
+
+function OcrButton({ lang, file }: { lang: Lang; file: File }) {
+  const messages = useMessages();
+  const navigate = useNavigate();
+  const t = messages.tools["data-classifier"].ui;
+  return (
+    <Button
+      variant="outline"
+      className="w-fit"
+      onClick={() => {
+        handOff([file]);
+        navigate(toolHref(toolById("pdf-ocr"), lang), { viewTransition: true });
+      }}
+    >
+      <FileScanIcon />
+      {t.toOcr(messages.tools["pdf-ocr"].name)}
+    </Button>
+  );
+}
+
+function useLayouts(file: File, engine: Engine) {
+  const ready = engine.model.state === "ready";
+  const [reading, setReading] = useState<Reading>({ progress: 0 });
+
+  useEffect(() => {
+    const pdf = engine.engine.current;
+    if (!ready || !pdf) return;
+    let cancelled = false;
+    pdf
+      .layout(file, (progress) => {
+        if (!cancelled) setReading({ progress });
+      })
+      .then(
+        (layouts) => {
+          if (!cancelled) setReading({ layouts });
+        },
+        (error: unknown) => {
+          if (!cancelled) setReading({ problem: faultOf(error) });
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, engine.engine, file]);
+
+  return reading;
+}
+
+function useStatements(layouts: LayoutPage[] | null, locale: string, names: { column: (number: number) => string }) {
+  const [finding, setFinding] = useState<Finding>({ progress: 0 });
+
+  useEffect(() => {
+    if (!layouts) return;
+    let cancelled = false;
+    const pause = () => new Promise<void>((resolve, reject) => setTimeout(() => (cancelled ? reject(new Error("cancelled")) : resolve()), 0));
+    const progress = (value: number) => {
+      if (!cancelled) setFinding({ progress: value });
+    };
+    setFinding({ progress: 0 });
+    import("./statement")
+      .then(({ readStatements }) => readStatements(layouts, locale, names, progress, pause))
+      .then(
+        (found) => {
+          if (!cancelled) setFinding({ found });
+        },
+        () => {
+          if (!cancelled) setFinding({ failed: true });
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [layouts, locale, names]);
+
+  return finding;
+}
+
+function StatementReader({ lang, file, onRead, onFiles }: { lang: Lang; file: File; onRead: (found: Statements) => void; onFiles: (files: File[]) => void }) {
+  const t = useMessages().tools["data-classifier"].ui;
+  const locale = useNumberLocale(lang);
+  const engine = usePdfEngine(true);
+  const reading = useLayouts(file, engine);
+  const layouts = "layouts" in reading ? reading.layouts : null;
+  const finding = useStatements(layouts, locale, t);
+  const found = layouts && "found" in finding ? finding.found : null;
+  const settle = useEffectEvent(onRead);
+
+  useEffect(() => {
+    if (found && found.tables.length > 0) settle(found);
+  }, [found]);
+
+  const problem =
+    "problem" in reading
+      ? t.problems[problemKey(reading.problem)]
+      : layouts && "failed" in finding
+        ? t.problems.failed
+        : found?.scanned
+          ? t.scanned
+          : found && found.tables.length === 0
+            ? t.noTables
+            : null;
+  const progress = !layouts ? ("progress" in reading ? { label: t.reading, value: reading.progress } : null) : "progress" in finding ? { label: t.finding, value: finding.progress } : null;
+
+  return (
+    <Workspace>
+      <Canvas aria-label={file.name} className="@2xl/main:col-span-2">
+        <CanvasBar title={file.name} meta={formatBytes(file.size, locale)}>
+          <FileInput accept={accept} value={[]} onValueChange={(files) => onFiles(files)}>
+            <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>{t.otherFile}</FileInputTrigger>
+          </FileInput>
+        </CanvasBar>
+        {problem ? (
+          <div className="grid justify-items-center pb-12">
+            <CanvasProblem icon={found?.scanned ? <FileScanIcon /> : <FileWarningIcon />}>{problem}</CanvasProblem>
+            {found && found.textless.length > 0 && (
+              <div className="-mt-12 grid justify-items-center gap-4">
+                {!found.scanned && <p className="max-w-sm text-center text-sm text-pretty text-muted-foreground">{t.textless(pageList(found.textless, lang), found.textless.length)}</p>}
+                <OcrButton lang={lang} file={file} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="grid content-start gap-5">
+            <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 6))} />
+            <PdfEngineStatus engine={engine} />
+            {engine.model.state === "ready" && progress && <JobProgress label={progress.label} value={progress.value} />}
+            <div aria-busy className="grid gap-3 rounded-xl border p-4">
+              {skeleton.map((width, index) => (
+                <div key={index} className={`h-3 animate-pulse rounded-full bg-muted ${width}`} />
+              ))}
+            </div>
+          </div>
+        )}
+      </Canvas>
     </Workspace>
   );
 }

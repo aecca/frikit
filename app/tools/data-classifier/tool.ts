@@ -6,4 +6,5 @@ export const tool = {
   icon: "tag",
   slug: { es: "clasificar-datos", pt: "classificar-dados", en: "data-classifier" },
   layout: "workspace",
+  input: "pdf",
 } satisfies ToolInfo;

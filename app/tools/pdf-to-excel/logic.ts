@@ -1,16 +1,7 @@
 import { writeCsv } from "~/lib/csv";
-import type { LayoutPage } from "~/lib/mupdf/layout";
+import { cellText, headersOf, type Table, type Value } from "~/lib/pdf-tables/find";
+import { isoDay } from "~/lib/pdf-tables/values";
 import { type ColumnKind, type Sheet, writeXlsx } from "~/lib/xlsx";
-import { type Grid, gridsOf } from "./detect";
-import { furnitureOf, stitch } from "./document";
-import { type Line, pageOf } from "./page";
-import { cellValue, documentDecimal, isoDay, planColumn } from "./values";
-
-type Value = string | number | undefined;
-
-export type Table = { pages: number[]; header: string[] | null; kinds: ColumnKind[]; rows: Value[][] };
-
-export type Found = { tables: Table[]; pages: number; textless: number[] };
 
 export type Names = { table: (number: number) => string; all: string; column: (number: number) => string };
 
@@ -18,55 +9,8 @@ export type Picked = { table: Table; number: number };
 
 export type SheetMode = "sheets" | "single";
 
-function breathe() {
-  return new Promise<void>((resolve) => setTimeout(resolve, 0));
-}
-
-export async function findTables(layouts: LayoutPage[], locale: string, onProgress?: (value: number) => void, pause: () => Promise<void> = breathe): Promise<Found> {
-  const pages = layouts.map(pageOf);
-  const furniture = furnitureOf(pages);
-  const grids: Grid[][] = [];
-  const kept: Line[][] = [];
-  let mark = performance.now();
-  for (const page of pages) {
-    const lines = page.lines.filter((line) => !furniture.has(line));
-    kept.push(lines);
-    grids.push(gridsOf(page, lines));
-    onProgress?.((page.index + 1) / pages.length);
-    if (performance.now() - mark > 25) {
-      await pause();
-      mark = performance.now();
-    }
-  }
-  const stitched = stitch(grids, kept);
-  const decimal = documentDecimal(stitched.flatMap((table) => table.rows.flat()));
-  const tables = stitched.map((table): Table => {
-    const width = table.columns.length;
-    const plans = Array.from({ length: width }, (_, column) => planColumn(table.rows.map((row) => row[column]), decimal, locale));
-    return {
-      pages: table.pages,
-      header: table.header,
-      kinds: plans.map((plan) => plan.kind),
-      rows: table.rows.map((row) => row.map((text, column) => cellValue(text, plans[column], locale))),
-    };
-  });
-  return { tables, pages: pages.length, textless: pages.filter((page) => page.textless).map((page) => page.index) };
-}
-
-export function headersOf(table: Table, names: Names) {
-  return table.kinds.map((_, column) => table.header?.[column] || names.column(column + 1));
-}
-
-function plain(value: Value, kind: ColumnKind) {
-  if (value === undefined) return "";
-  if (typeof value === "string") return value;
-  if (kind === "date") return isoDay(value);
-  if (kind === "money" && Math.abs(value * 100 - Math.round(value * 100)) < 1e-6) return value.toFixed(2);
-  return String(value);
-}
-
 export function tableCsv(table: Table, names: Names) {
-  const rows = table.rows.map((row) => table.kinds.map((kind, column) => plain(row[column], kind)));
+  const rows = table.rows.map((row) => table.kinds.map((kind, column) => cellText(row[column], kind)));
   return writeCsv([headersOf(table, names), ...rows], ",", true);
 }
 
@@ -80,7 +24,7 @@ export function tableTsv(table: Table, names: Names, locale: string) {
   const rows = table.rows.map((row) =>
     table.kinds.map((kind, column) => {
       const value = row[column];
-      const text = plain(value, kind);
+      const text = cellText(value, kind);
       return flat(typeof value === "number" && kind !== "date" ? text.replace(".", decimal) : text);
     }),
   );
@@ -113,7 +57,7 @@ function sheetOf(table: Table, name: string, names: Names): Sheet {
       kind: table.kinds[column],
       width: widthOf(
         header,
-        table.rows.map((row) => plain(row[column], table.kinds[column])),
+        table.rows.map((row) => cellText(row[column], table.kinds[column])),
       ),
     })),
     rows: table.rows,
@@ -133,7 +77,7 @@ function singleSheet(tables: Table[], name: string, names: Names): Sheet {
   const kinds = Array.from({ length: width }, (_, column) => combinedKind(tables.flatMap((table) => (column < table.kinds.length ? [table.kinds[column]] : []))));
   const fitted = (value: Value, own: ColumnKind, column: number): Value => {
     if (typeof value !== "number" || (own === "date") === (kinds[column] === "date")) return value;
-    return plain(value, own);
+    return cellText(value, own);
   };
   const rows: Value[][] = [];
   for (const [index, table] of tables.entries()) {

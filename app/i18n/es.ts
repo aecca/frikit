@@ -3988,12 +3988,12 @@ $$
     },
     "data-classifier": {
       name: "Clasificar CSV y Excel",
-      description: "Clasifica filas CSV o Excel con reglas, gráfico resumen y exporta a XLSX.",
-      keywords: ["clasificar datos", "categorizar gastos", "clasificar csv", "agrupar excel", "tabla dinamica", "etiquetar filas"],
+      description: "Clasifica filas CSV, Excel o PDF con reglas, gráfico resumen y exporta a XLSX.",
+      keywords: ["clasificar datos", "categorizar gastos", "clasificar csv", "agrupar excel", "tabla dinamica", "etiquetar filas", "clasificar estado de cuenta pdf"],
       ui: {
         uncategorized: "Sin categoría",
-        dropTitle: "Suelta un archivo CSV o Excel para clasificar",
-        dropHint: "Ideal para estados de cuenta, gastos, encuestas o catálogos.",
+        dropTitle: "Suelta un archivo CSV, Excel o PDF para clasificar",
+        dropHint: "Sirve para estados de cuenta en PDF, gastos, encuestas o catálogos.",
         choose: "Elegir archivo",
         loadSample: "Cargar ejemplo",
         categoryCol: "Categoría",
@@ -4019,6 +4019,21 @@ $$
         notSaved: "Tus reglas no se guardan: se pierden al cerrar o recargar la página.",
         manage: "Ver o cambiar",
         downloadXlsx: "Descargar Excel (2 hojas)",
+        reading: "Leyendo el PDF…",
+        finding: "Buscando tablas…",
+        tables: "Tablas del PDF",
+        table: (number: number) => `Tabla ${number}`,
+        column: (number: number) => `Columna ${number}`,
+        problems: {
+          password: "Tiene contraseña. Quítala primero con «Desbloquear PDF».",
+          broken: "No se pudo abrir: el archivo está dañado.",
+          failed: "No se pudo leer este PDF.",
+        },
+        scanned: "Este PDF no tiene texto: parece escaneado. Pásalo primero por OCR y abre aquí el PDF que obtengas.",
+        noTables: "No encontramos una tabla para clasificar en este PDF.",
+        textless: (pages: string, count: number) =>
+          count === 1 ? `La página ${pages} no tiene texto (parece escaneada) y no se revisó.` : `Las páginas ${pages} no tienen texto (parecen escaneadas) y no se revisaron.`,
+        toOcr: (tool: string) => `Abrir en ${tool}`,
       },
     },
     "map-viewer": {

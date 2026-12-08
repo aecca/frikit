@@ -3968,12 +3968,12 @@ $$
     },
     "data-classifier": {
       name: "Classificar CSV e Excel",
-      description: "Classifique linhas CSV ou Excel com regras, gráfico resumo e exporte XLSX.",
-      keywords: ["classificar dados", "categorizar gastos", "classificar csv", "agrupar excel", "tabela dinamica"],
+      description: "Classifique linhas CSV, Excel ou PDF com regras, gráfico resumo e exporte XLSX.",
+      keywords: ["classificar dados", "categorizar gastos", "classificar csv", "agrupar excel", "tabela dinamica", "classificar extrato pdf"],
       ui: {
         uncategorized: "Sem categoria",
-        dropTitle: "Solte um arquivo CSV ou Excel para classificar",
-        dropHint: "Ideal para extratos, despesas, pesquisas ou catálogos.",
+        dropTitle: "Solte um arquivo CSV, Excel ou PDF para classificar",
+        dropHint: "Serve para extratos em PDF, despesas, pesquisas ou catálogos.",
         choose: "Escolher arquivo",
         loadSample: "Carregar exemplo",
         categoryCol: "Categoria",
@@ -3999,6 +3999,21 @@ $$
         notSaved: "Suas regras não ficam salvas: somem ao fechar ou recarregar a página.",
         manage: "Ver ou mudar",
         downloadXlsx: "Baixar Excel (2 abas)",
+        reading: "Lendo o PDF…",
+        finding: "Procurando tabelas…",
+        tables: "Tabelas do PDF",
+        table: (number: number) => `Tabela ${number}`,
+        column: (number: number) => `Coluna ${number}`,
+        problems: {
+          password: "Tem senha. Remova-a antes com “Desbloquear PDF”.",
+          broken: "Não foi possível abrir: o arquivo está danificado.",
+          failed: "Não foi possível ler este PDF.",
+        },
+        scanned: "Este PDF não tem texto: parece escaneado. Passe-o primeiro pelo OCR e abra aqui o PDF que receber.",
+        noTables: "Não encontramos uma tabela para classificar neste PDF.",
+        textless: (pages: string, count: number) =>
+          count === 1 ? `A página ${pages} não tem texto (parece escaneada) e não foi revisada.` : `As páginas ${pages} não têm texto (parecem escaneadas) e não foram revisadas.`,
+        toOcr: (tool: string) => `Abrir no ${tool}`,
       },
     },
     "map-viewer": {

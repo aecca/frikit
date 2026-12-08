@@ -22,8 +22,9 @@ import type { LayoutPage } from "~/lib/mupdf/layout";
 import type { PdfFault } from "~/lib/mupdf/types";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Found, findTables, headersOf, type Table } from "~/lib/pdf-tables/find";
 import { toolById, toolHref } from "~/lib/registry";
-import { type Found, findTables, headersOf, type Names, previewRows, type SheetMode, type Table, tableCsv, tableTsv, workbook } from "./logic";
+import { type Names, previewRows, type SheetMode, tableCsv, tableTsv, workbook } from "./logic";
 
 type Source = { id: string; file: File };
 type Engine = ReturnType<typeof usePdfEngine>;

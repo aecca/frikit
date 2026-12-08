@@ -3907,12 +3907,12 @@ $$
     },
     "data-classifier": {
       name: "CSV & Excel classifier",
-      description: "Categorize CSV or Excel rows with rules, visual summary, and XLSX export.",
-      keywords: ["data classifier", "categorize csv", "classify expenses", "excel pivot", "rule tagging", "group rows"],
+      description: "Categorize CSV, Excel or PDF rows with rules, visual summary, and XLSX export.",
+      keywords: ["data classifier", "categorize csv", "classify expenses", "excel pivot", "rule tagging", "group rows", "categorize bank statement pdf"],
       ui: {
         uncategorized: "Uncategorized",
-        dropTitle: "Drop a CSV or Excel file to categorize",
-        dropHint: "Great for bank statements, expenses, surveys, or product catalogs.",
+        dropTitle: "Drop a CSV, Excel or PDF file to categorize",
+        dropHint: "Works for PDF bank statements, expenses, surveys, or product catalogs.",
         choose: "Choose file",
         loadSample: "Load sample",
         categoryCol: "Category",
@@ -3938,6 +3938,21 @@ $$
         notSaved: "Your rules aren't saved: they're gone when you close or reload the page.",
         manage: "View or change",
         downloadXlsx: "Download Excel (2 sheets)",
+        reading: "Reading the PDF…",
+        finding: "Looking for tables…",
+        tables: "Tables in the PDF",
+        table: (number: number) => `Table ${number}`,
+        column: (number: number) => `Column ${number}`,
+        problems: {
+          password: "It has a password. Remove it first with “Unlock PDF”.",
+          broken: "It could not be opened: the file is damaged.",
+          failed: "This PDF could not be read.",
+        },
+        scanned: "This PDF has no text: it looks scanned. Run it through OCR first, then open the PDF you get here.",
+        noTables: "We found no table to categorize in this PDF.",
+        textless: (pages: string, count: number) =>
+          count === 1 ? `Page ${pages} has no text (it looks scanned) and was skipped.` : `Pages ${pages} have no text (they look scanned) and were skipped.`,
+        toOcr: (tool: string) => `Open in ${tool}`,
       },
     },
     "map-viewer": {

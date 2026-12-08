@@ -2,8 +2,9 @@ import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { readLayout } from "~/lib/mupdf/layout";
+import { findTables, headersOf } from "~/lib/pdf-tables/find";
 import { readXlsx } from "~/lib/xlsx";
-import { findTables, headersOf, previewRows, tableCsv, tableTsv, workbook } from "./logic";
+import { previewRows, tableCsv, tableTsv, workbook } from "./logic";
 
 type Painter = {
   text: (text: string, x: number, y: number, options?: { bold?: boolean; size?: number; right?: boolean; center?: boolean; mono?: boolean }) => void;
