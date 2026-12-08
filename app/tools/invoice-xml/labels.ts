@@ -18,13 +18,17 @@ export type Vocabulary = {
   };
   issued: string;
   due: string;
+  series: string;
+  nature: string;
   currency: string;
   noCurrency: string;
   exchangeRate: string;
   place: string;
   use: string;
   taxId: string;
+  stateRegistration: string;
   tradeName: string;
+  activity: string;
   address: string;
   postalCode: string;
   regime: string;
@@ -38,6 +42,9 @@ export type Vocabulary = {
   amount: string;
   free: string;
   subtotal: string;
+  services: string;
+  freight: string;
+  insurance: string;
   charges: string;
   taxable: string;
   exonerated: string;
@@ -46,13 +53,19 @@ export type Vocabulary = {
   givenFree: string;
   exempt: (name: string) => string;
   tax: string;
+  included: (name: string) => string;
   withheld: (name: string) => string;
   perception: string;
   withPerception: string;
   prepaid: string;
   rounding: string;
+  tip: string;
   total: string;
   paidTotal: string;
+  sbsRate: string;
+  publishedOn: (date: string) => string;
+  inSoles: string;
+  sbsStatus: { loading: string; failed: string; later: string; missing: string };
   form: string;
   cash: string;
   credit: string;
@@ -72,6 +85,7 @@ export type Vocabulary = {
   balance: string;
   modifies: string;
   related: string;
+  referenced: string;
   order: string;
   despatch: string;
   reason: string;
@@ -80,8 +94,10 @@ export type Vocabulary = {
   authorityCertificate: string;
   certifier: string;
   fiscalFolio: string;
-  validated: (date?: string) => string;
-  rejected: (date?: string) => string;
+  accessKey: string;
+  authorization: (country: Country) => string;
+  validated: (country: Country, date?: string) => string;
+  rejected: (country: Country, date?: string) => string;
   answer: (receipt: Pick<Receipt, "authority" | "status">, date?: string) => string;
   testing: string;
   footer: string;
@@ -104,9 +120,13 @@ export type Vocabulary = {
     taxes: string;
     withheld: string;
     total: string;
+    sbsRate: string;
+    sbsDate: string;
+    inSoles: string;
     related: string;
     status: string;
     uniqueId: string;
+    accessKey: string;
     code: string;
     description: string;
     quantity: string;
@@ -119,8 +139,8 @@ export type Vocabulary = {
 
 export const vocabulary: Record<Lang, Vocabulary> = {
   es: {
-    countries: { PE: "Perú", MX: "México", CO: "Colombia" },
-    authorities: { PE: "SUNAT", MX: "SAT", CO: "DIAN" },
+    countries: { PE: "Perú", MX: "México", CO: "Colombia", BR: "Brasil", CL: "Chile", EC: "Ecuador" },
+    authorities: { PE: "SUNAT", MX: "SAT", CO: "DIAN", BR: "SEFAZ", CL: "SII", EC: "SRI" },
     types: {
       invoice: "Factura",
       receipt: "Boleta de venta",
@@ -145,13 +165,17 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     },
     issued: "Fecha de emisión",
     due: "Vencimiento",
+    series: "Serie",
+    nature: "Naturaleza de la operación",
     currency: "Moneda",
     noCurrency: "No aplica",
     exchangeRate: "Tipo de cambio",
     place: "Lugar de expedición",
     use: "Uso del CFDI",
     taxId: "Documento",
+    stateRegistration: "Inscripción estatal",
     tradeName: "Nombre comercial",
+    activity: "Giro",
     address: "Dirección",
     postalCode: "Código postal",
     regime: "Régimen fiscal",
@@ -165,6 +189,9 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     amount: "Importe",
     free: "Gratis",
     subtotal: "Subtotal",
+    services: "Servicios",
+    freight: "Flete",
+    insurance: "Seguro",
     charges: "Cargos",
     taxable: "Monto gravado",
     exonerated: "Monto exonerado",
@@ -173,17 +200,28 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     givenFree: "Entregado gratis",
     exempt: (name) => `${name} exento`,
     tax: "Impuesto",
+    included: (name) => `${name} incluido`,
     withheld: (name) => `Retención ${name}`,
     perception: "Percepción",
     withPerception: "Total con percepción",
     prepaid: "Anticipos",
     rounding: "Redondeo",
+    tip: "Propina",
     total: "Total",
     paidTotal: "Total pagado",
+    sbsRate: "Tipo de cambio SBS (venta)",
+    publishedOn: (date) => `publicado el ${date}`,
+    inSoles: "Total en soles",
+    sbsStatus: {
+      loading: "Consultando…",
+      failed: "No se pudo consultar",
+      later: "Aún no disponible",
+      missing: "Sin dato para esa fecha",
+    },
     form: "Forma de pago",
     cash: "Contado",
     credit: "Crédito",
-    means: (country) => (country === "MX" ? "Forma de pago" : "Medio de pago"),
+    means: (country) => (country === "MX" || country === "EC" ? "Forma de pago" : "Medio de pago"),
     method: "Método de pago",
     conditions: "Condiciones de pago",
     paymentDue: "Vencimiento del pago",
@@ -199,6 +237,7 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     balance: "Saldo pendiente",
     modifies: "Modifica a",
     related: "CFDI relacionado",
+    referenced: "NF-e referenciada",
     order: "Orden de compra",
     despatch: "Guía de remisión",
     reason: "Motivo",
@@ -207,8 +246,16 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     authorityCertificate: "Certificado del SAT",
     certifier: "RFC del proveedor de certificación",
     fiscalFolio: "Folio fiscal (UUID)",
-    validated: (date) => (date ? `Validada por la DIAN el ${date}` : "Validada por la DIAN"),
-    rejected: (date) => (date ? `Rechazada por la DIAN el ${date}` : "Rechazada por la DIAN"),
+    accessKey: "Clave de acceso",
+    authorization: (country) => (country === "BR" ? "Protocolo de autorización" : "Número de autorización"),
+    validated: (country, date) => {
+      const text = country === "BR" ? "Autorizada por la SEFAZ" : country === "EC" ? "Autorizada por el SRI" : "Validada por la DIAN";
+      return date ? `${text} el ${date}` : text;
+    },
+    rejected: (country, date) => {
+      const text = country === "BR" ? "Uso denegado por la SEFAZ" : country === "EC" ? "No autorizada por el SRI" : "Rechazada por la DIAN";
+      return date ? `${text} el ${date}` : text;
+    },
     answer: ({ authority, status }, date) => {
       const text =
         authority === "DIAN"
@@ -237,9 +284,13 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       taxes: "Impuestos",
       withheld: "Retenciones",
       total: "Total",
+      sbsRate: "Tipo de cambio SBS",
+      sbsDate: "Fecha del tipo de cambio",
+      inSoles: "Total en soles",
       related: "Documento relacionado",
       status: "Estado",
       uniqueId: "UUID, CUFE o CUDE",
+      accessKey: "Clave de acceso",
       code: "Código",
       description: "Descripción",
       quantity: "Cantidad",
@@ -250,8 +301,8 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     },
   },
   pt: {
-    countries: { PE: "Peru", MX: "México", CO: "Colômbia" },
-    authorities: { PE: "SUNAT", MX: "SAT", CO: "DIAN" },
+    countries: { PE: "Peru", MX: "México", CO: "Colômbia", BR: "Brasil", CL: "Chile", EC: "Equador" },
+    authorities: { PE: "SUNAT", MX: "SAT", CO: "DIAN", BR: "SEFAZ", CL: "SII", EC: "SRI" },
     types: {
       invoice: "Fatura",
       receipt: "Boleta de venda",
@@ -276,13 +327,17 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     },
     issued: "Data de emissão",
     due: "Vencimento",
+    series: "Série",
+    nature: "Natureza da operação",
     currency: "Moeda",
     noCurrency: "Não se aplica",
     exchangeRate: "Taxa de câmbio",
     place: "Local de emissão",
     use: "Uso do CFDI",
     taxId: "Documento",
+    stateRegistration: "Inscrição estadual",
     tradeName: "Nome fantasia",
+    activity: "Atividade",
     address: "Endereço",
     postalCode: "Código postal",
     regime: "Regime fiscal",
@@ -296,6 +351,9 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     amount: "Valor",
     free: "Grátis",
     subtotal: "Subtotal",
+    services: "Serviços",
+    freight: "Frete",
+    insurance: "Seguro",
     charges: "Acréscimos",
     taxable: "Valor tributado",
     exonerated: "Valor isento",
@@ -304,13 +362,24 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     givenFree: "Entregue grátis",
     exempt: (name) => `${name} isento`,
     tax: "Imposto",
+    included: (name) => `${name} incluso`,
     withheld: (name) => `Retenção ${name}`,
     perception: "Percepção",
     withPerception: "Total com percepção",
     prepaid: "Adiantamentos",
     rounding: "Arredondamento",
+    tip: "Gorjeta",
     total: "Total",
     paidTotal: "Total pago",
+    sbsRate: "Taxa de câmbio SBS (venda)",
+    publishedOn: (date) => `publicada em ${date}`,
+    inSoles: "Total em soles",
+    sbsStatus: {
+      loading: "Consultando…",
+      failed: "Não foi possível consultar",
+      later: "Ainda não disponível",
+      missing: "Sem dado para essa data",
+    },
     form: "Forma de pagamento",
     cash: "À vista",
     credit: "A prazo",
@@ -330,6 +399,7 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     balance: "Saldo pendente",
     modifies: "Altera",
     related: "CFDI relacionado",
+    referenced: "NF-e referenciada",
     order: "Pedido de compra",
     despatch: "Guia de remessa",
     reason: "Motivo",
@@ -338,8 +408,16 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     authorityCertificate: "Certificado do SAT",
     certifier: "RFC do certificador",
     fiscalFolio: "Folio fiscal (UUID)",
-    validated: (date) => (date ? `Validada pela DIAN em ${date}` : "Validada pela DIAN"),
-    rejected: (date) => (date ? `Rejeitada pela DIAN em ${date}` : "Rejeitada pela DIAN"),
+    accessKey: "Chave de acesso",
+    authorization: (country) => (country === "BR" ? "Protocolo de autorização" : "Número de autorização"),
+    validated: (country, date) => {
+      const text = country === "BR" ? "Autorizada pela SEFAZ" : country === "EC" ? "Autorizada pelo SRI" : "Validada pela DIAN";
+      return date ? `${text} em ${date}` : text;
+    },
+    rejected: (country, date) => {
+      const text = country === "BR" ? "Uso denegado pela SEFAZ" : country === "EC" ? "Não autorizada pelo SRI" : "Rejeitada pela DIAN";
+      return date ? `${text} em ${date}` : text;
+    },
     answer: ({ authority, status }, date) => {
       const text =
         authority === "DIAN"
@@ -368,9 +446,13 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       taxes: "Impostos",
       withheld: "Retenções",
       total: "Total",
+      sbsRate: "Taxa de câmbio SBS",
+      sbsDate: "Data da taxa de câmbio",
+      inSoles: "Total em soles",
       related: "Documento relacionado",
       status: "Situação",
       uniqueId: "UUID, CUFE ou CUDE",
+      accessKey: "Chave de acesso",
       code: "Código",
       description: "Descrição",
       quantity: "Quantidade",
@@ -381,8 +463,8 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     },
   },
   en: {
-    countries: { PE: "Peru", MX: "Mexico", CO: "Colombia" },
-    authorities: { PE: "SUNAT", MX: "SAT", CO: "DIAN" },
+    countries: { PE: "Peru", MX: "Mexico", CO: "Colombia", BR: "Brazil", CL: "Chile", EC: "Ecuador" },
+    authorities: { PE: "SUNAT", MX: "SAT", CO: "DIAN", BR: "SEFAZ", CL: "SII", EC: "SRI" },
     types: {
       invoice: "Invoice",
       receipt: "Sales receipt",
@@ -407,13 +489,17 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     },
     issued: "Issue date",
     due: "Due date",
+    series: "Series",
+    nature: "Nature of operation",
     currency: "Currency",
     noCurrency: "Not applicable",
     exchangeRate: "Exchange rate",
     place: "Place of issue",
     use: "CFDI use",
     taxId: "ID",
+    stateRegistration: "State registration",
     tradeName: "Trade name",
+    activity: "Line of business",
     address: "Address",
     postalCode: "Postal code",
     regime: "Tax regime",
@@ -427,6 +513,9 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     amount: "Amount",
     free: "Free",
     subtotal: "Subtotal",
+    services: "Services",
+    freight: "Freight",
+    insurance: "Insurance",
     charges: "Charges",
     taxable: "Taxable amount",
     exonerated: "Exempt amount",
@@ -435,13 +524,24 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     givenFree: "Given for free",
     exempt: (name) => `${name} exempt`,
     tax: "Tax",
+    included: (name) => `${name} included`,
     withheld: (name) => `${name} withheld`,
     perception: "Perception",
     withPerception: "Total with perception",
     prepaid: "Prepaid",
     rounding: "Rounding",
+    tip: "Tip",
     total: "Total",
     paidTotal: "Total paid",
+    sbsRate: "SBS exchange rate (selling)",
+    publishedOn: (date) => `published on ${date}`,
+    inSoles: "Total in soles",
+    sbsStatus: {
+      loading: "Checking…",
+      failed: "Could not be checked",
+      later: "Not available yet",
+      missing: "No rate for that date",
+    },
     form: "Payment terms",
     cash: "Upfront",
     credit: "On credit",
@@ -461,6 +561,7 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     balance: "Balance due",
     modifies: "Amends",
     related: "Related CFDI",
+    referenced: "Referenced NF-e",
     order: "Purchase order",
     despatch: "Delivery note",
     reason: "Reason",
@@ -469,8 +570,16 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     authorityCertificate: "SAT certificate",
     certifier: "Certifier RFC",
     fiscalFolio: "Fiscal folio (UUID)",
-    validated: (date) => (date ? `Validated by DIAN on ${date}` : "Validated by DIAN"),
-    rejected: (date) => (date ? `Rejected by DIAN on ${date}` : "Rejected by DIAN"),
+    accessKey: "Access key",
+    authorization: (country) => (country === "BR" ? "Authorization protocol" : "Authorization number"),
+    validated: (country, date) => {
+      const text = country === "BR" ? "Authorized by SEFAZ" : country === "EC" ? "Authorized by SRI" : "Validated by DIAN";
+      return date ? `${text} on ${date}` : text;
+    },
+    rejected: (country, date) => {
+      const text = country === "BR" ? "Use denied by SEFAZ" : country === "EC" ? "Not authorized by SRI" : "Rejected by DIAN";
+      return date ? `${text} on ${date}` : text;
+    },
     answer: ({ authority, status }, date) => {
       const text =
         authority === "DIAN"
@@ -499,9 +608,13 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       taxes: "Taxes",
       withheld: "Withheld",
       total: "Total",
+      sbsRate: "SBS exchange rate",
+      sbsDate: "Exchange rate date",
+      inSoles: "Total in soles",
       related: "Related document",
       status: "Status",
       uniqueId: "UUID, CUFE or CUDE",
+      accessKey: "Access key",
       code: "Code",
       description: "Description",
       quantity: "Quantity",

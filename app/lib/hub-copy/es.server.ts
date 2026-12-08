@@ -322,14 +322,14 @@ export const es: HubCopy<"es"> = {
     factura: {
       title: "Facturas: abre XML, crea recibos y calcula el IVA",
       description:
-        "Abre facturas electrónicas XML de SUNAT, SAT (CFDI) y DIAN y pásalas a PDF, crea cotizaciones y recibos en PDF y escribe montos en letras. Gratis.",
+        "Abre facturas XML de SUNAT, SAT (CFDI), DIAN, NF-e, SII y SRI y pásalas a PDF, crea cotizaciones y recibos en PDF y escribe montos en letras. Gratis.",
       h1: "Herramientas para facturas",
       lead: "Abre la factura electrónica en XML y pásala a PDF o Excel, crea una cotización o un recibo en PDF y escribe el monto en letras.",
       faqs: [
         {
           question: "¿Cómo paso una factura XML a PDF?",
           answer:
-            "Abre Ver factura electrónica XML y suelta el archivo. Funciona con facturas de SUNAT, SAT (CFDI) y DIAN, y descargas el PDF o un Excel.",
+            "Abre Ver factura electrónica XML y suelta el archivo. Funciona con facturas de SUNAT, SAT (CFDI), DIAN, NF-e, SII y SRI, y descargas el PDF o un Excel.",
         },
         {
           question: "¿Puedo crear una factura en PDF?",

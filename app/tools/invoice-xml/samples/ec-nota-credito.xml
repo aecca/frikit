@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<notaCredito id="comprobante" version="1.1.0">
+<infoTributaria>
+<ambiente>2</ambiente>
+<tipoEmision>1</tipoEmision>
+<razonSocial>IMPORTADORA PACIFICO VERDE S.A.</razonSocial>
+<nombreComercial>PACIFICO VERDE</nombreComercial>
+<ruc>0991873643001</ruc>
+<claveAcceso>2411202604099187364300120010020000002149031628411</claveAcceso>
+<codDoc>04</codDoc>
+<estab>001</estab>
+<ptoEmi>002</ptoEmi>
+<secuencial>000000214</secuencial>
+<dirMatriz>AV. FRANCISCO DE ORELLANA 234 Y JUSTINO CORNEJO, GUAYAQUIL</dirMatriz>
+</infoTributaria>
+<infoNotaCredito>
+<fechaEmision>24/11/2026</fechaEmision>
+<dirEstablecimiento>AV. 9 DE OCTUBRE 1120 Y AV. QUITO, GUAYAQUIL</dirEstablecimiento>
+<tipoIdentificacionComprador>04</tipoIdentificacionComprador>
+<razonSocialComprador>SERVICIOS ANDINOS DEL NORTE CIA. LTDA.</razonSocialComprador>
+<identificacionComprador>1792648157001</identificacionComprador>
+<obligadoContabilidad>SI</obligadoContabilidad>
+<codDocModificado>01</codDocModificado>
+<numDocModificado>001-002-000007315</numDocModificado>
+<fechaEmisionDocSustento>18/11/2026</fechaEmisionDocSustento>
+<totalSinImpuestos>270.00</totalSinImpuestos>
+<valorModificacion>310.50</valorModificacion>
+<moneda>DOLAR</moneda>
+<totalConImpuestos>
+<totalImpuesto>
+<codigo>2</codigo>
+<codigoPorcentaje>4</codigoPorcentaje>
+<baseImponible>270.00</baseImponible>
+<valor>40.50</valor>
+</totalImpuesto>
+</totalConImpuestos>
+<motivo>DEVOLUCIÓN DE UN FILTRO CON FUGA</motivo>
+</infoNotaCredito>
+<detalles>
+<detalle>
+<codigoInterno>FLT-220</codigoInterno>
+<descripcion>FILTRO DE AGUA INDUSTRIAL 220 L/H</descripcion>
+<cantidad>1.000000</cantidad>
+<precioUnitario>285.000000</precioUnitario>
+<descuento>15.00</descuento>
+<precioTotalSinImpuesto>270.00</precioTotalSinImpuesto>
+<impuestos>
+<impuesto>
+<codigo>2</codigo>
+<codigoPorcentaje>4</codigoPorcentaje>
+<tarifa>15.00</tarifa>
+<baseImponible>270.00</baseImponible>
+<valor>40.50</valor>
+</impuesto>
+</impuestos>
+</detalle>
+</detalles>
+<infoAdicional>
+<campoAdicional nombre="Vendedor">PATRICIA MORA</campoAdicional>
+</infoAdicional>
+<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Id="Signature214">
+<ds:SignedInfo Id="Signature-SignedInfo214">
+<ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+<ds:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+<ds:Reference URI="#comprobante">
+<ds:Transforms>
+<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+</ds:Transforms>
+<ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<ds:DigestValue>1RlL6/YVb3P60WAFV2sotU34XkE=</ds:DigestValue>
+</ds:Reference>
+</ds:SignedInfo>
+<ds:SignatureValue>FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==</ds:SignatureValue>
+<ds:KeyInfo>
+<ds:X509Data>
+<ds:X509Certificate>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqmj9LcaD7aPaJsyC021E8/WOVXJAyRl</ds:X509Certificate>
+</ds:X509Data>
+</ds:KeyInfo>
+</ds:Signature>
+</notaCredito>

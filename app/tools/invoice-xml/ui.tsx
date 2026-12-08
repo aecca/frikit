@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { type ReactNode, type RefObject, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
@@ -35,6 +35,7 @@ import { InvoiceTable, type ListEntry } from "./list";
 import { type Entry, readInvoiceFile, repeatedInvoices } from "./logic";
 import type { Invoice, ReadProblem, ReadResult, Receipt } from "./model";
 import { batchPdf, invoicePdf } from "./pdf";
+import { loadSbsTable, needsSbsRate, sbsRateOn, type SbsTable } from "./sbs";
 import { invoiceSheets } from "./sheets";
 import { documentName, documentTitle, type Field, fileStem, invoiceSummary, invoiceView, type InvoiceView } from "./view";
 
@@ -72,6 +73,7 @@ export type Texts = {
   noAnswer: (authority: Receipt["authority"]) => string;
   preparing: string;
   done: (name: string) => string;
+  noRate: (name: string) => string;
   failed: string;
   problems: Record<ReadProblem, string>;
   receipt: (receipt: Receipt) => string;
@@ -369,7 +371,10 @@ function InvoiceDetails({
             {keyed(view.facts, fieldName).map(({ key, item: field }) => (
               <div key={key} className="min-w-0">
                 <dt className="text-sm text-muted-foreground">{field.label}</dt>
-                <dd className="break-words">{field.value}</dd>
+                <dd className="break-words">
+                  {field.value}
+                  {field.detail && <span className="block text-sm text-muted-foreground">{field.detail}</span>}
+                </dd>
               </div>
             ))}
           </dl>
@@ -460,6 +465,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [sbsTable, setSbsTable] = useState<SbsTable | "failed">();
   const prepared = useRef<{ key: string; file: File } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const canShare = useCanShare("a.pdf", "application/pdf");
@@ -498,10 +504,29 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const invoices = items.filter(isInvoice);
   const chosen = invoices.find((item) => item.id === selectedId);
   const selected = batch ? chosen : (chosen ?? invoices[0]);
-  const view = useMemo(
-    () => (selected ? invoiceView(selected.result.invoice, lang, locale) : undefined),
-    [selected, lang, locale],
-  );
+  const needsRate = selected !== undefined && needsSbsRate(selected.result.invoice);
+  useEffect(() => {
+    if (!needsRate || sbsTable) return;
+    let active = true;
+    void loadSbsTable().then((table) => {
+      if (active) setSbsTable(table ?? "failed");
+    });
+    return () => {
+      active = false;
+    };
+  }, [needsRate, sbsTable]);
+  const view = useMemo(() => {
+    if (!selected) return undefined;
+    const invoice = selected.result.invoice;
+    const sbs = !needsSbsRate(invoice)
+      ? undefined
+      : sbsTable === undefined
+        ? "loading"
+        : sbsTable === "failed"
+          ? "failed"
+          : sbsRateOn(sbsTable, invoice.issued);
+    return invoiceView(invoice, lang, locale, { sbs });
+  }, [selected, lang, locale, sbsTable]);
   const answer = selected ? answers.byInvoice.get(selected.id) : undefined;
   const status: Status | undefined = answer
     ? {
@@ -559,13 +584,13 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     heading.current?.focus();
   }
 
-  async function run(make: () => Promise<{ blob: Blob; name: string }>) {
+  async function run(make: () => Promise<{ blob: Blob; name: string; note?: string }>) {
     setBusy(true);
     setMessage(t.preparing);
     try {
-      const { blob, name } = await make();
+      const { blob, name, note } = await make();
       saveBlob(blob, name);
-      setMessage(t.done(name));
+      setMessage(note ?? t.done(name));
     } catch {
       setMessage(t.failed);
     } finally {
@@ -608,9 +633,21 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
 
   function downloadExcel() {
     return run(async () => {
+      const needed = unique.some((item) => needsSbsRate(item.result.invoice));
+      const table = !needed ? null : typeof sbsTable === "object" ? sbsTable : await loadSbsTable();
+      if (table) setSbsTable(table);
       const bytes = writeXlsx(
         invoiceSheets(
-          unique.map((item) => ({ file: item.name, invoice: item.result.invoice, receipt: answers.byInvoice.get(item.id) })),
+          unique.map((item) => {
+            const invoice = item.result.invoice;
+            const lookup = table && needsSbsRate(invoice) ? sbsRateOn(table, invoice.issued) : undefined;
+            return {
+              file: item.name,
+              invoice,
+              receipt: answers.byInvoice.get(item.id),
+              sbs: typeof lookup === "object" ? lookup : undefined,
+            };
+          }),
           lang,
           locale,
         ),
@@ -618,6 +655,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
       return {
         blob: new Blob([bytes.slice()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
         name: t.excelName,
+        note: needed && !table ? t.noRate(t.excelName) : undefined,
       };
     });
   }

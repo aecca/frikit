@@ -14,6 +14,10 @@ function textOf(name: string) {
   return new TextDecoder().decode(bytesOf(name));
 }
 
+function latin1Of(name: string) {
+  return new TextDecoder("latin1").decode(bytesOf(name));
+}
+
 function resultOf(name: string): ReadResult {
   const entries = readInvoiceFile(name, bytesOf(name));
   expect(entries).toHaveLength(1);
@@ -24,6 +28,22 @@ function invoiceOf(name: string): Invoice {
   const result = resultOf(name);
   if (result.kind !== "invoice") throw new Error(`${name} did not read as an invoice: ${JSON.stringify(result)}`);
   return result.invoice;
+}
+
+function bareNfe() {
+  const whole = textOf("br-nfe-proc.xml");
+  return whole.slice(whole.indexOf("<NFe "), whole.indexOf("</NFe>") + "</NFe>".length);
+}
+
+function bareSri() {
+  const whole = textOf("ec-autorizacion-factura.xml");
+  return whole.slice(whole.indexOf("<![CDATA[") + "<![CDATA[".length, whole.indexOf("]]>"));
+}
+
+function readOne(xml: string): ReadResult {
+  const results = readInvoiceXml(xml);
+  expect(results).toHaveLength(1);
+  return results[0];
 }
 
 function invoiceIn(result: ReadResult) {
@@ -178,7 +198,7 @@ describe("Peru (SUNAT)", () => {
       .replace("<cbc:ChargeIndicator>false</cbc:ChargeIndicator>", "<cbc:ChargeIndicator>true</cbc:ChargeIndicator>")
       .replace(">02</cbc:AllowanceChargeReasonCode>", ">49</cbc:AllowanceChargeReasonCode>")
       .replace(">380.00</cbc:TaxableAmount>", ">420.00</cbc:TaxableAmount>");
-    const invoice = invoiceIn(readInvoiceXml(xml));
+    const invoice = invoiceIn(readOne(xml));
     expect(invoice.totals.slice(0, 2)).toEqual([
       { kind: "charge", amount: 20 },
       { kind: "taxable", amount: 420 },
@@ -226,15 +246,15 @@ describe("Peru (SUNAT)", () => {
   it("reads observed and rejected receipts", () => {
     const cdr = textOf("pe-cdr.xml");
     const observed = cdr.replace("</cbc:ResponseTime>", "</cbc:ResponseTime><cbc:Note>4332 - Observación de ejemplo</cbc:Note>");
-    expect(readInvoiceXml(observed)).toMatchObject({ kind: "receipt", receipt: { status: "observed", code: "0" } });
+    expect(readOne(observed)).toMatchObject({ kind: "receipt", receipt: { status: "observed", code: "0" } });
     const rejected = cdr.replace("<cbc:ResponseCode>0</cbc:ResponseCode>", "<cbc:ResponseCode>2335</cbc:ResponseCode>");
-    expect(readInvoiceXml(rejected)).toMatchObject({ kind: "receipt", receipt: { status: "rejected", code: "2335" } });
+    expect(readOne(rejected)).toMatchObject({ kind: "receipt", receipt: { status: "rejected", code: "2335" } });
   });
 
   it("says when a SUNAT document uses the old UBL 2.0 format", () => {
     const old = textOf("pe-nota-credito.xml").replace("<cbc:UBLVersionID>2.1</cbc:UBLVersionID>", "<cbc:UBLVersionID>2.0</cbc:UBLVersionID>");
     expect(old).not.toBe(textOf("pe-nota-credito.xml"));
-    expect(readInvoiceXml(old)).toEqual({ kind: "problem", problem: "old" });
+    expect(readOne(old)).toEqual({ kind: "problem", problem: "old" });
   });
 });
 
@@ -393,7 +413,7 @@ describe("Mexico (SAT, CFDI)", () => {
   <cfdi:Conceptos><cfdi:Concepto cantidad="1" unidad="Pieza" descripcion="Cable USB" valorUnitario="100.00" importe="100.00"/></cfdi:Conceptos>
   <cfdi:Impuestos totalImpuestosTrasladados="16.00"/>
 </cfdi:Comprobante>`;
-    expect(readInvoiceXml(old)).toEqual({ kind: "problem", problem: "old" });
+    expect(readOne(old)).toEqual({ kind: "problem", problem: "old" });
   });
 });
 
@@ -453,13 +473,13 @@ describe("Colombia (DIAN)", () => {
       "<cbc:ValidationResultCode>02</cbc:ValidationResultCode>",
       "<cbc:ValidationResultCode>04</cbc:ValidationResultCode>",
     );
-    expect(invoiceIn(readInvoiceXml(rejected)).ids.validation).toEqual({ status: "rejected", date: "2026-11-19", time: "09:31:05" });
+    expect(invoiceIn(readOne(rejected)).ids.validation).toEqual({ status: "rejected", date: "2026-11-19", time: "09:31:05" });
   });
 
   it("uses the embedded response when the container has no verification result", () => {
     const withoutResult = textOf("co-contenedor.xml").replace(/<cac:ResultOfVerification>[\s\S]*?<\/cac:ResultOfVerification>/, "");
     expect(withoutResult).not.toContain("ResultOfVerification");
-    expect(invoiceIn(readInvoiceXml(withoutResult)).ids.validation).toEqual({
+    expect(invoiceIn(readOne(withoutResult)).ids.validation).toEqual({
       status: "validated",
       date: "2026-11-19",
       time: "09:31:05",
@@ -472,7 +492,7 @@ describe("Colombia (DIAN)", () => {
       "<cbc:Description><![CDATA[<Order xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Order-2\"/>]]></cbc:Description>",
     );
     expect(other).not.toContain("</Invoice>");
-    expect(readInvoiceXml(other)).toEqual({ kind: "problem", problem: "unknown" });
+    expect(readOne(other)).toEqual({ kind: "problem", problem: "unknown" });
   });
 
   it("reads credit and debit notes with the CUDE and flags test documents", () => {
@@ -509,12 +529,439 @@ describe("Colombia (DIAN)", () => {
   });
 });
 
+describe("Brazil (SEFAZ, NF-e)", () => {
+  it("reads an authorized NF-e with its protocol, the IPI on top and the taxes already in the price", () => {
+    const invoice = invoiceOf("br-nfe-proc.xml");
+    expect(invoice).toMatchObject({
+      country: "BR",
+      type: "invoice",
+      typeCode: "55",
+      typeName: "NF-e",
+      number: "4821",
+      series: "1",
+      nature: { name: "VENDA DE PRODUCAO DO ESTABELECIMENTO", detail: "Saída" },
+      issued: "2026-11-18",
+      time: "09:42:10",
+      currency: "BRL",
+      seller: {
+        name: "SUPORTES SERRA AZUL INDUSTRIA E COMERCIO LTDA",
+        tradeName: "SERRA AZUL SUPORTES",
+        taxId: { scheme: "CNPJ", value: "41.827.365/0001-71" },
+        stateRegistration: "418273651050",
+        address: "AVENIDA DOS ESTADOS, 1450, VILA INDUSTRIAL, SAO PAULO, SP",
+        postalCode: "03181-000",
+        regime: { code: "3", name: "Regime Normal" },
+      },
+      buyer: {
+        name: "DISTRIBUIDORA HORIZONTE DE FERRAGENS LTDA",
+        taxId: { scheme: "CNPJ", value: "29.648.153/0001-21" },
+        stateRegistration: "0623178450016",
+        address: "RUA DOS INCONFIDENTES, 820, GALPAO 2, FUNCIONARIOS, BELO HORIZONTE, MG",
+        postalCode: "30140-120",
+      },
+      terms: {
+        form: "credit",
+        means: { code: "15", name: "Boleto Bancário" },
+        installments: [
+          { amount: 3062.75, due: "2026-12-18" },
+          { amount: 3062.75, due: "2027-01-17" },
+        ],
+      },
+      references: [],
+      notes: ["PEDIDO DO CLIENTE 7781. ENTREGA NO GALPAO 2, DE SEGUNDA A SEXTA DAS 8H AS 17H."],
+      ids: {
+        accessKey: "35261141827365000171550010000048211730159485",
+        authorization: "135260001234567",
+        validation: { status: "validated", date: "2026-11-18", time: "09:42:31" },
+      },
+    });
+    expect(invoice.lines).toEqual([
+      {
+        code: "SA-1020",
+        description: "SUPORTE DE ACO GALVANIZADO 20 CM\nLOTE 2611-A",
+        quantity: 200,
+        unit: { name: "UN" },
+        unitPrice: 18.5,
+        discount: 185,
+        amount: 3700,
+      },
+      {
+        code: "PF-0816",
+        description: "PARAFUSO SEXTAVADO 8 X 16 MM CAIXA COM 100",
+        quantity: 50,
+        unit: { name: "CX" },
+        unitPrice: 42,
+        amount: 2100,
+      },
+    ]);
+    expect(invoice.totals).toEqual([
+      { kind: "subtotal", amount: 5800 },
+      { kind: "discount", amount: 185 },
+      { kind: "freight", amount: 150 },
+      { kind: "tax", name: "IPI", rate: 10, amount: 360.5 },
+      { kind: "total", amount: 6125.5 },
+      { kind: "included", name: "ICMS", rate: 12, amount: 691.8, after: true },
+      { kind: "included", name: "PIS", amount: 81.23, after: true },
+      { kind: "included", name: "COFINS", amount: 374.16, after: true },
+    ]);
+    expect(invoice.summary).toEqual({ subtotal: 5800, discount: 185, taxes: 360.5, total: 6125.5 });
+    expect(invoice.ids.testing).toBeUndefined();
+  });
+
+  it("reads a bare NF-e de devolução and the NF-e it returns", () => {
+    const invoice = invoiceOf("br-nfe-devolucao.xml");
+    expect(invoice).toMatchObject({
+      type: "credit",
+      typeCode: "55",
+      typeName: "NF-e de devolução",
+      number: "917",
+      series: "2",
+      seller: { name: "DISTRIBUIDORA HORIZONTE DE FERRAGENS LTDA" },
+      buyer: { name: "SUPORTES SERRA AZUL INDUSTRIA E COMERCIO LTDA" },
+      terms: { means: { code: "90", name: "Sem Pagamento" }, installments: [] },
+      references: [{ kind: "related", uuid: "35261141827365000171550010000048211730159485" }],
+      ids: { accessKey: "31261129648153000121550020000009171508293610" },
+    });
+    expect(invoice.terms.form).toBeUndefined();
+    expect(invoice.totals).toEqual([
+      { kind: "subtotal", amount: 370 },
+      { kind: "discount", amount: 18.5 },
+      { kind: "tax", name: "IPI devolvido", amount: 36.05 },
+      { kind: "total", amount: 387.55 },
+      { kind: "included", name: "ICMS", rate: 12, amount: 42.18, after: true },
+    ]);
+    expect(invoice.ids.validation).toBeUndefined();
+    expect(invoice.ids.authorization).toBeUndefined();
+  });
+
+  it("reads an NFC-e issued in the test environment", () => {
+    const invoice = invoiceOf("br-nfce.xml");
+    expect(invoice).toMatchObject({
+      type: "receipt",
+      typeCode: "65",
+      typeName: "NFC-e",
+      number: "15204",
+      seller: { taxId: { scheme: "CNPJ", value: "53.719.284/0001-37" }, regime: { code: "1", name: "Simples Nacional" } },
+      buyer: { taxId: { scheme: "CPF", value: "482.915.736-46" } },
+      terms: { form: "cash", means: { code: "01", name: "Dinheiro" } },
+      notes: ["TRIBUTOS TOTAIS INCIDENTES (LEI FEDERAL 12.741/2012): R$ 11,42"],
+      ids: {
+        accessKey: "41261153719284000137650030000152041264738105",
+        authorization: "141260000154321",
+        validation: { status: "validated", date: "2026-11-21", time: "18:07:46" },
+        testing: true,
+      },
+    });
+    expect(invoice.totals).toEqual([
+      { kind: "subtotal", amount: 62.98 },
+      { kind: "discount", amount: 1.1 },
+      { kind: "total", amount: 61.88 },
+    ]);
+    expect(invoice.summary).toEqual({ subtotal: 62.98, discount: 1.1, total: 61.88 });
+  });
+
+  it("marks an NF-e whose use was denied", () => {
+    const denied = textOf("br-nfe-proc.xml")
+      .replace("<cStat>100</cStat>", "<cStat>110</cStat>")
+      .replace("<xMotivo>Autorizado o uso da NF-e</xMotivo>", "<xMotivo>Uso Denegado</xMotivo>");
+    expect(invoiceIn(readOne(denied)).ids.validation).toEqual({ status: "rejected", date: "2026-11-18", time: "09:42:31" });
+  });
+
+  it("subtracts the waived ICMS only when the total does", () => {
+    const waived = textOf("br-nfe-proc.xml").replace("<vICMSDeson>0.00</vICMSDeson>", "<vICMSDeson>50.00</vICMSDeson>");
+    const subtracted = invoiceIn(readOne(waived.replace("<vNF>6125.50</vNF>", "<vNF>6075.50</vNF>")));
+    expect(subtracted.totals.slice(0, 6)).toEqual([
+      { kind: "subtotal", amount: 5800 },
+      { kind: "discount", amount: 185 },
+      { kind: "discount", name: "ICMS desonerado", amount: 50 },
+      { kind: "freight", amount: 150 },
+      { kind: "tax", name: "IPI", rate: 10, amount: 360.5 },
+      { kind: "total", amount: 6075.5 },
+    ]);
+    expect(subtracted.summary).toMatchObject({ discount: 235, total: 6075.5 });
+    const informed = invoiceIn(readOne(waived));
+    expect(informed.totals.filter((row) => row.name === "ICMS desonerado")).toEqual([
+      { kind: "tax", name: "ICMS desonerado", amount: 50, after: true },
+    ]);
+    expect(informed.summary).toMatchObject({ discount: 185, total: 6125.5 });
+  });
+
+  it("lists federal withholdings after the total", () => {
+    const withheld = textOf("br-nfe-proc.xml").replace(
+      "</ICMSTot>",
+      "</ICMSTot><retTrib><vRetPIS>6.50</vRetPIS><vRetCOFINS>30.00</vRetCOFINS><vIRRF>15.00</vIRRF></retTrib>",
+    );
+    const invoice = invoiceIn(readOne(withheld));
+    expect(invoice.totals.slice(-3)).toEqual([
+      { kind: "withholding", name: "PIS", amount: 6.5, after: true },
+      { kind: "withholding", name: "COFINS", amount: 30, after: true },
+      { kind: "withholding", name: "IRRF", amount: 15, after: true },
+    ]);
+    expect(invoice.summary.withheld).toBe(51.5);
+  });
+
+  it("says when an NF-e uses a layout older than 4.00", () => {
+    const old = textOf("br-nfe-devolucao.xml").replace(/(<infNFe Id="NFe\d{44}") versao="4.00"/, '$1 versao="3.10"');
+    expect(old).not.toBe(textOf("br-nfe-devolucao.xml"));
+    expect(readOne(old)).toEqual({ kind: "problem", problem: "old" });
+  });
+});
+
+describe("Chile (SII, DTE)", () => {
+  it("reads every document inside an EnvioDTE saved in ISO-8859-1", () => {
+    const entries = readInvoiceFile("cl-envio-dte.xml", bytesOf("cl-envio-dte.xml"));
+    expect(entries.map((entry) => entry.name)).toEqual(["cl-envio-dte.xml", "cl-envio-dte.xml"]);
+    const [invoice, exempt] = entries.map((entry) => invoiceIn(entry.result));
+    expect(invoice).toMatchObject({
+      country: "CL",
+      type: "invoice",
+      typeCode: "33",
+      typeName: "Factura Electrónica",
+      number: "1043",
+      issued: "2026-11-18",
+      due: "2026-12-18",
+      currency: "CLP",
+      seller: {
+        name: "DISTRIBUIDORA LOS ALERCES SPA",
+        taxId: { scheme: "RUT", value: "76482915-8" },
+        activity: "DISTRIBUCIÓN DE BEBIDAS Y ABARROTES",
+        address: "CAMINO LO BOZA 8650, BODEGA 12, PUDAHUEL, SANTIAGO",
+      },
+      buyer: {
+        name: "MINIMARKET LA ESQUINA LIMITADA",
+        taxId: { scheme: "RUT", value: "77519304-2" },
+        activity: "MINIMARKET",
+        address: "AV. PEDRO DE VALDIVIA 1820, ÑUÑOA, SANTIAGO",
+      },
+      terms: { form: "credit", installments: [] },
+      references: [{ kind: "order", id: "OC-55120" }],
+      ids: {},
+    });
+    expect(invoice.reason).toBeUndefined();
+    expect(invoice.lines[1]).toEqual({
+      code: "AGU-1500",
+      description: "AGUA MINERAL SIN GAS 1,5 L",
+      quantity: 24,
+      unit: { name: "UN" },
+      unitPrice: 610,
+      discount: 732,
+      amount: 13908,
+    });
+    expect(invoice.lines[2].description).toBe("GALLETAS DE AVENA 200 G\nCAJA DE 30 UNIDADES");
+    expect(invoice.totals).toEqual([
+      { kind: "taxable", amount: 65568 },
+      { kind: "tax", name: "IVA", rate: 19, amount: 12458 },
+      { kind: "tax", name: "Impuesto Art. 42 letra a) bebidas analcohólicas", rate: 10, amount: 2496 },
+      { kind: "total", amount: 80522 },
+    ]);
+    expect(invoice.summary).toEqual({ subtotal: 65568, taxes: 14954, total: 80522 });
+    expect(exempt).toMatchObject({
+      typeCode: "34",
+      typeName: "Factura No Afecta o Exenta Electrónica",
+      number: "287",
+      terms: { form: "cash" },
+      lines: [{ description: "ARRIENDO DE ESPACIO EN BODEGA\nNOVIEMBRE 2026", quantity: 1, unitPrice: 45000, amount: 45000 }],
+    });
+    expect(exempt.totals).toEqual([
+      { kind: "exempt", name: "IVA", amount: 45000 },
+      { kind: "total", amount: 45000 },
+    ]);
+  });
+
+  it("reads a bare credit note with its reason and the invoice it corrects", () => {
+    expect(invoiceOf("cl-nota-credito.xml")).toMatchObject({
+      type: "credit",
+      typeCode: "61",
+      typeName: "Nota de Crédito Electrónica",
+      number: "164",
+      reason: { code: "3", name: "Corrige montos", text: "DEVOLUCIÓN DE 12 LATAS DAÑADAS" },
+      references: [{ kind: "modifies", id: "1043", date: "2026-11-18", type: { code: "33", name: "Factura Electrónica" } }],
+      summary: { subtotal: 6240, taxes: 1810, total: 8050 },
+    });
+  });
+
+  it("reads a boleta without a rate in the file", () => {
+    const invoice = invoiceOf("cl-boleta.xml");
+    expect(invoice).toMatchObject({
+      type: "receipt",
+      typeCode: "39",
+      typeName: "Boleta Electrónica",
+      number: "58231",
+      seller: { name: "CAFETERÍA EL MOLINO SPA", activity: "CAFETERÍA", address: "MERCED 840, SANTIAGO" },
+      buyer: { taxId: { scheme: "RUT", value: "66666666-6" } },
+    });
+    expect(invoice.lines.map((line) => [line.description, line.quantity, line.unitPrice, line.amount])).toEqual([
+      ["CAFÉ AMERICANO GRANDE", 2, 2800, 5600],
+      ["MEDIALUNA", 3, 1200, 3600],
+      ["SÁNDWICH DE JAMÓN Y QUESO", 1, 3200, 3200],
+    ]);
+    expect(invoice.totals).toEqual([
+      { kind: "taxable", amount: 10420 },
+      { kind: "tax", name: "IVA", amount: 1980 },
+      { kind: "total", amount: 12400 },
+    ]);
+  });
+
+  it("flags certification documents", () => {
+    const envio = latin1Of("cl-envio-dte.xml").replace("<NroResol>99</NroResol>", "<NroResol>0</NroResol>");
+    expect(readInvoiceXml(envio).map((result) => invoiceIn(result).ids.testing)).toEqual([true, true]);
+    const note = latin1Of("cl-nota-credito.xml").replace(
+      "<Referencia>",
+      "<Referencia><NroLinRef>1</NroLinRef><TpoDocRef>SET</TpoDocRef><FolioRef>0</FolioRef><FchRef>2026-11-23</FchRef><RazonRef>CASO 4102938-3</RazonRef></Referencia><Referencia>",
+    );
+    const flagged = invoiceIn(readOne(note));
+    expect(flagged.ids.testing).toBe(true);
+    expect(flagged.references).toHaveLength(1);
+    expect(flagged.reason).toMatchObject({ code: "3" });
+  });
+
+  it("places withholdings before the total only when the total subtracts them", () => {
+    const purchase = latin1Of("cl-nota-credito.xml")
+      .replace("<TipoDTE>61</TipoDTE>", "<TipoDTE>46</TipoDTE>")
+      .replace("</ImptoReten>", "</ImptoReten><ImptoReten><TipoImp>15</TipoImp><TasaImp>19</TasaImp><MontoImp>1186</MontoImp></ImptoReten>");
+    const subtracted = invoiceIn(readOne(purchase.replace("<MntTotal>8050</MntTotal>", "<MntTotal>6864</MntTotal>")));
+    expect(subtracted).toMatchObject({ type: "invoice", typeName: "Factura de Compra Electrónica" });
+    expect(subtracted.reason).toBeUndefined();
+    expect(subtracted.references).toEqual([
+      { kind: "document", id: "1043", date: "2026-11-18", type: { code: "33", name: "Factura Electrónica" } },
+    ]);
+    expect(subtracted.totals.slice(-2)).toEqual([
+      { kind: "withholding", name: "IVA", rate: 19, amount: 1186 },
+      { kind: "total", amount: 6864 },
+    ]);
+    expect(subtracted.summary).toMatchObject({ taxes: 1810, withheld: 1186, total: 6864 });
+    const informed = invoiceIn(readOne(purchase));
+    expect(informed.totals.slice(-2)).toEqual([
+      { kind: "total", amount: 8050 },
+      { kind: "withholding", name: "IVA", rate: 19, amount: 1186, after: true },
+    ]);
+  });
+
+  it("reads the currency of an export invoice", () => {
+    const exported = latin1Of("cl-nota-credito.xml")
+      .replace('<Documento ID="F164T61">', '<Exportaciones ID="F164T110">')
+      .replace("</Documento>", "</Exportaciones>")
+      .replace("<TipoDTE>61</TipoDTE>", "<TipoDTE>110</TipoDTE>")
+      .replace(/<Totales>[\s\S]*?<\/Totales>/, "<Totales><TpoMoneda>DOLAR USA</TpoMoneda><MntExe>520</MntExe><MntTotal>520</MntTotal></Totales>");
+    expect(invoiceIn(readOne(exported))).toMatchObject({
+      type: "export",
+      currency: "USD",
+      totals: [
+        { kind: "export", amount: 520 },
+        { kind: "total", amount: 520 },
+      ],
+    });
+  });
+});
+
+describe("Ecuador (SRI)", () => {
+  it("opens the SRI authorization and reads the factura inside it", () => {
+    const invoice = invoiceOf("ec-autorizacion-factura.xml");
+    expect(invoice).toMatchObject({
+      country: "EC",
+      type: "invoice",
+      typeCode: "01",
+      number: "001-002-000007315",
+      issued: "2026-11-18",
+      currency: "USD",
+      seller: {
+        name: "IMPORTADORA PACIFICO VERDE S.A.",
+        tradeName: "PACIFICO VERDE",
+        taxId: { scheme: "RUC", value: "0991873643001" },
+        address: "AV. 9 DE OCTUBRE 1120 Y AV. QUITO, GUAYAQUIL",
+      },
+      buyer: {
+        name: "SERVICIOS ANDINOS DEL NORTE CIA. LTDA.",
+        taxId: { scheme: "RUC", value: "1792648157001" },
+        address: "AV. AMAZONAS N34-120 Y AV. ATAHUALPA, QUITO",
+      },
+      terms: { means: { code: "20", name: "Otros con utilización del sistema financiero" }, conditions: "30 dias", installments: [] },
+      references: [{ kind: "despatch", id: "001-002-000001289" }],
+      notes: ["Vendedor: PATRICIA MORA", "Orden de compra: OC-2026-418"],
+      ids: {
+        accessKey: "1811202601099187364300120010020000073154821037510",
+        validation: { status: "validated", date: "2026-11-18", time: "10:32:15" },
+      },
+    });
+    expect(invoice.typeName).toBeUndefined();
+    expect(invoice.ids.authorization).toBeUndefined();
+    expect(invoice.ids.testing).toBeUndefined();
+    expect(invoice.lines[0]).toEqual({
+      code: "FLT-220",
+      description: "FILTRO DE AGUA INDUSTRIAL 220 L/H",
+      quantity: 4,
+      unit: {},
+      unitPrice: 285,
+      discount: 60,
+      amount: 1080,
+    });
+    expect(invoice.totals).toEqual([
+      { kind: "taxable", rate: 15, amount: 1080 },
+      { kind: "taxable", rate: 0, amount: 160 },
+      { kind: "discount", amount: 60 },
+      { kind: "tax", name: "IVA", rate: 15, amount: 162 },
+      { kind: "total", amount: 1402 },
+    ]);
+    expect(invoice.summary).toEqual({ subtotal: 1240, discount: 60, taxes: 162, total: 1402 });
+  });
+
+  it("reads a bare credit note with its reason and the factura it changes", () => {
+    const invoice = invoiceOf("ec-nota-credito.xml");
+    expect(invoice).toMatchObject({
+      type: "credit",
+      typeCode: "04",
+      number: "001-002-000000214",
+      issued: "2026-11-24",
+      reason: { text: "DEVOLUCIÓN DE UN FILTRO CON FUGA" },
+      references: [{ kind: "modifies", id: "001-002-000007315", date: "2026-11-18", type: { code: "01", name: "Factura" } }],
+      ids: { accessKey: "2411202604099187364300120010020000002149031628411" },
+    });
+    expect(invoice.ids.validation).toBeUndefined();
+    expect(invoice.totals).toEqual([
+      { kind: "taxable", rate: 15, amount: 270 },
+      { kind: "tax", name: "IVA", rate: 15, amount: 40.5 },
+      { kind: "total", amount: 310.5 },
+    ]);
+  });
+
+  it("reads a debit note from the web service answer and flags the test environment", () => {
+    const invoice = invoiceOf("ec-nota-debito.xml");
+    expect(invoice).toMatchObject({
+      type: "debit",
+      typeCode: "05",
+      number: "001-002-000000058",
+      buyer: { name: "MARÍA FERNANDA TORRES VEGA", taxId: { scheme: "Cédula", value: "1718293648" } },
+      lines: [{ description: "INTERÉS POR MORA EN EL PAGO", amount: 25 }],
+      terms: { means: { code: "01", name: "Sin utilización del sistema financiero" } },
+      references: [{ kind: "modifies", id: "001-002-000007290", date: "2026-11-05", type: { code: "01", name: "Factura" } }],
+      summary: { subtotal: 25, taxes: 3.75, total: 28.75 },
+      ids: { validation: { status: "validated", date: "2026-11-26", time: "15:04:51" }, testing: true },
+    });
+    expect(invoice.reason).toBeUndefined();
+  });
+
+  it("marks a comprobante the SRI did not authorize", () => {
+    const rejected = textOf("ec-autorizacion-factura.xml").replace("<estado>AUTORIZADO</estado>", "<estado>NO AUTORIZADO</estado>");
+    expect(invoiceIn(readOne(rejected)).ids.validation).toEqual({ status: "rejected", date: "2026-11-18", time: "10:32:15" });
+  });
+
+  it("keeps rejecting document type definitions inside the authorization", () => {
+    const unsafe = textOf("ec-autorizacion-factura.xml").replace(
+      '<![CDATA[<?xml version="1.0" encoding="UTF-8"?>',
+      '<![CDATA[<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE factura [<!ENTITY a "a">]>',
+    );
+    expect(unsafe).toContain("<!DOCTYPE factura");
+    expect(readOne(unsafe)).toEqual({ kind: "problem", problem: "broken" });
+  });
+});
+
 describe("readInvoiceFile", () => {
   it("reads every invoice inside a ZIP", () => {
     const zip = zipSync({
       "peru/pe-factura.xml": bytesOf("pe-factura.xml"),
       "peru/R-pe-factura.xml": bytesOf("pe-cdr.xml"),
       "mx-ingreso-40.xml": bytesOf("mx-ingreso-40.xml"),
+      "chile/cl-envio-dte.xml": bytesOf("cl-envio-dte.xml"),
       "factura.pdf": strToU8("%PDF-1.7"),
     });
     const entries = readInvoiceFile("noviembre.zip", zip);
@@ -522,6 +969,8 @@ describe("readInvoiceFile", () => {
       ["pe-factura.xml", "noviembre.zip", "invoice"],
       ["R-pe-factura.xml", "noviembre.zip", "receipt"],
       ["mx-ingreso-40.xml", "noviembre.zip", "invoice"],
+      ["cl-envio-dte.xml", "noviembre.zip", "invoice"],
+      ["cl-envio-dte.xml", "noviembre.zip", "invoice"],
     ]);
     expect(invoiceIn(entries[0].result).seller.address).toContain("EJÉRCITO");
   });
@@ -546,22 +995,32 @@ describe("readInvoiceXml", () => {
       '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"><cbc:CustomizationID>urn:cen.eu:en16931:2017</cbc:CustomizationID><cbc:ID>INV-12</cbc:ID></Invoice>',
     ],
     ["a CFDI retention", '<retenciones:Retenciones xmlns:retenciones="http://www.sat.gob.mx/esquemas/retencionpago/2" Version="2.0"/>'],
+    [
+      "an NF-e cancellation event",
+      '<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><evento versao="1.00"><infEvento><tpEvento>110111</tpEvento></infEvento></evento></procEventoNFe>',
+    ],
+    ["an SII answer", '<RespuestaDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><Resultado ID="Resp"/></RespuestaDTE>'],
+    ["an empty EnvioDTE", '<EnvioDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><SetDTE ID="SetDoc"/></EnvioDTE>'],
+    [
+      "an SRI withholding receipt",
+      '<comprobanteRetencion id="comprobante" version="2.0.0"><infoTributaria><ambiente>2</ambiente><codDoc>07</codDoc><estab>001</estab><ptoEmi>002</ptoEmi><secuencial>000000031</secuencial></infoTributaria></comprobanteRetencion>',
+    ],
   ])("does not mistake %s for an invoice", (_, xml) => {
-    expect(readInvoiceXml(xml)).toEqual({ kind: "problem", problem: "unknown" });
+    expect(readOne(xml)).toEqual({ kind: "problem", problem: "unknown" });
   });
 
   it("reports damaged files and document type definitions as unreadable", () => {
     const whole = textOf("mx-ingreso-40.xml");
-    expect(readInvoiceXml(whole.slice(0, whole.length / 2))).toEqual({ kind: "problem", problem: "broken" });
-    expect(readInvoiceXml(`<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "a">]><r>&a;</r>`)).toEqual({
+    expect(readOne(whole.slice(0, whole.length / 2))).toEqual({ kind: "problem", problem: "broken" });
+    expect(readOne(`<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "a">]><r>&a;</r>`)).toEqual({
       kind: "problem",
       problem: "broken",
     });
-    expect(readInvoiceXml("")).toEqual({ kind: "problem", problem: "broken" });
+    expect(readOne("")).toEqual({ kind: "problem", problem: "broken" });
   });
 
   it("forgives blank lines before the XML declaration", () => {
-    expect(invoiceIn(readInvoiceXml(`\r\n  ${textOf("mx-egreso-40.xml")}`)).number).toBe("NC-214");
+    expect(invoiceIn(readOne(`\r\n  ${textOf("mx-egreso-40.xml")}`)).number).toBe("NC-214");
   });
 });
 
@@ -582,9 +1041,25 @@ describe("invoiceKey", () => {
       "co-factura.xml",
       "co-nota-credito.xml",
       "co-nota-debito.xml",
-    ].map((name) => invoiceKey(invoiceOf(name)));
+      "br-nfe-proc.xml",
+      "br-nfe-devolucao.xml",
+      "br-nfce.xml",
+      "cl-nota-credito.xml",
+      "cl-boleta.xml",
+      "ec-autorizacion-factura.xml",
+      "ec-nota-credito.xml",
+      "ec-nota-debito.xml",
+    ]
+      .map(invoiceOf)
+      .concat(readInvoiceFile("cl-envio-dte.xml", bytesOf("cl-envio-dte.xml")).map((entry) => invoiceIn(entry.result)))
+      .map(invoiceKey);
     expect(new Set(keys).size).toBe(keys.length);
     expect(invoiceKey(invoiceOf("co-contenedor.xml"))).toBe(invoiceKey(invoiceOf("co-factura.xml")));
+  });
+
+  it("matches an NF-e and an SRI comprobante with and without the authority's answer", () => {
+    expect(invoiceKey(invoiceIn(readOne(bareNfe())))).toBe(invoiceKey(invoiceOf("br-nfe-proc.xml")));
+    expect(invoiceKey(invoiceIn(readOne(bareSri())))).toBe(invoiceKey(invoiceOf("ec-autorizacion-factura.xml")));
   });
 });
 
@@ -598,5 +1073,15 @@ describe("repeatedInvoices", () => {
     expect([...repeatedInvoices([container, bare])]).toEqual(["a"]);
     expect([...repeatedInvoices([other, { ...other, id: "e" }])]).toEqual(["e"]);
     expect(repeatedInvoices([bare, other]).size).toBe(0);
+  });
+
+  it("prefers the NF-e and the SRI comprobante that carry the authorization", () => {
+    const nfe = { id: "a", invoice: invoiceIn(readOne(bareNfe())) };
+    const sri = { id: "b", invoice: invoiceIn(readOne(bareSri())) };
+    const authorizedNfe = { id: "c", invoice: invoiceOf("br-nfe-proc.xml") };
+    const authorizedSri = { id: "d", invoice: invoiceOf("ec-autorizacion-factura.xml") };
+    expect(nfe.invoice.ids.validation).toBeUndefined();
+    expect(sri.invoice.ids.validation).toBeUndefined();
+    expect([...repeatedInvoices([nfe, sri, authorizedNfe, authorizedSri])].sort()).toEqual(["a", "b"]);
   });
 });

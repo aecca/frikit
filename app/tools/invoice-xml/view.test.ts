@@ -16,7 +16,7 @@ import {
 } from "./labels";
 import { readInvoiceFile } from "./logic";
 import type { Invoice } from "./model";
-import { documentTitle, fileStem, invoiceSummary, invoiceView } from "./view";
+import { documentTitle, fileStem, invoiceSummary, invoiceView, type SbsView, totalLabel } from "./view";
 
 const folder = new URL("./samples/", import.meta.url);
 
@@ -292,6 +292,165 @@ describe("invoiceView", () => {
     const english = plain(invoiceView(invoice, "en", "en-US"));
     expect(english.title).toBe("Invoice F001-00000482");
     expect(english.facts[0]).toEqual({ label: "Issue date", value: "November 18, 2026, 10:42 AM" });
+  });
+});
+
+describe("invoiceView for Brazil, Chile and Ecuador", () => {
+  it("lays out an NF-e with SEFAZ's authorization and the taxes already in the price", () => {
+    const view = plain(invoiceView(invoiceOf("br-nfe-proc.xml"), "pt", "pt-BR"));
+    expect(view.title).toBe("NF-e 4821");
+    expect(view.origin).toBe("Brasil · SEFAZ");
+    expect(view.status).toEqual({ ok: true, text: "Autorizada pela SEFAZ em 18 de novembro de 2026, 9:42" });
+    expect(view.facts).toEqual([
+      { label: "Data de emissão", value: "18 de novembro de 2026, 9:42" },
+      { label: "Série", value: "1" },
+      { label: "Natureza da operação", value: "VENDA DE PRODUCAO DO ESTABELECIMENTO", detail: "Saída" },
+      { label: "Moeda", value: "Real brasileiro (BRL)" },
+    ]);
+    expect(view.seller.fields).toEqual([
+      { label: "CNPJ", value: "41.827.365/0001-71" },
+      { label: "Inscrição estadual", value: "418273651050" },
+      { label: "Nome fantasia", value: "SERRA AZUL SUPORTES" },
+      { label: "Endereço", value: "AVENIDA DOS ESTADOS, 1450, VILA INDUSTRIAL, SAO PAULO, SP" },
+      { label: "Código postal", value: "03181-000" },
+      { label: "Regime fiscal", value: "Regime Normal (3)" },
+    ]);
+    expect(view.totals).toEqual([
+      { label: "Subtotal", value: "R$ 5.800,00", total: false, after: false },
+      { label: "Desconto", value: "R$ 185,00", total: false, after: false },
+      { label: "Frete", value: "R$ 150,00", total: false, after: false },
+      { label: "IPI 10 %", value: "R$ 360,50", total: false, after: false },
+      { label: "Total", value: "R$ 6.125,50", total: true, after: false },
+      { label: "ICMS 12 % incluso", value: "R$ 691,80", total: false, after: true },
+      { label: "PIS incluso", value: "R$ 81,23", total: false, after: true },
+      { label: "COFINS incluso", value: "R$ 374,16", total: false, after: true },
+    ]);
+    expect(view.terms.slice(0, 2)).toEqual([
+      { label: "Forma de pagamento", value: "A prazo" },
+      { label: "Meio de pagamento", value: "Boleto Bancário (15)" },
+    ]);
+    expect(view.ids).toEqual([
+      { label: "Chave de acesso", value: "35261141827365000171550010000048211730159485" },
+      { label: "Protocolo de autorização", value: "135260001234567" },
+    ]);
+  });
+
+  it("names the NF-e a return refers to and a denied NF-e", () => {
+    const view = plain(invoiceView(invoiceOf("br-nfe-devolucao.xml"), "es", "es-PE"));
+    expect(view.title).toBe("NF-e de devolução 917");
+    expect(view.status).toBeUndefined();
+    expect(view.references).toEqual([{ label: "NF-e referenciada", value: "35261141827365000171550010000048211730159485" }]);
+    const proc = invoiceOf("br-nfe-proc.xml");
+    const denied = { ...proc, ids: { ...proc.ids, validation: { status: "rejected" as const, date: "2026-11-18", time: "09:42:31" } } };
+    expect(plain(invoiceView(denied, "es", "es-PE").status)).toEqual({ ok: false, text: "Uso denegado por la SEFAZ el 18 de noviembre de 2026, 9:42 a. m." });
+    expect(plain(invoiceView(denied, "en", "en-US").status)).toEqual({ ok: false, text: "Use denied by SEFAZ on November 18, 2026, 9:42 AM" });
+  });
+
+  it("lays out a Chilean factura with the activity and the additional tax", () => {
+    const [entry] = readInvoiceFile("cl-envio-dte.xml", new Uint8Array(readFileSync(new URL("cl-envio-dte.xml", folder))));
+    if (entry.result.kind !== "invoice") throw new Error("cl-envio-dte.xml did not read as an invoice");
+    const view = plain(invoiceView(entry.result.invoice, "es", "es-CL"));
+    expect(view.title).toBe("Factura Electrónica 1043");
+    expect(view.origin).toBe("Chile · SII");
+    expect(view.status).toBeUndefined();
+    expect(view.seller.fields).toEqual([
+      { label: "RUT", value: "76482915-8" },
+      { label: "Giro", value: "DISTRIBUCIÓN DE BEBIDAS Y ABARROTES" },
+      { label: "Dirección", value: "CAMINO LO BOZA 8650, BODEGA 12, PUDAHUEL, SANTIAGO" },
+    ]);
+    expect(view.totals).toEqual([
+      { label: "Monto gravado", value: "$65.568", total: false, after: false },
+      { label: "IVA 19 %", value: "$12.458", total: false, after: false },
+      { label: "Impuesto Art. 42 letra a) bebidas analcohólicas 10 %", value: "$2.496", total: false, after: false },
+      { label: "Total", value: "$80.522", total: true, after: false },
+    ]);
+    expect(view.terms).toEqual([{ label: "Forma de pago", value: "Crédito" }]);
+    expect(view.references).toEqual([{ label: "Orden de compra", value: "OC-55120" }]);
+    expect(view.ids).toEqual([]);
+  });
+
+  it("explains a Chilean credit note and names other referenced documents", () => {
+    const invoice = invoiceOf("cl-nota-credito.xml");
+    expect(plain(invoiceView(invoice, "es", "es-CL").references)).toEqual([
+      { label: "Motivo", value: "Corrige montos (3)", detail: "DEVOLUCIÓN DE 12 LATAS DAÑADAS" },
+      { label: "Modifica a", value: "Factura Electrónica 1043", detail: "18 de noviembre de 2026" },
+    ]);
+    const withDocuments = {
+      ...invoice,
+      reason: undefined,
+      references: [
+        { kind: "document" as const, id: "1043", date: "2026-11-18", type: { code: "33", name: "Factura Electrónica" } },
+        { kind: "document" as const, id: "HES-2210", type: { code: "HES" } },
+      ],
+      terms: { form: "free" as const, installments: [] },
+    };
+    const view = plain(invoiceView(withDocuments, "es", "es-CL"));
+    expect(view.references).toEqual([
+      { label: "Factura Electrónica", value: "1043", detail: "18 de noviembre de 2026" },
+      { label: "HES", value: "HES-2210" },
+    ]);
+    expect(view.terms).toEqual([{ label: "Forma de pago", value: "Gratis" }]);
+  });
+
+  it("lays out a factura the SRI authorized", () => {
+    const invoice = invoiceOf("ec-autorizacion-factura.xml");
+    const view = plain(invoiceView(invoice, "es", "es-EC"));
+    expect(view.title).toBe("Factura 001-002-000007315");
+    expect(view.origin).toBe("Ecuador · SRI");
+    expect(view.status).toEqual({ ok: true, text: "Autorizada por el SRI el 18 de noviembre de 2026, 10:32 a. m." });
+    expect(view.totals).toEqual([
+      { label: "Monto gravado 15 %", value: "$1.080,00", total: false, after: false },
+      { label: "Monto gravado 0 %", value: "$160,00", total: false, after: false },
+      { label: "Descuento", value: "$60,00", total: false, after: false },
+      { label: "IVA 15 %", value: "$162,00", total: false, after: false },
+      { label: "Total", value: "$1.402,00", total: true, after: false },
+    ]);
+    expect(view.terms).toEqual([
+      { label: "Forma de pago", value: "Otros con utilización del sistema financiero (20)" },
+      { label: "Condiciones de pago", value: "30 dias" },
+    ]);
+    expect(view.references).toEqual([{ label: "Guía de remisión", value: "001-002-000001289" }]);
+    expect(view.ids).toEqual([{ label: "Clave de acceso", value: "1811202601099187364300120010020000073154821037510" }]);
+    const rejected = { ...invoice, ids: { ...invoice.ids, authorization: "0612202601099187364300120010020000073154821037515", validation: { status: "rejected" as const } } };
+    const rejectedView = plain(invoiceView(rejected, "pt", "pt-BR"));
+    expect(rejectedView.status).toEqual({ ok: false, text: "Não autorizada pelo SRI" });
+    expect(rejectedView.ids[1]).toEqual({ label: "Número de autorização", value: "0612202601099187364300120010020000073154821037515" });
+  });
+
+  it("shows the SBS rate and the total in soles for an invoice in dollars", () => {
+    const invoice = { ...invoiceOf("pe-factura.xml"), currency: "USD" };
+    const facts = (sbs: SbsView | undefined) => plain(invoiceView(invoice, "es", "es-PE", { sbs }).facts);
+    expect(facts({ rate: 3.478, published: "2026-12-05" })).toEqual([
+      { label: "Fecha de emisión", value: "18 de noviembre de 2026, 10:42 a. m." },
+      { label: "Vencimiento", value: "18 de diciembre de 2026" },
+      { label: "Moneda", value: "Dólar estadounidense (USD)" },
+      { label: "Tipo de cambio SBS (venta)", value: "3.478", detail: "publicado el 5 de diciembre de 2026" },
+      { label: "Total en soles", value: "S/ 9,521.37" },
+    ]);
+    expect(facts("loading")).toContainEqual({ label: "Tipo de cambio SBS (venta)", value: "Consultando…" });
+    expect(facts("failed")).toContainEqual({ label: "Tipo de cambio SBS (venta)", value: "No se pudo consultar" });
+    expect(facts("later")).toContainEqual({ label: "Tipo de cambio SBS (venta)", value: "Aún no disponible" });
+    expect(facts("missing")).toContainEqual({ label: "Tipo de cambio SBS (venta)", value: "Sin dato para esa fecha" });
+    expect(facts(undefined).map((fact) => fact.label)).toEqual(["Fecha de emisión", "Vencimiento", "Moneda"]);
+    const english = plain(invoiceView(invoice, "en", "en-US", { sbs: { rate: 3.478, published: "2026-12-05" } }).facts);
+    expect(english).toContainEqual({ label: "SBS exchange rate (selling)", value: "3.478", detail: "published on December 5, 2026" });
+    expect(english).toContainEqual({ label: "Total in soles", value: "PEN 9,521.37" });
+  });
+
+  it("names the total rows the new countries use", () => {
+    const vocab = vocabulary.es;
+    expect(totalLabel({ kind: "services", amount: 1 }, vocab, "es-PE")).toBe("Servicios");
+    expect(totalLabel({ kind: "freight", amount: 1 }, vocab, "es-PE")).toBe("Flete");
+    expect(totalLabel({ kind: "insurance", amount: 1 }, vocab, "es-PE")).toBe("Seguro");
+    expect(totalLabel({ kind: "tip", amount: 1 }, vocab, "es-PE")).toBe("Propina");
+    expect(totalLabel({ kind: "included", name: "ICMS", rate: 18, amount: 1 }, vocab, "es-PE")).toBe("ICMS 18 % incluido");
+    expect(totalLabel({ kind: "discount", name: "ICMS desonerado", amount: 1 }, vocab, "es-PE")).toBe("ICMS desonerado");
+    expect(totalLabel({ kind: "discount", amount: 1 }, vocab, "es-PE")).toBe("Descuento");
+    expect(totalLabel({ kind: "charge", name: "Garantía por depósito de envases", amount: 1 }, vocab, "es-PE")).toBe(
+      "Garantía por depósito de envases",
+    );
+    expect(totalLabel({ kind: "taxable", rate: 15, amount: 1 }, vocab, "es-PE")).toBe("Monto gravado 15 %");
+    expect(totalLabel({ kind: "taxable", amount: 1 }, vocab, "es-PE")).toBe("Monto gravado");
   });
 });
 

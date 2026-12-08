@@ -2,7 +2,7 @@
 
 **120+ free tools that run in your browser. Your files never leave your device.**
 
-Edit and sign PDFs, compress photos, remove backgrounds, trim video, transcribe audio and open e-invoices from Peru, Mexico and Colombia. No sign-up, no uploads, no watermarks.
+Edit and sign PDFs, compress photos, remove backgrounds, trim video, transcribe audio and open e-invoices from Peru, Mexico, Colombia, Brazil, Chile and Ecuador. No sign-up, no uploads, no watermarks.
 
 **[Open frikit.app](https://frikit.app)** in [Spanish](https://frikit.app), [Portuguese](https://frikit.app/pt) or [English](https://frikit.app/en).
 
@@ -16,7 +16,7 @@ Edit and sign PDFs, compress photos, remove backgrounds, trim video, transcribe 
 - **Nothing gets uploaded.** Every tool runs on your device with WebAssembly, WebCodecs and on-device AI models, so private documents stay private.
 - **Say what you need.** Type "merge these PDFs and compress them under 2 MB" and frikit lines up the tools in order. Drop any file and it shows what you can do with it.
 - **Works offline.** Tools you have opened keep working without a connection.
-- **Built for Latin America.** Read SUNAT, SAT (CFDI) and DIAN e-invoices, validate IDs and bank account numbers from eight countries, and work out net salary, VAT and business days.
+- **Built for Latin America.** Read SUNAT, SAT (CFDI), DIAN, NF-e, SII and SRI e-invoices, validate IDs and bank account numbers from eight countries, and work out net salary, VAT and business days.
 - **Keyboard-friendly.** ⌘K finds a tool, ⌘Enter runs it and `?` lists every shortcut (Ctrl on Windows and Linux).
 - **Ready for AI agents.** Every page exposes its tools through WebMCP, and the site publishes `llms.txt`, `tools.json` and an agent skill.
 - **Free and open source,** in Spanish, Portuguese and English.
@@ -31,7 +31,7 @@ Edit and sign PDFs, compress photos, remove backgrounds, trim video, transcribe 
 
 ![The PDF editor with an eight-page sales report open on its chart page.](docs/screenshots/pdf-editor.webp)
 
-**Open e-invoices from their XML.** Turn SUNAT, SAT and DIAN files into a readable invoice, a PDF or an Excel sheet.
+**Open e-invoices from their XML.** Turn SUNAT, SAT, DIAN, NF-e, SII and SRI files into a readable invoice, a PDF or an Excel sheet.
 
 ![A Colombian DIAN invoice opened from its XML, with issuer, customer and items.](docs/screenshots/e-invoice.webp)
 

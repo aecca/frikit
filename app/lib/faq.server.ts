@@ -99,7 +99,8 @@ const categoryFaqs: Record<Lang, Record<Category, FaqItem[]>> = {
       },
       {
         question: "¿El visor de facturas XML sirve para comprobantes electrónicos?",
-        answer: "Sí, lee XML UBL (Perú/Colombia) y CFDI (México) localmente para visualizarlos y generar una versión imprimible en PDF.",
+        answer:
+          "Sí, lee localmente los XML de Perú y Colombia (UBL), México (CFDI), Brasil (NF-e), Chile (DTE) y Ecuador (SRI) para visualizarlos y generar una versión imprimible en PDF.",
       },
     ],
     generators: [
@@ -355,7 +356,8 @@ const categoryFaqs: Record<Lang, Record<Category, FaqItem[]>> = {
       },
       {
         question: "Does the XML invoice viewer work offline?",
-        answer: "Yes, it parses UBL and CFDI electronic invoice XML files locally and exports clean printable PDFs.",
+        answer:
+          "Yes, it parses UBL, CFDI, NF-e, Chilean DTE and Ecuadorian SRI invoice XML files locally and exports clean printable PDFs. Only the SBS exchange rate for Peruvian invoices in dollars needs a connection.",
       },
     ],
     generators: [

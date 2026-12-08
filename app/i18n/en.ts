@@ -492,9 +492,11 @@ const en = {
       invoice: (count, standard) =>
         count > 1
           ? `${count} XML files ready to export as PDF and Excel.`
-          : standard
-            ? `${standard} e-invoice ready to view as PDF or Excel.`
-            : "Open it as a PDF invoice or Excel spreadsheet.",
+          : standard === "NF-e"
+            ? "NF-e ready to view as PDF or Excel."
+            : standard
+              ? `${standard} e-invoice ready to view as PDF or Excel.`
+              : "Open it as a PDF invoice or Excel spreadsheet.",
       zipArchive: (count) =>
         count > 0
           ? `ZIP archive with ${count === 1 ? "1 file" : `${count} files`}. Browse or extract what you need locally.`
@@ -1570,8 +1572,8 @@ const en = {
     },
     "invoice-xml": {
       name: "E-invoice XML viewer",
-      description: "Open SUNAT, SAT (CFDI) and DIAN XML invoices and turn them into PDF or Excel.",
-      keywords: ["cfdi viewer", "xml to pdf", "sunat xml", "dian xml", "e-invoice viewer", "xml invoice to excel"],
+      description: "Turn SUNAT, SAT (CFDI), DIAN, NF-e, SII and SRI XML invoices into PDF or Excel.",
+      keywords: ["cfdi viewer", "xml to pdf", "sunat xml", "dian xml", "e-invoice viewer", "xml invoice to excel", "nf-e xml viewer", "sii dte xml", "sri xml invoice"],
       ui: {
         summary: (count, total) => (total === 0 ? "No documents to show." : `${count} ${total === 1 ? "document" : "documents"}`),
         reading: "Reading…",
@@ -1603,10 +1605,11 @@ const en = {
         noAnswer: (authority) => (authority === "DIAN" ? "No answer" : "No receipt"),
         preparing: "Preparing…",
         done: (name) => `Done: ${name}`,
+        noRate: (name) => `Done: ${name}, without the SBS exchange rate because it could not be loaded.`,
         failed: "We couldn't create the file. Please try again.",
         problems: {
           broken: "We couldn't read this XML: it's incomplete or damaged. Ask for it to be sent again.",
-          unknown: "We don't recognize it as an invoice from Peru, Mexico or Colombia. Check that it's the invoice's XML.",
+          unknown: "We don't recognize it as an invoice from Peru, Mexico, Colombia, Brazil, Chile or Ecuador. Check that it's the invoice's XML.",
           old: "It uses an old version of the format that we can't read.",
           brokenZip: "We couldn't open this ZIP: it's damaged. Ask for it to be sent again.",
           emptyZip: "This ZIP has no XML files. Check that it includes the invoice's XML.",
@@ -5154,8 +5157,18 @@ Everything runs locally without uploading files.`,
   landings: {
     "invoice-excel": {
       name: "Invoice XML to Excel",
-      description: "Turn a month of SUNAT, SAT (CFDI) or DIAN invoice XML files into one Excel workbook with a column per tax.",
-      keywords: ["xml to excel", "invoice xml to excel", "cfdi to excel", "sunat xml to excel", "dian xml to excel", "convert e-invoice xml to excel"],
+      description: "Turn a month of SUNAT, SAT (CFDI), DIAN, NF-e, SII or SRI XML invoices into Excel, with a column per tax.",
+      keywords: [
+        "xml to excel",
+        "invoice xml to excel",
+        "cfdi to excel",
+        "sunat xml to excel",
+        "dian xml to excel",
+        "convert e-invoice xml to excel",
+        "nf-e xml to excel",
+        "sii dte to excel",
+        "sri xml to excel",
+      ],
       faqs: [
         {
           question: "How do I turn a month of invoice XML files into Excel?",
@@ -5165,7 +5178,7 @@ Everything runs locally without uploading files.`,
         {
           question: "Which columns does the Excel file have?",
           answer:
-            "Date, type and number, issuer and customer with their tax ID, currency and exchange rate, subtotal, one column per tax (IGV, IVA, ISC, ICBPER, withholdings and perception), total, payment terms and method, CFDI use, related document and UUID or CUFE.",
+            "Date, type and number, issuer and customer with their tax ID, currency and exchange rate, subtotal, one column per tax (IGV, IVA, ICMS, IPI, ISC, ICBPER, withholdings and perception), total, payment terms and method, CFDI use, related document and UUID, CUFE or access key. For Peruvian invoices in US dollars, also the SBS exchange rate, its date and the total in soles.",
         },
         {
           question: "Does it work with SUNAT's CDR receipts?",
@@ -5178,7 +5191,8 @@ Everything runs locally without uploading files.`,
         },
         {
           question: "Are my invoices uploaded?",
-          answer: "No. The XML files are read in your browser and never leave your device.",
+          answer:
+            "No. The XML files are read in your browser and never leave your device. For Peruvian invoices in US dollars, the SBS exchange rate table is downloaded without sending anything from them.",
         },
       ],
     },

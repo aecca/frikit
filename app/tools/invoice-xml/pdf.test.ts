@@ -85,6 +85,42 @@ describe("invoicePdf", () => {
     }
   });
 
+  it("shows what SEFAZ, the SII and the SRI put in their documents", async () => {
+    const brazil = { text: (await readPdf(await invoicePdf(invoiceOf("br-nfe-proc.xml"), "pt", "pt-BR"))).map((page) => page.text).join(" ") };
+    for (const text of [
+      "NF-e 4821",
+      "Brasil · SEFAZ",
+      "Autorizada pela SEFAZ em 18 de novembro de 2026",
+      "Natureza da operação",
+      "Saída",
+      "Inscrição estadual",
+      "ICMS 12 % incluso",
+      "R$ 6.125,50",
+      "Chave de acesso",
+      "35261141827365000171550010000048211730159485",
+      "Protocolo de autorização",
+    ]) {
+      expect(brazil.text).toContain(text);
+    }
+    const [chile] = await readPdf(await invoicePdf(invoiceOf("cl-nota-credito.xml"), "es", "es-CL"));
+    for (const text of ["Nota de Crédito Electrónica 164", "Chile · SII", "Giro", "ÑUÑOA", "Corrige montos (3)", "Factura Electrónica 1043", "$8.050"]) {
+      expect(chile.text).toContain(text);
+    }
+    const [ecuador] = await readPdf(await invoicePdf(invoiceOf("ec-autorizacion-factura.xml"), "es", "es-EC"));
+    for (const text of [
+      "Factura 001-002-000007315",
+      "Ecuador · SRI",
+      "Autorizada por el SRI el 18 de noviembre de 2026",
+      "Monto gravado 15 %",
+      "Monto gravado 0 %",
+      "$1.402,00",
+      "Clave de acceso",
+      "1811202601099187364300120010020000073154821037510",
+    ]) {
+      expect(ecuador.text).toContain(text);
+    }
+  });
+
   it("writes the currency code when Helvetica has no symbol for it", async () => {
     const invoice = { ...invoiceOf("mx-ingreso-40.xml"), currency: "KRW" };
     const [page] = await readPdf(await invoicePdf(invoice, "en", "en-US"));
@@ -177,6 +213,22 @@ describe("batchPdf", () => {
       expect(page.text).toContain(text);
     }
     for (const invoice of [boleta, credit]) expect(page.text).toContain(formatDate(invoice.issued ?? "", "es-PE", "medium"));
+  });
+
+  it("lists Brazilian, Chilean and Ecuadorian documents", async () => {
+    const chilean = readInvoiceFile("cl-envio-dte.xml", new Uint8Array(readFileSync(new URL("cl-envio-dte.xml", folder)))).flatMap(({ result }) =>
+      result.kind === "invoice" ? [result.invoice] : [],
+    );
+    const invoices = [invoiceOf("br-nfe-proc.xml"), ...chilean, invoiceOf("ec-autorizacion-factura.xml"), invoiceOf("br-nfce.xml")];
+    const pages = await readPdf(await batchPdf(invoices.map((invoice) => ({ invoice })), undefined, "es", "es-CL", { title: "5 comprobantes", texts }));
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    for (const text of ["4821", "1043", "287", "001-002-000007315", "15204", "41.827.365/0001-71", "0991873643001", "76482915-8", "53.719.284/0001-37"]) {
+      expect(page.pieces.map((piece) => piece.text)).toContain(text);
+    }
+    expect(page.text).toContain("Factura No Afecta o Exenta Electrónica · 1");
+    expect(page.text).not.toContain("Sin constancia");
+    for (const piece of page.pieces) expect(piece.right).toBeLessThanOrEqual(pageWidth - 47.5);
   });
 
   it("repeats the column names on every page of a long month", async () => {

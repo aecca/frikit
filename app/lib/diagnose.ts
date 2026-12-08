@@ -3,7 +3,7 @@ import { isKind } from "./file-kinds";
 import { extensionOf } from "./files";
 import { inspectImage } from "./metadata";
 
-export type InvoiceStandard = "SUNAT" | "CFDI" | "DIAN";
+export type InvoiceStandard = "SUNAT" | "CFDI" | "DIAN" | "NF-e" | "SII" | "SRI";
 
 export type FileFacts = {
   location?: boolean;
@@ -70,6 +70,9 @@ export function inspectXmlText(text: string): InvoiceStandard | undefined {
   if (/sat\.gob\.mx\/cfd|<cfdi:Comprobante\b/i.test(text)) return "CFDI";
   if (/DianExtensions|dian\.gov\.co|AttachedDocument|<cbc:ProfileID>\s*DIAN\b/i.test(text)) return "DIAN";
   if (/PE:SUNAT|urn:sunat:|sunat\.gob\.pe/i.test(text)) return "SUNAT";
+  if (/portalfiscal\.inf\.br\/nfe/i.test(text) && /<(?:\w+:)?infNFe\b/.test(text)) return "NF-e";
+  if (/sii\.cl\/SiiDte/i.test(text) && /<(?:\w+:)?(?:DTE|SetDTE)\b/.test(text)) return "SII";
+  if (/(?:<|&lt;)(?:factura|notaCredito|notaDebito)\b/.test(text) && /(?:<|&lt;)infoTributaria(?:>|&gt;)/.test(text)) return "SRI";
   if (/urn:oasis:names:specification:ubl:schema:xsd:(?:Invoice|CreditNote|DebitNote)-2/i.test(text) && /schemeID="6"/.test(text)) {
     return "SUNAT";
   }

@@ -590,12 +590,16 @@ export async function batchPdf(
 
   const answers = entries.some((entry) => entry.receipt);
   const authority = entries.find((entry) => entry.receipt)?.receipt?.authority ?? "SUNAT";
-  const fixed = 70 + 66 + 64 + 78 + (answers ? 72 : 0);
+  const fit = (values: string[], least: number, most: number) =>
+    Math.min(most, Math.max(least, ...values.map((value) => Math.ceil(layout.width(layout.clean(value), row)) + 12)));
+  const numberWidth = fit(entries.map(({ invoice }) => invoice.number ?? ""), 70, 104);
+  const taxIdWidth = fit(entries.map(({ invoice }) => otherParty(invoice, own).taxId?.value ?? ""), 64, 96);
+  const fixed = numberWidth + 66 + taxIdWidth + 78 + (answers ? 72 : 0);
   const columns: ReportColumn[] = [
-    { label: vocab.columns.number, width: 70, align: "left" },
+    { label: vocab.columns.number, width: numberWidth, align: "left" },
     { label: texts.date, width: 66, align: "left" },
     { label: texts.party, width: contentWidth - fixed, align: "left" },
-    { label: texts.taxId, width: 64, align: "left" },
+    { label: texts.taxId, width: taxIdWidth, align: "left" },
     { label: vocab.columns.total, width: 78, align: "right" },
     ...(answers ? [{ label: authority, width: 72, align: "left" } as ReportColumn] : []),
   ];

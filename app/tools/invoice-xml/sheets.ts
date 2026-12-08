@@ -2,13 +2,17 @@ import type { Lang } from "~/lib/paths";
 import type { Cell, Column, Sheet } from "~/lib/xlsx";
 import { codeName, excelDate, unitName, vocabulary } from "./labels";
 import type { Invoice, Receipt, TotalKind } from "./model";
+import { inSoles, type SbsRate } from "./sbs";
 import { documentName, totalLabel } from "./view";
 
-export type SheetSource = { file: string; invoice: Invoice; receipt?: Receipt };
+export type SheetSource = { file: string; invoice: Invoice; receipt?: Receipt; sbs?: SbsRate };
 
 type DocumentColumn = Column & { value: (source: SheetSource) => Cell; optional?: boolean };
 
 const breakdownKinds: TotalKind[] = [
+  "services",
+  "freight",
+  "insurance",
   "charge",
   "taxable",
   "exonerated",
@@ -17,10 +21,12 @@ const breakdownKinds: TotalKind[] = [
   "free",
   "exempt",
   "tax",
+  "included",
   "withholding",
   "perception",
   "prepaid",
   "rounding",
+  "tip",
 ];
 
 function breakdownColumns(sources: SheetSource[], lang: Lang, locale: string): DocumentColumn[] {
@@ -61,7 +67,8 @@ function relatedOf(invoice: Invoice) {
 function documentColumns(sources: SheetSource[], lang: Lang, locale: string): DocumentColumn[] {
   const vocab = vocabulary[lang];
   const columns = vocab.columns;
-  const mexican = sources.length > 0 && sources.every(({ invoice }) => invoice.country === "MX");
+  const countries = new Set(sources.map(({ invoice }) => invoice.country));
+  const [country] = countries;
   const all: DocumentColumn[] = [
     { header: columns.file, kind: "text", width: 30, value: ({ file }) => file },
     { header: columns.country, kind: "text", width: 11, value: ({ invoice }) => vocab.countries[invoice.country] },
@@ -106,6 +113,15 @@ function documentColumns(sources: SheetSource[], lang: Lang, locale: string): Do
       width: 14,
       value: ({ invoice }) => (invoice.type === "payment" ? invoice.paidTotal : invoice.summary.total),
     },
+    { header: columns.sbsRate, kind: "number", width: 12, optional: true, value: ({ sbs }) => sbs?.rate },
+    { header: columns.sbsDate, kind: "date", width: 13, optional: true, value: ({ sbs }) => excelDate(sbs?.published) },
+    {
+      header: columns.inSoles,
+      kind: "money",
+      width: 14,
+      optional: true,
+      value: ({ invoice, sbs }) => (sbs && invoice.summary.total !== undefined ? inSoles(invoice.summary.total, sbs.rate) : undefined),
+    },
     {
       header: vocab.form,
       kind: "text",
@@ -114,7 +130,7 @@ function documentColumns(sources: SheetSource[], lang: Lang, locale: string): Do
       value: ({ invoice }) => (invoice.terms.form ? vocab[invoice.terms.form] : undefined),
     },
     {
-      header: vocab.means(mexican ? "MX" : "PE"),
+      header: vocab.means(country && countries.size === 1 ? country : "PE"),
       kind: "text",
       width: 24,
       optional: true,
@@ -130,7 +146,8 @@ function documentColumns(sources: SheetSource[], lang: Lang, locale: string): Do
       optional: true,
       value: ({ receipt }) => (receipt ? vocab.answer(receipt) : undefined),
     },
-    { header: columns.uniqueId, kind: "text", width: 40, value: ({ invoice }) => invoice.ids.uuid?.value },
+    { header: columns.uniqueId, kind: "text", width: 40, optional: true, value: ({ invoice }) => invoice.ids.uuid?.value },
+    { header: columns.accessKey, kind: "text", width: 50, optional: true, value: ({ invoice }) => invoice.ids.accessKey },
   ];
   return all.filter((column) => !column.optional || sources.some((source) => column.value(source) !== undefined));
 }

@@ -12,6 +12,7 @@ import {
   vocabulary,
 } from "./labels";
 import type { Invoice, Party, TotalRow } from "./model";
+import { inSoles, type SbsLookup } from "./sbs";
 
 export type Field = { label: string; value: string; detail?: string };
 
@@ -77,7 +78,9 @@ function partyView(title: string, party: Party, format: Format): PartyView {
     name: party.name,
     fields: [
       ...field(party.taxId?.scheme ?? vocab.taxId, party.taxId?.value),
+      ...field(vocab.stateRegistration, party.stateRegistration),
       ...field(vocab.tradeName, party.tradeName),
+      ...field(vocab.activity, party.activity),
       ...field(vocab.address, party.address),
       ...field(vocab.postalCode, party.postalCode),
       ...field(vocab.regime, codeName(party.regime)),
@@ -92,11 +95,17 @@ export function totalLabel(row: TotalRow, vocab: Vocabulary, locale: string) {
     case "subtotal":
       return vocab.subtotal;
     case "discount":
-      return vocab.discount;
+      return row.name ?? vocab.discount;
+    case "services":
+      return vocab.services;
+    case "freight":
+      return vocab.freight;
+    case "insurance":
+      return vocab.insurance;
     case "charge":
-      return vocab.charges;
+      return row.name ?? vocab.charges;
     case "taxable":
-      return vocab.taxable;
+      return `${vocab.taxable}${rate}`;
     case "exonerated":
       return vocab.exonerated;
     case "unaffected":
@@ -109,6 +118,8 @@ export function totalLabel(row: TotalRow, vocab: Vocabulary, locale: string) {
       return vocab.exempt(name);
     case "tax":
       return `${name}${rate}`;
+    case "included":
+      return vocab.included(`${name}${rate}`);
     case "withholding":
       return `${vocab.withheld(name.replace(/^rete\s*/i, "") || name)}${rate}`;
     case "perception":
@@ -119,6 +130,8 @@ export function totalLabel(row: TotalRow, vocab: Vocabulary, locale: string) {
       return vocab.prepaid;
     case "rounding":
       return vocab.rounding;
+    case "tip":
+      return vocab.tip;
     case "total":
       return vocab.total;
   }
@@ -136,7 +149,10 @@ function termsView(invoice: Invoice, format: Format): Field[] {
         .join(" · ")
     : undefined;
   return [
-    ...field(vocab.form, terms.form === "cash" ? vocab.cash : terms.form === "credit" ? vocab.credit : undefined),
+    ...field(
+      vocab.form,
+      terms.form === "cash" ? vocab.cash : terms.form === "credit" ? vocab.credit : terms.form === "free" ? vocab.free : undefined,
+    ),
     ...field(vocab.means(invoice.country), codeName(terms.means)),
     ...field(vocab.method, codeName(terms.method)),
     ...field(vocab.conditions, terms.conditions),
@@ -202,7 +218,11 @@ function referencesView(invoice: Invoice, format: Format): Field[] {
         ...field(invoice.country === "CO" ? "CUFE" : vocab.fiscalFolio, reference.uuid),
       );
     } else if (reference.kind === "related") {
-      fields.push(...field(vocab.related, reference.uuid, codeName(reference.relation)));
+      fields.push(...field(invoice.country === "BR" ? vocab.referenced : vocab.related, reference.uuid, codeName(reference.relation)));
+    } else if (reference.kind === "document") {
+      fields.push(
+        ...field(reference.type.name ?? reference.type.code, reference.id, reference.date ? formatDate(reference.date, locale) : undefined),
+      );
     } else {
       fields.push(...field(reference.kind === "order" ? vocab.order : vocab.despatch, reference.id));
     }
@@ -219,14 +239,28 @@ function idsView(invoice: Invoice, format: Format): Field[] {
     ...field(vocab.issuerCertificate, ids.issuerCertificate),
     ...field(vocab.authorityCertificate, ids.authorityCertificate),
     ...field(vocab.certifier, ids.certifier),
+    ...field(vocab.accessKey, ids.accessKey),
+    ...field(vocab.authorization(invoice.country), ids.authorization),
   ];
 }
+
+function sbsFacts(invoice: Invoice, sbs: SbsView, format: Format): Field[] {
+  const { vocab, locale } = format;
+  if (typeof sbs === "string") return field(vocab.sbsRate, vocab.sbsStatus[sbs]);
+  const total = invoice.summary.total;
+  return [
+    ...field(vocab.sbsRate, quantity(sbs.rate, locale), vocab.publishedOn(formatDate(sbs.published, locale))),
+    ...field(vocab.inSoles, total === undefined ? undefined : format.money(inSoles(total, sbs.rate), "PEN")),
+  ];
+}
+
+export type SbsView = SbsLookup | "loading" | "failed";
 
 export function invoiceView(
   invoice: Invoice,
   lang: Lang,
   locale: string,
-  options: { printable?: (text: string) => boolean } = {},
+  options: { printable?: (text: string) => boolean; sbs?: SbsView } = {},
 ): InvoiceView {
   const vocab = vocabulary[lang];
   const format: Format = {
@@ -254,15 +288,21 @@ export function invoiceView(
     status: validation
       ? {
           ok: validation.status === "validated",
-          text: validation.status === "validated" ? vocab.validated(validatedAt) : vocab.rejected(validatedAt),
+          text:
+            validation.status === "validated"
+              ? vocab.validated(invoice.country, validatedAt)
+              : vocab.rejected(invoice.country, validatedAt),
         }
       : undefined,
     warning: invoice.ids.testing ? vocab.testing : undefined,
     facts: [
       ...field(vocab.issued, formatMoment(invoice.issued, invoice.time, locale)),
       ...field(vocab.due, invoice.due ? formatDate(invoice.due, locale) : undefined),
+      ...field(vocab.series, invoice.series),
+      ...field(vocab.nature, invoice.nature?.name, invoice.nature?.detail),
       ...field(vocab.currency, currencyName(invoice.currency, lang, locale)),
       ...field(vocab.exchangeRate, invoice.exchangeRate === undefined ? undefined : quantity(invoice.exchangeRate, locale)),
+      ...(options.sbs ? sbsFacts(invoice, options.sbs, format) : []),
       ...field(vocab.place, invoice.place),
       ...field(vocab.use, codeName(invoice.use)),
     ],

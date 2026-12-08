@@ -10,10 +10,15 @@ import { attributeOf, child, childrenOf, elementsOf, parseXml, textOf } from "./
 const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const folder = new URL("./samples/", import.meta.url);
 
+function invoicesOf(name: string): Invoice[] {
+  return readInvoiceFile(name, new Uint8Array(readFileSync(new URL(name, folder)))).map(({ result }) => {
+    if (result.kind !== "invoice") throw new Error(`${name} did not read as an invoice`);
+    return result.invoice;
+  });
+}
+
 function invoiceOf(name: string): Invoice {
-  const [entry] = readInvoiceFile(name, new Uint8Array(readFileSync(new URL(name, folder))));
-  if (entry.result.kind !== "invoice") throw new Error(`${name} did not read as an invoice`);
-  return entry.result.invoice;
+  return invoicesOf(name)[0];
 }
 
 type CellValue = { type: "number"; value: number; style?: string } | { type: "text"; value: string; style?: string };
@@ -292,6 +297,129 @@ describe("invoiceSheets", () => {
     expect(row(2)).toMatchObject({ "Tipo de cambio": 3.756, Estado: "Aceptada por SUNAT" });
     expect(row(3)).toMatchObject({ "Documento relacionado": "F001-00000482" });
     expect(row(3).Estado).toBeUndefined();
+  });
+
+  it("lists NF-e, DTE and SRI documents with the taxes each country uses", () => {
+    const files = ["br-nfe-proc.xml", "cl-envio-dte.xml", "ec-autorizacion-factura.xml"];
+    const mixed = files.flatMap((file) => invoicesOf(file).map((invoice) => ({ file, invoice })));
+    const [documents, lines] = workbook(writeXlsx(invoiceSheets(mixed, "es", "es"))).sheets;
+    const { headers, row } = table(documents);
+    expect(headers).toEqual([
+      "Archivo",
+      "País",
+      "Tipo",
+      "Número",
+      "Fecha de emisión",
+      "Vencimiento",
+      "Emisor",
+      "Documento del emisor",
+      "Cliente",
+      "Documento del cliente",
+      "Moneda",
+      "Subtotal",
+      "Descuentos",
+      "Flete",
+      "Monto gravado",
+      "Monto gravado 15 %",
+      "Monto gravado 0 %",
+      "IVA exento",
+      "IPI 10 %",
+      "IVA 19 %",
+      "Impuesto Art. 42 letra a) bebidas analcohólicas 10 %",
+      "IVA 15 %",
+      "ICMS 12 % incluido",
+      "PIS incluido",
+      "COFINS incluido",
+      "Impuestos",
+      "Retenciones",
+      "Total",
+      "Forma de pago",
+      "Medio de pago",
+      "Clave de acceso",
+    ]);
+    expect(row(2)).toEqual({
+      Archivo: "br-nfe-proc.xml",
+      País: "Brasil",
+      Tipo: "NF-e",
+      Número: "4821",
+      "Fecha de emisión": 46344,
+      Emisor: "SUPORTES SERRA AZUL INDUSTRIA E COMERCIO LTDA",
+      "Documento del emisor": "41.827.365/0001-71",
+      Cliente: "DISTRIBUIDORA HORIZONTE DE FERRAGENS LTDA",
+      "Documento del cliente": "29.648.153/0001-21",
+      Moneda: "BRL",
+      Subtotal: 5800,
+      Descuentos: 185,
+      Flete: 150,
+      "IPI 10 %": 360.5,
+      "ICMS 12 % incluido": 691.8,
+      "PIS incluido": 81.23,
+      "COFINS incluido": 374.16,
+      Impuestos: 360.5,
+      Total: 6125.5,
+      "Forma de pago": "Crédito",
+      "Medio de pago": "Boleto Bancário (15)",
+      "Clave de acceso": "35261141827365000171550010000048211730159485",
+    });
+    expect(row(3)).toMatchObject({
+      Archivo: "cl-envio-dte.xml",
+      Tipo: "Factura Electrónica",
+      Número: "1043",
+      Vencimiento: 46374,
+      "Monto gravado": 65568,
+      "IVA 19 %": 12458,
+      "Impuesto Art. 42 letra a) bebidas analcohólicas 10 %": 2496,
+      Impuestos: 14954,
+      Total: 80522,
+    });
+    expect(row(4)).toMatchObject({ Archivo: "cl-envio-dte.xml", Número: "287", "IVA exento": 45000, Total: 45000, "Forma de pago": "Contado" });
+    expect(row(5)).toMatchObject({
+      Tipo: "Factura",
+      "Monto gravado 15 %": 1080,
+      "Monto gravado 0 %": 160,
+      Descuentos: 60,
+      "IVA 15 %": 162,
+      Total: 1402,
+      "Medio de pago": "Otros con utilización del sistema financiero (20)",
+      "Clave de acceso": "1811202601099187364300120010020000073154821037510",
+    });
+    expect(lines.rows).toBe(1 + mixed.reduce((count, source) => count + source.invoice.lines.length, 0));
+  });
+
+  it("names the payment column the way the only country in the file does", () => {
+    const headersOf = (files: string[]) =>
+      table(workbook(writeXlsx(invoiceSheets(files.map((file) => ({ file, invoice: invoiceOf(file) })), "es", "es"))).sheets[0]).headers;
+    expect(headersOf(["ec-autorizacion-factura.xml", "ec-nota-debito.xml"])).toContain("Forma de pago");
+    expect(headersOf(["ec-autorizacion-factura.xml", "ec-nota-debito.xml"])).not.toContain("Medio de pago");
+    expect(headersOf(["br-nfe-proc.xml", "br-nfce.xml"])).toContain("Medio de pago");
+    expect(headersOf(["br-nfe-proc.xml", "ec-autorizacion-factura.xml"])).toContain("Medio de pago");
+  });
+
+  it("adds the SBS rate, its date and the total in soles when they are known", () => {
+    const factura = invoiceOf("pe-factura.xml");
+    const dollars = { ...factura, currency: "USD" };
+    const [documents] = workbook(
+      writeXlsx(
+        invoiceSheets(
+          [
+            { file: "a.xml", invoice: dollars, sbs: { rate: 3.478, published: "2026-12-05" } },
+            { file: "b.xml", invoice: factura },
+          ],
+          "es",
+          "es",
+        ),
+      ),
+    ).sheets;
+    const { headers, row, cell } = table(documents);
+    const total = headers.indexOf("Total");
+    expect(headers.slice(total, total + 4)).toEqual(["Total", "Tipo de cambio SBS", "Fecha del tipo de cambio", "Total en soles"]);
+    expect(row(2)).toMatchObject({ Total: 2737.6, "Tipo de cambio SBS": 3.478, "Fecha del tipo de cambio": 46361, "Total en soles": 9521.37 });
+    expect(row(3)["Tipo de cambio SBS"]).toBeUndefined();
+    expect(row(3)["Total en soles"]).toBeUndefined();
+    expect(cell("Fecha del tipo de cambio", 2)?.style).toBe("3");
+    expect(cell("Total en soles", 2)?.style).toBe("2");
+    const [plainSheet] = workbook(writeXlsx(invoiceSheets([{ file: "b.xml", invoice: factura }], "es", "es"))).sheets;
+    expect(table(plainSheet).headers).not.toContain("Tipo de cambio SBS");
   });
 
   it("uses the reader's language for headers and labels", () => {

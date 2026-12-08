@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<EnvioBOLETA xmlns="http://www.sii.cl/SiiDte" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sii.cl/SiiDte EnvioBOLETA_v11.xsd" version="1.0">
+<SetDTE ID="SetDoc">
+<Caratula version="1.0">
+<RutEmisor>76938251-8</RutEmisor>
+<RutEnvia>15482736-6</RutEnvia>
+<RutReceptor>60803000-K</RutReceptor>
+<FchResol>2025-06-10</FchResol>
+<NroResol>99</NroResol>
+<TmstFirmaEnv>2026-11-20T13:41:12</TmstFirmaEnv>
+<SubTotDTE>
+<TpoDTE>39</TpoDTE>
+<NroDTE>1</NroDTE>
+</SubTotDTE>
+</Caratula>
+<DTE version="1.0">
+<Documento ID="T39F58231">
+<Encabezado>
+<IdDoc>
+<TipoDTE>39</TipoDTE>
+<Folio>58231</Folio>
+<FchEmis>2026-11-20</FchEmis>
+<IndServicio>3</IndServicio>
+</IdDoc>
+<Emisor>
+<RUTEmisor>76938251-8</RUTEmisor>
+<RznSocEmisor>CAFETERÍA EL MOLINO SPA</RznSocEmisor>
+<GiroEmisor>CAFETERÍA</GiroEmisor>
+<DirOrigen>MERCED 840</DirOrigen>
+<CmnaOrigen>SANTIAGO</CmnaOrigen>
+<CiudadOrigen>SANTIAGO</CiudadOrigen>
+</Emisor>
+<Receptor>
+<RUTRecep>66666666-6</RUTRecep>
+</Receptor>
+<Totales>
+<MntNeto>10420</MntNeto>
+<IVA>1980</IVA>
+<MntTotal>12400</MntTotal>
+</Totales>
+</Encabezado>
+<Detalle>
+<NroLinDet>1</NroLinDet>
+<NmbItem>CAFÉ AMERICANO GRANDE</NmbItem>
+<QtyItem>2</QtyItem>
+<PrcItem>2800</PrcItem>
+<MontoItem>5600</MontoItem>
+</Detalle>
+<Detalle>
+<NroLinDet>2</NroLinDet>
+<NmbItem>MEDIALUNA</NmbItem>
+<QtyItem>3</QtyItem>
+<PrcItem>1200</PrcItem>
+<MontoItem>3600</MontoItem>
+</Detalle>
+<Detalle>
+<NroLinDet>3</NroLinDet>
+<NmbItem>SÁNDWICH DE JAMÓN Y QUESO</NmbItem>
+<QtyItem>1</QtyItem>
+<PrcItem>3200</PrcItem>
+<MontoItem>3200</MontoItem>
+</Detalle>
+<TED version="1.0">
+<DD>
+<RE>76938251-8</RE>
+<TD>39</TD>
+<F>58231</F>
+<FE>2026-11-20</FE>
+<RR>66666666-6</RR>
+<RSR></RSR>
+<MNT>12400</MNT>
+<IT1>CAFÉ AMERICANO GRANDE</IT1>
+<CAF version="1.0">
+<DA>
+<RE>76938251-8</RE>
+<RS>CAFETERÍA EL MOLINO SPA</RS>
+<TD>39</TD>
+<RNG><D>50001</D><H>60000</H></RNG>
+<FA>2026-10-01</FA>
+<RSAPK><M>0a4SCvZ1nGBgO9yGjJrSUsByqYoCUkSzx4QjfFG9HGqfdBc0oh+iH8D2HBOEwQaYKxMv4F5S9dAv6m7oBfvzSw==</M><E>Aw==</E></RSAPK>
+<IDK>100</IDK>
+</DA>
+<FRMA algoritmo="SHA1withRSA">g1AQX0sy8NJugX52k2hTJEZAE9Cuul6pqYBdFxj1N17umW7zG/hAavCALKByHzdYAfZ3LhGTXCai5zNxOo4lDQ==</FRMA>
+</CAF>
+<TSTED>2026-11-20T13:41:05</TSTED>
+</DD>
+<FRMT algoritmo="SHA1withRSA">GbmDcS9e/jVC2LsLIe1iRV12Bf6lxsILtbQiCkh6mbjckFCJ7fj/kakFTS06Jo8iS4HXvJj3oYZuey53Krniew==</FRMT>
+</TED>
+<TmstFirma>2026-11-20T13:41:05</TmstFirma>
+</Documento>
+<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+<SignedInfo>
+<CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+<SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+<Reference URI="#T39F58231">
+<DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<DigestValue>1RlL6/YVb3P60WAFV2sotU34XkE=</DigestValue>
+</Reference>
+</SignedInfo>
+<SignatureValue>FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==</SignatureValue>
+<KeyInfo>
+<KeyValue>
+<RSAKeyValue>
+<Modulus>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqk=</Modulus>
+<Exponent>AQAB</Exponent>
+</RSAKeyValue>
+</KeyValue>
+<X509Data>
+<X509Certificate>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqmj9LcaD7aPaJsyC021E8/WOVXJAyRl</X509Certificate>
+</X509Data>
+</KeyInfo>
+</Signature>
+</DTE>
+</SetDTE>
+<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+<SignedInfo>
+<CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+<SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+<Reference URI="#SetDoc">
+<DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<DigestValue>1RlL6/YVb3P60WAFV2sotU34XkE=</DigestValue>
+</Reference>
+</SignedInfo>
+<SignatureValue>FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==</SignatureValue>
+<KeyInfo>
+<KeyValue>
+<RSAKeyValue>
+<Modulus>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqk=</Modulus>
+<Exponent>AQAB</Exponent>
+</RSAKeyValue>
+</KeyValue>
+<X509Data>
+<X509Certificate>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqmj9LcaD7aPaJsyC021E8/WOVXJAyRl</X509Certificate>
+</X509Data>
+</KeyInfo>
+</Signature>
+</EnvioBOLETA>

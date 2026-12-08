@@ -325,14 +325,14 @@ export const pt: HubCopy<"pt"> = {
     factura: {
       title: "Faturas grátis: abra XML, crie orçamentos e recibos",
       description:
-        "Abra faturas eletrônicas XML da SUNAT, do SAT (CFDI) e da DIAN e passe para PDF, crie orçamentos e recibos em PDF e escreva valores por extenso.",
+        "Abra NF-e e faturas XML da SUNAT, do SAT (CFDI), da DIAN, do SII e do SRI em PDF, crie orçamentos e recibos em PDF e escreva valores por extenso.",
       h1: "Ferramentas para faturas",
       lead: "Abra a fatura eletrônica em XML e passe para PDF ou Excel, crie um orçamento ou um recibo em PDF e escreva o valor por extenso.",
       faqs: [
         {
           question: "Como passo uma fatura XML para PDF?",
           answer:
-            "Abra Ver fatura eletrônica XML e solte o arquivo. Funciona com faturas da SUNAT, do SAT (CFDI) e da DIAN, e você baixa o PDF ou um Excel.",
+            "Abra Ver fatura eletrônica XML e solte o arquivo. Funciona com NF-e e com faturas da SUNAT, do SAT (CFDI), da DIAN, do SII e do SRI, e você baixa o PDF ou um Excel.",
         },
         {
           question: "Posso criar um recibo em PDF?",

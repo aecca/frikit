@@ -497,9 +497,11 @@ const pt = {
       invoice: (count, standard) =>
         count > 1
           ? `${count} XMLs prontos para converter em PDF e Excel.`
-          : standard
-            ? `Fatura eletrônica ${standard} pronta para abrir em PDF ou Excel.`
-            : "Abra como fatura em PDF ou planilha do Excel.",
+          : standard === "NF-e"
+            ? "NF-e pronta para abrir em PDF ou Excel."
+            : standard
+              ? `Fatura eletrônica ${standard} pronta para abrir em PDF ou Excel.`
+              : "Abra como fatura em PDF ou planilha do Excel.",
       zipArchive: (count) =>
         count > 0
           ? `Arquivo ZIP com ${count === 1 ? "1 arquivo" : `${count} arquivos`}. Explore ou extraia só o que precisa.`
@@ -1601,8 +1603,8 @@ const pt = {
     },
     "invoice-xml": {
       name: "Ver fatura eletrônica XML",
-      description: "Abra faturas XML da SUNAT, SAT e DIAN e converta em PDF ou Excel.",
-      keywords: ["visualizar xml de fatura", "converter xml em pdf", "cfdi", "sunat", "dian", "xml para excel"],
+      description: "Abra NF-e e faturas XML da SUNAT, SAT, DIAN, SII e SRI em PDF ou Excel.",
+      keywords: ["visualizar xml de fatura", "converter xml em pdf", "cfdi", "sunat", "dian", "xml para excel", "visualizar xml da nf-e", "xml da nf-e para pdf", "nfc-e"],
       ui: {
         summary: (count, total) =>
           total === 0 ? "Nenhum documento para mostrar." : `${count} ${total === 1 ? "documento" : "documentos"}`,
@@ -1635,10 +1637,11 @@ const pt = {
         noAnswer: (authority) => (authority === "DIAN" ? "Sem resposta" : "Sem constância"),
         preparing: "Preparando…",
         done: (name) => `Pronto: ${name}`,
+        noRate: (name) => `Pronto: ${name}, sem a taxa de câmbio SBS porque não foi possível consultá-la.`,
         failed: "Não conseguimos criar o arquivo. Tente de novo.",
         problems: {
           broken: "Não conseguimos ler este XML: está incompleto ou danificado. Peça para enviarem de novo.",
-          unknown: "Não reconhecemos como fatura do Peru, do México ou da Colômbia. Verifique se é o XML da fatura.",
+          unknown: "Não reconhecemos como NF-e nem como fatura do Peru, do México, da Colômbia, do Chile ou do Equador. Verifique se é o XML do documento.",
           old: "Usa uma versão antiga do formato que não conseguimos ler.",
           brokenZip: "Não conseguimos abrir este ZIP: está danificado. Peça para enviarem de novo.",
           emptyZip: "Este ZIP não tem arquivos XML. Verifique se ele traz a fatura em XML.",
@@ -5216,8 +5219,8 @@ Tudo funciona localmente, sem enviar arquivos.`,
   landings: {
     "invoice-excel": {
       name: "Faturas XML para Excel",
-      description: "Converta faturas XML do Peru (SUNAT), do México (CFDI) e da Colômbia (DIAN) em Excel, com cada imposto em uma coluna.",
-      keywords: ["xml para excel", "converter xml em excel", "cfdi para excel", "xml sunat para excel", "xml dian para excel"],
+      description: "Converta NF-e e faturas XML da SUNAT, do SAT (CFDI), da DIAN, do SII e do SRI em Excel, com cada imposto em uma coluna.",
+      keywords: ["xml para excel", "converter xml em excel", "cfdi para excel", "xml sunat para excel", "xml dian para excel", "xml da nf-e para excel", "relatório de nf-e em excel"],
       faqs: [
         {
           question: "Como passo as faturas XML de um mês para o Excel?",
@@ -5226,16 +5229,18 @@ Tudo funciona localmente, sem enviar arquivos.`,
         },
         {
           question: "Serve para a NF-e do Brasil?",
-          answer: "Ainda não. Lê faturas eletrônicas do Peru, do México e da Colômbia.",
+          answer:
+            "Sim. Lê NF-e e NFC-e no layout 4.00, com ou sem o protocolo de autorização da SEFAZ. Também lê faturas do Peru, do México, da Colômbia, do Chile e do Equador.",
         },
         {
           question: "Que colunas o Excel traz?",
           answer:
-            "Data, tipo e número, emitente e cliente com o documento fiscal, moeda e taxa de câmbio, subtotal, uma coluna por imposto (IGV, IVA, ISC, ICBPER, retenções e percepção), total, forma e método de pagamento, uso do CFDI, documento relacionado e UUID ou CUFE.",
+            "Data, tipo e número, emitente e cliente com o documento fiscal, moeda e taxa de câmbio, subtotal, uma coluna por imposto (ICMS, IPI, PIS, COFINS, IGV, IVA, ISC, retenções e percepção), total, forma e método de pagamento, uso do CFDI, documento relacionado e UUID, CUFE ou chave de acesso. Em faturas peruanas em dólares, também a taxa de câmbio SBS, sua data e o total em soles.",
         },
         {
           question: "Minhas faturas são enviadas para a internet?",
-          answer: "Não. Os XML são lidos no seu navegador e nada sai do seu computador.",
+          answer:
+            "Não. Os XML são lidos no seu navegador e não saem do seu computador. Com faturas peruanas em dólares, a tabela de câmbio da SBS é baixada sem enviar nada delas.",
         },
       ],
     },

@@ -1,3 +1,4 @@
+import { type BcrpPeriod, parseBcrpDate, type SbsTable, sbsTable, sbsUrl } from "./bcrp";
 import { withSecurityHeaders } from "./headers";
 import { handleUsage, type UsageCache, type UsageDatabase, type Waiter } from "./usage";
 
@@ -70,22 +71,6 @@ const ALLOWED_HIST = new Set([
 
 const FRANKFURTER_SET = new Set(["MXN", "EUR", "GBP", "JPY", "CAD", "CHF", "AUD", "BRL"]);
 
-const BCRP_MONTHS: Record<string, string> = {
-  ene: "01",
-  feb: "02",
-  mar: "03",
-  abr: "04",
-  may: "05",
-  jun: "06",
-  jul: "07",
-  ago: "08",
-  set: "09",
-  sep: "09",
-  oct: "10",
-  nov: "11",
-  dic: "12",
-};
-
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -100,17 +85,6 @@ function brDate(d: Date): string {
   const dd = String(d.getUTCDate()).padStart(2, "0");
   const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
   return `${dd}/${mm}/${d.getUTCFullYear()}`;
-}
-
-function parseBcrpDate(raw: string): string | null {
-  // Format: "16.Nov.26" or "04.Dic.26"
-  const parts = raw.trim().split(".");
-  if (parts.length !== 3) return null;
-  const dd = parts[0].padStart(2, "0");
-  const mm = BCRP_MONTHS[parts[1].slice(0, 3).toLowerCase()];
-  if (!mm) return null;
-  const yy = parts[2].length === 2 ? `20${parts[2]}` : parts[2];
-  return `${yy}-${mm}-${dd}`;
 }
 
 function parseBrDate(raw: string): string | null {
@@ -160,6 +134,13 @@ async function fetchBcrpHistory(days: number): Promise<FxHistoryResponse> {
     updatedAt: points.at(-1)?.date ?? end,
     points,
   };
+}
+
+async function fetchSbsTable(): Promise<SbsTable> {
+  const data = await fetchJson<{ periods?: BcrpPeriod[] }>(sbsUrl(isoDate(new Date())), 15000);
+  const table = sbsTable(data.periods ?? []);
+  if (!table) throw new Error("No SBS rates");
+  return table;
 }
 
 async function fetchBcbHistory(days: number): Promise<FxHistoryResponse> {
@@ -441,6 +422,24 @@ async function handleFx(request: Request, env: Env): Promise<Response> {
       if (env.FX_CACHE && payload.points.length > 0) {
         await env.FX_CACHE.put(kvKey, serialized, { expirationTtl: 14400 });
       }
+      return jsonResponse(serialized, 3600, "MISS");
+    } catch {
+      return new Response(JSON.stringify({ error: "Upstream central bank feed temporarily unavailable" }), {
+        status: 502,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cross-Origin-Resource-Policy": "same-origin" },
+      });
+    }
+  }
+
+  if (mode === "sbs") {
+    const kvKey = "fx:sbs:v1";
+    if (env.FX_CACHE) {
+      const cached = await env.FX_CACHE.get(kvKey, "text");
+      if (cached) return jsonResponse(cached, 3600, "KV-HIT");
+    }
+    try {
+      const serialized = JSON.stringify(await fetchSbsTable());
+      if (env.FX_CACHE) await env.FX_CACHE.put(kvKey, serialized, { expirationTtl: 14400 });
       return jsonResponse(serialized, 3600, "MISS");
     } catch {
       return new Response(JSON.stringify({ error: "Upstream central bank feed temporarily unavailable" }), {

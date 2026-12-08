@@ -91,6 +91,17 @@ describe("diagnose", () => {
     expect(inspectXmlText("<note><body>hola</body></note>")).toBeUndefined();
   });
 
+  it("identifies NF-e, SII and SRI XML documents and leaves their other files alone", () => {
+    expect(inspectXmlText('<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe versao="4.00">')).toBe("NF-e");
+    expect(inspectXmlText('<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"><evento><infEvento>')).toBeUndefined();
+    expect(inspectXmlText('<EnvioDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><SetDTE ID="SetDoc">')).toBe("SII");
+    expect(inspectXmlText('<DTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><Documento ID="F1T33">')).toBe("SII");
+    expect(inspectXmlText('<RespuestaDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><Resultado ID="R">')).toBeUndefined();
+    expect(inspectXmlText('<factura id="comprobante" version="1.1.0"><infoTributaria><ambiente>2</ambiente>')).toBe("SRI");
+    expect(inspectXmlText("<autorizacion><estado>AUTORIZADO</estado><comprobante>&lt;notaCredito id=&quot;comprobante&quot;&gt;&lt;infoTributaria&gt;")).toBe("SRI");
+    expect(inspectXmlText('<comprobanteRetencion id="comprobante"><infoTributaria>')).toBeUndefined();
+  });
+
   it("counts XML files inside a ZIP archive ignoring macOS metadata entries", () => {
     const zip = zipSync({
       "factura-1.xml": strToU8("<xml/>"),

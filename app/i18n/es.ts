@@ -534,9 +534,11 @@ const es = {
       invoice: (count: number, standard?: string) =>
         count > 1
           ? `${count} XML listos para convertir a PDF y Excel.`
-          : standard
-            ? `Factura electrónica ${standard} lista para ver en PDF o Excel.`
-            : "Ábrelo como factura en PDF o tabla de Excel.",
+          : standard === "NF-e"
+            ? "NF-e lista para ver en PDF o Excel."
+            : standard
+              ? `Factura electrónica ${standard} lista para ver en PDF o Excel.`
+              : "Ábrelo como factura en PDF o tabla de Excel.",
       zipArchive: (count: number) =>
         count > 0
           ? `Archivo ZIP con ${count === 1 ? "1 archivo" : `${count} archivos`}. Explóralo o extrae lo que necesites sin descomprimir todo.`
@@ -1616,8 +1618,21 @@ const es = {
     },
     "invoice-xml": {
       name: "Ver factura electrónica XML",
-      description: "Abre facturas XML de SUNAT, SAT (CFDI) y DIAN y pásalas a PDF o Excel.",
-      keywords: ["visor cfdi", "xml a pdf", "ver xml de factura", "convertir xml a pdf", "cfdi a pdf", "factura electrónica sunat", "xml dian a pdf", "abrir archivo xml", "xml a excel"],
+      description: "Abre facturas XML de SUNAT, SAT (CFDI), DIAN, NF-e, SII y SRI en PDF o Excel.",
+      keywords: [
+        "visor cfdi",
+        "xml a pdf",
+        "ver xml de factura",
+        "convertir xml a pdf",
+        "cfdi a pdf",
+        "factura electrónica sunat",
+        "xml dian a pdf",
+        "abrir archivo xml",
+        "xml a excel",
+        "xml sri a pdf",
+        "visor dte sii",
+        "ver nf-e xml",
+      ],
       ui: {
         summary: (count, total) =>
           total === 0 ? "Ningún comprobante para mostrar." : `${count} ${total === 1 ? "comprobante" : "comprobantes"}`,
@@ -1650,10 +1665,11 @@ const es = {
         noAnswer: (authority) => (authority === "DIAN" ? "Sin respuesta" : "Sin constancia"),
         preparing: "Preparando…",
         done: (name) => `Listo: ${name}`,
+        noRate: (name) => `Listo: ${name}, sin el tipo de cambio SBS porque no se pudo consultar.`,
         failed: "No pudimos crear el archivo. Vuelve a intentarlo.",
         problems: {
           broken: "No pudimos leer este XML: está incompleto o dañado. Pide que te lo envíen de nuevo.",
-          unknown: "No lo reconocemos como factura de Perú, México o Colombia. Revisa que sea el XML de la factura.",
+          unknown: "No lo reconocemos como factura de Perú, México, Colombia, Brasil, Chile o Ecuador. Revisa que sea el XML de la factura.",
           old: "Usa una versión antigua del formato que no podemos leer.",
           brokenZip: "No pudimos abrir este ZIP: está dañado. Pide que te lo envíen de nuevo.",
           emptyZip: "Este ZIP no tiene archivos XML. Revisa que traiga la factura en XML.",
@@ -5236,7 +5252,7 @@ Todo funciona localmente sin subir archivos.`,
   landings: {
     "invoice-excel": {
       name: "Facturas XML a Excel",
-      description: "Pasa las facturas XML del mes de SUNAT, SAT (CFDI) o DIAN a un Excel con cada impuesto en su columna.",
+      description: "Pasa las facturas XML del mes de SUNAT, SAT (CFDI), DIAN, NF-e, SII o SRI a un Excel con cada impuesto en su columna.",
       keywords: [
         "xml a excel",
         "convertir xml a excel",
@@ -5246,6 +5262,9 @@ Todo funciona localmente sin subir archivos.`,
         "xml dian a excel",
         "descarga masiva cfdi a excel",
         "reporte de facturas xml",
+        "xml sri a excel",
+        "dte sii a excel",
+        "nf-e a excel",
       ],
       faqs: [
         {
@@ -5256,7 +5275,7 @@ Todo funciona localmente sin subir archivos.`,
         {
           question: "¿Qué columnas trae el Excel?",
           answer:
-            "Fecha, tipo y número, emisor y cliente con su RUC, RFC o NIT, moneda y tipo de cambio, subtotal, una columna por impuesto (IGV, IVA, ISC, ICBPER, retenciones y percepción), total, forma y método de pago, uso del CFDI, documento relacionado y UUID o CUFE.",
+            "Fecha, tipo y número, emisor y cliente con su RUC, RFC, NIT, CNPJ o RUT, moneda y tipo de cambio, subtotal, una columna por impuesto (IGV, IVA, ICMS, IPI, ISC, ICBPER, retenciones y percepción), total, forma y método de pago, uso del CFDI, documento relacionado y UUID, CUFE o clave de acceso. En facturas peruanas en dólares, también el tipo de cambio SBS, su fecha y el total en soles.",
         },
         {
           question: "¿Sirve con las constancias CDR de SUNAT?",
@@ -5269,7 +5288,8 @@ Todo funciona localmente sin subir archivos.`,
         },
         {
           question: "¿Mis facturas se suben a internet?",
-          answer: "No. Los XML se leen en tu navegador y nada sale de tu equipo.",
+          answer:
+            "No. Los XML se leen en tu navegador y no salen de tu equipo. Con facturas peruanas en dólares se descarga la tabla del tipo de cambio SBS, sin enviar nada de ellas.",
         },
       ],
     },

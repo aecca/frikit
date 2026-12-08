@@ -100,6 +100,36 @@ describe("batchSummary", () => {
     expect(summary.groups[0]).toMatchObject({ subtotal: 4640, taxes: 835.2 });
   });
 
+  it("keeps each official document name of Brazil and Chile in its own group", () => {
+    const [factura, exempt] = readInvoiceFile("cl-envio-dte.xml", new Uint8Array(readFileSync(new URL("cl-envio-dte.xml", folder)))).map(({ result }) => {
+      if (result.kind !== "invoice") throw new Error("cl-envio-dte.xml did not read as invoices");
+      return result.invoice;
+    });
+    const summary = batchSummary([
+      invoiceOf("ec-nota-credito.xml"),
+      factura,
+      invoiceOf("br-nfce.xml"),
+      exempt,
+      invoiceOf("cl-nota-credito.xml"),
+      invoiceOf("br-nfe-devolucao.xml"),
+      invoiceOf("ec-autorizacion-factura.xml"),
+      renumbered(factura, "1044"),
+      invoiceOf("br-nfe-proc.xml"),
+    ]);
+    expect(summary.from).toBe("2026-11-18");
+    expect(summary.to).toBe("2026-11-25");
+    expect(summary.groups.map(({ invoice, count, subtotal, taxes, total }) => [invoice.typeName ?? invoice.type, invoice.currency, count, subtotal, taxes, total])).toEqual([
+      ["NF-e", "BRL", 1, 5800, 360.5, 6125.5],
+      ["Factura Electrónica", "CLP", 2, 131136, 29908, 161044],
+      ["Factura No Afecta o Exenta Electrónica", "CLP", 1, 45000, undefined, 45000],
+      ["invoice", "USD", 1, 1240, 162, 1402],
+      ["NFC-e", "BRL", 1, 62.98, undefined, 61.88],
+      ["NF-e de devolução", "BRL", 1, 370, 36.05, 387.55],
+      ["Nota de Crédito Electrónica", "CLP", 1, 6240, 1810, 8050],
+      ["credit", "USD", 1, 270, 40.5, 310.5],
+    ]);
+  });
+
   it("counts what a payment receipt collected and leaves its base empty", () => {
     const payment = invoiceOf("mx-pago-40.xml");
     const [group] = batchSummary([payment, payment]).groups;

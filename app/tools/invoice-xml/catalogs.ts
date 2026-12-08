@@ -198,3 +198,225 @@ export const colombiaPaymentMeans: Record<string, string> = {
   "72": "Vales",
   ZZZ: "Otro",
 };
+
+export const brazilPurposes: Record<string, { type: DocumentType; name?: string }> = {
+  "1": { type: "invoice", name: "NF-e" },
+  "2": { type: "invoice", name: "NF-e complementar" },
+  "3": { type: "invoice", name: "NF-e de ajuste" },
+  "4": { type: "credit", name: "NF-e de devolução" },
+  "5": { type: "credit" },
+  "6": { type: "debit" },
+};
+
+export const brazilOperations: Record<string, string> = {
+  "0": "Entrada",
+  "1": "Saída",
+};
+
+export const brazilRegimes: Record<string, string> = {
+  "1": "Simples Nacional",
+  "2": "Simples Nacional, excesso sublimite de receita bruta",
+  "3": "Regime Normal",
+  "4": "Simples Nacional - Microempreendedor Individual - MEI",
+};
+
+export const brazilPaymentMeans: Record<string, string> = {
+  "01": "Dinheiro",
+  "02": "Cheque",
+  "03": "Cartão de Crédito",
+  "04": "Cartão de Débito",
+  "05": "Cartão da Loja (Private Label), Crediário Digital, Outros Crediários",
+  "10": "Vale Alimentação",
+  "11": "Vale Refeição",
+  "12": "Vale Presente",
+  "13": "Vale Combustível",
+  "14": "Duplicata Mercantil",
+  "15": "Boleto Bancário",
+  "16": "Depósito Bancário",
+  "17": "Pagamento Instantâneo (PIX) - Dinâmico",
+  "18": "TED (Transferência Eletrônica Disponível)",
+  "19": "Programa de fidelidade, Cashback, Crédito Virtual",
+  "20": "Pagamento Instantâneo (PIX) - Estático",
+  "21": "Crédito em Loja",
+  "22": "Pagamento Eletrônico não Informado - falha de hardware do sistema emissor",
+  "23": "Pagamento Instantâneo (PIX) - Automático",
+  "24": 'TEF - "Book Transfer"',
+  "90": "Sem Pagamento",
+  "91": "Pagamento Posterior",
+  "99": "Outros",
+};
+
+export const chileDocumentTypes: Record<string, DocumentType> = {
+  "33": "invoice",
+  "34": "invoice",
+  "46": "invoice",
+  "39": "receipt",
+  "41": "receipt",
+  "52": "transfer",
+  "56": "debit",
+  "61": "credit",
+  "110": "export",
+  "111": "debit",
+  "112": "credit",
+};
+
+export const chileDocumentNames: Record<string, string> = {
+  "30": "Factura",
+  "32": "Factura de venta bienes y servicios no afectos o exentos de IVA",
+  "33": "Factura Electrónica",
+  "34": "Factura No Afecta o Exenta Electrónica",
+  "35": "Boleta",
+  "38": "Boleta exenta",
+  "39": "Boleta Electrónica",
+  "40": "Liquidación Factura",
+  "41": "Boleta Exenta Electrónica",
+  "43": "Liquidación-Factura Electrónica",
+  "45": "Factura de compra",
+  "46": "Factura de Compra Electrónica",
+  "48": "Comprobante de pago electrónico",
+  "50": "Guía de Despacho",
+  "52": "Guía de Despacho Electrónica",
+  "55": "Nota de débito",
+  "56": "Nota de Débito Electrónica",
+  "60": "Nota de crédito",
+  "61": "Nota de Crédito Electrónica",
+  "103": "Liquidación",
+  "110": "Factura de Exportación Electrónica",
+  "111": "Nota de Débito de Exportación Electrónica",
+  "112": "Nota de Crédito de Exportación Electrónica",
+  "801": "Orden de Compra",
+  "802": "Nota de pedido",
+  "803": "Contrato",
+  "804": "Resolución",
+  "805": "Proceso ChileCompra",
+  "806": "Ficha ChileCompra",
+  "807": "DUS",
+  "808": "B/L (Conocimiento de embarque)",
+  "809": "AWB (Air Waybill)",
+  "810": "MIC/DTA",
+  "811": "Carta de Porte",
+  "812": "Resolución del SNA donde califica Servicios de Exportación",
+  "813": "Pasaporte",
+  "814": "Certificado de Depósito Bolsa Prod. Chile",
+  "815": "Vale de Prenda Bolsa Prod. Chile",
+  "820": "Código de Inscripción en el Registro de Acuerdos con Plazo de Pago Excepcional",
+  "821": "Geo Referencia Predio",
+  "822": "ROL Avalúo Predio",
+  "823": "Plan de Manejo – CONAF",
+};
+
+export const chileReferenceReasons: Record<string, string> = {
+  "1": "Anula Documento de Referencia",
+  "2": "Corrige Texto Documento de Referencia",
+  "3": "Corrige montos",
+};
+
+export const chileTaxes: Record<string, { name: string; kind: "tax" | "withholding" }> = {
+  "14": { name: "IVA de margen de comercialización", kind: "tax" },
+  "15": { name: "IVA", kind: "withholding" },
+  "17": { name: "IVA anticipado faenamiento carne", kind: "tax" },
+  "18": { name: "IVA anticipado carne", kind: "tax" },
+  "19": { name: "IVA anticipado harina", kind: "tax" },
+  "23": { name: "Impuesto adicional Art. 37 letras a, b, c", kind: "tax" },
+  "24": { name: "Impuesto Art. 42 letra b) licores", kind: "tax" },
+  "25": { name: "Impuesto Art. 42 letra c) vinos", kind: "tax" },
+  "26": { name: "Impuesto Art. 42 letra c) cervezas", kind: "tax" },
+  "27": { name: "Impuesto Art. 42 letra a) bebidas analcohólicas", kind: "tax" },
+  "271": { name: "Impuesto Art. 42 letra a) inciso segundo", kind: "tax" },
+  "28": { name: "Impuesto específico diésel", kind: "tax" },
+  "30": { name: "IVA legumbres", kind: "withholding" },
+  "301": { name: "IVA legumbres", kind: "withholding" },
+  "31": { name: "IVA silvestres", kind: "withholding" },
+  "32": { name: "IVA ganado", kind: "withholding" },
+  "321": { name: "IVA ganado", kind: "withholding" },
+  "33": { name: "IVA madera", kind: "withholding" },
+  "331": { name: "IVA madera", kind: "withholding" },
+  "34": { name: "IVA trigo", kind: "withholding" },
+  "341": { name: "IVA trigo", kind: "withholding" },
+  "35": { name: "Impuesto específico gasolina", kind: "tax" },
+  "36": { name: "IVA arroz", kind: "withholding" },
+  "361": { name: "IVA arroz", kind: "withholding" },
+  "37": { name: "IVA hidrobiológicas", kind: "withholding" },
+  "371": { name: "IVA hidrobiológicas", kind: "withholding" },
+  "38": { name: "IVA chatarra", kind: "withholding" },
+  "39": { name: "IVA PPA", kind: "withholding" },
+  "41": { name: "IVA construcción", kind: "withholding" },
+  "44": { name: "Impuesto adicional Art. 37 letras e, h, i, l", kind: "tax" },
+  "45": { name: "Impuesto adicional Art. 37 letra j", kind: "tax" },
+  "46": { name: "IVA oro", kind: "withholding" },
+  "47": { name: "IVA cartones", kind: "withholding" },
+  "48": { name: "IVA frambuesas", kind: "withholding" },
+  "481": { name: "IVA frambuesas", kind: "withholding" },
+  "49": { name: "IVA factura de compra sin retención", kind: "withholding" },
+  "50": { name: "IVA de margen de comercialización de instrumentos de prepago", kind: "tax" },
+  "51": { name: "Impuesto gas natural comprimido", kind: "tax" },
+  "52": { name: "Impuesto gas licuado de petróleo", kind: "tax" },
+  "53": { name: "suplementeros (Art. 74 N° 5 Ley de la Renta)", kind: "withholding" },
+};
+
+export const chileCurrencies: Record<string, string> = {
+  "DOLAR USA": "USD",
+  EURO: "EUR",
+  "PESO CL": "CLP",
+};
+
+export const chilePaymentMeans: Record<string, string> = {
+  CH: "Cheque",
+  CF: "Cheque a fecha",
+  LT: "Letra",
+  EF: "Efectivo",
+  PE: "Pago a Cta. Cte.",
+  TC: "Tarjeta Crédito",
+  OT: "Otro",
+};
+
+export const ecuadorDocumentTypes: Record<string, DocumentType> = {
+  "01": "invoice",
+  "04": "credit",
+  "05": "debit",
+};
+
+export const ecuadorDocumentNames: Record<string, string> = {
+  "01": "Factura",
+  "03": "Liquidación de compra de bienes y prestación de servicios",
+  "04": "Nota de crédito",
+  "05": "Nota de débito",
+  "06": "Guía de remisión",
+  "07": "Comprobante de retención",
+};
+
+export const ecuadorIdentity: Record<string, string> = {
+  "04": "RUC",
+  "05": "Cédula",
+  "06": "Pasaporte",
+  "07": "Venta a consumidor final",
+  "08": "Identificación del exterior",
+};
+
+export const ecuadorTaxes: Record<string, string> = {
+  "2": "IVA",
+  "3": "ICE",
+  "5": "IRBPNR",
+};
+
+export const ecuadorVatRates: Record<string, number | "unaffected" | "exempt"> = {
+  "0": 0,
+  "2": 12,
+  "3": 14,
+  "4": 15,
+  "5": 5,
+  "6": "unaffected",
+  "7": "exempt",
+  "10": 13,
+};
+
+export const ecuadorPaymentMeans: Record<string, string> = {
+  "01": "Sin utilización del sistema financiero",
+  "15": "Compensación de deudas",
+  "16": "Tarjeta de débito",
+  "17": "Dinero electrónico",
+  "18": "Tarjeta prepago",
+  "19": "Tarjeta de crédito",
+  "20": "Otros con utilización del sistema financiero",
+  "21": "Endoso de títulos",
+};

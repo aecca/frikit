@@ -1,4 +1,4 @@
-export type Country = "PE" | "MX" | "CO";
+export type Country = "PE" | "MX" | "CO" | "BR" | "CL" | "EC";
 
 export type DocumentType =
   | "invoice"
@@ -22,6 +22,8 @@ export type Party = {
   address?: string;
   postalCode?: string;
   regime?: Code;
+  stateRegistration?: string;
+  activity?: string;
 };
 
 export type Unit = { code?: string; name?: string };
@@ -41,6 +43,9 @@ export type Line = {
 export type TotalKind =
   | "subtotal"
   | "discount"
+  | "services"
+  | "freight"
+  | "insurance"
   | "charge"
   | "taxable"
   | "exonerated"
@@ -49,11 +54,13 @@ export type TotalKind =
   | "free"
   | "exempt"
   | "tax"
+  | "included"
   | "withholding"
   | "perception"
   | "withPerception"
   | "prepaid"
   | "rounding"
+  | "tip"
   | "total";
 
 export type TotalRow = { kind: TotalKind; name?: string; rate?: number; amount: number; after?: boolean };
@@ -61,7 +68,7 @@ export type TotalRow = { kind: TotalKind; name?: string; rate?: number; amount: 
 export type Installment = { amount: number; due?: string };
 
 export type PaymentTerms = {
-  form?: "cash" | "credit";
+  form?: "cash" | "credit" | "free";
   means?: Code;
   method?: Code;
   conditions?: string;
@@ -97,7 +104,8 @@ export type Reference =
   | { kind: "modifies"; id?: string; uuid?: string; date?: string; type?: Code }
   | { kind: "related"; uuid: string; relation?: Code }
   | { kind: "order"; id: string }
-  | { kind: "despatch"; id: string };
+  | { kind: "despatch"; id: string }
+  | { kind: "document"; id?: string; date?: string; type: Code };
 
 export type Identifiers = {
   uuid?: { label: string; value: string };
@@ -105,6 +113,8 @@ export type Identifiers = {
   issuerCertificate?: string;
   authorityCertificate?: string;
   certifier?: string;
+  accessKey?: string;
+  authorization?: string;
   validation?: { status: "validated" | "rejected"; date?: string; time?: string };
   testing?: boolean;
 };
@@ -115,6 +125,8 @@ export type Invoice = {
   typeCode?: string;
   typeName?: string;
   number?: string;
+  series?: string;
+  nature?: { name: string; detail?: string };
   issued?: string;
   time?: string;
   due?: string;

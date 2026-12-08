@@ -325,14 +325,14 @@ export const en: HubCopy<"en"> = {
     factura: {
       title: "Invoices: view XML e-invoices and make PDF invoices",
       description:
-        "Open XML e-invoices from SUNAT, SAT (CFDI) and DIAN and save them as PDF, make quotes and receipts as PDF, and write amounts in words. Free.",
+        "Open SUNAT, SAT (CFDI), DIAN, NF-e, SII and SRI XML e-invoices as PDF, make quotes and receipts as PDF, and write amounts in words. Free.",
       h1: "Invoice tools",
       lead: "Open an XML e-invoice and save it as PDF or Excel, make a quote or a receipt as PDF, and write the amount in words.",
       faqs: [
         {
           question: "How do I convert an XML invoice to PDF?",
           answer:
-            "Open E-invoice XML viewer and drop in the file. It works with SUNAT, SAT (CFDI) and DIAN invoices, and you download a PDF or an Excel file.",
+            "Open E-invoice XML viewer and drop in the file. It works with SUNAT, SAT (CFDI), DIAN, NF-e, SII and SRI invoices, and you download a PDF or an Excel file.",
         },
         {
           question: "Can I make an invoice as a PDF?",

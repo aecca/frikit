@@ -319,3 +319,18 @@ export function descendant(element: XmlElement | undefined, ns: string, local: s
   }
   return undefined;
 }
+
+export function childAt(element: XmlElement | undefined, ns: string, path: string) {
+  let current = element;
+  for (const local of path.split("/")) {
+    current = child(current, ns, local);
+    if (!current) return undefined;
+  }
+  return current;
+}
+
+export function childrenAt(element: XmlElement | undefined, ns: string, path: string) {
+  let current = element ? [element] : [];
+  for (const local of path.split("/")) current = current.flatMap((node) => childrenOf(node, ns, local));
+  return current;
+}

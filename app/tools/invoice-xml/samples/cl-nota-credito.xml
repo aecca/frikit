@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<DTE xmlns="http://www.sii.cl/SiiDte" version="1.0">
+<Documento ID="F164T61">
+<Encabezado>
+<IdDoc>
+<TipoDTE>61</TipoDTE>
+<Folio>164</Folio>
+<FchEmis>2026-11-23</FchEmis>
+</IdDoc>
+<Emisor>
+<RUTEmisor>76482915-8</RUTEmisor>
+<RznSoc>DISTRIBUIDORA LOS ALERCES SPA</RznSoc>
+<GiroEmis>DISTRIBUCIÓN DE BEBIDAS Y ABARROTES</GiroEmis>
+<Acteco>463020</Acteco>
+<DirOrigen>CAMINO LO BOZA 8650, BODEGA 12</DirOrigen>
+<CmnaOrigen>PUDAHUEL</CmnaOrigen>
+<CiudadOrigen>SANTIAGO</CiudadOrigen>
+</Emisor>
+<Receptor>
+<RUTRecep>77519304-2</RUTRecep>
+<RznSocRecep>MINIMARKET LA ESQUINA LIMITADA</RznSocRecep>
+<GiroRecep>MINIMARKET</GiroRecep>
+<DirRecep>AV. PEDRO DE VALDIVIA 1820</DirRecep>
+<CmnaRecep>ÑUÑOA</CmnaRecep>
+<CiudadRecep>SANTIAGO</CiudadRecep>
+</Receptor>
+<Totales>
+<MntNeto>6240</MntNeto>
+<TasaIVA>19</TasaIVA>
+<IVA>1186</IVA>
+<ImptoReten>
+<TipoImp>27</TipoImp>
+<TasaImp>10</TasaImp>
+<MontoImp>624</MontoImp>
+</ImptoReten>
+<MntTotal>8050</MntTotal>
+</Totales>
+</Encabezado>
+<Detalle>
+<NroLinDet>1</NroLinDet>
+<CdgItem>
+<TpoCodigo>INT1</TpoCodigo>
+<VlrCodigo>BEB-350</VlrCodigo>
+</CdgItem>
+<NmbItem>BEBIDA COLA ZERO LATA 350 ML</NmbItem>
+<QtyItem>12</QtyItem>
+<UnmdItem>UN</UnmdItem>
+<PrcItem>520</PrcItem>
+<CodImpAdic>27</CodImpAdic>
+<MontoItem>6240</MontoItem>
+</Detalle>
+<Referencia>
+<NroLinRef>1</NroLinRef>
+<TpoDocRef>33</TpoDocRef>
+<FolioRef>1043</FolioRef>
+<FchRef>2026-11-18</FchRef>
+<CodRef>3</CodRef>
+<RazonRef>DEVOLUCIÓN DE 12 LATAS DAÑADAS</RazonRef>
+</Referencia>
+<TED version="1.0">
+<DD>
+<RE>76482915-8</RE>
+<TD>61</TD>
+<F>164</F>
+<FE>2026-11-23</FE>
+<RR>77519304-2</RR>
+<RSR>MINIMARKET LA ESQUINA LIMITADA</RSR>
+<MNT>8050</MNT>
+<IT1>BEBIDA COLA ZERO LATA 350 ML</IT1>
+<CAF version="1.0">
+<DA>
+<RE>76482915-8</RE>
+<RS>DISTRIBUIDORA LOS ALERCES SPA</RS>
+<TD>61</TD>
+<RNG><D>101</D><H>300</H></RNG>
+<FA>2026-10-01</FA>
+<RSAPK><M>0a4SCvZ1nGBgO9yGjJrSUsByqYoCUkSzx4QjfFG9HGqfdBc0oh+iH8D2HBOEwQaYKxMv4F5S9dAv6m7oBfvzSw==</M><E>Aw==</E></RSAPK>
+<IDK>100</IDK>
+</DA>
+<FRMA algoritmo="SHA1withRSA">g1AQX0sy8NJugX52k2hTJEZAE9Cuul6pqYBdFxj1N17umW7zG/hAavCALKByHzdYAfZ3LhGTXCai5zNxOo4lDQ==</FRMA>
+</CAF>
+<TSTED>2026-11-23T11:02:40</TSTED>
+</DD>
+<FRMT algoritmo="SHA1withRSA">GbmDcS9e/jVC2LsLIe1iRV12Bf6lxsILtbQiCkh6mbjckFCJ7fj/kakFTS06Jo8iS4HXvJj3oYZuey53Krniew==</FRMT>
+</TED>
+<TmstFirma>2026-11-23T11:02:40</TmstFirma>
+</Documento>
+<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+<SignedInfo>
+<CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+<SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+<Reference URI="#F164T61">
+<DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<DigestValue>1RlL6/YVb3P60WAFV2sotU34XkE=</DigestValue>
+</Reference>
+</SignedInfo>
+<SignatureValue>FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==</SignatureValue>
+<KeyInfo>
+<KeyValue>
+<RSAKeyValue>
+<Modulus>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqk=</Modulus>
+<Exponent>AQAB</Exponent>
+</RSAKeyValue>
+</KeyValue>
+<X509Data>
+<X509Certificate>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqmj9LcaD7aPaJsyC021E8/WOVXJAyRl</X509Certificate>
+</X509Data>
+</KeyInfo>
+</Signature>
+</DTE>
