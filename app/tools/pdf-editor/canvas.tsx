@@ -11,7 +11,8 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { normalizeRotation } from "~/lib/pdf-edit";
 import { finishShape, growShape, type Handle, newShape, resized, type Shape, type ShapeTool, shifted, sizedText, type Style, zoomSteps } from "./document";
-import { type Grab, Item, nearest, type Press, type Pull, ShapeLayer, type Tap } from "./layers";
+import type { ViewLine } from "./edits";
+import { EditCovers, erased, type Grab, Item, LineLayer, nearest, type Press, type Pull, ShapeLayer, type Tap } from "./layers";
 import { type Annotation, clampCrop, type CropMargins, type EditorTool, type PageItem, type ShapeKind, type TextAnnotation } from "./logic";
 import { pageSize, type SourcePages, sourceOf } from "./raster";
 import { TextEditor } from "./text-box";
@@ -31,6 +32,7 @@ const slop = 4;
 
 const pointers: Record<EditorTool, string> = {
   select: "cursor-default touch-manipulation",
+  edit: "cursor-default touch-manipulation",
   text: "cursor-text touch-manipulation",
   signature: "cursor-copy touch-manipulation",
   mark: "cursor-copy touch-manipulation",
@@ -202,11 +204,13 @@ export function PageStage({
   selectedId,
   zoom,
   typing,
+  lines,
   onSelect,
   onAdd,
   onMove,
   onPlace,
   onEdit,
+  onLine,
   onType,
   onTyped,
 }: {
@@ -219,14 +223,17 @@ export function PageStage({
   selectedId: string | null;
   zoom: number;
   typing: TextAnnotation | null;
+  lines: ViewLine[];
   onSelect: (id: string | null) => void;
   onAdd: (annotation: Annotation) => void;
   onMove: (annotation: Annotation, first: boolean) => void;
   onPlace: (point: Point) => void;
   onEdit: (id: string) => void;
+  onLine: (line: ViewLine) => void;
   onType: (text: string) => void;
   onTyped: () => void;
 }) {
+  const t = useMessages().tools["pdf-editor"].ui;
   const box = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -240,6 +247,10 @@ export function PageStage({
   const size = pageSize(page, sources);
   const placing = tool === "text" || tool === "signature" || tool === "mark";
   const shapeTool = shapeToolOf(tool, shape);
+  const writing = tool === "text" || tool === "edit";
+  const edited = [...annotations, ...(typing && !annotations.some((annotation) => annotation.id === typing.id) ? [typing] : [])].flatMap((annotation) =>
+    annotation.kind === "text" && annotation.edit ? [annotation] : [],
+  );
 
   function start(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
@@ -300,10 +311,11 @@ export function PageStage({
     if (event.button !== 0) return;
     event.stopPropagation();
     if (typing && typing.id !== annotation.id) onTyped();
-    if (tool === "text" && annotation.kind === "text") return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (writing && annotation.kind === "text") return;
     pressed.current = { id: annotation.id, known: annotation.id === selectedId, moved: false };
     onSelect(annotation.id);
+    if (erased(annotation)) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
     moving.current = { origin: annotation, start: pointIn(sheet.current, event), client: { x: event.clientX, y: event.clientY }, moved: false };
   };
 
@@ -312,7 +324,7 @@ export function PageStage({
     pressed.current = null;
     if (annotation.kind !== "text") return;
     const again = press?.id === annotation.id && press.known && !press.moved;
-    if (tool === "text" || again || event.detail >= 2) flushSync(() => onEdit(annotation.id));
+    if (writing || again || event.detail >= 2) flushSync(() => onEdit(annotation.id));
   };
 
   const pull: Pull = (event, annotation, handle) => {
@@ -366,14 +378,16 @@ export function PageStage({
       >
         <PagePicture page={page} sources={sources} size={size} room={room} zoom={zoomSteps[zoom]} />
         <CropShade crop={page.crop} size={size} />
+        <EditCovers annotations={edited} page={size} />
         <ShapeLayer annotations={annotations} shape={draft} page={size} />
+        {tool === "edit" && <LineLayer lines={lines} label={t.tools.edit} onLine={(line) => flushSync(() => onLine(line))} />}
         {annotations.map((annotation) => (
           <Item
             key={annotation.id}
             annotation={annotation}
             page={size}
             selected={annotation.id === selectedId}
-            active={tool === "select" || annotation.id === selectedId || (tool === "text" && annotation.kind === "text")}
+            active={tool === "select" || annotation.id === selectedId || (writing && annotation.kind === "text")}
             hidden={typing?.id === annotation.id}
             onGrab={grab}
             onPull={pull}

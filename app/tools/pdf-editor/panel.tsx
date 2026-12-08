@@ -17,6 +17,7 @@ import {
   RotateCcwIcon,
   RotateCwIcon,
   Trash2Icon,
+  Undo2Icon,
 } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
@@ -91,6 +92,8 @@ function fieldsOf(kind: Annotation["kind"] | EditorTool | ShapeKind, placed: boo
   switch (kind) {
     case "text":
       return { font: true, size: "font", color: "ink", fill: false, stroke: false, cover: true };
+    case "edit":
+      return placed ? { font: true, size: "font", color: "ink", fill: false, stroke: false, cover: false } : noFields;
     case "mark":
       return { ...noFields, size: placed ? null : "mark", color: "ink" };
     case "highlight":
@@ -440,31 +443,44 @@ export function ItemOptions({
   onLook,
   onDuplicate,
   onDelete,
+  onRestore,
 }: {
   item: Annotation;
   onChange: (change: AnnotationChange, mode: Mode) => void;
   onLook: Restyle;
   onDuplicate: () => void;
   onDelete: () => void;
+  onRestore: () => void;
 }) {
   const t = useMessages().tools["pdf-editor"].ui;
+  const edit = item.kind === "text" ? item.edit : undefined;
+  const remove = edit ? t.eraseLine : t.deleteItem;
   return (
     <PanelGroup
       label={itemLabel(item, t)}
       value={
         <span className="-my-1.5 -mr-1.5 flex items-center">
-          <Button variant="ghost" size="icon-sm" aria-label={t.duplicate} title={t.duplicate} onClick={onDuplicate}>
-            <CopyIcon />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label={t.deleteItem} title={t.deleteItem} onClick={onDelete} className="hover:text-destructive">
+          {!edit && (
+            <Button variant="ghost" size="icon-sm" aria-label={t.duplicate} title={t.duplicate} onClick={onDuplicate}>
+              <CopyIcon />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon-sm" aria-label={remove} title={remove} onClick={onDelete} className="hover:text-destructive">
             <Trash2Icon />
           </Button>
         </span>
       }
     >
+      {edit && !edit.similar && <p className="text-[13px] text-pretty text-muted-foreground">{t.otherFont}</p>}
       {item.kind === "text" && <LostCharacters texts={[item.text]} />}
       {item.kind === "image" && <ImageSize image={item} onChange={onChange} />}
-      <StyleFields kind={item.kind} placed look={lookOf(item)} onChange={onLook} />
+      <StyleFields kind={edit ? "edit" : item.kind} placed look={lookOf(item)} onChange={onLook} />
+      {edit && (
+        <Button variant="outline" size="sm" className="w-fit" onClick={onRestore}>
+          <Undo2Icon />
+          {t.restore}
+        </Button>
+      )}
     </PanelGroup>
   );
 }

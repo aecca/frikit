@@ -1,7 +1,7 @@
 import * as mupdf from "mupdf";
 import { saveDocument, withDocument } from "./document";
 
-export type RedactBox = { page: number; x: number; y: number; width: number; height: number };
+export type RedactBox = { page: number; x: number; y: number; width: number; height: number; text?: boolean };
 
 type Rect = [number, number, number, number];
 
@@ -52,6 +52,21 @@ function eraseText(page: mupdf.PDFPage, rects: Rect[]) {
   if (covered(page, rects).length === 0) return;
   removeText(page, rects);
   if (covered(page, rects).length > 0) throw new Error("Text left under a redaction");
+}
+
+function eraseLines(page: mupdf.PDFPage, rects: Rect[]) {
+  const before = centers(page);
+  const hits = before.filter((point) => rects.some((rect) => inside(point, rect)));
+  if (hits.length === 0) return;
+  const rest = before.length - hits.length;
+  removeText(
+    page,
+    hits.map(([x, y]) => [x - dot, y - dot, x + dot, y + dot]),
+  );
+  if (covered(page, rects).length > 0) removeText(page, rects);
+  const after = centers(page);
+  if (after.some((point) => rects.some((rect) => inside(point, rect)))) throw new Error("Text left under an edit");
+  if (after.length < rest) throw new Error("Text next to an edit was removed");
 }
 
 function detach(list: mupdf.PDFObject, target: mupdf.PDFObject) {
@@ -169,8 +184,12 @@ function pageRects(page: mupdf.PDFPage, boxes: RedactBox[]): Rect[] {
 function redactPage(document: mupdf.PDFDocument, index: number, boxes: RedactBox[]) {
   const page = document.loadPage(index);
   try {
+    const lines = boxes.filter((box) => box.text);
+    const covers = boxes.filter((box) => !box.text);
+    if (lines.length > 0) eraseLines(page, pageRects(page, lines));
+    if (covers.length === 0) return [];
     const before = annotationNumbers(page);
-    const rects = pageRects(page, boxes);
+    const rects = pageRects(page, covers);
     eraseText(page, rects);
     eraseFields(document, page, rects);
     for (const rect of rects) page.createAnnotation("Redact").setRect(rect);

@@ -11,7 +11,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Puedo cambiar o borrar el texto que ya tiene el PDF?",
       answer:
-        "El texto original no se puede editar. Puedes taparlo con un texto con «Fondo blanco», pero eso solo lo oculta a la vista. Para quitarlo de verdad, usa «Censurar»: el texto y las imágenes bajo los recuadros negros se borran del PDF.",
+        "Sí. Elige «Editar texto» y toca una línea del PDF para cambiarla ahí mismo, con la fuente más parecida entre Helvetica, Times y Courier. Al exportar, el texto original de esa línea se borra del PDF y queda el nuevo. Si la página es escaneada, pásala antes por OCR. Para borrar zonas enteras, usa «Censurar».",
     },
     {
       question: "¿Puedo rellenar un formulario o firmar un PDF?",
@@ -21,7 +21,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Mi PDF se sube a algún servidor?",
       answer:
-        "No. El PDF se abre y se edita en tu navegador. Para que no pierdas cambios, puede quedar una copia de recuperación solo en este navegador. «Censurar» necesita un componente de unos 10 MB, que se descarga la primera vez.",
+        "No. El PDF se abre y se edita en tu navegador. Para que no pierdas cambios, puede quedar una copia de recuperación solo en este navegador. «Editar texto» y «Censurar» necesitan un componente de unos 10 MB, que se descarga la primera vez.",
     },
   ],
   pt: [
@@ -33,7 +33,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Posso mudar ou apagar o texto que o PDF já tem?",
       answer:
-        "O texto original não pode ser editado. Você pode cobri-lo com um texto com «Fundo branco», mas isso só o esconde na tela. Para removê-lo de verdade, use «Censurar»: o texto e as imagens sob as caixas pretas são apagados do PDF.",
+        "Sim. Escolha «Editar texto» e toque em uma linha do PDF para mudá-la ali mesmo, com a fonte mais parecida entre Helvetica, Times e Courier. Ao exportar, o texto original dessa linha é apagado do PDF e fica o novo. Se a página for escaneada, passe-a antes pelo OCR. Para apagar áreas inteiras, use «Censurar».",
     },
     {
       question: "Posso preencher um formulário ou assinar um PDF?",
@@ -43,7 +43,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Meu PDF é enviado para algum servidor?",
       answer:
-        "Não. O PDF é aberto e editado no seu navegador. Para você não perder alterações, pode ficar uma cópia de recuperação só neste navegador. «Censurar» precisa de um componente de cerca de 10 MB, baixado na primeira vez.",
+        "Não. O PDF é aberto e editado no seu navegador. Para você não perder alterações, pode ficar uma cópia de recuperação só neste navegador. «Editar texto» e «Censurar» precisam de um componente de cerca de 10 MB, baixado na primeira vez.",
     },
   ],
   en: [
@@ -55,7 +55,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Can I change or delete the text that is already in the PDF?",
       answer:
-        "The original text cannot be edited. You can cover it with a text set to “White background”, but that only hides it on screen. To really remove it, use “Redact”: text and images under the black boxes are deleted from the PDF.",
+        "Yes. Choose “Edit text” and tap a line in the PDF to change it right there, in the closest of Helvetica, Times and Courier. On export, that line’s original text is deleted from the PDF and the new text takes its place. If the page is scanned, run it through OCR first. To remove whole areas, use “Redact”.",
     },
     {
       question: "Can I fill in a form or sign a PDF?",
@@ -65,7 +65,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Is my PDF uploaded to a server?",
       answer:
-        "No. The PDF is opened and edited in your browser. So you do not lose changes, a recovery copy may be kept in this browser only. “Redact” needs a component of about 10 MB, which is downloaded the first time.",
+        "No. The PDF is opened and edited in your browser. So you do not lose changes, a recovery copy may be kept in this browser only. “Edit text” and “Redact” need a component of about 10 MB, which is downloaded the first time.",
     },
   ],
 };

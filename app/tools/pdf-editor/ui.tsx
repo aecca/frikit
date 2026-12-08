@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { FileDrop } from "~/components/file-drop";
 import { HistoryIcon } from "~/components/icons";
 import { MemoryWarning } from "~/components/memory-warning";
@@ -10,11 +11,14 @@ import { Canvas, Panel, Workspace, WorkspaceEmpty } from "~/components/workspace
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import type { Point } from "~/lib/geometry";
+import { handOff } from "~/lib/handoff";
 import { usePdfEngine } from "~/lib/mupdf/engine";
+import type { PageLines } from "~/lib/mupdf/lines";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { loadPdfPages } from "~/lib/pdf-pages";
+import { toolById, toolHref } from "~/lib/registry";
 import { FileBar, PageRail, PageStage } from "./canvas";
 import {
   addAnnotation,
@@ -52,6 +56,7 @@ import {
   zoomSteps,
 } from "./document";
 import { clearDraft, loadDraft, saveDraft, type SavedDraft } from "./draft";
+import { editOf, uneditedLines, uprightTurn, type ViewLine, viewLines } from "./edits";
 import { type FormFieldValues, type PdfFormField, readPdfFormFields } from "./form";
 import { labelFields, pageWords } from "./labels";
 import {
@@ -72,7 +77,7 @@ import {
 import { CropOptions, ExportResult, FormOptions, ItemOptions, MetaOptions, PageOptions, ToolOptions } from "./panel";
 import { encodeImage, pageSize, type SourcePages } from "./raster";
 import { SignatureDialog, useEditorSignature } from "./signature";
-import { EditorBar, imageKey, type MarkTool, toolKeys } from "./toolbar";
+import { EditorBar, imageKey, type MarkTool, type PageText, type Reading, toolKeys } from "./toolbar";
 
 type Source = { id: string; file: File; draft?: SavedDraft };
 type Extra = { data: Uint8Array; pages?: PdfPages | null };
@@ -81,6 +86,8 @@ type EditorProps = { lang: Lang; file: File; data: Uint8Array; pages: PdfPages; 
 type Autosave = { name: string; data: Uint8Array; extras: Extra[]; doc: Doc; original: PdfMeta | null; touched: boolean };
 type Typing = { id: string; fresh: TextAnnotation | null; started: boolean };
 type EditorModel = ReturnType<typeof useEditor>;
+type Engine = ReturnType<typeof usePdfEngine>;
+type Read = { key: string; found: PageLines | null };
 
 const nudges = new Map<string, Point>([
   ["ArrowLeft", { x: -1, y: 0 }],
@@ -262,6 +269,56 @@ function useExtraSources(draft?: SavedDraft) {
   return { extras, ready: extras.every((extra) => extra.pages !== undefined), adding, failed, add };
 }
 
+function sourceBytes(page: PageItem, data: Uint8Array, extras: Extra[]) {
+  if (page.source.kind !== "base") return null;
+  const index = page.source.sourceIndex ?? 0;
+  return index === 0 ? data : (extras[index - 1]?.data ?? null);
+}
+
+function usePageLines(engine: Engine, page: PageItem, data: Uint8Array, extras: Extra[], wanted: boolean) {
+  const [read, setRead] = useState<Read[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const asked = useRef(new Set<string>());
+  const key = page.source.kind === "base" ? `${page.source.sourceIndex ?? 0}:${page.source.pageIndex}` : null;
+  const ready = engine.model.state === "ready";
+  const found = read.find((item) => item.key === key);
+
+  const ask = useEffectEvent((key: string) => {
+    const pdf = engine.engine.current;
+    const bytes = sourceBytes(page, data, extras);
+    if (!pdf || !bytes || page.source.kind !== "base" || asked.current.has(key)) return;
+    asked.current.add(key);
+    const keep = (lines: PageLines | null) => setRead((current) => [...current.filter((item) => item.key !== key), { key, found: lines }]);
+    pdf.lines(pdfBlob(bytes), page.source.pageIndex).then(keep, () => {
+      asked.current.delete(key);
+      keep(null);
+    });
+  });
+
+  useEffect(() => {
+    if (wanted && ready && key) ask(key);
+  }, [wanted, ready, key, attempt]);
+
+  function readingOf(lines: number): Reading {
+    if (!key) return "empty";
+    if (engine.model.state === "failed" || found?.found === null) return "failed";
+    if (!found?.found) return "loading";
+    if (found.found.scanned) return "scanned";
+    if (lines > 0) return "ready";
+    return found.found.lines.length > 0 ? "turned" : "empty";
+  }
+
+  return {
+    found: found?.found ?? null,
+    readingOf,
+    retry() {
+      if (engine.model.state === "failed") engine.retry();
+      setRead((current) => current.filter((item) => item.key !== key));
+      setAttempt((current) => current + 1);
+    },
+  };
+}
+
 function useView(doc: Doc) {
   const [activeId, setActiveId] = useState("");
   const [tool, setTool] = useState<EditorTool>("select");
@@ -325,7 +382,11 @@ function useTyping(history: ReturnType<typeof useDocHistory>, select: (id: strin
   return {
     shown,
     id: typing?.id ?? null,
+    fresh: typing?.fresh ?? null,
     finish,
+    stop() {
+      put(null);
+    },
     start(fresh: TextAnnotation) {
       finish();
       put({ id: fresh.id, fresh, started: false });
@@ -358,13 +419,21 @@ function useTyping(history: ReturnType<typeof useDocHistory>, select: (id: strin
         return;
       }
       const next = restyled(current.fresh, change);
-      if (next.kind === "text") put({ ...current, fresh: next });
+      if (next.kind !== "text") return;
+      if (!next.edit) {
+        put({ ...current, fresh: next });
+        return;
+      }
+      history.commit(addAnnotation(next));
+      put({ id: next.id, fresh: null, started: false });
+      select(next.id);
     },
   };
 }
 
 function useEditor({ lang, file, data, pages, draft }: EditorProps) {
   const t = useMessages().tools["pdf-editor"].ui;
+  const navigate = useNavigate();
   const locale = useNumberLocale(lang);
   const history = useDocHistory(() => initialDoc(pages.sizes, draft), Boolean(draft));
   const { doc } = history;
@@ -376,7 +445,7 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
   const [formValues, setFormValues] = useState<FormFieldValues>({});
   const [flattenForm, setFlattenForm] = useState(false);
   const redacting = needsRedaction(doc.pages, doc.annotations);
-  const engine = usePdfEngine(redacting);
+  const engine = usePdfEngine(redacting || view.tool === "edit");
   const saved = useAutosave({ name: file.name, data, extras, doc, original, touched: history.touched }, Boolean(draft));
   const [style, setStyle] = useState(defaultStyle);
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
@@ -389,17 +458,47 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
   const { active, selected } = view;
   const size = pageSize(active, sources);
   const apart = { x: 10 / size.width, y: 10 / size.height };
+  const text = usePageLines(engine, active, data, extras, view.tool === "edit");
+  const fresh = typing.fresh?.edit && typing.fresh.pageId === active.id ? typing.fresh : null;
+  const item = selected ?? fresh ?? undefined;
+  const shownLines = text.found ? viewLines(text.found, active.rotation) : [];
+  const onPage = doc.annotations.filter((annotation) => annotation.pageId === active.id);
 
   function add(annotation: Annotation) {
     history.commit(addAnnotation(annotation));
     view.created(annotation);
   }
 
+  function settle(id: string) {
+    if (typing.id === id) typing.stop();
+    else typing.finish();
+  }
+
   function remove() {
-    if (!selected) return;
-    typing.finish();
-    history.commit(removeAnnotation(selected.id));
+    if (!item) return;
+    settle(item.id);
+    if (item.kind !== "text" || !item.edit) history.commit(removeAnnotation(item.id));
+    else if (!selected) history.commit(addAnnotation({ ...item, text: "" }));
+    else if (item.text) history.commit(changeAnnotation(item.id, { text: "" }));
     view.select(null);
+  }
+
+  function restore() {
+    if (!item) return;
+    settle(item.id);
+    if (selected) history.commit(removeAnnotation(item.id));
+    view.select(null);
+  }
+
+  function editLine(line: ViewLine) {
+    typing.start(editOf(line, active.id, size));
+  }
+
+  function toOcr() {
+    const bytes = sourceBytes(active, data, extras);
+    if (!bytes) return;
+    handOff([bytes === data ? file : new File([pdfBlob(bytes)], file.name, { type: "application/pdf" })]);
+    navigate(toolHref(toolById("pdf-ocr"), lang), { viewTransition: true });
   }
 
   function duplicate() {
@@ -440,9 +539,12 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
   }
 
   function restyleItem(change: Partial<Look>, mode: Mode = "commit") {
-    if (!selected) return;
+    if (!selected) {
+      typing.restyle(change);
+      return;
+    }
     history.apply(placeAnnotation(restyled(selected, change)), mode);
-    setStyle((current) => restyle(current, selected.kind, change));
+    if (selected.kind !== "text" || !selected.edit) setStyle((current) => restyle(current, selected.kind, change));
     if (typing.id === selected.id) typing.restyle(change);
   }
 
@@ -495,7 +597,7 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
         baseBytes: data,
         extraSources: extras.map((extra) => extra.data),
         pages: snapshot.pages,
-        annotations: snapshot.annotations.filter((annotation) => annotation.kind !== "text" || annotation.text.trim()),
+        annotations: snapshot.annotations.filter((annotation) => annotation.kind !== "text" || annotation.edit || annotation.text.trim()),
         meta,
         formValues: formFields.length > 0 ? formValues : undefined,
         flattenForm: formFields.length > 0 ? flattenForm : false,
@@ -561,6 +663,16 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
     signature,
     signing,
     imageInput,
+    item,
+    lines: view.tool === "edit" ? uneditedLines(shownLines, fresh ? [...onPage, fresh] : onPage) : [],
+    text: {
+      reading: text.readingOf(shownLines.length),
+      onOcr: toOcr,
+      onRetry: text.retry,
+      onTurn: () => {
+        if (text.found) history.commit(changePage(active.id, rotatePage(uprightTurn(text.found, active.rotation))));
+      },
+    } satisfies PageText,
     ready: ready && (!redacting || engine.model.state === "ready"),
     engine: redacting ? engine : null,
     adding,
@@ -570,6 +682,8 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
     neededMb: Math.round(30 + ((data.byteLength + extraBytes) / 1048576) * 6),
     add,
     remove,
+    restore,
+    editLine,
     duplicate,
     choose,
     place,
@@ -645,6 +759,7 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
         shape={view.shape}
         mark={view.mark}
         signature={signature.image}
+        text={editor.text}
         canUndo={history.canUndo}
         canRedo={history.canRedo}
         zoom={view.zoom}
@@ -685,11 +800,13 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
           selectedId={view.selected?.id ?? null}
           zoom={view.zoom}
           typing={typing.shown?.pageId === view.active.id ? typing.shown : null}
+          lines={editor.lines}
           onSelect={editor.select}
           onAdd={editor.add}
           onMove={editor.move}
           onPlace={editor.place}
           onEdit={typing.edit}
+          onLine={editor.editLine}
           onType={typing.type}
           onTyped={typing.finish}
         />
@@ -714,14 +831,15 @@ function EditorPanel({ lang, file, editor, onFiles }: { lang: Lang; file: File; 
         <FileBar lang={lang} file={file} count={doc.pages.length} onFiles={onFiles} />
       </div>
       <MemoryWarning neededMb={editor.neededMb} />
-      {view.selected ? (
+      {editor.item ? (
         <ItemOptions
-          key={view.selected.id}
-          item={view.selected}
+          key={editor.item.id}
+          item={editor.item}
           onChange={editor.changeItem}
           onLook={editor.restyleItem}
           onDuplicate={editor.duplicate}
           onDelete={editor.remove}
+          onRestore={editor.restore}
         />
       ) : (
         <ToolOptions tool={view.tool} shape={view.shape} mark={view.mark} look={toolLook(editor.style, view.tool)} onChange={editor.restyleTool} />

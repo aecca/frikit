@@ -3,6 +3,7 @@ import { compressPdf } from "./compress";
 import { faultOf, inspectPdf, protectPdf, unlockPdf } from "./document";
 import { docxToPdf } from "./docx-pdf";
 import { readLayout } from "./layout";
+import { readLines } from "./lines";
 import { redactPdf } from "./redact";
 import { extractText } from "./text";
 import type { EngineReply, EngineRequest } from "./types";
@@ -31,6 +32,8 @@ async function runJob(request: EngineRequest, onProgress: (value: number) => voi
       return docxToPdf(data);
     case "layout":
       return readLayout(data, onProgress);
+    case "lines":
+      return readLines(data, request.page);
     case "redact":
       return redactPdf(data, request.boxes);
   }

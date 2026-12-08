@@ -28,10 +28,11 @@ export function textSpot(annotation: TextAnnotation, page: Size): CSSProperties 
 }
 
 export function textBoxStyle(annotation: TextAnnotation, page: Size): CSSProperties {
+  const exact = `${(annotation.size / page.width) * 100}cqw`;
   return {
     ...textLook(annotation),
     padding: `${(pad / page.width) * 100}cqw`,
-    fontSize: `max(9px, ${(annotation.size / page.width) * 100}cqw)`,
+    fontSize: annotation.edit ? exact : `max(9px, ${exact})`,
   };
 }
 
@@ -59,7 +60,8 @@ export function TextEditor({
   onDone: () => void;
 }) {
   const t = useMessages().tools["pdf-editor"].ui;
-  const shown = Math.max(9, (annotation.size / page.width) * across);
+  const exact = (annotation.size / page.width) * across;
+  const shown = annotation.edit && exact > 0 ? exact : Math.max(9, exact);
   const scale = shown / 16;
   const inset = (pad / page.width) * across;
   const look = textLook(annotation);

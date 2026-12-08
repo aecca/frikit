@@ -24,7 +24,7 @@ import { alignShare, baselineOf, type FontFamily, lineHeight, standardFont, type
 import { fillForm, type FormFieldValues } from "./form";
 import { type Drawing, ellipsePath, freehandPath, lineDrawing, type MarkKind, markDrawing } from "./shapes";
 
-export type EditorTool = "select" | "text" | "signature" | "mark" | "highlight" | "shape" | "whiteout" | "redact" | "draw";
+export type EditorTool = "select" | "edit" | "text" | "signature" | "mark" | "highlight" | "shape" | "whiteout" | "redact" | "draw";
 
 export type CropMargins = { top: number; right: number; bottom: number; left: number };
 
@@ -41,6 +41,8 @@ export type PageItem = {
   crop: CropMargins;
 };
 
+export type TextEdit = { area: Box; background: string; paint: boolean; similar: boolean };
+
 export type TextAnnotation = {
   id: string;
   kind: "text";
@@ -55,6 +57,7 @@ export type TextAnnotation = {
   bold: boolean;
   italic: boolean;
   align: TextAlign;
+  edit?: TextEdit;
 };
 
 export type BoxAnnotation = {
@@ -286,6 +289,17 @@ async function drawImage(page: PDFPage, frame: Frame, annotation: ImageAnnotatio
   });
 }
 
+function paintCovers(page: PDFPage, frame: Frame, annotations: Annotation[]) {
+  const { width, height } = frame.shown;
+  for (const annotation of annotations) {
+    if (annotation.kind !== "text" || !annotation.edit?.paint) continue;
+    const { area, background } = annotation.edit;
+    const left = Math.max(0, area.x - 1 / width);
+    const top = Math.max(0, area.y - 1 / height);
+    page.drawRectangle({ ...pdfRect(left, top, Math.min(1 - left, area.width + 2 / width), Math.min(1 - top, area.height + 2 / height), frame), color: parseHexColor(background) });
+  }
+}
+
 async function drawText(page: PDFPage, frame: Frame, annotation: TextAnnotation, painter: Painter) {
   const font = await painter.font(annotation);
   const lines = printableText(annotation.text, charsetOf(font)).split("\n");
@@ -383,6 +397,16 @@ function painterFor(doc: PDFDocument): Painter {
   };
 }
 
+function textBand(area: Box): Box {
+  return { x: area.x, y: area.y + area.height * 0.2, width: area.width, height: area.height * 0.6 };
+}
+
+function erasedBy(annotation: Annotation, rotation: number): Omit<RedactBox, "page"> | null {
+  if (annotation.kind === "redact") return unturned(annotation, rotation);
+  if (annotation.kind === "text" && annotation.edit) return { ...unturned(textBand(annotation.edit.area), rotation), text: true };
+  return null;
+}
+
 function redactionsBySource(pages: PageItem[], annotations: Annotation[]) {
   const found = new Map<number, RedactBox[]>();
   for (const item of pages) {
@@ -390,8 +414,8 @@ function redactionsBySource(pages: PageItem[], annotations: Annotation[]) {
     const source = item.source.sourceIndex ?? 0;
     const page = item.source.pageIndex;
     for (const annotation of annotations) {
-      if (annotation.pageId !== item.id || annotation.kind !== "redact") continue;
-      found.set(source, [...(found.get(source) ?? []), { page, ...unturned(annotation, item.rotation) }]);
+      const box = annotation.pageId === item.id ? erasedBy(annotation, item.rotation) : null;
+      if (box) found.set(source, [...(found.get(source) ?? []), { page, ...box }]);
     }
   }
   return found;
@@ -444,6 +468,7 @@ export async function exportEditedPdf({
     if (turn !== own) page.setRotation(degrees(turn));
     const frame = frameOf(page);
     const list = annotations.filter((annotation) => annotation.pageId === item.id);
+    paintCovers(page, frame, list);
     await paint(page, frame, layered(list, item.source.kind === "blank"), painter);
     applyCrop(page, frame, item.crop);
   }

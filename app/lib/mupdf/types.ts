@@ -1,4 +1,5 @@
 import type { LayoutPage } from "./layout";
+import type { PageLines } from "./lines";
 import type { RedactBox } from "./redact";
 import type { SourceDocument } from "./word";
 
@@ -18,6 +19,7 @@ export type EngineJobs = {
   render: { input: { file: Blob; page: number; longest: number }; output: Uint8Array };
   docx: { input: { file: Blob }; output: { data: Uint8Array; pages: number; fonts: string[] } };
   layout: { input: { file: Blob }; output: LayoutPage[] };
+  lines: { input: { file: Blob; page: number }; output: PageLines };
   redact: { input: { file: Blob; boxes: RedactBox[] }; output: Uint8Array };
 };
 

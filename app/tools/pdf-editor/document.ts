@@ -141,7 +141,7 @@ export function removeAnnotation(id: string): Step {
 export function dropEmpty(id: string): Step {
   return (doc) => {
     const item = doc.annotations.find((annotation) => annotation.id === id);
-    return item?.kind === "text" && !item.text.trim() ? removeAnnotation(id)(doc) : doc;
+    return item?.kind === "text" && !item.edit && !item.text.trim() ? removeAnnotation(id)(doc) : doc;
   };
 }
 
@@ -181,7 +181,9 @@ export function shifted(annotation: Annotation, delta: Point): Annotation {
 }
 
 export function copyOf(annotation: Annotation, pageId: string, delta: Point): Annotation {
-  return shifted({ ...annotation, id: crypto.randomUUID(), pageId }, delta);
+  const copy = { ...annotation, id: crypto.randomUUID(), pageId };
+  if (copy.kind === "text") delete copy.edit;
+  return shifted(copy, delta);
 }
 
 export function changePage(id: string, change: (page: PageItem) => PageItem): Step {

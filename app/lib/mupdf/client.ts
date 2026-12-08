@@ -1,4 +1,5 @@
 import type { LayoutPage } from "./layout";
+import type { PageLines } from "./lines";
 import type { RedactBox } from "./redact";
 import type { CompressLevel, EngineJobs, EngineReply, EngineRequest, JobType, PdfFault } from "./types";
 import type { SourceDocument } from "./word";
@@ -30,6 +31,7 @@ type PdfEngine = {
   render: (file: Blob, page: number, longest: number) => Promise<Uint8Array>;
   docx: (file: Blob) => Promise<EngineJobs["docx"]["output"]>;
   layout: (file: Blob, onProgress: (value: number) => void) => Promise<LayoutPage[]>;
+  lines: (file: Blob, page: number) => Promise<PageLines>;
   redact: (file: Blob, boxes: RedactBox[]) => Promise<Uint8Array>;
   close: () => void;
 };
@@ -108,6 +110,7 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
     render: (file, page, longest) => run("render", { file, page, longest }),
     docx: (file) => run("docx", { file }),
     layout: (file, onProgress) => run("layout", { file }, onProgress),
+    lines: (file, page) => run("lines", { file, page }),
     redact: (file, boxes) => run("redact", { file, boxes }),
     close: stop,
   };

@@ -4,6 +4,7 @@ import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import type { Box, Size } from "~/lib/geometry";
 import { boundsOf, type Corner, type Handle, isLine, isVector, type Shape, type Vector } from "./document";
+import type { ViewLine } from "./edits";
 import type { Annotation, LineAnnotation, TextAnnotation } from "./logic";
 import { ellipsePath, freehandPath, lineDrawing, markDrawing } from "./shapes";
 import { TextLines, textBoxStyle, textSpot } from "./text-box";
@@ -59,13 +60,23 @@ function areaOf(annotation: Exclude<Annotation, TextAnnotation>, page: Size): Bo
   return { ...box, width: Math.max(0.02, box.width), height: Math.max(0.02, box.height) };
 }
 
-function placeStyle(annotation: Annotation, page: Size): CSSProperties {
-  if (annotation.kind === "text") return textSpot(annotation, page);
-  const box = areaOf(annotation, page);
+function boxStyle(box: Box): CSSProperties {
   return { left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` };
 }
 
+export function erased(annotation: Annotation) {
+  return annotation.kind === "text" && annotation.edit && !annotation.text.trim() ? annotation.edit.area : null;
+}
+
+function placeStyle(annotation: Annotation, page: Size): CSSProperties {
+  const area = erased(annotation);
+  if (area) return boxStyle(area);
+  if (annotation.kind === "text") return textSpot(annotation, page);
+  return boxStyle(areaOf(annotation, page));
+}
+
 export function handlesOf(annotation: Annotation): Handle[] {
+  if (erased(annotation)) return [];
   if (annotation.kind === "text") return [{ x: 1, y: 1 }];
   if (isLine(annotation)) return ends;
   return annotation.kind === "image" || annotation.kind === "draw" || annotation.kind === "mark" ? corners : [...sides, ...corners];
@@ -168,6 +179,36 @@ function VectorMark({ item, page }: { item: Vector; page: Size }) {
   }
 }
 
+export function EditCovers({ annotations, page }: { annotations: TextAnnotation[]; page: Size }) {
+  return annotations.map((annotation) => {
+    if (!annotation.edit) return null;
+    const { area, background } = annotation.edit;
+    const bleed = { x: 1 / page.width, y: 1 / page.height };
+    return (
+      <span
+        key={annotation.id}
+        aria-hidden
+        className="pointer-events-none absolute"
+        style={{ ...boxStyle({ x: area.x - bleed.x, y: area.y - bleed.y, width: area.width + bleed.x * 2, height: area.height + bleed.y * 2 }), backgroundColor: background }}
+      />
+    );
+  });
+}
+
+export function LineLayer({ lines, label, onLine }: { lines: ViewLine[]; label: string; onLine: (line: ViewLine) => void }) {
+  return lines.map((line) => (
+    <button
+      key={line.key}
+      type="button"
+      aria-label={`${label}: ${line.line.text}`}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={() => onLine(line)}
+      style={boxStyle({ x: line.box.x - 0.004, y: line.box.y - 0.003, width: line.box.width + 0.008, height: line.box.height + 0.006 })}
+      className="absolute cursor-text touch-manipulation rounded-xs outline-offset-1 hover:bg-brand/10 hover:ring-1 hover:ring-brand/60 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:bg-brand/8"
+    />
+  ));
+}
+
 export function ShapeLayer({ annotations, shape, page }: { annotations: Annotation[]; shape: Shape | null; page: Size }) {
   const vectors = annotations
     .filter(isVector)
@@ -255,6 +296,7 @@ function ResizeHandle({
 }
 
 export function itemLabel(annotation: Annotation, t: Texts) {
+  if (annotation.kind === "text" && annotation.edit) return t.items.edited;
   return annotation.kind === "image" && annotation.signature ? t.items.signature : t.items[annotation.kind];
 }
 
@@ -283,7 +325,8 @@ export function Item({
 }) {
   const t = useMessages().tools["pdf-editor"].ui;
   if (hidden || (isVector(annotation) && !active && !selected)) return null;
-  const text = annotation.kind === "text" ? annotation : null;
+  const area = erased(annotation);
+  const text = annotation.kind === "text" && !area ? annotation : null;
   const line = isLine(annotation) ? annotation : null;
   return (
     <div style={placeStyle(annotation, page)} className="pointer-events-none absolute">
@@ -291,7 +334,7 @@ export function Item({
         type="button"
         data-annotation=""
         inert={!active}
-        aria-label={text ? undefined : itemLabel(annotation, t)}
+        aria-label={text ? undefined : area ? `${itemLabel(annotation, t)}: ${t.erasedLine}` : itemLabel(annotation, t)}
         onPointerDown={line ? undefined : (event) => onGrab(event, annotation)}
         onClick={(event) => onTap(event, annotation)}
         onFocus={() => onSelect(annotation.id)}
@@ -299,7 +342,7 @@ export function Item({
         className={cn(
           "rounded-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring",
           active && !line ? "pointer-events-auto touch-none" : "pointer-events-none",
-          active && (text ? "cursor-text" : "cursor-move"),
+          active && (text || area ? "cursor-text" : "cursor-move"),
           selected ? "ring-2 ring-brand" : active && "hover:ring-1 hover:ring-foreground/30",
           text ? "block" : "absolute inset-0 overflow-hidden",
           text?.cover && "bg-white",

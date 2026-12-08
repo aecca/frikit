@@ -8,17 +8,21 @@ import {
   CircleIcon,
   EraserIcon,
   EyeOffIcon,
+  FileScanIcon,
   FormMarksIcon,
   HighlighterIcon,
   type IconComponent,
   ImagePlusIcon,
   LineSegmentIcon,
+  LoaderCircleIcon,
   MousePointer2Icon,
   PenToolIcon,
   Redo2Icon,
+  RotateCwIcon,
   ShapesIcon,
   SignatureIcon,
   SquareIcon,
+  TextCursorInputIcon,
   TypeIcon,
   Undo2Icon,
   XIcon,
@@ -35,6 +39,8 @@ import type { EditorTool, ShapeKind } from "./logic";
 import type { MarkKind } from "./shapes";
 
 export type MarkTool = MarkKind | "date";
+export type Reading = "loading" | "ready" | "empty" | "scanned" | "turned" | "failed";
+export type PageText = { reading: Reading; onOcr: () => void; onRetry: () => void; onTurn: () => void };
 
 type ToolSpec = { id: EditorTool; icon: IconComponent; key: string };
 
@@ -42,6 +48,7 @@ const toolGroups: ToolSpec[][] = [
   [{ id: "select", icon: MousePointer2Icon, key: "v" }],
   [
     { id: "text", icon: TypeIcon, key: "t" },
+    { id: "edit", icon: TextCursorInputIcon, key: "e" },
     { id: "signature", icon: SignatureIcon, key: "s" },
     { id: "mark", icon: FormMarksIcon, key: "m" },
   ],
@@ -222,11 +229,49 @@ function SignatureOptions({ image, onSignature }: { image: EncodedImage | null; 
   );
 }
 
+function EditDetails({ text }: { text: PageText }) {
+  const messages = useMessages();
+  const t = messages.tools["pdf-editor"].ui;
+  const note = "min-w-0 text-[13px] leading-snug text-pretty text-muted-foreground";
+  const { reading } = text;
+  if (reading === "loading") {
+    return (
+      <p role="status" className={cn(note, "flex items-center gap-2")}>
+        <LoaderCircleIcon aria-hidden className="size-3.5 shrink-0 animate-spin" />
+        {t.reading}
+      </p>
+    );
+  }
+  if (reading === "ready" || reading === "empty") {
+    return (
+      <p role={reading === "empty" ? "status" : undefined} className={note}>
+        {reading === "empty" ? t.noText : t.hints.edit}
+      </p>
+    );
+  }
+  const actions = {
+    scanned: { note: t.scanned, label: t.toOcr(messages.tools["pdf-ocr"].name), icon: FileScanIcon, run: text.onOcr },
+    turned: { note: t.turnedText, label: t.turnPage, icon: RotateCwIcon, run: text.onTurn },
+    failed: { note: t.readFailed, label: messages.app.retry, icon: null, run: text.onRetry },
+  };
+  const { note: said, label, icon: Icon, run } = actions[reading];
+  return (
+    <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <p className={note}>{said}</p>
+      <Button variant="outline" size="sm" onClick={run}>
+        {Icon && <Icon />}
+        {label}
+      </Button>
+    </div>
+  );
+}
+
 function ToolDetails({
   tool,
   shape,
   mark,
   signature,
+  text,
   onShape,
   onMark,
   onSignature,
@@ -235,6 +280,7 @@ function ToolDetails({
   shape: ShapeKind;
   mark: MarkTool;
   signature: EncodedImage | null;
+  text: PageText;
   onShape: (shape: ShapeKind) => void;
   onMark: (mark: MarkTool) => void;
   onSignature: () => void;
@@ -243,6 +289,7 @@ function ToolDetails({
   if (tool === "shape") return <ShapeOptions shape={shape} onShape={onShape} />;
   if (tool === "mark") return <MarkOptions mark={mark} onMark={onMark} />;
   if (tool === "signature") return <SignatureOptions image={signature} onSignature={onSignature} />;
+  if (tool === "edit") return <EditDetails text={text} />;
   return <p className="min-w-0 text-[13px] leading-snug text-pretty text-muted-foreground">{t.hints[tool]}</p>;
 }
 
@@ -251,6 +298,7 @@ export function EditorBar({
   shape,
   mark,
   signature,
+  text,
   canUndo,
   canRedo,
   zoom,
@@ -268,6 +316,7 @@ export function EditorBar({
   shape: ShapeKind;
   mark: MarkTool;
   signature: EncodedImage | null;
+  text: PageText;
   canUndo: boolean;
   canRedo: boolean;
   zoom: number;
@@ -287,7 +336,16 @@ export function EditorBar({
       <ToolRow tool={tool} imageInput={imageInput} onTool={onTool} onImage={onImage} />
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 items-center">
-          <ToolDetails tool={tool} shape={shape} mark={mark} signature={signature} onShape={onShape} onMark={onMark} onSignature={onSignature} />
+          <ToolDetails
+            tool={tool}
+            shape={shape}
+            mark={mark}
+            signature={signature}
+            text={text}
+            onShape={onShape}
+            onMark={onMark}
+            onSignature={onSignature}
+          />
         </div>
         <div className="ml-auto flex items-center">
           <Tip label={t.undo} shortcut="mod+z">

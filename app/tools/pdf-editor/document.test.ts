@@ -38,6 +38,7 @@ import {
 } from "./logic";
 
 const sheet = { width: 600, height: 800 };
+const edit = { area: { x: 0.1, y: 0.1, width: 0.3, height: 0.02 }, background: "#ffffff", paint: false, similar: true };
 
 function rounded(annotation: Annotation) {
   const round = (value: number) => Number(value.toFixed(4));
@@ -226,6 +227,7 @@ describe("pdf-editor document", () => {
     expect(copy.id).not.toBe(note.id);
     const image: ImageAnnotation = { id: "i", kind: "image", pageId: "p", x: 0.8, y: 0.1, width: 0.2, height: 0.1, dataUrl: "", mime: "image/png" };
     expect(rounded(copyOf(image, "p", { x: 0.05, y: 0 }))).toEqual([0.8, 0.1, 0.2, 0.1]);
+    expect(copyOf({ ...note, edit }, "p", { x: 0, y: 0 })).not.toHaveProperty("edit");
   });
 
   it("restyles each kind of item with what it has", () => {
@@ -250,6 +252,8 @@ describe("pdf-editor document", () => {
     const kept = addAnnotation(note)(initialDoc(sizes));
     expect(dropEmpty("t")(kept)).toBe(kept);
     expect(removeAnnotation("missing")(kept)).toBe(kept);
+    const erased = addAnnotation({ ...note, text: "", edit })(initialDoc(sizes));
+    expect(dropEmpty("t")(erased)).toBe(erased);
   });
 
   it("gives drafts from before the new text and shape options their defaults", () => {
