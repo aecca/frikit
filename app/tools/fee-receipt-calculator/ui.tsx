@@ -5,11 +5,11 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { directions, linkFields } from "./link";
 import { calculateFee, type Direction, retentionFrom, retentionRate, suspensionLimit } from "./logic";
-
-const directions: Direction[] = ["gross", "net"];
 
 export type Texts = {
   direction: string;
@@ -35,6 +35,17 @@ export default function FeeReceiptCalculator({ lang }: { lang: Lang }) {
   const [suspended, setSuspended] = useState(false);
 
   const amountShown = amountText ?? format.typed(2500);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { direction, amount: amountShown, suspended },
+    defaults: { direction: "gross", amount: format.typed(2500), suspended: false },
+    apply: (found) => {
+      setDirection(found.direction ?? "gross");
+      setAmountText(found.amount ?? null);
+      setSuspended(found.suspended ?? false);
+    },
+  });
   const amount = readAmount(amountShown, locale);
   const fee = amount.value === null ? null : calculateFee(amount.value, direction, suspended);
   const main = fee === null ? null : direction === "gross" ? fee.net : fee.gross;
@@ -82,6 +93,7 @@ export default function FeeReceiptCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-amount`}
         problem={amount.invalid ? t.invalid : null}
         problemId={`${id}-problem`}
+        link={link}
       >
         {fee && (
           <>

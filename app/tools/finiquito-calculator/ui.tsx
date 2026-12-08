@@ -6,8 +6,10 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Form, formFrom, initial, linkFields, linkValues } from "./link";
 import { type Exit, exits, firstDay, settle } from "./logic";
 
 export type Texts = {
@@ -49,32 +51,6 @@ export type Texts = {
   seniorityLater: string;
   twentyLater: string;
   gross: string;
-};
-
-type Form = {
-  start: string;
-  end: string | null;
-  exit: Exit;
-  monthly: string;
-  bonusDays: string;
-  vacationRate: string;
-  pendingDays: string;
-  unpaidDays: string;
-  border: boolean;
-  bonusPaid: boolean;
-};
-
-const initial: Form = {
-  start: "",
-  end: null,
-  exit: "resignation",
-  monthly: "15000",
-  bonusDays: "15",
-  vacationRate: "25",
-  pendingDays: "",
-  unpaidDays: "",
-  border: false,
-  bonusPaid: false,
 };
 
 function dateOrNull(value: string) {
@@ -129,6 +105,13 @@ export default function FiniquitoCalculator({ lang }: { lang: Lang }) {
   const exitItems = exits.map((value) => ({ value, label: t.exits[value] }));
   const rate = `${format.number(vacationRate.value ?? 25)} %`;
   const seniorityShown = form.exit !== "resignation" || (result !== null && result.seniority.amount > 0);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues(form, endText, { border: seniorityShown, bonusPaid: Boolean(result?.bonus.asked) }),
+    defaults: linkValues(initial, today, { border: false, bonusPaid: false }),
+    apply: (found) => setForm(formFrom(found)),
+  });
 
   function spanText(years: number, days: number) {
     const pieces = [years ? t.years(years) : "", days ? t.days(days) : ""].filter(Boolean);
@@ -293,6 +276,7 @@ export default function FiniquitoCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-start ${id}-end ${id}-exit ${id}-monthly ${id}-bonus-days ${id}-rate ${id}-pending ${id}-unpaid`}
         problem={problem}
         problemId={`${id}-problem`}
+        link={link}
       >
         {!result && !problem && <p className="border-t pt-5 text-pretty text-muted-foreground">{t.missing}</p>}
         {result && (

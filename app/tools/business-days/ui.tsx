@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { ExternalLink } from "~/components/external-link";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -10,9 +11,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue, useLanguagesValue } from "~/lib/browser";
 import { withVisitorRegion } from "~/lib/country";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { addMonths, dayOf, isoDate, parseIsoDate, utcDate, yearOf } from "./calendar";
+import { directions, linkFields, linkValues, type Mode, modes, starting } from "./link";
 import {
   addBusinessDays,
   calendars,
@@ -32,12 +35,6 @@ import {
   verifiedYears,
   yearRange,
 } from "./logic";
-
-const modes = ["between", "add"] as const;
-
-type Mode = (typeof modes)[number];
-
-const directions: readonly Direction[] = ["after", "before"];
 
 type Field = "from" | "to" | "start" | "count";
 
@@ -386,14 +383,14 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
   const today = useBrowserValue<string | null>(localToday, null);
   const detected = useLanguagesValue((languages) => countryFromLanguages(withVisitorRegion(languages), lang), fallbackCountry(lang));
   const [chosen, setChosen] = useState<Country | null>(null);
-  const [mode, setMode] = useState<Mode>("between");
+  const [mode, setMode] = useState<Mode>(starting.mode);
   const [fromText, setFromText] = useState<string | null>(null);
   const [toText, setToText] = useState<string | null>(null);
   const [startText, setStartText] = useState<string | null>(null);
-  const [countText, setCountText] = useState("10");
-  const [direction, setDirection] = useState<Direction>("after");
-  const [saturdays, setSaturdays] = useState(false);
-  const [optional, setOptional] = useState(false);
+  const [countText, setCountText] = useState(starting.count);
+  const [direction, setDirection] = useState<Direction>(starting.direction);
+  const [saturdays, setSaturdays] = useState(starting.saturdays);
+  const [optional, setOptional] = useState(starting.optional);
 
   const country = chosen ?? detected;
   const optionalCopy = hasOptionalDays(country) ? t.optional[country] : undefined;
@@ -402,6 +399,23 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
   const from = fromText ?? initial.from;
   const to = toText ?? initial.to;
   const start = startText ?? initial.start;
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({ country, mode, from, to, start, count: countText, direction, saturdays, optional }),
+    defaults: linkValues({ ...starting, ...initial, country: detected }),
+    apply: (found) => {
+      setChosen(found.country ?? null);
+      setMode(found.mode ?? starting.mode);
+      setFromText(found.from ?? null);
+      setToText(found.to ?? null);
+      setStartText(found.start ?? null);
+      setCountText(found.count ?? starting.count);
+      setDirection(found.direction ?? starting.direction);
+      setSaturdays(found.saturdays ?? starting.saturdays);
+      setOptional(found.optional ?? starting.optional);
+    },
+  });
 
   const outcome = useMemo(
     () =>
@@ -555,6 +569,9 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
             locale={locale}
             format={format}
           />
+          <div className="mt-5 flex flex-wrap gap-2">
+            <LinkButton link={link} />
+          </div>
           <SkippedDays id={id} outcome={outcome} lang={lang} locale={locale} format={format} />
         </div>
         <Notes country={country} outcome={outcome} format={format} />

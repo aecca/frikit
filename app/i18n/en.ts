@@ -59,6 +59,7 @@ const en = {
     goHome: "Go home",
     copy: "Copy",
     copied: "Copied",
+    copyLink: "Copy link",
     offline: "You're offline",
     offlineHint: "Each tool is saved the first time you open it with a connection.",
     toolFailed: "This tool couldn't open. Check your connection and try again.",

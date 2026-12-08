@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { linkFields, linkValues, type Pair, pairsFrom, startingPairs } from "./link";
 import { percentChange, percentOf, whatPercent } from "./logic";
-
-type Pair = { a: string; b: string };
 
 function Row({
   parts: [before, between, after],
@@ -41,9 +42,21 @@ function Row({
 export default function PercentageCalculator({ lang }: { lang: Lang }) {
   const t = useMessages().tools.percentage.ui;
   const locale = useNumberLocale(lang);
-  const [first, setFirst] = useState({ a: "15", b: "200" });
-  const [second, setSecond] = useState({ a: "30", b: "200" });
-  const [third, setThird] = useState({ a: "200", b: "250" });
+  const [first, setFirst] = useState(startingPairs.first);
+  const [second, setSecond] = useState(startingPairs.second);
+  const [third, setThird] = useState(startingPairs.third);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({ first, second, third }),
+    defaults: linkValues(startingPairs),
+    apply: (found) => {
+      const pairs = pairsFrom(found);
+      setFirst(pairs.first);
+      setSecond(pairs.second);
+      setThird(pairs.third);
+    },
+  });
   const number = (value: number) => formatNumber(value, locale);
 
   function calculate({ a, b }: Pair, operation: (a: number, b: number) => number | null) {
@@ -57,28 +70,33 @@ export default function PercentageCalculator({ lang }: { lang: Lang }) {
   const change = calculate(third, percentChange);
 
   return (
-    <div className="divide-y">
-      <Row
-        parts={t.first}
-        labels={[t.percent, t.number]}
-        value={first}
-        onChange={setFirst}
-        result={share === null ? null : number(share)}
-      />
-      <Row
-        parts={t.second}
-        labels={[t.part, t.total]}
-        value={second}
-        onChange={setSecond}
-        result={percent === null ? null : `${number(percent)} %`}
-      />
-      <Row
-        parts={t.third}
-        labels={[t.from, t.to]}
-        value={third}
-        onChange={setThird}
-        result={change === null ? null : `${change > 0 ? "+" : change < 0 ? "−" : ""}${number(Math.abs(change))} %`}
-      />
+    <div className="grid gap-2">
+      <div className="divide-y">
+        <Row
+          parts={t.first}
+          labels={[t.percent, t.number]}
+          value={first}
+          onChange={setFirst}
+          result={share === null ? null : number(share)}
+        />
+        <Row
+          parts={t.second}
+          labels={[t.part, t.total]}
+          value={second}
+          onChange={setSecond}
+          result={percent === null ? null : `${number(percent)} %`}
+        />
+        <Row
+          parts={t.third}
+          labels={[t.from, t.to]}
+          value={third}
+          onChange={setThird}
+          result={change === null ? null : `${change > 0 ? "+" : change < 0 ? "−" : ""}${number(Math.abs(change))} %`}
+        />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <LinkButton link={link} />
+      </div>
     </div>
   );
 }

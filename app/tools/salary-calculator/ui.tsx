@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, FileSpreadsheetIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -8,8 +9,10 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { countries, linkFields, linkValues, salaryFrom, startingSalary } from "./link";
 import {
   calculateSalary,
   type CountrySalaryCode,
@@ -18,8 +21,6 @@ import {
   salaryToCsv,
   salaryToXlsx,
 } from "./logic";
-
-const COUNTRIES: CountrySalaryCode[] = ["PE", "MX", "CO", "BR", "CL"];
 
 export default function SalaryCalculator({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["salary-calculator"];
@@ -33,6 +34,20 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
   const [pePension, setPePension] = useState<"afp" | "onp">("afp");
   const [peAfpText, setPeAfpText] = useState(String(peruAfpRate));
   const [mxDaysText, setMxDaysText] = useState("15");
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({ country, gross: grossText, pension: pePension, afp: peAfpText, days: mxDaysText }),
+    defaults: linkValues(startingSalary(initialCountry)),
+    apply: (found) => {
+      const salary = salaryFrom(found, initialCountry);
+      setCountry(salary.country);
+      setGrossText(salary.gross);
+      setPePension(salary.pension);
+      setPeAfpText(salary.afp);
+      setMxDaysText(salary.days);
+    },
+  });
 
   const read = (s: string, fallback = 0) => parseNumber(s, locale) ?? fallback;
   const result = useMemo(
@@ -49,7 +64,7 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
 
   const netPct = result.grossMonthly > 0 ? Math.max(0, Math.min(100, (result.netMonthly / result.grossMonthly) * 100)) : 0;
   const headers = { item: t.colItem, monthly: t.colMonthly, annual: t.colAnnual, pct: "%" };
-  const countryItems = COUNTRIES.map((code) => ({ value: code, label: countrySalaryDefaults[code].label }));
+  const countryItems = countries.map((code) => ({ value: code, label: countrySalaryDefaults[code].label }));
 
   function pickCountry(next: CountrySalaryCode) {
     setCountry(next);
@@ -131,7 +146,10 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
                 <span className="text-2xl font-normal text-muted-foreground">{result.currency}</span>
               </output>
             </div>
-            <CopyButton value={result.netMonthly.toFixed(2)} />
+            <div className="flex flex-wrap gap-2">
+              <CopyButton value={result.netMonthly.toFixed(2)} />
+              <LinkButton link={link} />
+            </div>
           </div>
 
           <div className="grid gap-1.5">

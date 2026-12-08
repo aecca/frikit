@@ -6,8 +6,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { visitorCountry } from "~/lib/country";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Form, formFrom, linkFields, linkValues, samples } from "./link";
 import { type Card, type Country, countries, minimumFor, type Payoff, payOff } from "./logic";
 
 export type Texts = {
@@ -44,13 +46,6 @@ export type Texts = {
   vatNote: string;
 };
 
-type Form = { balance: string; rate: string; limit: string; factor: string; fixed: string };
-
-const samples: Record<Country, Form> = {
-  MX: { balance: "20000", rate: "45", limit: "50000", factor: "24", fixed: "" },
-  PE: { balance: "5000", rate: "75", limit: "", factor: "24", fixed: "" },
-};
-
 const prefixes: Record<Country, string> = { MX: "$", PE: "S/ " };
 
 function detectedCountry(): Country {
@@ -78,6 +73,17 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
   const regions = useMemo(() => new Intl.DisplayNames([lang], { type: "region" }), [lang]);
   const [forms, setForms] = useState(samples);
   const form = forms[country];
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues(country, form),
+    defaults: linkValues(detected, samples[detected]),
+    apply: (found) => {
+      const linked = found.country ?? detectedCountry();
+      setChosen(found.country ?? null);
+      setForms({ ...samples, [linked]: formFrom(found, linked) });
+    },
+  });
   const set = (change: Partial<Form>) => setForms((current) => ({ ...current, [country]: { ...current[country], ...change } }));
 
   const mexico = country === "MX";
@@ -216,6 +222,7 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-balance ${id}-rate ${mexico ? `${id}-limit` : `${id}-factor`} ${id}-fixed`}
         problem={problem}
         problemId={`${id}-problem`}
+        link={link}
       >
         {!first && !problem && <p className="border-t pt-5 text-pretty text-muted-foreground">{t.missing[country]}</p>}
         {first && (

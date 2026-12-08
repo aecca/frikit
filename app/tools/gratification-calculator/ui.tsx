@@ -1,14 +1,14 @@
 import { useId, useState } from "react";
 import { Breakdown, ResultCard, usePayFormats, useToday } from "~/components/pay-result";
-import { type Pay, PayFields, readPay, startingPay } from "~/components/peru-pay";
+import { type Pay, PayFields, payFrom, readPay, startingPay } from "~/components/peru-pay";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { familyAllowanceOn, type Health, healthBonus } from "~/lib/peru-labor";
+import { healths, linkFields } from "./link";
 import { calculateGratification, fullMonths, previousSemester, upcomingSemester } from "./logic";
-
-const healths: Health[] = ["essalud", "eps"];
 
 export type Texts = {
   payment: string;
@@ -39,6 +39,17 @@ export default function GratificationCalculator({ lang }: { lang: Lang }) {
   const upcoming = upcomingSemester(today);
   const options = [previousSemester(upcoming), upcoming];
   const semester = options.find((option) => option.payBy === picked) ?? upcoming;
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { period: semester.payBy, ...pay, health },
+    defaults: { period: upcoming.payBy, ...startingPay, health: "essalud" },
+    apply: (found) => {
+      setPicked(found.period ?? null);
+      setPay(payFrom(found));
+      setHealth(found.health ?? "essalud");
+    },
+  });
   const reading = readPay(pay, locale);
   const months = fullMonths(reading.start, semester);
   const result =
@@ -90,6 +101,7 @@ export default function GratificationCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-salary ${id}-variable ${id}-start ${id}-regime`}
         problem={problem}
         problemId={`${id}-problem`}
+        link={link}
       >
         {result && note && <p className="border-t pt-5 text-pretty text-muted-foreground">{note}</p>}
         {result && !note && (

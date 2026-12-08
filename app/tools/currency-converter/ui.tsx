@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { Chart, GridY, gutter, TicksX, tickCount } from "~/components/chart";
 import { CopyButton } from "~/components/copy-button";
 import { ArrowLeftRightIcon, ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, LoaderCircleIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -13,8 +14,10 @@ import type { Messages } from "~/i18n/es";
 import { niceScale, tickFormat } from "~/lib/chart";
 import { saveBlob } from "~/lib/download";
 import { type ArsKind, arsKinds, type FxBoard, type FxQuote, loadFxBoard, savedBoard, savedFx } from "~/lib/fx-client";
+import { useLinkState } from "~/lib/link-state";
 import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Days, linkFields, ranges } from "./link";
 import {
   computeSeriesStats,
   convert,
@@ -34,8 +37,6 @@ import {
 } from "./logic";
 
 type Texts = Messages["tools"]["currency-converter"]["ui"];
-
-type Days = "7" | "30" | "90" | "365";
 
 const currencyItems = currencies.map((currency) => ({ value: currency.code, label: `${currency.code} · ${currency.symbol}` }));
 
@@ -215,7 +216,7 @@ function History({
             aria-label={t.rangeLabel}
             value={days}
             onValueChange={onDaysChange}
-            options={(["7", "30", "90", "365"] as const).map((value) => ({ value, label: t.ranges[value] }))}
+            options={ranges.map((value) => ({ value, label: t.ranges[value] }))}
           />
         </div>
         <div className="flex flex-wrap gap-2">
@@ -341,6 +342,24 @@ export default function CurrencyConverter({ lang }: { lang: Lang }) {
   const [arsKind, setArsKind] = useState<ArsKind>("oficial");
   const [historyKey, setHistoryKey] = useState<HistoryKey>(start);
   const [days, setDays] = useState<Days>("90");
+  const usesArs = fromCode === "ARS" || toCode === "ARS";
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { amount: amountText, from: fromCode, to: toCode, quote: mode, ars: usesArs ? arsKind : undefined, chart: historyKey, days },
+    defaults: { amount: "100", from: "USD", to: start, quote: "mid", chart: start, days: "90" },
+    apply: (found) => {
+      const to = found.to ?? start;
+      const ars = found.ars ?? "oficial";
+      setAmountText(found.amount ?? "100");
+      setFromCode(found.from ?? "USD");
+      setToCode(to);
+      setMode(found.quote ?? "mid");
+      setArsKind(ars);
+      setHistoryKey(found.chart ?? historyKeyFor(to, ars) ?? start);
+      setDays(found.days ?? "90");
+    },
+  });
 
   useEffect(() => {
     let active = true;
@@ -356,7 +375,6 @@ export default function CurrencyConverter({ lang }: { lang: Lang }) {
   const conversion = board ? convert(board, amount, fromCode, toCode, mode, arsKind) : null;
   const kinds = board ? arsKinds.filter((kind) => board.ars[kind]) : [];
   const kindItems = kinds.map((kind) => ({ value: kind, label: t.argentinaKinds[kind] }));
-  const usesArs = fromCode === "ARS" || toCode === "ARS";
   const twoSided = conversion?.legs.some((leg) => leg.quote.buy !== undefined) ?? false;
   const shortcuts = board?.live ? references(board) : [];
   const digits = minorUnits(toCode);
@@ -492,7 +510,10 @@ export default function CurrencyConverter({ lang }: { lang: Lang }) {
                 {result === null ? "—" : money.format(result)} <span className="text-2xl font-normal text-muted-foreground">{toCode}</span>
               </output>
             </div>
-            <CopyButton value={result === null ? "" : money.format(result)} />
+            <div className="flex flex-wrap gap-2">
+              <CopyButton value={result === null ? "" : money.format(result)} />
+              <LinkButton link={link} />
+            </div>
           </div>
 
           {conversion && conversion.result !== null && (

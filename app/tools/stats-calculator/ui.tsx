@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { Chart, GridY, gutter, LegendItem, TicksX, tickCount } from "~/components/chart";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -7,8 +8,10 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { niceScale, tickFormat } from "~/lib/chart";
+import { useLinkState } from "~/lib/link-state";
 import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { linkFields, linkValues, start, type Tab, valuesFrom } from "./link";
 import { type Coefficient, type DescriptiveStats, type Regression, readPairs, readSeries, regress, summarize } from "./logic";
 
 type Texts = Messages["tools"]["stats-calculator"]["ui"];
@@ -253,7 +256,21 @@ function ResidualTable({ fit, t, show, labelId }: { fit: Regression; t: Texts; s
   );
 }
 
-function Descriptive({ t, locale, show, text, setText }: { t: Texts; locale: string; show: Show; text: string; setText: (text: string) => void }) {
+function Descriptive({
+  t,
+  locale,
+  show,
+  text,
+  setText,
+  link,
+}: {
+  t: Texts;
+  locale: string;
+  show: Show;
+  text: string;
+  setText: (text: string) => void;
+  link: string;
+}) {
   const id = useId();
   const series = useMemo(() => readSeries(text, locale), [text, locale]);
   const stats = useMemo(() => summarize(series.values), [series]);
@@ -293,11 +310,14 @@ function Descriptive({ t, locale, show, text, setText }: { t: Texts; locale: str
         <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
           {stats ? (
             <>
-              <div className="grid gap-1">
-                <span className="text-sm text-muted-foreground">{t.mean}</span>
-                <output aria-live="polite" className="text-4xl font-semibold tracking-tight tabular-nums">
-                  {show(stats.mean)}
-                </output>
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                <div className="grid min-w-0 gap-1">
+                  <span className="text-sm text-muted-foreground">{t.mean}</span>
+                  <output aria-live="polite" className="text-4xl font-semibold tracking-tight tabular-nums">
+                    {show(stats.mean)}
+                  </output>
+                </div>
+                <LinkButton link={link} />
               </div>
               <div className="border-t pt-4">
                 <Rows
@@ -353,6 +373,7 @@ function RegressionView({
   setText,
   predictText,
   setPredictText,
+  link,
 }: {
   t: Texts;
   locale: string;
@@ -361,6 +382,7 @@ function RegressionView({
   setText: (text: string) => void;
   predictText: string;
   setPredictText: (text: string) => void;
+  link: string;
 }) {
   const id = useId();
   const pairs = useMemo(() => readPairs(text, locale), [text, locale]);
@@ -418,11 +440,14 @@ function RegressionView({
         <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
           {fit ? (
             <>
-              <div className="grid gap-1">
-                <span className="text-sm text-muted-foreground">{t.equationLabel}</span>
-                <output aria-live="polite" className="font-mono text-2xl font-semibold tracking-tight break-words tabular-nums">
-                  ŷ = {show(fit.slope.value)}x {sign} {show(Math.abs(fit.intercept.value))}
-                </output>
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                <div className="grid min-w-0 gap-1">
+                  <span className="text-sm text-muted-foreground">{t.equationLabel}</span>
+                  <output aria-live="polite" className="font-mono text-2xl font-semibold tracking-tight break-words tabular-nums">
+                    ŷ = {show(fit.slope.value)}x {sign} {show(Math.abs(fit.intercept.value))}
+                  </output>
+                </div>
+                <LinkButton link={link} />
               </div>
               <div className="border-t pt-4">
                 <Rows
@@ -481,10 +506,23 @@ export default function StatsCalculator({ lang }: { lang: Lang }) {
   const t = useMessages().tools["stats-calculator"].ui;
   const locale = useNumberLocale(lang);
   const show = useMemo(() => statFormat(locale), [locale]);
-  const [tab, setTab] = useState<"descriptive" | "regression">("descriptive");
-  const [seriesText, setSeriesText] = useState("14, 18, 19, 21, 21, 24, 26, 27, 29, 31, 35, 38, 42");
-  const [pairsText, setPairsText] = useState("1, 2.8\n2, 4.9\n3, 7.2\n4, 8.9\n5, 11.4\n6, 13.1\n7, 15.2");
-  const [predictText, setPredictText] = useState("10");
+  const [tab, setTab] = useState<Tab>(start.tab);
+  const [seriesText, setSeriesText] = useState(start.data);
+  const [pairsText, setPairsText] = useState(start.pairs);
+  const [predictText, setPredictText] = useState(start.x);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({ tab, data: seriesText, pairs: pairsText, x: predictText }),
+    defaults: linkValues(start),
+    apply: (found) => {
+      const next = valuesFrom(found);
+      setTab(next.tab);
+      setSeriesText(next.data);
+      setPairsText(next.pairs);
+      setPredictText(next.x);
+    },
+  });
 
   return (
     <div className="grid gap-8">
@@ -500,7 +538,7 @@ export default function StatsCalculator({ lang }: { lang: Lang }) {
         />
       </div>
       {tab === "descriptive" ? (
-        <Descriptive t={t} locale={locale} show={show} text={seriesText} setText={setSeriesText} />
+        <Descriptive t={t} locale={locale} show={show} text={seriesText} setText={setSeriesText} link={link} />
       ) : (
         <RegressionView
           t={t}
@@ -510,6 +548,7 @@ export default function StatsCalculator({ lang }: { lang: Lang }) {
           setText={setPairsText}
           predictText={predictText}
           setPredictText={setPredictText}
+          link={link}
         />
       )}
     </div>

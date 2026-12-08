@@ -1,10 +1,11 @@
 import { NumberField } from "~/components/number-field";
-import { readAmount } from "~/components/pay-result";
+import { amountField, readAmount } from "~/components/pay-result";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
+import { choice, day, type Fields, flag } from "~/lib/link-state";
 import { type Regime, regimes } from "~/lib/peru-labor";
 
 export type Texts = {
@@ -23,6 +24,24 @@ export type Texts = {
 export type Pay = { salary: string; family: boolean; variable: string; start: string; regime: Regime };
 
 export const startingPay: Pay = { salary: "2000", family: false, variable: "", start: "", regime: "general" };
+
+export const payLinkFields: Fields<Pay> = {
+  salary: amountField,
+  family: flag,
+  variable: amountField,
+  start: day,
+  regime: choice(regimes),
+};
+
+export function payFrom(found: Partial<Pay>): Pay {
+  return {
+    salary: found.salary ?? startingPay.salary,
+    family: found.family ?? startingPay.family,
+    variable: found.variable ?? startingPay.variable,
+    start: found.start ?? startingPay.start,
+    regime: found.regime ?? startingPay.regime,
+  };
+}
 
 export type PayReading = { salary: number | null; variable: number; start: string | null; invalid: { salary: boolean; variable: boolean } };
 

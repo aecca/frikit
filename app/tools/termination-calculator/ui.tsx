@@ -6,9 +6,11 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import type { Span } from "../settlement-calculator/logic";
+import { type Form, formFrom, initial, linkFields, linkValues, noticeReasons, paysFine } from "./link";
 import { type Notice, notices, type Reason, reasons, settle } from "./logic";
 
 export type Texts = {
@@ -53,32 +55,6 @@ export type Texts = {
   gross: string;
 };
 
-type Form = {
-  start: string;
-  end: string | null;
-  reason: Reason;
-  notice: Notice;
-  salary: string;
-  variable: string;
-  fgts: string;
-  expiredDays: string;
-  doubleDays: string;
-};
-
-const initial: Form = {
-  start: "",
-  end: null,
-  reason: "dismissal",
-  notice: "paid",
-  salary: "3000",
-  variable: "",
-  fgts: "",
-  expiredDays: "",
-  doubleDays: "",
-};
-
-const noticeReasons: readonly Reason[] = ["dismissal", "agreement", "resignation"];
-
 function dateOrNull(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
@@ -112,7 +88,7 @@ export default function TerminationCalculator({ lang }: { lang: Lang }) {
   const reversed = start !== null && end !== null && end < start;
   const invalid = [salary, variable, fgts, expiredDays, doubleDays].some((reading) => reading.invalid);
   const withNotice = noticeReasons.includes(form.reason);
-  const withFine = form.reason === "dismissal" || form.reason === "agreement";
+  const withFine = paysFine(form.reason);
   const result =
     start && end && !reversed && salary.value !== null && !invalid
       ? settle({
@@ -128,6 +104,13 @@ export default function TerminationCalculator({ lang }: { lang: Lang }) {
         })
       : null;
   const problem = invalid ? t.invalid : reversed ? t.order : null;
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues(form, endText),
+    defaults: linkValues(initial, today),
+    apply: (found) => setForm(formFrom(found)),
+  });
   const reasonItems = reasons.map((value) => ({ value, label: t.reasons[value] }));
   const noticeLabels = form.reason === "resignation" ? t.resignationNotices : t.notices;
   const rate = result ? `${format.number(result.fine.rate * 100)} %` : "";
@@ -298,6 +281,7 @@ export default function TerminationCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-start ${id}-end ${id}-reason ${id}-salary ${id}-variable ${id}-fgts ${id}-expired ${id}-double`}
         problem={problem}
         problemId={`${id}-problem`}
+        link={link}
       >
         {!result && !problem && <p className="border-t pt-5 text-pretty text-muted-foreground">{t.missing}</p>}
         {result && (

@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { ArrowLeftRightIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { linkFields, linkValues, type Pair, pairFrom, type Side, startingPair } from "./link";
 import {
   convert,
-  examples,
   formatValue,
   isTemperature,
   type Magnitude,
@@ -20,10 +22,6 @@ import {
   unitsOf,
 } from "./logic";
 
-type Side = "from" | "to";
-
-type Pair = { from: Unit; to: Unit; source: Side; text: string };
-
 export type Texts = {
   magnitude: string;
   magnitudes: Record<Magnitude, string>;
@@ -32,11 +30,6 @@ export type Texts = {
   units: Record<Unit, string>;
   one: Record<Exclude<Unit, TemperatureUnit>, string>;
 };
-
-function startingPair(magnitude: Magnitude): Pair {
-  const { from, to, value } = examples[magnitude];
-  return { from, to, source: "from", text: String(value) };
-}
 
 function withUnit(pair: Pair, side: Side, unit: Unit): Pair {
   const other = side === "from" ? pair.to : pair.from;
@@ -49,12 +42,14 @@ function Converter({
   locale,
   magnitude,
   pair,
+  link,
   onChange,
 }: {
   lang: Lang;
   locale: string;
   magnitude: Magnitude;
   pair: Pair;
+  link: string;
   onChange: (pair: Pair) => void;
 }) {
   const t = useMessages().tools["unit-converter"].ui;
@@ -117,6 +112,9 @@ function Converter({
         {side("to")}
       </div>
       {line && <p className="text-muted-foreground tabular-nums">{line}</p>}
+      <div className="flex flex-wrap gap-2">
+        <LinkButton link={link} />
+      </div>
       <p aria-live="polite" className="sr-only">
         {shown.from && shown.to ? `${shown.from} ${t.units[pair.from]} = ${shown.to} ${t.units[pair.to]}` : ""}
       </p>
@@ -129,6 +127,17 @@ export default function UnitConverter({ lang }: { lang: Lang }) {
   const locale = useNumberLocale(lang);
   const [magnitude, setMagnitude] = useState<Magnitude>("length");
   const [pairs, setPairs] = useState<Partial<Record<Magnitude, Pair>>>({});
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues(magnitude, pairs[magnitude] ?? startingPair(magnitude)),
+    defaults: linkValues("length", startingPair("length")),
+    apply: (found) => {
+      const next = found.kind ?? "length";
+      setMagnitude(next);
+      setPairs({ [next]: pairFrom(found, next) });
+    },
+  });
 
   return (
     <Tabs
@@ -151,6 +160,7 @@ export default function UnitConverter({ lang }: { lang: Lang }) {
             locale={locale}
             magnitude={value}
             pair={pairs[value] ?? startingPair(value)}
+            link={link}
             onChange={(pair) => setPairs((current) => ({ ...current, [value]: pair }))}
           />
         </TabsContent>

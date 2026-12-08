@@ -2,14 +2,17 @@ import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
 import { Chart, GridY, gutter, LegendItem, TicksX, tickCount } from "~/components/chart";
 import { CopyButton } from "~/components/copy-button";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { niceScale, tickFormat } from "~/lib/chart";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Goal, linkFields, linkValues, start, type Tab, valuesFrom } from "./link";
 import { type Breakeven, breakeven, priceForMargin, type Sale, saleAt } from "./logic";
 
 type Texts = Messages["tools"]["margin-calculator"]["ui"];
@@ -93,20 +96,54 @@ export default function MarginCalculator({ lang }: { lang: Lang }) {
   const t = useMessages().tools["margin-calculator"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const [tab, setTab] = useState<"pricing" | "breakeven">("pricing");
-  const [goal, setGoal] = useState<"price" | "margin">("price");
+  const [tab, setTab] = useState<Tab>(start.tab);
+  const [goal, setGoal] = useState<Goal>(start.goal);
 
-  const [costText, setCostText] = useState("45");
-  const [packText, setPackText] = useState("5");
-  const [commText, setCommText] = useState("3.9");
-  const [fixedFeeText, setFixedFeeText] = useState("0.30");
-  const [taxText, setTaxText] = useState("18");
-  const [marginText, setMarginText] = useState("30");
-  const [priceText, setPriceText] = useState("90.76");
+  const [costText, setCostText] = useState(start.cost);
+  const [packText, setPackText] = useState(start.pack);
+  const [commText, setCommText] = useState(start.commission);
+  const [fixedFeeText, setFixedFeeText] = useState(start.fee);
+  const [taxText, setTaxText] = useState(start.tax);
+  const [marginText, setMarginText] = useState(start.margin);
+  const [priceText, setPriceText] = useState(start.price);
 
-  const [fixedCostsText, setFixedCostsText] = useState("12000");
-  const [bePriceText, setBePriceText] = useState("120");
-  const [beVarText, setBeVarText] = useState("65");
+  const [fixedCostsText, setFixedCostsText] = useState(start.fixed);
+  const [bePriceText, setBePriceText] = useState(start.unitprice);
+  const [beVarText, setBeVarText] = useState(start.unitcost);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({
+      tab,
+      cost: costText,
+      pack: packText,
+      commission: commText,
+      fee: fixedFeeText,
+      tax: taxText,
+      goal,
+      margin: marginText,
+      price: priceText,
+      fixed: fixedCostsText,
+      unitprice: bePriceText,
+      unitcost: beVarText,
+    }),
+    defaults: linkValues(start),
+    apply: (found) => {
+      const next = valuesFrom(found);
+      setTab(next.tab);
+      setGoal(next.goal);
+      setCostText(next.cost);
+      setPackText(next.pack);
+      setCommText(next.commission);
+      setFixedFeeText(next.fee);
+      setTaxText(next.tax);
+      setMarginText(next.margin);
+      setPriceText(next.price);
+      setFixedCostsText(next.fixed);
+      setBePriceText(next.unitprice);
+      setBeVarText(next.unitcost);
+    },
+  });
 
   const read = (s: string, fallback = 0) => parseNumber(s, locale) ?? fallback;
   const costs = {
@@ -196,14 +233,20 @@ export default function MarginCalculator({ lang }: { lang: Lang }) {
                         {money(sale.priceWithTax)}
                       </output>
                     </div>
-                    <CopyButton value={sale.priceWithTax.toFixed(2)} />
+                    <div className="flex flex-wrap gap-2">
+                      <CopyButton value={sale.priceWithTax.toFixed(2)} />
+                      <LinkButton link={link} />
+                    </div>
                   </div>
                 ) : (
-                  <div className="grid gap-1">
-                    <span className="text-sm text-muted-foreground">{t.marginLabel}</span>
-                    <output aria-live="polite" className={cn("text-4xl font-semibold tracking-tight tabular-nums", loss && "text-destructive")}>
-                      {percent(sale.marginPct)}
-                    </output>
+                  <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                    <div className="grid min-w-0 gap-1">
+                      <span className="text-sm text-muted-foreground">{t.marginLabel}</span>
+                      <output aria-live="polite" className={cn("text-4xl font-semibold tracking-tight tabular-nums", loss && "text-destructive")}>
+                        {percent(sale.marginPct)}
+                      </output>
+                    </div>
+                    <LinkButton link={link} />
                   </div>
                 )}
 
@@ -252,12 +295,15 @@ export default function MarginCalculator({ lang }: { lang: Lang }) {
             <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
               {point ? (
                 <>
-                  <div className="grid gap-1">
-                    <span className="text-sm text-muted-foreground">{t.beUnits}</span>
-                    <output aria-live="polite" className="text-4xl font-semibold tracking-tight tabular-nums">
-                      {formatNumber(point.units, locale, 0)}
-                    </output>
-                    {point.units !== point.exactUnits && <p className="text-sm text-muted-foreground tabular-nums">{t.beExact(formatNumber(point.exactUnits, locale, 2))}</p>}
+                  <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                    <div className="grid min-w-0 gap-1">
+                      <span className="text-sm text-muted-foreground">{t.beUnits}</span>
+                      <output aria-live="polite" className="text-4xl font-semibold tracking-tight tabular-nums">
+                        {formatNumber(point.units, locale, 0)}
+                      </output>
+                      {point.units !== point.exactUnits && <p className="text-sm text-muted-foreground tabular-nums">{t.beExact(formatNumber(point.exactUnits, locale, 2))}</p>}
+                    </div>
+                    <LinkButton link={link} />
                   </div>
                   <dl className="grid gap-2.5 border-t pt-4 text-sm tabular-nums">
                     <div className="flex items-baseline justify-between gap-4">

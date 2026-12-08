@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { ExternalLink } from "~/components/external-link";
 import { DownloadIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
@@ -12,8 +13,10 @@ import { useMessages } from "~/i18n/context";
 import { builtDay, useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { calendarFile, calendarFileName } from "~/lib/ics";
+import { useLinkState } from "~/lib/link-state";
 import type { Lang } from "~/lib/paths";
 import { dayOf, isoDate, utcDate, yearOf } from "../business-days/calendar";
+import { digits, linkFields } from "./link";
 import { type Due, dueDates, isOfficial, nextDue, periodYears, sourceOf, type Taxpayer } from "./logic";
 
 export type Texts = {
@@ -37,8 +40,6 @@ export type Texts = {
   emergency: string;
   source: string;
 };
-
-const digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 function localDay() {
   const now = new Date();
@@ -76,6 +77,21 @@ export default function SunatDueDates({ lang }: { lang: Lang }) {
   const next = taxpayer && today !== null ? nextDue(today, taxpayer) : null;
   const year = [pickedYear, next?.year, yearOf(today ?? builtDay())].find((option) => option != null && years.includes(option)) ?? years[years.length - 1];
   const dues = taxpayer ? dueDates(year, taxpayer) : [];
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: {
+      digit: !good && digit !== null ? String(digit) : undefined,
+      good,
+      year: taxpayer && years.length > 1 ? String(year) : undefined,
+    },
+    defaults: { good: false },
+    apply: (found) => {
+      setDigit(found.digit === undefined ? null : Number(found.digit));
+      setGood(found.good ?? false);
+      setPickedYear(found.year === undefined ? null : Number(found.year));
+    },
+  });
   const periodOf = (due: Due) => format.period.format(utcDate(dayOf(due.year, due.month, 1)));
   const dateOf = (day: number) => {
     const text = format.long.format(utcDate(day));
@@ -212,6 +228,7 @@ export default function SunatDueDates({ lang }: { lang: Lang }) {
                 {t.download}
               </Button>
               <CopyButton value={plainList} />
+              <LinkButton link={link} />
             </div>
             <p className="text-sm text-pretty text-muted-foreground">
               {isOfficial(year) ? t.official : t.computed} {t.emergency} <ExternalLink href={sourceOf(year)}>{t.source}</ExternalLink>

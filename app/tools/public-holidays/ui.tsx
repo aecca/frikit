@@ -3,6 +3,7 @@ import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { ExternalLink } from "~/components/external-link";
 import { DownloadIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -12,9 +13,11 @@ import { builtDay, useBrowserValue, useLanguagesValue } from "~/lib/browser";
 import { withVisitorRegion } from "~/lib/country";
 import { saveBlob } from "~/lib/download";
 import { calendarFileName } from "~/lib/ics";
+import { useLinkState } from "~/lib/link-state";
 import type { Lang } from "~/lib/paths";
 import { dayOf, utcDate, yearOf } from "../business-days/calendar";
 import { countryFromLanguages, fallbackCountry } from "../business-days/logic";
+import { linkFields, shownYear } from "./link";
 import { countries, type Country, type Entry, nextHoliday, sourceOf, toIcs, yearEntries, yearsOf } from "./logic";
 
 export type Texts = {
@@ -97,7 +100,17 @@ export default function PublicHolidays({ lang }: { lang: Lang }) {
   const country = chosen ?? detected;
   const years = yearsOf(country);
   const thisYear = yearOf(today ?? builtDay());
-  const year = [pickedYear, thisYear].find((option) => option !== null && years.includes(option)) ?? years[years.length - 1];
+  const year = shownYear(country, pickedYear, thisYear);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { country, year: String(year) },
+    defaults: { country: detected, year: String(shownYear(detected, null, thisYear)) },
+    apply: (found) => {
+      setChosen(found.country ?? null);
+      setPickedYear(found.year === undefined ? null : Number(found.year));
+    },
+  });
   const name = format.regions.of(country.toUpperCase()) ?? country.toUpperCase();
   const entries = useMemo(() => yearEntries(country, year, lang), [country, year, lang]);
   const holidays = entries.filter((entry) => entry.kind === "holiday");
@@ -185,6 +198,7 @@ export default function PublicHolidays({ lang }: { lang: Lang }) {
             {t.download}
           </Button>
           <CopyButton value={plainList} />
+          <LinkButton link={link} />
         </div>
         <p className="text-sm text-pretty text-muted-foreground">
           {t.nationalOnly} <ExternalLink href={sourceOf(country)}>{t.source}</ExternalLink>

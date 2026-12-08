@@ -59,6 +59,7 @@ const pt = {
     goHome: "Ir para o início",
     copy: "Copiar",
     copied: "Copiado",
+    copyLink: "Copiar link",
     offline: "Sem conexão",
     offlineHint: "Cada ferramenta fica salva na primeira vez que você a abre com internet.",
     toolFailed: "Não foi possível abrir esta ferramenta. Verifique sua conexão e tente de novo.",

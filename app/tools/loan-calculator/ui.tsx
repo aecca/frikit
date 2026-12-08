@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { type ComponentProps, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon, ScaleIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -10,8 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~
 import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
-import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
+import { useLinkState } from "~/lib/link-state";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { linkFields, linkValues, presetById, readLoanNumber, startingValues, valuesFrom } from "./link";
 import {
   type AmortizationSystem,
   type BankLoanResult,
@@ -231,11 +234,63 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
   const show = (value: number, digits = 2) => formatNumber(value, locale, digits);
   const money = (cents: number) => amounts.format(cents / 100);
   const readNum = (text: string, fallback = 0) => {
-    const trimmed = text.trim();
-    if (!trimmed) return fallback;
-    const v = parseNumber(trimmed.replace(/%\s*$/, ""), locale);
-    return v ?? Number.NaN;
+    if (!text.trim()) return fallback;
+    return readLoanNumber(text, locale) ?? Number.NaN;
   };
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({
+      bank: activePreset.id,
+      amount: amountText,
+      down: downPctText,
+      rate: rateText,
+      kind,
+      months: monthsText,
+      system,
+      insurance: desgravamenText,
+      fees: feesText,
+      opening: openingPctText,
+      vat: vatPctText,
+      double: doublePayments,
+      grace: graceMode,
+      gracemonths: graceMonthsText,
+      prepay: prepayText,
+      prepaymonth: prepayMonthText,
+      prepaymode: prepayMode,
+      compare: comparing,
+      rate2: rateBText,
+      insurance2: desgBText,
+      opening2: openingBText,
+    }),
+    defaults: linkValues(startingValues(initialPreset)),
+    apply: (found) => {
+      const next = valuesFrom(found, initialPreset);
+      const preset = presetById(next.bank, initialPreset);
+      setPresetId(preset.id);
+      setCostLabel(preset.costLabel);
+      setChosenKind(next.kind);
+      setAmountText(next.amount);
+      setDownPctText(next.down);
+      setRateText(next.rate);
+      setMonthsText(next.months);
+      setSystem(next.system);
+      setDesgravamenText(next.insurance);
+      setFeesText(next.fees);
+      setOpeningPctText(next.opening);
+      setVatPctText(next.vat);
+      setDoublePayments(next.double);
+      setGraceMode(next.grace);
+      setGraceMonthsText(next.gracemonths);
+      setPrepayText(next.prepay);
+      setPrepayMonthText(next.prepaymonth);
+      setPrepayMode(next.prepaymode);
+      setComparing(next.compare);
+      setRateBText(next.rate2);
+      setDesgBText(next.insurance2);
+      setOpeningBText(next.opening2);
+    },
+  });
 
   const baseInput = {
     amount: readNum(amountText, Number.NaN),
@@ -574,7 +629,10 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
                   {loan ? money(loan.regularPayment) : <span className="text-muted-foreground/60">—</span>}
                 </output>
               </div>
-              <CopyButton value={loan ? money(loan.regularPayment) : ""} />
+              <div className="flex flex-wrap gap-2">
+                <CopyButton value={loan ? money(loan.regularPayment) : ""} />
+                <LinkButton link={link} />
+              </div>
             </div>
             {problemText && (
               <p id={`${id}-problem`} className="mt-1 text-sm text-pretty text-destructive">

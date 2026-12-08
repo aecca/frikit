@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { type CSSProperties, useEffect, useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { ChevronRightIcon, DownloadIcon, XIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -9,8 +10,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Duration, durations, linkFields, type Pick } from "./link";
 import {
   canonicalZone,
   cityName,
@@ -34,13 +37,7 @@ import {
 
 type Texts = Messages["tools"]["world-clock"]["ui"];
 
-type Pick = { zone: string; alias: string | null };
-
 const minuteSteps = ["0", "15", "30", "45"] as const;
-
-const durations = ["15", "30", "45", "60", "90", "120"] as const;
-
-type Duration = (typeof durations)[number];
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -145,14 +142,29 @@ export default function WorldClockTool({ lang }: { lang: Lang }) {
   const [picks, setPicks] = useState<Pick[] | null>(null);
   const [instant, setInstant] = useState<number | null>(null);
   const [duration, setDuration] = useState<Duration>("60");
+  const [start, setStart] = useState<{ picks: Pick[]; instant: number } | null>(null);
 
   useEffect(() => {
     const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const zones = [own, ...defaultZones].filter((zone) => zone && canonicalZone(zone));
     const unique = zones.filter((zone, index) => zones.findIndex((other) => zoneKey(other) === zoneKey(zone)) === index);
-    setPicks(unique.slice(0, 5).map((zone) => ({ zone, alias: null })));
-    setInstant(Math.floor(Date.now() / 900000) * 900000);
+    const first = { picks: unique.slice(0, 5).map((zone) => ({ zone, alias: null })), instant: Math.floor(Date.now() / 900000) * 900000 };
+    setStart(first);
+    setPicks(first.picks);
+    setInstant(first.instant);
   }, []);
+
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: picks && instant !== null ? { zones: picks, at: instant, duration } : {},
+    defaults: start ? { zones: start.picks, at: start.instant, duration: "60" } : {},
+    apply: (found) => {
+      setPicks((current) => found.zones ?? start?.picks ?? current);
+      setInstant((current) => found.at ?? start?.instant ?? current);
+      setDuration(found.duration ?? "60");
+    },
+  });
 
   const view = useMemo(() => {
     if (!picks || picks.length === 0 || instant === null) return null;
@@ -233,6 +245,7 @@ export default function WorldClockTool({ lang }: { lang: Lang }) {
         <ZoneSearch lang={lang} locale={locale} t={t} onPick={add} />
         <div className="flex flex-wrap gap-2 sm:ml-auto">
           <CopyButton value={summary} label={t.copySummary} size="sm" />
+          <LinkButton link={link} size="sm" />
           <Button variant="outline" size="sm" onClick={downloadIcs}>
             <DownloadIcon />
             {t.downloadIcs}

@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { ChevronRightIcon, DownloadIcon, FileSpreadsheetIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -11,8 +12,10 @@ import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { saveBlob } from "~/lib/download";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Frequency, linkFields, linkValues, type Mode, start, valuesFrom } from "./link";
 import {
   type Compounding,
   calculateCompound,
@@ -36,6 +39,7 @@ function FlowsView({
   setDiscountText,
   flowsText,
   setFlowsText,
+  link,
 }: {
   t: Texts;
   locale: string;
@@ -43,6 +47,7 @@ function FlowsView({
   setDiscountText: (text: string) => void;
   flowsText: string;
   setFlowsText: (text: string) => void;
+  link: string;
 }) {
   const id = useId();
   const reading = useMemo(() => readFlows(flowsText, locale), [flowsText, locale]);
@@ -125,18 +130,21 @@ function FlowsView({
         </div>
 
         <div className="grid content-start gap-5 self-start rounded-xl border bg-card p-5 sm:p-6">
-          <div className="grid gap-1">
-            <span className="text-sm text-muted-foreground">{t.npvLabel}</span>
-            <output
-              aria-live="polite"
-              className={cn(
-                "text-4xl font-semibold tracking-tight break-all tabular-nums",
-                evaluation && (evaluation.npv >= 0 ? "text-success" : "text-destructive"),
-              )}
-            >
-              {evaluation ? money(evaluation.npv) : "—"}
-            </output>
-            {evaluation && <p className="text-sm text-muted-foreground">{evaluation.npv >= 0 ? t.viable : t.notViable}</p>}
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+            <div className="grid min-w-0 gap-1">
+              <span className="text-sm text-muted-foreground">{t.npvLabel}</span>
+              <output
+                aria-live="polite"
+                className={cn(
+                  "text-4xl font-semibold tracking-tight break-all tabular-nums",
+                  evaluation && (evaluation.npv >= 0 ? "text-success" : "text-destructive"),
+                )}
+              >
+                {evaluation ? money(evaluation.npv) : "—"}
+              </output>
+              {evaluation && <p className="text-sm text-muted-foreground">{evaluation.npv >= 0 ? t.viable : t.notViable}</p>}
+            </div>
+            <LinkButton link={link} />
           </div>
           <dl className="grid gap-2.5 border-t pt-4 text-sm tabular-nums">
             {[
@@ -188,17 +196,47 @@ export default function CompoundInterestTool({ lang }: { lang: Lang }) {
   const t = useMessages().tools["compound-interest"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const [mode, setMode] = useState<"compound" | "irr">("compound");
+  const [mode, setMode] = useState<Mode>(start.mode);
 
-  const [initialText, setInitialText] = useState("10000");
-  const [monthlyText, setMonthlyText] = useState("500");
-  const [rateText, setRateText] = useState("9.5");
-  const [kind, setKind] = useState<RateKind>("nominal");
-  const [yearsText, setYearsText] = useState("15");
-  const [inflationText, setInflationText] = useState("3");
-  const [compFreq, setCompFreq] = useState<"12" | "4" | "1">("12");
-  const [discountText, setDiscountText] = useState("10");
-  const [flowsText, setFlowsText] = useState("-50000\n16000\n18000\n21000\n24000");
+  const [initialText, setInitialText] = useState(start.initial);
+  const [monthlyText, setMonthlyText] = useState(start.monthly);
+  const [rateText, setRateText] = useState(start.rate);
+  const [kind, setKind] = useState<RateKind>(start.kind);
+  const [yearsText, setYearsText] = useState(start.years);
+  const [inflationText, setInflationText] = useState(start.inflation);
+  const [compFreq, setCompFreq] = useState<Frequency>(start.freq);
+  const [discountText, setDiscountText] = useState(start.discount);
+  const [flowsText, setFlowsText] = useState(start.flows);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({
+      mode,
+      initial: initialText,
+      monthly: monthlyText,
+      rate: rateText,
+      kind,
+      freq: compFreq,
+      years: yearsText,
+      inflation: inflationText,
+      discount: discountText,
+      flows: flowsText,
+    }),
+    defaults: linkValues(start),
+    apply: (found) => {
+      const next = valuesFrom(found);
+      setMode(next.mode);
+      setInitialText(next.initial);
+      setMonthlyText(next.monthly);
+      setRateText(next.rate);
+      setKind(next.kind);
+      setCompFreq(next.freq);
+      setYearsText(next.years);
+      setInflationText(next.inflation);
+      setDiscountText(next.discount);
+      setFlowsText(next.flows);
+    },
+  });
 
   const read = (s: string, fallback = 0) => parseNumber(s, locale) ?? fallback;
   const compound = useMemo(
@@ -318,7 +356,10 @@ export default function CompoundInterestTool({ lang }: { lang: Lang }) {
                     {formatNumber(compound.finalBalance, locale, 2)}
                   </output>
                 </div>
-                <CopyButton value={compound.finalBalance.toFixed(2)} />
+                <div className="flex flex-wrap gap-2">
+                  <CopyButton value={compound.finalBalance.toFixed(2)} />
+                  <LinkButton link={link} />
+                </div>
               </div>
 
               <dl className="grid gap-2.5 border-t pt-4 text-sm tabular-nums">
@@ -450,6 +491,7 @@ export default function CompoundInterestTool({ lang }: { lang: Lang }) {
           setDiscountText={setDiscountText}
           flowsText={flowsText}
           setFlowsText={setFlowsText}
+          link={link}
         />
       )}
     </div>

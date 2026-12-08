@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
+import { LinkButton } from "~/components/link-button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Grid, linkFields, linkValues, type Operation, type Size, solverFrom, start, type Tab, usesB } from "./link";
 import {
   matrixAdd,
   matrixDeterminant,
@@ -37,20 +40,16 @@ export default function EquationSolver({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["equation-solver"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
-  const [tab, setTab] = useState<"quadratic" | "system" | "matrix">("quadratic");
+  const [tab, setTab] = useState<Tab>(start.tab);
 
-  const [qa, setQa] = useState("1");
-  const [qb, setQb] = useState("-5");
-  const [qc, setQc] = useState("6");
+  const [qa, setQa] = useState(start.qa);
+  const [qb, setQb] = useState(start.qb);
+  const [qc, setQc] = useState(start.qc);
   const quad = useMemo(() => solveQuadratic(Number(qa) || 0, Number(qb) || 0, Number(qc) || 0), [qa, qb, qc]);
 
-  const [sysSize, setSysSize] = useState<"2" | "3">("3");
-  const [sysA, setSysA] = useState<string[][]>([
-    ["2", "1", "-1"],
-    ["-3", "-1", "2"],
-    ["-2", "1", "2"],
-  ]);
-  const [sysB, setSysB] = useState<string[]>(["8", "-11", "-3"]);
+  const [sysSize, setSysSize] = useState<Size>(start.sysSize);
+  const [sysA, setSysA] = useState<Grid>(start.sysA);
+  const [sysB, setSysB] = useState<string[]>(start.sysB);
 
   const nSys = Number(sysSize);
   const sysResult = useMemo(() => {
@@ -59,18 +58,30 @@ export default function EquationSolver({ lang }: { lang: Lang }) {
     return solveLinearSystem(a, b);
   }, [sysA, sysB, nSys]);
 
-  const [matSize, setMatSize] = useState<"2" | "3">("2");
-  const [matOp, setMatOp] = useState<"inv" | "trans" | "mul" | "add" | "sub">("inv");
-  const [matA, setMatA] = useState<string[][]>([
-    ["4", "7", "0"],
-    ["2", "6", "1"],
-    ["1", "0", "3"],
-  ]);
-  const [matB, setMatB] = useState<string[][]>([
-    ["1", "2", "0"],
-    ["3", "4", "1"],
-    ["0", "1", "2"],
-  ]);
+  const [matSize, setMatSize] = useState<Size>(start.matSize);
+  const [matOp, setMatOp] = useState<Operation>(start.matOp);
+  const [matA, setMatA] = useState<Grid>(start.matA);
+  const [matB, setMatB] = useState<Grid>(start.matB);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues({ tab, qa, qb, qc, sysSize, sysA, sysB, matSize, matOp, matA, matB }),
+    defaults: linkValues(start),
+    apply: (found) => {
+      const next = solverFrom(found);
+      setTab(next.tab);
+      setQa(next.qa);
+      setQb(next.qb);
+      setQc(next.qc);
+      setSysSize(next.sysSize);
+      setSysA(next.sysA);
+      setSysB(next.sysB);
+      setMatSize(next.matSize);
+      setMatOp(next.matOp);
+      setMatA(next.matA);
+      setMatB(next.matB);
+    },
+  });
 
   const nMat = Number(matSize);
   const numA = useMemo(() => matA.slice(0, nMat).map((r) => r.slice(0, nMat).map((v) => Number(v) || 0)), [matA, nMat]);
@@ -176,6 +187,9 @@ export default function EquationSolver({ lang }: { lang: Lang }) {
             {quad.kind === "degenerate" && (
               <p className="text-sm text-muted-foreground">{quad.infinite ? t.infiniteSolutions : t.noSolution}</p>
             )}
+            <div className="flex flex-wrap gap-2">
+              <LinkButton link={link} />
+            </div>
           </div>
         </div>
       )}
@@ -240,6 +254,9 @@ export default function EquationSolver({ lang }: { lang: Lang }) {
             ) : (
               <p className="text-sm text-destructive">{t.singularSystem}</p>
             )}
+            <div className="flex flex-wrap gap-2">
+              <LinkButton link={link} />
+            </div>
           </div>
         </div>
       )}
@@ -290,7 +307,7 @@ export default function EquationSolver({ lang }: { lang: Lang }) {
                 </div>
               </div>
 
-              {(matOp === "mul" || matOp === "add" || matOp === "sub") && (
+              {usesB(matOp) && (
                 <div className="grid gap-2">
                   <Label className="text-xs font-medium text-muted-foreground">{t.matrixBLabel}</Label>
                   <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${nMat}, 4.5rem)` }}>
@@ -321,6 +338,9 @@ export default function EquationSolver({ lang }: { lang: Lang }) {
             <div className="flex flex-wrap gap-5 border-t pt-3 font-mono text-xs text-muted-foreground tabular-nums">
               <span>det(A) = {formatNumber(detA, locale, 4)}</span>
               <span>tr(A) = {formatNumber(traceA, locale, 4)}</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <LinkButton link={link} />
             </div>
           </div>
         </div>

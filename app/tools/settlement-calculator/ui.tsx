@@ -7,10 +7,12 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { familyAllowanceOn, type Health, healthBonus, type Regime, regimes } from "~/lib/peru-labor";
+import { familyAllowanceOn, type Health, healthBonus, regimes } from "~/lib/peru-labor";
 import type { Deposit } from "../cts-calculator/logic";
+import { type Form, formFrom, healths, initial, linkFields, linkValues } from "./link";
 import { type Pending, type Reason, reasons, type Span, settle } from "./logic";
 
 export type Texts = {
@@ -51,38 +53,6 @@ export type Texts = {
   probation: string;
   short: string;
 };
-
-type Form = {
-  start: string;
-  end: string | null;
-  reason: Reason;
-  contractEnd: string;
-  salary: string;
-  family: boolean;
-  variable: string;
-  regime: Regime;
-  health: Health;
-  pendingDays: string;
-  expiredDays: string;
-  paid: boolean;
-};
-
-const initial: Form = {
-  start: "",
-  end: null,
-  reason: "resignation",
-  contractEnd: "",
-  salary: "2000",
-  family: false,
-  variable: "",
-  regime: "general",
-  health: "essalud",
-  pendingDays: "",
-  expiredDays: "",
-  paid: false,
-};
-
-const healths: Health[] = ["essalud", "eps"];
 
 function dateOrNull(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
@@ -136,6 +106,13 @@ export default function SettlementCalculator({ lang }: { lang: Lang }) {
         })
       : null;
   const problem = invalid ? pay.invalid : reversed ? t.order : null;
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: linkValues(form, endText, Boolean(result?.pendingKind)),
+    defaults: linkValues(initial, today, false),
+    apply: (found) => setForm(formFrom(found)),
+  });
   const reasonItems = reasons.map((value) => ({ value, label: t.reasons[value] }));
   const regimeItems = regimes.map((value) => ({ value, label: pay.regimes[value] }));
   const rate = `${format.number(healthBonus[form.health] * 100)} %`;
@@ -341,6 +318,7 @@ export default function SettlementCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-start ${id}-end ${id}-reason ${id}-salary ${id}-variable ${id}-regime ${id}-pending ${id}-expired`}
         problem={problem}
         problemId={`${id}-problem`}
+        link={link}
       >
         {!result && !problem && <p className="border-t pt-5 text-pretty text-muted-foreground">{t.missing}</p>}
         {result && (

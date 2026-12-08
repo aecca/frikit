@@ -1,14 +1,16 @@
 import { useId, useState } from "react";
 import { NumberField } from "~/components/number-field";
 import { Breakdown, ResultCard, readAmount, usePayFormats, useToday } from "~/components/pay-result";
-import { type Pay, PayFields, readPay, startingPay } from "~/components/peru-pay";
+import { type Pay, PayFields, payFrom, readPay, startingPay } from "~/components/peru-pay";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { familyAllowanceOn } from "~/lib/peru-labor";
 import { calculateGratification, fullMonths, semesterOf } from "../gratification-calculator/logic";
+import { linkFields } from "./link";
 import { calculateCts, previousPeriod, timeWorked, upcomingPeriod } from "./logic";
 
 export type Texts = {
@@ -41,6 +43,17 @@ export default function CtsCalculator({ lang }: { lang: Lang }) {
   const upcoming = upcomingPeriod(today);
   const options = [previousPeriod(upcoming), upcoming];
   const period = options.find((option) => option.payBy === picked) ?? upcoming;
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { period: period.payBy, ...pay, gratification: gratificationText ?? undefined },
+    defaults: { period: upcoming.payBy, ...startingPay },
+    apply: (found) => {
+      setPicked(found.period ?? null);
+      setPay(payFrom(found));
+      setGratificationText(found.gratification ?? null);
+    },
+  });
   const semester = semesterOf(period.gratification, period.gratificationYear);
   const reading = readPay(pay, locale);
   const expected =
@@ -124,6 +137,7 @@ export default function CtsCalculator({ lang }: { lang: Lang }) {
         inputs={`${id}-salary ${id}-variable ${id}-start ${id}-regime ${id}-gratification`}
         problem={problem}
         problemId={`${id}-problem`}
+        link={link}
       >
         {result && note && <p className="border-t pt-5 text-pretty text-muted-foreground">{note}</p>}
         {result && !note && (

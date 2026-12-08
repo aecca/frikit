@@ -1,9 +1,12 @@
 import { useId, useState } from "react";
+import { LinkButton } from "~/components/link-button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { useMessages } from "~/i18n/context";
+import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { linkFields, start } from "./link";
 import { type Part, readRoman } from "./logic";
 
 function breakdown(roman: string, parts: Part[]) {
@@ -15,7 +18,14 @@ export default function RomanNumerals({ lang }: { lang: Lang }) {
   const t = useMessages().tools["roman-numerals"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const [text, setText] = useState("1994");
+  const [text, setText] = useState(start.value);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { value: text },
+    defaults: start,
+    apply: (found) => setText(found.value ?? start.value),
+  });
   const reading = readRoman(text, locale);
   const result = reading.kind === "number" ? reading.roman : reading.kind === "roman" ? String(reading.value) : null;
   const invalid = reading.kind === "fix" || reading.kind === "problem";
@@ -54,6 +64,9 @@ export default function RomanNumerals({ lang }: { lang: Lang }) {
           {detail}
         </span>
       </output>
+      <div className="flex flex-wrap gap-2">
+        <LinkButton link={link} />
+      </div>
     </div>
   );
 }

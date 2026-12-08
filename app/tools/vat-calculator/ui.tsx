@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
@@ -7,8 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~
 import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
 import { withVisitorRegion } from "~/lib/country";
+import { useLinkState } from "~/lib/link-state";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { linkFields, modes } from "./link";
 import {
   calculateVat,
   countries,
@@ -21,8 +24,6 @@ import {
   type Region,
   vat,
 } from "./logic";
-
-const modes: Mode[] = ["add", "remove"];
 
 export type Texts = {
   mode: string;
@@ -83,6 +84,7 @@ function Summary({
   rate,
   inPrice,
   locale,
+  link,
 }: {
   id: string;
   mode: Mode;
@@ -91,6 +93,7 @@ function Summary({
   rate: Reading<number>;
   inPrice: boolean;
   locale: string;
+  link: string;
 }) {
   const t = useMessages().tools["vat-calculator"].ui;
   const amounts = useMemo(() => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), [locale]);
@@ -122,7 +125,10 @@ function Summary({
               {main === null ? <span className="text-muted-foreground/60">—</span> : money(main)}
             </output>
           </div>
-          <CopyButton value={main === null ? "" : money(main)} />
+          <div className="flex flex-wrap gap-2">
+            <CopyButton value={main === null ? "" : money(main)} />
+            <LinkButton link={link} />
+          </div>
         </div>
         {problem && (
           <p id={`${id}-problem`} className="mt-1 text-pretty text-destructive">
@@ -163,6 +169,18 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
   const amount = readAmount(amountShown, locale);
   const rate = readRate(rateShown, locale);
   const inPrice = preset?.inPrice ?? false;
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { mode, country: region, amount: amountShown, rate: rateShown },
+    defaults: { mode: "add", country: detected, amount: show(1000), rate: show(vat[detected].rate) },
+    apply: (found) => {
+      setMode(found.mode ?? "add");
+      setChosen(found.country ?? null);
+      setAmountText(found.amount ?? null);
+      setRateText(found.rate ?? null);
+    },
+  });
 
   const items = useMemo<{ value: Region; label: string }[]>(() => {
     const named = countries
@@ -219,7 +237,7 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
           </p>
         )}
       </div>
-      <Summary id={id} mode={mode} tax={tax} amount={amount} rate={rate} inPrice={inPrice} locale={locale} />
+      <Summary id={id} mode={mode} tax={tax} amount={amount} rate={rate} inPrice={inPrice} locale={locale} link={link} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "~/components/icons";
+import { LinkButton } from "~/components/link-button";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -9,9 +10,11 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
+import { useLinkState } from "~/lib/link-state";
 import { tryEvaluateMath } from "~/lib/math-eval";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { type Angle, type Bounds, linkFields, start, valuesFrom } from "./link";
 import { definiteIntegral, findRoots, numericalDerivative, sampleFunction } from "./logic";
 
 const W = 760;
@@ -24,17 +27,35 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
   const locale = useNumberLocale(lang);
   const svgRef = useRef<SVGSVGElement>(null);
 
-  const [angleMode, setAngleMode] = useState<"rad" | "deg">("rad");
-  const [calcExpr, setCalcExpr] = useState("sqrt(144) + 2^5 - sin(pi/2)");
-  const [f1, setF1] = useState("sin(x) + 0.25*x");
-  const [f2, setF2] = useState("0.2*x^2 - 2");
-  const [f3, setF3] = useState("");
+  const [angleMode, setAngleMode] = useState<Angle>(start.angle);
+  const [calcExpr, setCalcExpr] = useState(start.calc);
+  const [f1, setF1] = useState(start.f);
+  const [f2, setF2] = useState(start.g);
+  const [f3, setF3] = useState(start.h);
 
-  const [bounds, setBounds] = useState({ xMin: -10, xMax: 10, yMin: -6, yMax: 6 });
-  const [x0Text, setX0Text] = useState("1");
-  const [intAText, setIntAText] = useState("0");
-  const [intBText, setIntBText] = useState("3.1416");
+  const [bounds, setBounds] = useState<Bounds>(start.view);
+  const [x0Text, setX0Text] = useState(start.x0);
+  const [intAText, setIntAText] = useState(start.a);
+  const [intBText, setIntBText] = useState(start.b);
   const [traceX, setTraceX] = useState<number | null>(null);
+  const link = useLinkState({
+    lang,
+    fields: linkFields,
+    values: { angle: angleMode, calc: calcExpr, f: f1, g: f2, h: f3, view: bounds, x0: x0Text, a: intAText, b: intBText },
+    defaults: start,
+    apply: (found) => {
+      const next = valuesFrom(found);
+      setAngleMode(next.angle);
+      setCalcExpr(next.calc);
+      setF1(next.f);
+      setF2(next.g);
+      setF3(next.h);
+      setBounds(next.view);
+      setX0Text(next.x0);
+      setIntAText(next.a);
+      setIntBText(next.b);
+    },
+  });
 
   const calcResult = useMemo(() => tryEvaluateMath(calcExpr, { angleMode }), [calcExpr, angleMode]);
 
@@ -149,7 +170,7 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
             <Button variant="ghost" size="icon-sm" aria-label={t.zoomIn} onClick={() => zoom(0.7)}>
               <PlusIcon />
             </Button>
-            <Button variant="ghost" size="icon-sm" aria-label={t.resetView} onClick={() => setBounds({ xMin: -10, xMax: 10, yMin: -6, yMax: 6 })}>
+            <Button variant="ghost" size="icon-sm" aria-label={t.resetView} onClick={() => setBounds(start.view)}>
               <RotateCcwIcon />
             </Button>
           </CanvasBar>
@@ -297,6 +318,7 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
             <DownloadIcon />
             {t.downloadSvg}
           </MainButton>
+          <LinkButton link={link} />
         </PanelResult>
       </Panel>
     </Workspace>

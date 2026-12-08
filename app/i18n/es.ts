@@ -96,6 +96,7 @@ const es = {
     goHome: "Ir al inicio",
     copy: "Copiar",
     copied: "Copiado",
+    copyLink: "Copiar enlace",
     offline: "Sin conexión",
     offlineHint: "Cada herramienta queda guardada la primera vez que la abres con internet.",
     toolFailed: "No se pudo abrir esta herramienta. Revisa tu conexión e inténtalo de nuevo.",

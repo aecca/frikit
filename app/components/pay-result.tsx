@@ -1,6 +1,8 @@
 import { type ReactNode, useMemo } from "react";
 import { CopyButton } from "~/components/copy-button";
+import { LinkButton } from "~/components/link-button";
 import { builtDay, useBrowserValue } from "~/lib/browser";
+import { numberText } from "~/lib/link-state";
 import { parseNumber } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 
@@ -11,6 +13,8 @@ export function readAmount(text: string, locale: string) {
   const value = parseNumber(text, locale);
   return value === null || value < 0 || value >= largest ? { value: null, invalid: true } : { value, invalid: false };
 }
+
+export const amountField = numberText((text, locale) => readAmount(text, locale).value);
 
 function localToday() {
   const now = new Date();
@@ -70,6 +74,7 @@ export function ResultCard({
   inputs,
   problem,
   problemId,
+  link,
   children,
 }: {
   label: string;
@@ -78,6 +83,7 @@ export function ResultCard({
   inputs: string;
   problem: string | null;
   problemId: string;
+  link: string;
   children?: ReactNode;
 }) {
   return (
@@ -90,7 +96,10 @@ export function ResultCard({
               {value === null ? <span className="text-muted-foreground/60">—</span> : shown}
             </output>
           </div>
-          <CopyButton value={value === null ? "" : shown} />
+          <div className="flex flex-wrap gap-2">
+            <CopyButton value={value === null ? "" : shown} />
+            <LinkButton link={link} />
+          </div>
         </div>
         {problem && (
           <p id={problemId} className="mt-1 text-pretty text-destructive">
