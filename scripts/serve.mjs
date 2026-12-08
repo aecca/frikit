@@ -1,11 +1,13 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, join, normalize, sep } from "node:path";
+import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyHeaderRules, readHeaderRules } from "./headers.ts";
 
 const root = fileURLToPath(new URL("../build/client/", import.meta.url));
 const port = Number(process.env.PORT ?? 5734);
+const rules = readHeaderRules(await readFile(join(root, "_headers"), "utf8").catch(() => ""));
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -42,18 +44,17 @@ async function resolve(pathname) {
 }
 
 createServer(async (request, response) => {
-  const found = await resolve(decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname));
+  const { pathname } = new URL(request.url ?? "/", "http://localhost");
+  const found = await resolve(decodeURIComponent(pathname));
+  const headers = new Headers({
+    "Content-Type": found ? (types[extname(found.path)] ?? "application/octet-stream") : "text/plain; charset=utf-8",
+    "Cache-Control": "no-cache",
+  });
+  response.setHeaders(applyHeaderRules(rules, pathname, headers));
   if (!found) {
-    response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found");
+    response.writeHead(404).end("Not found");
     return;
   }
-  const parts = found.path.slice(root.length).split(sep);
-  const immutable = parts[0] === "assets" || (parts[0] === "vendor" && parts.length > 2);
-  response.writeHead(found.status, {
-    "Content-Type": types[extname(found.path)] ?? "application/octet-stream",
-    "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Embedder-Policy": "require-corp",
-  });
+  response.writeHead(found.status);
   createReadStream(found.path).pipe(response);
 }).listen(port, "127.0.0.1", () => console.log(`frikit: http://localhost:${port}`));

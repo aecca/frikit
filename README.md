@@ -82,7 +82,7 @@ pnpm build
 pnpm serve
 ```
 
-`pnpm build` prerenders every route into `build/client/` along with `sitemap.xml`, `sw.js`, and `404.html`. `pnpm serve` previews it on `http://localhost:5734` (`PORT=8080 pnpm serve` to change the port) with the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers needed by multi-threaded WASM.
+`pnpm build` prerenders every route into `build/client/` along with `sitemap.xml`, `sw.js`, and `404.html`. `pnpm serve` previews it on `http://localhost:5734` (`PORT=8080 pnpm serve` to change the port) with the headers from `build/client/_headers`, applied the way Cloudflare does: the security headers and the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` needed by multi-threaded WASM.
 
 If you want Chrome's WebMCP origin trial header in the build, set `VITE_WEBMCP_TRIAL` before building.
 

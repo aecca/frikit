@@ -1,3 +1,4 @@
+import { withSecurityHeaders } from "./headers";
 import { handleUsage, type UsageCache, type UsageDatabase, type Waiter } from "./usage";
 
 interface KVNamespaceLike {
@@ -712,13 +713,13 @@ export default {
   async fetch(request: Request, env: Env, context: Waiter): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/uso") {
-      return handleUsage(request, env.USAGE, context, new Date(), edgeCache());
+      return withSecurityHeaders(await handleUsage(request, env.USAGE, context, new Date(), edgeCache()));
     }
     if (url.pathname === "/api/fx") {
-      return handleFx(request, env);
+      return withSecurityHeaders(await handleFx(request, env));
     }
     if (url.pathname === "/api/inspect") {
-      return handleInspect(request, env);
+      return withSecurityHeaders(await handleInspect(request, env));
     }
     return env.ASSETS.fetch(request);
   },
