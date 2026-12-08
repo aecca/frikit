@@ -1776,6 +1776,7 @@ const es = {
         kinds: { effective: "TEA (efectiva anual)", nominal: "TNA (nominal anual)", monthly: "TEM (mensual)" },
         months: "Plazo",
         monthsUnit: "meses",
+        years: (years: number) => `${years} años`,
         fees: "Seguros y comisiones al mes",
         optional: "Opcional",
         payment: "Cuota mensual",

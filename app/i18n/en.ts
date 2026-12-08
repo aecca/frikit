@@ -1722,6 +1722,7 @@ const en = {
         kinds: { effective: "Effective annual (EAR)", nominal: "Nominal annual (APR)", monthly: "Monthly" },
         months: "Term",
         monthsUnit: "months",
+        years: (years: number) => `${years} yr`,
         fees: "Monthly insurance and fees",
         optional: "Optional",
         payment: "Monthly payment",

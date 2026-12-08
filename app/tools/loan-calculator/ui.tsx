@@ -42,6 +42,7 @@ export type Texts = {
   kinds: Record<RateKind, string>;
   months: string;
   monthsUnit: string;
+  years: (years: number) => string;
   fees: string;
   optional: string;
   payment: string;
@@ -192,7 +193,8 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
 
   const [costLabel, setCostLabel] = useState<BankPreset["costLabel"]>(initialPreset.costLabel);
   const [chosenKind, setChosenKind] = useState<RateKind | null>(initialPreset.kind);
-  const [amountText, setAmountText] = useState<string>(() => formatNumber(initialPreset.amount, locale, 0));
+  const [typedAmount, setAmountText] = useState<string | null>(null);
+  const amountText = typedAmount ?? formatNumber(initialPreset.amount, locale, 0);
   const [downPctText, setDownPctText] = useState<string>(String(initialPreset.downPaymentPct));
   const [rateText, setRateText] = useState<string>(String(initialPreset.rate));
   const [monthsText, setMonthsText] = useState<string>(String(initialPreset.months));
@@ -343,11 +345,11 @@ export default function LoanCalculator({ lang }: { lang: Lang }) {
   const quickTerms =
     activePreset.product === "mortgage"
       ? [
-          { months: 60, label: lang === "en" ? "5 yr" : "5 años" },
-          { months: 120, label: lang === "en" ? "10 yr" : "10 años" },
-          { months: 180, label: lang === "en" ? "15 yr" : "15 años" },
-          { months: 240, label: lang === "en" ? "20 yr" : "20 años" },
-          { months: 300, label: lang === "en" ? "25 yr" : "25 años" },
+          { months: 60, label: t.years(5) },
+          { months: 120, label: t.years(10) },
+          { months: 180, label: t.years(15) },
+          { months: 240, label: t.years(20) },
+          { months: 300, label: t.years(25) },
         ]
       : [
           { months: 12, label: "12 m" },

@@ -1758,6 +1758,7 @@ const pt = {
         kinds: { effective: "Efetiva ao ano", nominal: "Nominal ao ano", monthly: "Ao mês" },
         months: "Prazo",
         monthsUnit: "meses",
+        years: (years: number) => `${years} anos`,
         fees: "Seguros e tarifas por mês",
         optional: "Opcional",
         payment: "Parcela mensal",
