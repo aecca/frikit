@@ -2,7 +2,15 @@ import { reloadShelf } from "./shelf";
 import { deleteDrafts, draftUse, storageChanged } from "./storage";
 import { recordOf, reloadStored } from "./stored";
 
-export type SavedId = "cv-builder" | "invoice-generator" | "diagram-editor" | "pdf-editor" | "shelf";
+export type SavedId =
+  | "cv-builder"
+  | "invoice-generator"
+  | "email-signature"
+  | "diagram-editor"
+  | "data-classifier"
+  | "pdf-sign"
+  | "pdf-editor"
+  | "shelf";
 
 export type SavedUse = { id: SavedId; bytes: number };
 
@@ -13,13 +21,16 @@ const shelfKey = "frikit:shelf";
 const savedKeys: Record<Exclude<SavedId, "pdf-editor">, readonly string[]> = {
   "cv-builder": ["frikit:cv-builder"],
   "invoice-generator": ["frikit:invoice-generator", "frikit:invoice-generator:logo"],
+  "email-signature": ["frikit:email-signature"],
   "diagram-editor": ["frikit:diagram-editor"],
+  "data-classifier": ["frikit:data-classifier"],
+  "pdf-sign": ["frikit:pdf-sign"],
   shelf: [shelfKey],
 };
 
-const keptIds = ["cv-builder", "invoice-generator", "diagram-editor", "shelf"] as const;
+const keptIds = ["cv-builder", "invoice-generator", "email-signature", "diagram-editor", "data-classifier", "pdf-sign", "shelf"] as const;
 
-export const writtenIds: SavedId[] = ["cv-builder", "invoice-generator", "diagram-editor", "pdf-editor"];
+export const writtenIds: SavedId[] = ["cv-builder", "invoice-generator", "email-signature", "diagram-editor", "data-classifier", "pdf-sign", "pdf-editor"];
 
 const backupVersion = 1;
 

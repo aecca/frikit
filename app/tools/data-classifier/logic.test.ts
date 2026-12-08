@@ -7,6 +7,7 @@ import {
   exportClassifiedCsv,
   exportClassifiedXlsx,
   parseClassifierFile,
+  readRules,
   sampleCsv,
 } from "./logic";
 
@@ -64,5 +65,25 @@ describe("data-classifier logic", () => {
 
     const csv = exportClassifiedCsv(headers, rows, result.categories, "Categoría");
     expect(csv).toContain("Operaciones");
+  });
+});
+
+describe("saved rules", () => {
+  it("reads back the rules and skips broken or repeated ones", () => {
+    expect(readRules(null)).toBeNull();
+    expect(readRules({ id: "r1" })).toBeNull();
+    expect(readRules([])).toEqual([]);
+    expect(
+      readRules([
+        { id: "r1", category: "Viajes", patterns: "uber, /taxi\\d+/" },
+        { id: "r1", category: "Otra", patterns: "x" },
+        { category: "Sin id", patterns: "y" },
+        "regla",
+        { id: "r2", category: 5, patterns: null },
+      ]),
+    ).toEqual([
+      { id: "r1", category: "Viajes", patterns: "uber, /taxi\\d+/" },
+      { id: "r2", category: "", patterns: "" },
+    ]);
   });
 });

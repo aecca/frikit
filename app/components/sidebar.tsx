@@ -3,7 +3,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { Link } from "react-router";
 import { GitHubMark } from "~/components/github-mark";
 import { KeyboardIcon, MoonIcon, PanelLeftIcon, SearchIcon, SunIcon, XIcon } from "~/components/icons";
-import { LanguageMenu } from "~/components/language-menu";
+import { LocaleMenu } from "~/components/locale-menu";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
@@ -223,7 +223,7 @@ export function Sidebar({
           </Section>
         </nav>
         <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-1 bg-canvas py-3 md:rail:justify-center">
-          <LanguageMenu alternates={alternates} onNavigate={onClose} className="md:rail:hidden" />
+          <LocaleMenu alternates={alternates} onNavigate={onClose} className="md:rail:hidden" />
           <div className="flex min-w-0 items-center gap-0.5">
             <Link viewTransition
               to={creditsPath(lang)}

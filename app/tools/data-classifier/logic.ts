@@ -1,10 +1,11 @@
 import { decodeBytes, detectDelimiter, parseCsv, writeCsv } from "~/lib/csv";
+import { recordOf, textOf } from "~/lib/stored";
 import { isZipBytes, readXlsx, type Sheet, writeXlsx } from "~/lib/xlsx";
 
 export type ClassifyRule = {
   id: string;
   category: string;
-  patterns: string; // comma-separated keywords or /regex/
+  patterns: string;
 };
 
 export type CategorySummary = {
@@ -38,6 +39,19 @@ export const defaultRules: ClassifyRule[] = [
   { id: "r3", category: "Alimentación", patterns: "supermercado, restaurante, cafe, rappi, pedidosya, mercado" },
   { id: "r4", category: "Servicios e impuestos", patterns: "sunat, sat, dian, impuesto, luz, agua, internet, telefono" },
 ];
+
+const keptRules = 200;
+
+export function readRules(raw: unknown): ClassifyRule[] | null {
+  if (!Array.isArray(raw)) return null;
+  const rules: ClassifyRule[] = [];
+  for (const item of raw.slice(0, keptRules)) {
+    const record = recordOf(item);
+    const id = textOf(record.id, 100);
+    if (id && !rules.some((rule) => rule.id === id)) rules.push({ id, category: textOf(record.category, 200), patterns: textOf(record.patterns) });
+  }
+  return rules;
+}
 
 export function parseClassifierFile(bytes: Uint8Array, name: string): { headers: string[]; rows: string[][] } {
   let rawRows: string[][] = [];

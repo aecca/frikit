@@ -1,3 +1,5 @@
+import { recordOf, textOf } from "~/lib/stored";
+
 export type SignatureInput = {
   fullName: string;
   role: string;
@@ -9,6 +11,26 @@ export type SignatureInput = {
   accentHex: string;
   layout: "bar" | "compact" | "card";
 };
+
+const defaultAccent = "#ea580c";
+const layouts: readonly SignatureInput["layout"][] = ["bar", "compact", "card"];
+
+export function readSignature(raw: unknown): SignatureInput | null {
+  const record = recordOf(raw);
+  if (Object.keys(record).length === 0) return null;
+  const accent = textOf(record.accentHex, 7);
+  return {
+    fullName: textOf(record.fullName, 200),
+    role: textOf(record.role, 200),
+    company: textOf(record.company, 200),
+    email: textOf(record.email, 200),
+    phone: textOf(record.phone, 100),
+    website: textOf(record.website, 300),
+    linkedin: textOf(record.linkedin, 300),
+    accentHex: /^#[0-9a-f]{6}$/i.test(accent) ? accent : defaultAccent,
+    layout: layouts.find((layout) => layout === record.layout) ?? "bar",
+  };
+}
 
 function esc(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -22,7 +44,7 @@ function safeHref(raw: string, prefix = "https://"): string {
 }
 
 export function buildSignatureHtml(input: SignatureInput): string {
-  const accent = /^#[0-9a-f]{6}$/i.test(input.accentHex) ? input.accentHex : "#ea580c";
+  const accent = /^#[0-9a-f]{6}$/i.test(input.accentHex) ? input.accentHex : defaultAccent;
   const name = esc(input.fullName.trim() || "Tu Nombre");
   const titleLine = [input.role.trim(), input.company.trim()].filter(Boolean).map(esc).join(" · ");
 

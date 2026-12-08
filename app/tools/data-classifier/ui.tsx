@@ -2,6 +2,7 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { DownloadIcon, FileSpreadsheetIcon, PlusIcon, TagsIcon, Trash2Icon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { Input } from "~/components/ui/input";
@@ -14,6 +15,7 @@ import { baseName } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { storedValue } from "~/lib/stored";
 import {
   classifyRows,
   type ClassifyRule,
@@ -21,11 +23,17 @@ import {
   exportClassifiedCsv,
   exportClassifiedXlsx,
   parseClassifierFile,
+  readRules,
   sampleCsv,
 } from "./logic";
 
 const accept = ".csv,.tsv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const barColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--brand)"];
+const savedRules = storedValue<ClassifyRule[] | null>("frikit:data-classifier", readRules, null);
+
+function changeRules(change: (rules: ClassifyRule[]) => ClassifyRule[]) {
+  savedRules.set(change(savedRules.get() ?? defaultRules));
+}
 
 export default function DataClassifier({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["data-classifier"];
@@ -36,7 +44,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
   const [rows, setRows] = useState<string[][]>([]);
   const [textCol, setTextCol] = useState(0);
   const [amountCol, setAmountCol] = useState<number | null>(null);
-  const [rules, setRules] = useState<ClassifyRule[]>(defaultRules);
+  const rules = savedRules.use() ?? defaultRules;
   const [overrides, setOverrides] = useState<Record<number, string>>({});
 
   function loadTable(nextName: string, parsed: { headers: string[]; rows: string[][] }) {
@@ -44,7 +52,6 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
     setHeaders(parsed.headers);
     setRows(parsed.rows);
     setOverrides({});
-    // Smart default columns: pick description-like column & numeric column
     const textGuess = parsed.headers.findIndex((h) => /concept|descrip|detalle|nombre|item|merchant|text/i.test(h));
     setTextCol(textGuess >= 0 ? textGuess : Math.min(1, Math.max(0, parsed.headers.length - 1)));
     const amountGuess = parsed.headers.findIndex((h) => /monto|total|importe|amount|valor|precio|saldo/i.test(h));
@@ -272,7 +279,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
                     value={rule.category}
                     placeholder={t.categoryPlaceholder}
                     onChange={(e) =>
-                      setRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, category: e.target.value } : r)))
+                      changeRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, category: e.target.value } : r)))
                     }
                     className="h-8 text-xs font-medium"
                   />
@@ -280,7 +287,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
                     variant="ghost"
                     size="icon-xs"
                     aria-label={t.removeRule}
-                    onClick={() => setRules((prev) => prev.filter((r) => r.id !== rule.id))}
+                    onClick={() => changeRules((prev) => prev.filter((r) => r.id !== rule.id))}
                   >
                     <Trash2Icon className="size-3.5" />
                   </Button>
@@ -289,7 +296,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
                   value={rule.patterns}
                   placeholder={t.patternsPlaceholder}
                   onChange={(e) =>
-                    setRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, patterns: e.target.value } : r)))
+                    changeRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, patterns: e.target.value } : r)))
                   }
                   className="h-8 font-mono text-xs"
                 />
@@ -299,11 +306,12 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setRules((prev) => [...prev, { id: crypto.randomUUID(), category: "", patterns: "" }])}
+            onClick={() => changeRules((prev) => [...prev, { id: crypto.randomUUID(), category: "", patterns: "" }])}
           >
             <PlusIcon />
             {t.addRule}
           </Button>
+          <SavedNote saved={t.savedHere} unsaved={t.notSaved} manage={t.manage} />
         </PanelGroup>
 
         <PanelResult>

@@ -16,7 +16,7 @@ import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
 import { recordToolUse, recordToolView } from "~/lib/analytics";
 import { useEmbedMode } from "~/lib/embed";
-import { faqsForTool } from "~/lib/faq";
+import { faqsForTool } from "~/lib/faq.server";
 import { settleGrow } from "~/lib/grow";
 import { keyed } from "~/lib/keys";
 import { findLanding, landingAlternates, landingHref } from "~/lib/landings";
@@ -37,10 +37,11 @@ export function loader({ request, params }: Route.LoaderArgs) {
   const texts = landing ? messages.landings[landing.id] : messages.tools[tool.id];
   const t = messages.app;
   const description = metaDescription(lang, texts.description);
-  const faqs = landing ? messages.landings[landing.id].faqs : faqsForTool(lang, tool.category, texts.name, texts.description);
+  const faqs = landing ? messages.landings[landing.id].faqs : faqsForTool(lang, tool, texts.name, texts.description);
   return {
     id: tool.id,
     landing: landing?.id,
+    faqs,
     meta: pageMeta({
       lang,
       title: toolTitle(lang, texts.name),
@@ -81,7 +82,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const group = groups.find((item) => item.category === tool.category);
   const related = relatedTools(tool);
   const next = useMemo(() => nextTools(tool), [tool]);
-  const faqs = landing ? landing.faqs : faqsForTool(lang, tool.category, texts.name, texts.description);
+  const faqs = loaderData.faqs;
   const embedSnippet = `<iframe src="https://frikit.app${toolHref(tool, lang)}?embed=1" title="${texts.name.replace(/"/g, "&quot;")} · frikit" width="100%" height="640" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy"></iframe>`;
 
   const usedTool = useRef<ToolId | null>(null);

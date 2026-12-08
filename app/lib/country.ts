@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import type { ToolInfo } from "./types";
 
 export const countries = ["PE", "MX", "CO", "AR", "CL", "EC", "BR", "UY"] as const;
@@ -71,7 +72,9 @@ const zoneCountry = Object.fromEntries(
   Object.entries(countryZones).flatMap(([country, zones]) => zones.map((zone) => [zone, country])),
 );
 
-export const countryScript = `try{var z=Intl.DateTimeFormat().resolvedOptions().timeZone,c=${JSON.stringify(zoneCountry)}[z]||(/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\\//.test(z)?"other":"");if(c)document.documentElement.dataset.country=c}catch(e){}`;
+export const chosenKey = "frikit:country";
+
+export const countryScript = `(function(){var s=null,c="";try{s=localStorage.getItem(${JSON.stringify(chosenKey)})}catch(e){}try{var z=Intl.DateTimeFormat().resolvedOptions().timeZone;c=${JSON.stringify(zoneCountry)}[z]||(/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\\//.test(z)?"other":"")}catch(e){}if(${JSON.stringify(views)}.indexOf(s)>-1)c=s==="any"?"":s;if(c)document.documentElement.dataset.country=c})()`;
 
 export function shownIn(tool: Pick<ToolInfo, "countries">, view: View) {
   if (!tool.countries || view === "any") return true;
@@ -86,6 +89,37 @@ export function visitorView(): View {
   if (typeof document === "undefined") return "any";
   const value = document.documentElement.dataset.country;
   return isView(value) ? value : "any";
+}
+
+const viewListeners = new Set<() => void>();
+
+function showView(view: View) {
+  if (view === "any") delete document.documentElement.dataset.country;
+  else document.documentElement.dataset.country = view;
+  for (const listener of viewListeners) listener();
+}
+
+export function chooseView(view: View) {
+  try {
+    localStorage.setItem(chosenKey, view);
+  } catch {}
+  showView(view);
+}
+
+function subscribeView(listener: () => void) {
+  const sync = (event: StorageEvent) => {
+    if (event.key === chosenKey && isView(event.newValue ?? undefined)) showView(event.newValue as View);
+  };
+  viewListeners.add(listener);
+  window.addEventListener("storage", sync);
+  return () => {
+    viewListeners.delete(listener);
+    window.removeEventListener("storage", sync);
+  };
+}
+
+export function useVisitorView() {
+  return useSyncExternalStore(subscribeView, visitorView, (): View => "any");
 }
 
 export function visitorCountry(): Country | null {

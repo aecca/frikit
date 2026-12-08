@@ -1,20 +1,67 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { countryZones as clockZones, legacyNames } from "~/tools/world-clock/zones";
-import { byView, countIn, countries, countryScript, countryZones, placeTools, views, withVisitorRegion } from "./country";
+import { byView, chooseView, chosenKey, countIn, countries, countryScript, countryZones, placeTools, views, withVisitorRegion } from "./country";
 import { tools } from "./registry";
 import type { ToolId, ToolInfo } from "./types";
 
-function countryFor(zone: string | undefined) {
+function countryFor(zone: string | undefined, storage: { getItem: (key: string) => string | null } = { getItem: () => null }) {
   const dataset: Record<string, string> = {};
   const fakeIntl = { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: zone }) }) };
-  new Function("Intl", "document", countryScript)(fakeIntl, { documentElement: { dataset } });
+  new Function("Intl", "document", "localStorage", countryScript)(fakeIntl, { documentElement: { dataset } }, storage);
   return dataset.country;
+}
+
+function chosen(value: string) {
+  return { getItem: (key: string) => (key === chosenKey ? value : null) };
 }
 
 function tool(id: ToolId, countries?: ToolInfo["countries"]) {
   return { id, countries } as ToolInfo;
 }
+
+describe("country picked by hand", () => {
+  test("wins over the time zone", () => {
+    expect(countryFor("America/Lima", chosen("MX"))).toBe("MX");
+    expect(countryFor("Europe/Madrid", chosen("PE"))).toBe("PE");
+    expect(countryFor("America/Lima", chosen("other"))).toBe("other");
+    expect(countryFor("America/Lima", chosen("any"))).toBeUndefined();
+  });
+
+  test("ignores a value it doesn't know and a storage it can't read", () => {
+    expect(countryFor("America/Lima", chosen("XX"))).toBe("PE");
+    const blocked = {
+      getItem: (): string | null => {
+        throw new Error("blocked");
+      },
+    };
+    expect(countryFor("America/Lima", blocked)).toBe("PE");
+  });
+
+  test("is saved and shown at once", () => {
+    const page = globalThis as { document?: unknown };
+    const dataset: Record<string, string> = { country: "PE" };
+    const stored = new Map<string, string>();
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    page.document = { documentElement: { dataset } };
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: { setItem: (key: string, value: string) => stored.set(key, value) },
+    });
+    try {
+      chooseView("MX");
+      expect(dataset.country).toBe("MX");
+      expect(stored.get(chosenKey)).toBe("MX");
+      chooseView("any");
+      expect(dataset.country).toBeUndefined();
+      expect(stored.get(chosenKey)).toBe("any");
+    } finally {
+      delete page.document;
+      if (before) Object.defineProperty(globalThis, "localStorage", before);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
+  });
+});
 
 describe("country from the time zone", () => {
   test("names the country of every zone it knows, old spellings included", () => {

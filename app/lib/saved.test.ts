@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backupName, backupOf, forgetSaved, restoreBackup, savedUses } from "./saved";
+import { backupName, backupOf, forgetSaved, restoreBackup, savedUses, writtenIds } from "./saved";
 import { recordOf, remembering, setRemembering, storedValue, textOf } from "./stored";
 
 function memoryStorage() {
@@ -112,6 +112,24 @@ describe("saved data", () => {
     draft.set("graph LR");
     expect(storage.items.get("frikit:diagram-editor")).toBe(JSON.stringify("graph LR"));
     expect(storage.items.has("frikit:remember")).toBe(false);
+  });
+
+  it("keeps the email signature, the sorting rules and the PDF signature with the rest", async () => {
+    const card = JSON.stringify({ fullName: "Ana Pérez" });
+    const rules = JSON.stringify([{ id: "r1", category: "Transporte", patterns: "taxi" }]);
+    const signature = JSON.stringify({ kind: "draw", strokes: [[{ x: 0.1, y: 0.1 }]] });
+    storage.items.set("frikit:shelf", shelf);
+    storage.items.set("frikit:pdf-sign", signature);
+    storage.items.set("frikit:data-classifier", rules);
+    storage.items.set("frikit:email-signature", card);
+    expect((await savedUses()).map((use) => use.id)).toEqual(["email-signature", "data-classifier", "pdf-sign", "shelf"]);
+    const backup = backupOf();
+    expect(Object.keys(recordOf(recordOf(JSON.parse(backup)).saved))).toEqual(["frikit:email-signature", "frikit:data-classifier", "frikit:pdf-sign", "frikit:shelf"]);
+
+    await forgetSaved(writtenIds);
+    expect([...storage.items.keys()]).toEqual(["frikit:shelf"]);
+    expect(restoreBackup(backup)).toEqual({ ok: true, ids: ["email-signature", "data-classifier", "pdf-sign", "shelf"] });
+    expect(storage.items.get("frikit:pdf-sign")).toBe(signature);
   });
 
   it("names the backup with the local date", () => {

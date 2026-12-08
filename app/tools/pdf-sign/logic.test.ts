@@ -7,6 +7,7 @@ import {
   heightRatio,
   inkFromPhoto,
   placeAt,
+  readKeptSignature,
   resizePlacement,
   signPdf,
   smoothPath,
@@ -185,5 +186,36 @@ describe("smoothPath", () => {
     expect(smoothPath([{ x: 1, y: 2 }])).toBe("M1 2L1.01 2");
     expect(smoothPath([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toBe("M0 0L10 0");
     expect(smoothPath([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 20, y: 0 }])).toBe("M0 0Q10 10 15 5L20 0");
+  });
+});
+
+describe("kept signature", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+
+  it("reads back a drawn or photographed signature", () => {
+    const strokes = [[{ x: 0.1, y: 0.2 }, { x: 0.3, y: 0.25 }], [{ x: 0.5, y: 0.1 }]];
+    expect(readKeptSignature({ kind: "draw", strokes })).toEqual({ kind: "draw", strokes });
+    expect(readKeptSignature({ kind: "photo", image: png, width: 800, height: 240 })).toEqual({ kind: "photo", image: png, width: 800, height: 240 });
+  });
+
+  it("drops anything broken or out of bounds", () => {
+    for (const raw of [
+      null,
+      "firma",
+      { kind: "draw", strokes: [] },
+      { kind: "draw", strokes: [[]] },
+      { kind: "draw", strokes: [[{ x: 0.1, y: "0.2" }]] },
+      { kind: "draw", strokes: [[{ x: 0.1, y: Number.NaN }]] },
+      { kind: "draw", strokes: [[{ x: 50, y: 0.2 }]] },
+      { kind: "draw", strokes: [Array.from({ length: 50_001 }, () => ({ x: 0.1, y: 0.1 }))] },
+      { kind: "photo", image: "data:image/jpeg;base64,AAAA", width: 800, height: 240 },
+      { kind: "photo", image: png, width: 0, height: 240 },
+      { kind: "photo", image: png, width: 1601, height: 240 },
+      { kind: "photo", image: png, width: 80.5, height: 240 },
+      { kind: "photo", image: `data:image/png;base64,${"A".repeat(3_000_000)}`, width: 800, height: 240 },
+      { kind: "stamp", image: png, width: 800, height: 240 },
+    ]) {
+      expect(readKeptSignature(raw)).toBeNull();
+    }
   });
 });

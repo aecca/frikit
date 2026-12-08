@@ -3,6 +3,7 @@ import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CheckIcon, CopyIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -10,9 +11,11 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Lang } from "~/lib/paths";
-import { buildSignatureHtml, buildUtmUrl, type SignatureInput, type UtmInput } from "./logic";
+import { storedValue } from "~/lib/stored";
+import { buildSignatureHtml, buildUtmUrl, readSignature, type SignatureInput, type UtmInput } from "./logic";
 
 const COLORS = ["#ea580c", "#1d4ed8", "#0f766e", "#18181b", "#7c3aed"];
+const savedSignature = storedValue<SignatureInput | null>("frikit:email-signature", readSignature, null);
 
 export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
   const texts = useMessages().tools["email-signature"];
@@ -20,17 +23,25 @@ export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
   const [tab, setTab] = useState<"signature" | "utm">("signature");
   const [richCopied, setRichCopied] = useState(false);
 
-  const [sig, setSig] = useState<SignatureInput>({
-    fullName: t.sampleName,
-    role: t.sampleRole,
-    company: "frikit",
-    email: "hola@frikit.app",
-    phone: "+51 999 000 111",
-    website: "frikit.app",
-    linkedin: "linkedin.com/in/tu-perfil",
-    accentHex: "#ea580c",
-    layout: "bar",
-  });
+  const sample = useMemo<SignatureInput>(
+    () => ({
+      fullName: t.sampleName,
+      role: t.sampleRole,
+      company: "frikit",
+      email: "hola@frikit.app",
+      phone: "+51 999 000 111",
+      website: "frikit.app",
+      linkedin: "linkedin.com/in/tu-perfil",
+      accentHex: "#ea580c",
+      layout: "bar",
+    }),
+    [t],
+  );
+  const sig = savedSignature.use() ?? sample;
+
+  function setSig(change: (current: SignatureInput) => SignatureInput) {
+    savedSignature.set(change(savedSignature.get() ?? sample));
+  }
 
   const [utm, setUtm] = useState<UtmInput>({
     baseUrl: "https://frikit.app/tipo-de-cambio-dolar",
@@ -161,6 +172,7 @@ export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
                 <Input placeholder="Web" value={sig.website} onChange={(e) => setSig((p) => ({ ...p, website: e.target.value }))} />
                 <Input placeholder="LinkedIn" value={sig.linkedin} onChange={(e) => setSig((p) => ({ ...p, linkedin: e.target.value }))} />
               </div>
+              <SavedNote saved={t.savedHere} unsaved={t.notSaved} manage={t.manage} />
             </PanelGroup>
             <PanelResult>
               <MainButton size="lg" className="w-full" onClick={() => void copyRichSignature()}>

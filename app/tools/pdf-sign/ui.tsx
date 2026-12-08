@@ -9,6 +9,8 @@ import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
+import { Checkbox } from "~/components/ui/checkbox";
+import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -22,6 +24,7 @@ import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { rangesOf, rangeText } from "~/lib/page-ranges";
+import { useRemembering } from "~/lib/stored";
 import { PageStrip } from "~/components/page-strip";
 import { PageView } from "~/components/page-view";
 import { fitPlacement, freePlacement, heightRatio, placeAt, type Placement, signPdf, startPlacement } from "./logic";
@@ -271,6 +274,7 @@ function SignatureMarks({ placements, signature, url, page }: { placements: read
 function SignatureGroup({ sign, url }: { sign: ReturnType<typeof useSignature>; url: string | null }) {
   const t = useMessages().tools["pdf-sign"].ui;
   const id = useId();
+  const remember = useRemembering();
   return (
     <PanelGroup label={t.signature} labelId={id}>
       <SegmentedControl
@@ -287,6 +291,12 @@ function SignatureGroup({ sign, url }: { sign: ReturnType<typeof useSignature>; 
         <SignaturePad strokes={sign.strokes} onStrokesChange={sign.draw} />
       ) : (
         <PhotoSignature photo={sign.photo} url={url} onChoose={sign.choosePhoto} />
+      )}
+      {remember && sign.signature && (
+        <Label className="flex w-fit items-start gap-2 leading-snug font-normal">
+          <Checkbox className="mt-0.5" checked={sign.keeping} onCheckedChange={(checked) => sign.setKeeping(checked === true)} />
+          {t.remember}
+        </Label>
       )}
     </PanelGroup>
   );

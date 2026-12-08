@@ -1,8 +1,8 @@
 import { data } from "react-router";
 import { HubPage } from "~/components/hub-page";
 import { allMessages } from "~/i18n/all.server";
-import { useLang, useMessages } from "~/i18n/context";
-import { faqsForCategory } from "~/lib/faq";
+import { useMessages } from "~/i18n/context";
+import { faqsForCategory } from "~/lib/faq.server";
 import { categoryPopular } from "~/lib/formats";
 import { hubCopy } from "~/lib/hub-copy/index.server";
 import { categoryAlternates, categoryFromPath, categoryPath, homePath, langFromRequest } from "~/lib/paths";
@@ -22,9 +22,11 @@ export function loader({ request }: Route.LoaderArgs) {
   const name = t.categories[category];
   const title = `${copy.title} · frikit`;
   const description = metaDescription(lang, t.categoryDescriptions[category]);
+  const faqs = faqsForCategory(lang, category);
   return {
     category,
     h1: copy.h1,
+    faqs,
     meta: pageMeta({
       lang,
       title,
@@ -44,7 +46,7 @@ export function loader({ request }: Route.LoaderArgs) {
           description: messages.tools[tool.id].description,
           path: toolHref(tool, lang),
         })),
-        faqs: faqsForCategory(lang, category),
+        faqs,
       }),
     }),
   };
@@ -55,9 +57,8 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function CategoryPage({ loaderData }: Route.ComponentProps) {
-  const lang = useLang();
   const t = useMessages().app;
-  const { category, h1 } = loaderData;
+  const { category, h1, faqs } = loaderData;
   const group = groups.find((item) => item.category === category);
   if (!group) return null;
   return (
@@ -68,7 +69,7 @@ export default function CategoryPage({ loaderData }: Route.ComponentProps) {
       lead={t.categoryDescriptions[category]}
       tools={group.tools}
       popular={categoryPopular[category]}
-      faqs={faqsForCategory(lang, category)}
+      faqs={faqs}
       current={{ category }}
     />
   );

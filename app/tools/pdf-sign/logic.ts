@@ -2,6 +2,7 @@ import { degrees } from "pdf-lib";
 import type { Box, Point, Size } from "~/lib/geometry";
 import { clamp } from "~/lib/math";
 import { loadPdf, normalizeRotation, pageFrame, shownSize } from "~/lib/pdf-edit";
+import { recordOf } from "~/lib/stored";
 
 export type Placement = { x: number; y: number; width: number };
 export type SignedSpot = { page: number; spot: Placement };
@@ -253,4 +254,46 @@ export async function signatureImage(strokes: Stroke[]) {
   paint(context, strokes, exportWidth, { x: left, y: top });
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   return blob && { blob, width: canvas.width, height: canvas.height };
+}
+
+export const photoSide = 1600;
+
+export type KeptSignature = { kind: "draw"; strokes: Stroke[] } | { kind: "photo"; image: string; width: number; height: number };
+
+const keptReach = 10;
+const keptPoints = 50_000;
+const keptImage = 3_000_000;
+
+function keptPoint(raw: unknown): Point | null {
+  const { x, y } = recordOf(raw);
+  return typeof x === "number" && typeof y === "number" && Math.abs(x) <= keptReach && Math.abs(y) <= keptReach ? { x, y } : null;
+}
+
+function keptStrokes(raw: unknown) {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const strokes: Stroke[] = [];
+  for (const stroke of raw) {
+    if (!Array.isArray(stroke) || stroke.length === 0) return null;
+    const points = stroke.flatMap((point) => keptPoint(point) ?? []);
+    if (points.length !== stroke.length) return null;
+    strokes.push(points);
+  }
+  return strokes.flat().length <= keptPoints ? strokes : null;
+}
+
+function keptSide(value: unknown) {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= photoSide ? value : null;
+}
+
+export function readKeptSignature(raw: unknown): KeptSignature | null {
+  const record = recordOf(raw);
+  if (record.kind === "draw") {
+    const strokes = keptStrokes(record.strokes);
+    return strokes && { kind: "draw", strokes };
+  }
+  const { image } = record;
+  const width = keptSide(record.width);
+  const height = keptSide(record.height);
+  if (record.kind !== "photo" || !width || !height || typeof image !== "string") return null;
+  return image.startsWith("data:image/png;base64,") && image.length <= keptImage ? { kind: "photo", image, width, height } : null;
 }
