@@ -129,7 +129,6 @@ export default function MathGrapher({ lang }: { lang: Lang }) {
   return (
     <Workspace>
       <Canvas aria-label={texts.name} className="gap-4">
-        {/* Quick Scientific Calculator Strip */}
         <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2">
           <Input
             aria-label={t.calcLabel}

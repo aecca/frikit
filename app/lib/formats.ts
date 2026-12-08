@@ -110,7 +110,7 @@ export const categoryPopular: Record<Category, ToolId[]> = {
   media: ["video-to-mp3", "video-compress", "audio-transcribe", "video-trim"],
   text: ["word-counter", "image-to-text", "case-converter", "text-diff"],
   data: ["table-viewer", "data-classifier", "map-viewer", "csv-json"],
-  calculators: ["currency-converter", "loan-calculator", "vat-calculator", "math-grapher"],
+  calculators: ["scientific-calculator", "currency-converter", "loan-calculator", "vat-calculator"],
   documents: ["invoice-generator", "number-to-words", "curp", "ruc"],
   generators: ["qr-code", "password-generator", "whatsapp-link", "barcode-generator"],
   dev: ["json-formatter", "sql-playground", "diagram-editor", "seo-preview"],

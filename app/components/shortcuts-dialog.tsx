@@ -24,6 +24,8 @@ function label(token: string, mac: boolean, t: ShortcutTexts) {
       return "Esc";
     case "delete":
       return mac ? "⌫" : t.delete;
+    case "backspace":
+      return "⌫";
     case "space":
       return t.space;
     case "arrowleft":
@@ -105,15 +107,16 @@ export default function ShortcutsDialog({
   const t = shortcutTexts[useLang()];
   const tools = useMessages().tools;
   const mac = useMac();
-  const general: Row[] = [
-    { keys: "mod+k", label: t.search },
-    { keys: "/", label: t.focusSearch },
-    { keys: "?", label: t.help },
-    { keys: "escape", label: t.escape },
-  ];
   const own: Row[] = [
     ...(main ? [{ keys: "mod+enter", label: t.run, detail: main }] : []),
     ...(tool ? (toolShortcuts[tool] ?? []) : []).map(([keys, action]) => ({ keys, label: t.actions[action] })),
+  ];
+  const slashTaken = own.some((row) => row.keys.split(" ").includes("/"));
+  const general: Row[] = [
+    { keys: "mod+k", label: t.search },
+    ...(slashTaken ? [] : [{ keys: "/", label: t.focusSearch }]),
+    { keys: "?", label: t.help },
+    { keys: "escape", label: t.escape },
   ];
 
   return (

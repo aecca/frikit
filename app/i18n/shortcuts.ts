@@ -19,7 +19,11 @@ type Action =
   | "previousChange"
   | "zoom"
   | "fitView"
-  | "pan";
+  | "pan"
+  | "calculate"
+  | "eraseLast"
+  | "clearAll"
+  | "operate";
 
 export type ShortcutTexts = {
   title: string;
@@ -68,6 +72,10 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       zoom: "Acercar o alejar el diagrama",
       fitView: "Ver el diagrama entero",
       pan: "Mover el diagrama",
+      calculate: "Calcular",
+      eraseLast: "Borrar lo último",
+      clearAll: "Borrar todo",
+      operate: "Sumar, restar, multiplicar o dividir",
     },
   },
   pt: {
@@ -101,6 +109,10 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       zoom: "Aproximar ou afastar o diagrama",
       fitView: "Ver o diagrama inteiro",
       pan: "Mover o diagrama",
+      calculate: "Calcular",
+      eraseLast: "Apagar o último",
+      clearAll: "Limpar tudo",
+      operate: "Somar, subtrair, multiplicar ou dividir",
     },
   },
   en: {
@@ -134,6 +146,10 @@ export const shortcutTexts: Localized<ShortcutTexts> = {
       zoom: "Zoom the diagram in or out",
       fitView: "Fit the whole diagram",
       pan: "Move the diagram",
+      calculate: "Calculate",
+      eraseLast: "Delete the last entry",
+      clearAll: "Clear everything",
+      operate: "Add, subtract, multiply or divide",
     },
   },
 };
@@ -148,6 +164,12 @@ export const toolShortcuts: Partial<Record<ToolId, readonly (readonly [keys: str
   "image-palette": [
     ["arrows", "aimColor"],
     ["enter", "pickColor"],
+  ],
+  "scientific-calculator": [
+    ["enter =", "calculate"],
+    ["backspace", "eraseLast"],
+    ["escape", "clearAll"],
+    ["plus minus * /", "operate"],
   ],
   "pdf-compare": [
     ["j", "nextChange"],

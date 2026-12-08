@@ -44,7 +44,7 @@ Edit and sign PDFs, compress photos, remove backgrounds, trim video, transcribe 
 | Video and audio | compress, trim and convert video, video to GIF or MP3, transcribe, remove noise |
 | Text | Markdown and LaTeX editor, word counter, OCR, compare text |
 | Data and files | CSV and Excel viewer, JSON, YAML and TOML, ZIP, GeoJSON and GPX maps |
-| Calculators | percentage, VAT, loans, net salary, compound interest, graphing |
+| Calculators | scientific, graphing, percentage, VAT, loans, net salary, compound interest |
 | Documents | invoices and quotes, resumes, e-invoice XML, ID validators |
 | Generators | QR codes, WhatsApp links, barcodes, passwords, email signatures |
 | Developers | JSON formatter, SQLite explorer, diagrams, regex, JWT, SEO audits |

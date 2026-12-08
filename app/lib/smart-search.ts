@@ -338,7 +338,7 @@ export function evaluateInstantAnswer(
         expression: trimmed,
         value: formatNumber(clean, locale, 6),
         copyValue: String(clean),
-        toolId: "math-grapher",
+        toolId: "scientific-calculator",
       };
     }
   }
@@ -372,7 +372,8 @@ const ALIAS_BOOSTS: Array<{ terms: string[]; tools: ToolId[] }> = [
   { terms: ["subtitulos", "legendas", "subtitles", "srt", "vtt", "webvtt", "sincronizar", "desfase"], tools: ["subtitle-editor", "audio-transcribe"] },
   { terms: ["bcp", "bbva", "interbank", "scotiabank", "itau", "nubank", "banamex", "bancolombia", "tcea", "cat", "cet", "cae", "sac", "hipoteca", "hipotecario", "credito", "prestamo", "emprestimo", "loan", "mortgage", "cuota", "desgravamen", "amortizacion"], tools: ["loan-calculator"] },
   { terms: ["tir", "van", "npv", "irr", "interes", "compuesto", "juros", "compostos", "inversion", "ahorro", "compound", "payback", "flujo"], tools: ["compound-interest"] },
-  { terms: ["grafica", "graficar", "funcion", "derivada", "integral", "cientifica", "trigonometria", "graph", "calculus", "plot", "seno", "coseno"], tools: ["math-grapher"] },
+  { terms: ["cientifica", "cientifico", "scientific", "seno", "coseno", "cosseno", "tangente", "logaritmo", "logaritmos", "factorial", "fatorial", "raiz", "potencia", "potencias", "exponente", "trigonometria", "casio"], tools: ["scientific-calculator"] },
+  { terms: ["grafica", "graficar", "funcion", "derivada", "integral", "trigonometria", "graph", "graphing", "calculus", "plot"], tools: ["math-grapher"] },
   { terms: ["ecuacion", "cuadratica", "matriz", "matrices", "determinante", "inversa", "sistema", "gauss", "algebra", "equation", "matrix", "quadratic"], tools: ["equation-solver"] },
   { terms: ["estadistica", "estatistica", "statistics", "media", "mediana", "moda", "desviacion", "varianza", "regresion", "correlacion", "histograma", "cuartil", "boxplot", "pearson"], tools: ["stats-calculator"] },
   { terms: ["sqlite", "sqlite3", "db", "sql", "base", "datos", "database", "query", "consulta", "tabla"], tools: ["sql-playground", "sql-formatter"] },

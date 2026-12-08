@@ -44,6 +44,7 @@ export const ArrowUpDownIcon = /*#__PURE__*/ icon(glyph.arrowsDownUp);
 export const ArrowUpIcon = /*#__PURE__*/ icon(glyph.arrowUp);
 export const ArrowUpRightIcon = /*#__PURE__*/ icon(glyph.arrowUpRight);
 export const AudioLinesIcon = /*#__PURE__*/ icon(glyph.waveform);
+export const BackspaceIcon = /*#__PURE__*/ icon(glyph.backspace);
 export const BarcodeIcon = /*#__PURE__*/ icon(glyph.barcode);
 export const BotIcon = /*#__PURE__*/ icon(glyph.robot);
 export const CalculatorIcon = /*#__PURE__*/ icon(glyph.calculator);
