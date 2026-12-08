@@ -21,7 +21,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Mi diagrama se guarda o se envía a algún servidor?",
       answer:
-        "Se dibuja en tu navegador y el código no se envía a ningún servidor. El último diagrama queda guardado solo en este navegador, sin cuenta; puedes borrarlo en «Tus datos en este navegador», en la página de créditos.",
+        "Se dibuja en tu navegador y el código no se envía a ningún servidor. El último diagrama queda guardado solo en este navegador, sin cuenta; puedes borrarlo en «Tus datos en este navegador», en la página «Ajustes».",
     },
   ],
   pt: [
@@ -43,7 +43,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Meu diagrama fica salvo ou é enviado para algum servidor?",
       answer:
-        "Ele é desenhado no seu navegador e o código não é enviado a nenhum servidor. O último diagrama fica salvo só neste navegador, sem conta; você pode apagá-lo em «Seus dados neste navegador», na página de créditos.",
+        "Ele é desenhado no seu navegador e o código não é enviado a nenhum servidor. O último diagrama fica salvo só neste navegador, sem conta; você pode apagá-lo em «Seus dados neste navegador», na página «Ajustes».",
     },
   ],
   en: [
@@ -65,7 +65,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Is my diagram saved or sent to a server?",
       answer:
-        "It's drawn in your browser and the code isn't sent to any server. Your last diagram is saved only in this browser, with no account; you can delete it under “Your data in this browser” on the credits page.",
+        "It's drawn in your browser and the code isn't sent to any server. Your last diagram is saved only in this browser, with no account; you can delete it under “Your data in this browser” on the “Settings” page.",
     },
   ],
 };

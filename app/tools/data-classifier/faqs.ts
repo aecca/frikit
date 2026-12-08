@@ -21,7 +21,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Mi archivo se sube a algún servidor?",
       answer:
-        "No. El archivo se lee y se clasifica en tu navegador, sin enviarse a ningún servidor. Las reglas que editas quedan guardadas en este navegador, sin cuenta, y puedes borrarlas en «Tus datos en este navegador», en la página «Créditos y licencias».",
+        "No. El archivo se lee y se clasifica en tu navegador, sin enviarse a ningún servidor. Las reglas que editas quedan guardadas en este navegador, sin cuenta, y puedes borrarlas en «Tus datos en este navegador», en la página «Ajustes».",
     },
   ],
   pt: [
@@ -43,7 +43,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Meu arquivo é enviado para algum servidor?",
       answer:
-        "Não. O arquivo é lido e classificado no seu navegador, sem ser enviado a nenhum servidor. As regras que você edita ficam salvas neste navegador, sem conta, e você pode apagá-las em «Seus dados neste navegador», na página «Créditos e licenças».",
+        "Não. O arquivo é lido e classificado no seu navegador, sem ser enviado a nenhum servidor. As regras que você edita ficam salvas neste navegador, sem conta, e você pode apagá-las em «Seus dados neste navegador», na página «Ajustes».",
     },
   ],
   en: [
@@ -65,7 +65,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Is my file uploaded to a server?",
       answer:
-        "No. The file is read and classified in your browser and never sent to a server. The rules you edit stay saved in this browser, with no account, and you can delete them under “Your data in this browser” on the “Credits and licenses” page.",
+        "No. The file is read and classified in your browser and never sent to a server. The rules you edit stay saved in this browser, with no account, and you can delete them under “Your data in this browser” on the “Settings” page.",
     },
   ],
 };

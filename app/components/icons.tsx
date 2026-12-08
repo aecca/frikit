@@ -60,6 +60,7 @@ export const ChevronsLeftRightIcon = /*#__PURE__*/ icon(glyph.arrowsHorizontal);
 export const ChevronsUpDownIcon = /*#__PURE__*/ icon(glyph.caretUpDown);
 export const ClockIcon = /*#__PURE__*/ icon(glyph.clock);
 export const CodeIcon = /*#__PURE__*/ icon(glyph.code);
+export const CoffeeIcon = /*#__PURE__*/ icon(glyph.coffee);
 export const CopyIcon = /*#__PURE__*/ icon(glyph.copy);
 export const DatabaseIcon = /*#__PURE__*/ icon(glyph.database);
 export const DownloadIcon = /*#__PURE__*/ icon(glyph.downloadSimple);

@@ -1,12 +1,14 @@
 import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
 import { keywords } from "./lib/keywords";
-import { categorySlug, creditsPath, homePath, langs, localPath, type Lang } from "./lib/paths";
+import { categorySlug, homePath, langs, localPath, sitePagePath, sitePages, type Lang } from "./lib/paths";
 import { categories } from "./lib/types";
 
 function pages(lang: Lang) {
   return [
     index("routes/home.tsx", { id: `home-${lang}` }),
-    route(creditsPath(lang).slice(homePath(lang).length).replace(/^\//, ""), "routes/credits.tsx", { id: `credits-${lang}` }),
+    ...sitePages.map((page) =>
+      route(sitePagePath(page, lang).slice(homePath(lang).length).replace(/^\//, ""), `routes/${page}.tsx`, { id: `${page}-${lang}` }),
+    ),
     ...categories.map((category) =>
       route(categorySlug(category, lang), "routes/category.tsx", { id: `category-${lang}-${category}` }),
     ),

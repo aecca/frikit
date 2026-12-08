@@ -1,13 +1,13 @@
 import { keywordPath, keywords } from "./keywords";
 import { landingHref, landings } from "./landings";
-import { categoryPath, creditsPath, homePath, langs, localPath, type Lang } from "./paths";
+import { categoryPath, homePath, langs, localPath, sitePagePath, sitePages, type Lang } from "./paths";
 import { toolHref, tools } from "./registry";
 import { categories } from "./types";
 
 export function pagePaths(lang: Lang): string[] {
   return [
     homePath(lang),
-    creditsPath(lang),
+    ...sitePages.map((page) => sitePagePath(page, lang)),
     ...categories.map((category) => categoryPath(lang, category)),
     ...keywords.map((keyword) => keywordPath(lang, keyword)),
     ...tools.map((tool) => toolHref(tool, lang)),

@@ -1,4 +1,8 @@
+import { useSyncExternalStore } from "react";
+
 export type ColorScheme = "light" | "dark";
+
+export type SchemeChoice = ColorScheme | "auto";
 
 export const themeStorageKey = "color-scheme";
 
@@ -24,26 +28,34 @@ function currentOverride(): ColorScheme | null {
   const stored = readStoredScheme();
   if (stored) return stored;
   if (typeof document === "undefined") return null;
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-  return parseStoredScheme(meta?.content);
+  return parseStoredScheme(schemeMeta()?.content);
 }
 
 export function applyColorScheme(scheme: ColorScheme | null) {
   if (typeof document === "undefined") return;
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  const meta = schemeMeta();
   if (meta) meta.content = scheme ?? "light dark";
+}
+
+function systemScheme(): ColorScheme {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 export function toggleColorScheme() {
   if (typeof window === "undefined") return;
-  const system: ColorScheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  const next = nextScheme(currentOverride(), system);
+  setColorScheme(nextScheme(currentOverride(), systemScheme()));
+}
+
+export function chooseColorScheme(choice: SchemeChoice) {
+  if (typeof window === "undefined") return;
+  setColorScheme(choice === "auto" ? null : choice);
+}
+
+function setColorScheme(next: ColorScheme | null) {
   try {
     if (next) localStorage.setItem(themeStorageKey, next);
     else localStorage.removeItem(themeStorageKey);
-  } catch {
-    // Storage can be blocked in strict privacy modes; still update the active page.
-  }
+  } catch {}
   const root = document.documentElement;
   if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     applyColorScheme(next);
@@ -62,4 +74,24 @@ export function syncColorSchemeOnStorage() {
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);
+}
+
+function schemeMeta() {
+  return document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+}
+
+function subscribeScheme(changed: () => void) {
+  const meta = schemeMeta();
+  if (!meta) return () => undefined;
+  const observer = new MutationObserver(changed);
+  observer.observe(meta, { attributes: true, attributeFilter: ["content"] });
+  return () => observer.disconnect();
+}
+
+function schemeChoice(): SchemeChoice {
+  return parseStoredScheme(schemeMeta()?.content) ?? "auto";
+}
+
+export function useSchemeChoice() {
+  return useSyncExternalStore(subscribeScheme, schemeChoice, () => "auto" as const);
 }

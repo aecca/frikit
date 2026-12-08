@@ -21,7 +21,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Dónde se guarda mi CV?",
       answer:
-        "Solo en este navegador, sin cuenta: lo que escribes sigue ahí cuando vuelves, y el PDF se arma en tu equipo sin enviarse a ningún servidor. Para borrarlo, usa «Empezar de nuevo» o «Tus datos en este navegador», en la página de créditos.",
+        "Solo en este navegador, sin cuenta: lo que escribes sigue ahí cuando vuelves, y el PDF se arma en tu equipo sin enviarse a ningún servidor. Para borrarlo, usa «Empezar de nuevo» o «Tus datos en este navegador», en la página «Ajustes».",
     },
   ],
   pt: [
@@ -43,7 +43,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Onde fica salvo meu currículo?",
       answer:
-        "Só neste navegador, sem conta: o que você escreve continua aqui quando você volta, e o PDF é montado no seu aparelho, sem ir para nenhum servidor. Para apagar, use «Começar de novo» ou «Seus dados neste navegador», na página de créditos.",
+        "Só neste navegador, sem conta: o que você escreve continua aqui quando você volta, e o PDF é montado no seu aparelho, sem ir para nenhum servidor. Para apagar, use «Começar de novo» ou «Seus dados neste navegador», na página «Ajustes».",
     },
   ],
   en: [
@@ -65,7 +65,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Where is my resume saved?",
       answer:
-        "Only in this browser, with no account: what you type is still here when you come back, and the PDF is built on your device without going to any server. To delete it, use “Start over” or “Your data in this browser” on the credits page.",
+        "Only in this browser, with no account: what you type is still here when you come back, and the PDF is built on your device without going to any server. To delete it, use “Start over” or “Your data in this browser” on the “Settings” page.",
     },
   ],
 };

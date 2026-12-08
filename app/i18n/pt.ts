@@ -38,6 +38,11 @@ const pt = {
     footer: "Código aberto sob AGPL-3.0",
     credits: "Créditos e licenças",
     creditsShort: "Créditos",
+    privacyShort: "Privacidade",
+    settings: "Ajustes",
+    install: "Instalar",
+    coffee: "Me pague um café",
+    usage: (count: string, days: number) => `${count} usos nos últimos ${days} dias`,
     github: "Código no GitHub",
     theme: { toggle: "Mudar tema", toDark: "Mudar para tema escuro", toLight: "Mudar para tema claro" },
     shortcuts: "Atalhos de teclado",
@@ -91,6 +96,7 @@ const pt = {
     },
     seoSuffix: "Grátis, sem cadastro e sem enviar seus arquivos.",
     nav: {
+      about: "Sobre o frikit",
       home: "Início",
       favorites: "Favoritos",
       favoritesHint: "Marque com ★ as que você mais usa.",
@@ -274,6 +280,91 @@ const pt = {
       codes: "Códigos e arquivos",
       interface: "Interface",
     },
+    moved: { text: "O que o frikit guarda neste navegador e o espaço que ocupa agora estão em Ajustes.", link: "Ir para Ajustes" },
+  },
+  privacy: {
+    description: "O que o frikit faz com seus arquivos, para que usa a internet e o que guarda no seu navegador.",
+    intro: "Seus arquivos não saem do seu aparelho: o frikit os processa dentro deste navegador. Você não precisa de conta, e o que fica guardado fica aqui, onde você pode apagar quando quiser.",
+    files: {
+      title: "O que acontece com seus arquivos",
+      body: [
+        "Ao abrir um arquivo, o navegador dá à página acesso só a esse arquivo. A ferramenta o lê na memória e o processa no seu aparelho com JavaScript e WebAssembly. Os trabalhos pesados rodam em segundo plano para a página não travar.",
+        "Você salva o resultado com o download normal do navegador. Nenhum servidor recebe seus arquivos.",
+      ],
+    },
+    network: {
+      title: "Para que a internet é usada",
+      code: "Para baixar o frikit, como qualquer página. Algumas ferramentas também baixam, na primeira vez, o que precisam para funcionar, como o modelo que remove o fundo ou o que transcreve áudio. Tudo vem de frikit.app e fica guardado para usar sem conexão.",
+      rates: (converter: string) =>
+        `Para o câmbio: “${converter}” e a busca, quando você digita uma conversão, pedem as cotações ao servidor do frikit, que as obtém de fontes públicas. Só se pede a moeda e o período; o que você digita não é enviado.`,
+      sites: (inspector: string, preview: string) =>
+        `Para verificar sites: o endereço que você digita em “${inspector}” ou em “${preview}” vai para o servidor do frikit, que visita essa página e consulta seus registros DNS. O resultado fica guardado 30 minutos para responder mais rápido.`,
+      counts: "Para a contagem de uso, explicada mais abaixo.",
+      host: "Como qualquer site, o serviço que publica o frikit (Cloudflare) recebe seu endereço IP para poder responder. O frikit não o guarda.",
+    },
+    stored: {
+      title: "O que fica guardado neste aparelho",
+      intro: "Só neste navegador:",
+      items: [
+        "Suas preferências: tema, país, barra lateral e se você quer que o que digita seja lembrado.",
+        "Seus favoritos, as ferramentas que você abriu há pouco e suas respostas a “Ajudou?”.",
+        "O que você digita em ferramentas como o currículo, os orçamentos, a assinatura ou os diagramas, se “Lembrar o que você digita” estiver ativo.",
+        "Um PDF editado pela metade, para continuar depois.",
+        "Os arquivos de vídeo e áudio enquanto você os processa, e os que você compartilha com o frikit a partir de outro app.",
+        "As últimas 30 buscas que não encontraram nenhuma ferramenta.",
+        "As páginas e os modelos que você já usou, para abrir sem conexão.",
+      ],
+      used: (size: string) => `Agora ocupa ${size} neste navegador.`,
+      manage: "Ver e apagar em Ajustes",
+      clear: "Se você apagar os dados do site pelo navegador, tudo vai embora também.",
+    },
+    offline: {
+      title: "Sem conexão",
+      ready: "Pronto: o frikit abre sem internet neste navegador. Cada ferramenta fica guardada na primeira vez que você a abre com conexão.",
+      pending: "Guardando o frikit para usar sem internet. Termina depois da primeira visita.",
+      unsupported: "Este navegador não permite guardar o frikit para usar sem internet.",
+    },
+    limits: {
+      title: "Limites",
+      body: [
+        "O navegador limita a memória de cada aba. Um arquivo muito grande, como um vídeo longo ou um PDF de centenas de páginas, pode não caber.",
+        "Algumas ferramentas precisam de um navegador recente; se faltar algo no seu, a ferramenta avisa.",
+      ],
+    },
+    counts: {
+      title: "Contagem de uso",
+      body: [
+        "Para saber quais ferramentas são úteis, o frikit conta, sem cookies, quantas vezes cada uma é aberta e usada, e as respostas a “Ajudou?”. De cada aviso guarda só o dia, a ferramenta, o idioma e o país, que a Cloudflare deduz da conexão.",
+        "Seu endereço IP não é guardado, nem nada do que você abre ou digita. Se o seu navegador pede para não ser rastreado (“Do Not Track”), nada é enviado.",
+      ],
+      total: (count: string, days: number) => `Nos últimos ${days} dias, as ferramentas foram usadas ${count} vezes.`,
+      beacon: "Além disso, o Cloudflare Web Analytics conta as visitas às páginas, sem cookies.",
+    },
+    support: {
+      title: "Apoiar o frikit",
+      body: "O frikit é gratuito, sem contas nem anúncios. Se ele te poupa tempo, você pode me pagar um café. É um link normal para o Buy Me a Coffee: nada do site deles carrega até você abrir.",
+    },
+    questions: {
+      title: "Dúvidas",
+      body: "Dúvidas sobre como uma ferramenta trata seus arquivos? O código do frikit é aberto: você pode revisá-lo ou perguntar no GitHub ou no X.",
+      github: "Perguntar no GitHub",
+    },
+  },
+  settings: {
+    description: "Tema, idioma, país e o que o frikit guarda neste navegador.",
+    intro: "Tudo nesta página fica guardado só neste navegador. Nada é sincronizado nem enviado.",
+    theme: { title: "Tema", hint: "“Automático” segue o tema do seu aparelho.", light: "Claro", dark: "Escuro", auto: "Automático" },
+    place: {
+      title: "Idioma e país",
+      hint: "O país escolhe quais ferramentas locais você vê, como as de notas fiscais ou documentos. “Todos os países” mostra todas.",
+    },
+    install: {
+      title: "Instalar o frikit",
+      available: "Abra como um app pela área de trabalho ou pela tela inicial. Funciona sem conexão.",
+      installed: "O frikit já está instalado neste aparelho.",
+    },
+    privacy: "Como seus dados são tratados",
+    support: { title: "Apoiar o frikit", body: "O frikit é gratuito e sem contas. Se ele te poupa tempo, você pode me pagar um café." },
     storage: {
       title: "Espaço neste navegador",
       subtitle: "O que o frikit guarda aqui para funcionar sem internet.",

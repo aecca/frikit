@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryAlternates, categoryFromPath, categoryPath, findCategory, homePath, langFromPath, langFromRequest, toolPath } from "./paths";
+import { categoryAlternates, categoryFromPath, categoryPath, findCategory, homePath, langFromPath, langFromRequest, sitePageAt, sitePagePath, toolPath } from "./paths";
 
 describe("paths", () => {
   it("reads the language from the first segment", () => {
@@ -32,5 +32,16 @@ describe("paths", () => {
     expect(findCategory("es", "video-y-audio")).toBe("media");
     expect(categoryFromPath("pt", "/pt/programacao.data")).toBe("dev");
     expect(categoryFromPath("en", "/en/pdf-to-jpg")).toBeUndefined();
+  });
+
+  it("finds the privacy, settings and credits pages with or without a final slash", () => {
+    expect(sitePagePath("privacy", "es")).toBe("/privacidad");
+    expect(sitePagePath("settings", "pt")).toBe("/pt/ajustes");
+    expect(sitePagePath("credits", "en")).toBe("/en/credits");
+    expect(sitePageAt("es", "/privacidad/")).toBe("privacy");
+    expect(sitePageAt("pt", "/pt/ajustes")).toBe("settings");
+    expect(sitePageAt("en", "/en/privacy.data")).toBe("privacy");
+    expect(sitePageAt("es", "/ajustes-de-pdf")).toBeUndefined();
+    expect(sitePageAt("es", "/")).toBeUndefined();
   });
 });

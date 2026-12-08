@@ -210,6 +210,16 @@ async function usage() {
   }
 }
 
+const minOtherBytes = 256 * 1024;
+
+export function shownOtherBytes(snapshot: StorageSnapshot) {
+  return snapshot.otherBytes >= Math.max(minOtherBytes, snapshot.usageBytes * 0.01) ? snapshot.otherBytes : 0;
+}
+
+export function shownBytes(snapshot: StorageSnapshot) {
+  return snapshot.uses.reduce((sum, use) => sum + use.bytes, 0) + shownOtherBytes(snapshot);
+}
+
 export async function inspectLocalStorage(): Promise<StorageSnapshot | null> {
   if (typeof window === "undefined") return null;
   const [total, cached, files, draft] = await Promise.all([usage(), cacheUses(), workFilesUse(), draftUse()]);

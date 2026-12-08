@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { categoryPopular, formatNames, formats, formatTools, popularTools, type Format } from "./formats";
 import { hubCopy, keywordCopy } from "./hub-copy/index.server";
 import { keywords, keywordTools } from "./keywords";
-import { categorySlugs, creditsPath, langs } from "./paths";
+import { categorySlugs, langs, sitePageSlugs } from "./paths";
 import { toolById, tools } from "./registry";
 import { descriptionLimit, titleLimit } from "./seo.server";
 import { topics, type Topic } from "./topics";
@@ -27,7 +27,7 @@ describe("format and topic pages", () => {
     for (const lang of langs) {
       for (const tool of tools) taken.add(tool.slug[lang]);
       for (const slugs of Object.values(categorySlugs)) taken.add(slugs[lang]);
-      taken.add(creditsPath(lang).split("/").pop() ?? "");
+      for (const slugs of Object.values(sitePageSlugs)) taken.add(slugs[lang]);
     }
     for (const key of [...formats, ...topicKeys]) {
       expect(taken.has(key), key).toBe(false);

@@ -1,15 +1,16 @@
 import { cn } from "cn";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { GitHubMark } from "~/components/github-mark";
-import { KeyboardIcon, MoonIcon, PanelLeftIcon, SearchIcon, SunIcon, XIcon } from "~/components/icons";
+import { CoffeeIcon, DownloadIcon, KeyboardIcon, MoonIcon, PanelLeftIcon, SearchIcon, SunIcon, XIcon } from "~/components/icons";
 import { LocaleMenu } from "~/components/locale-menu";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
+import { install, useInstall } from "~/lib/install";
 import { useMac } from "~/lib/keyboard";
-import { categoryPath, creditsPath, homePath, type Localized } from "~/lib/paths";
-import { repoUrl } from "~/lib/project";
+import { categoryPath, homePath, sitePageAt, sitePagePath, type Localized } from "~/lib/paths";
+import { coffeeUrl, repoUrl } from "~/lib/project";
 import { groups, toolById, toolHref } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
 import { toggleColorScheme } from "~/lib/theme";
@@ -24,6 +25,12 @@ const rowIcon =
 
 const quiet =
   "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground";
+
+const pill =
+  "inline-flex h-8 items-center gap-2 rounded-full border border-foreground/[0.09] bg-background px-3 text-[13px] text-foreground/80 transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
+
+const footerLink =
+  "rounded-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 aria-[current=page]:text-foreground";
 
 const railKey = "frikit:sidebar";
 
@@ -110,6 +117,13 @@ export function Sidebar({
     .slice(0, 4)
     .map((visit) => visit.id);
   const railLabel = rail ? t.nav.expand : t.nav.collapse;
+  const installing = useInstall();
+  const here = sitePageAt(lang, useLocation().pathname);
+  const pageLinks = [
+    { page: "privacy", label: t.privacyShort },
+    { page: "settings", label: t.settings },
+    { page: "credits", label: t.creditsShort },
+  ] as const;
 
   return (
     <>
@@ -222,32 +236,58 @@ export function Sidebar({
             })}
           </Section>
         </nav>
-        <div className="sticky bottom-0 mt-auto flex shrink-0 items-center justify-between gap-1 bg-canvas py-3 md:rail:justify-center">
-          <LocaleMenu alternates={alternates} onNavigate={onClose} className="md:rail:hidden" />
-          <div className="flex min-w-0 items-center gap-0.5">
-            <Link viewTransition
-              to={creditsPath(lang)}
-              onClick={onClose}
-              className="flex h-8 items-center truncate rounded-full px-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground md:rail:hidden"
-            >
-              {t.creditsShort}
-            </Link>
-            <a href={repoUrl} target="_blank" rel="noreferrer" title={t.github} className={cn(quiet, "md:rail:hidden")}>
-              <GitHubMark className="size-4" />
-              <span className="sr-only">
-                {t.github} {t.newTab}
-              </span>
-            </a>
-            <button type="button" onClick={toggleColorScheme} title={t.theme.toggle} className={quiet}>
-              <span className="contents dark:hidden">
-                <MoonIcon className="size-4" />
-                <span className="sr-only">{t.theme.toDark}</span>
-              </span>
-              <span className="hidden dark:contents">
-                <SunIcon className="size-4" />
-                <span className="sr-only">{t.theme.toLight}</span>
-              </span>
-            </button>
+        <div className="sticky bottom-0 mt-auto grid shrink-0 gap-2.5 bg-canvas pt-3 pb-3">
+          {(installing === "available" || coffeeUrl) && (
+            <div className="flex flex-wrap gap-1.5 md:rail:hidden">
+              {installing === "available" && (
+                <button type="button" onClick={() => void install()} className={pill}>
+                  <DownloadIcon aria-hidden className="size-4 text-muted-foreground" />
+                  {t.install}
+                </button>
+              )}
+              {coffeeUrl && (
+                <a href={coffeeUrl} target="_blank" rel="noreferrer" className={pill}>
+                  <CoffeeIcon aria-hidden className="size-4 text-muted-foreground" />
+                  {t.coffee}
+                  <span className="sr-only"> {t.newTab}</span>
+                </a>
+              )}
+            </div>
+          )}
+          <nav aria-label={t.nav.about} className="flex flex-wrap gap-x-3.5 gap-y-1 px-2 text-[12.5px] md:rail:hidden">
+            {pageLinks.map((link) => (
+              <Link
+                key={link.page}
+                viewTransition
+                to={sitePagePath(link.page, lang)}
+                onClick={onClose}
+                aria-current={here === link.page ? "page" : undefined}
+                className={footerLink}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex items-center justify-between gap-1 md:rail:justify-center">
+            <LocaleMenu alternates={alternates} onNavigate={onClose} className="md:rail:hidden" />
+            <div className="flex min-w-0 items-center gap-0.5">
+              <a href={repoUrl} target="_blank" rel="noreferrer" title={t.github} className={cn(quiet, "md:rail:hidden")}>
+                <GitHubMark className="size-4" />
+                <span className="sr-only">
+                  {t.github} {t.newTab}
+                </span>
+              </a>
+              <button type="button" onClick={toggleColorScheme} title={t.theme.toggle} className={quiet}>
+                <span className="contents dark:hidden">
+                  <MoonIcon className="size-4" />
+                  <span className="sr-only">{t.theme.toDark}</span>
+                </span>
+                <span className="hidden dark:contents">
+                  <SunIcon className="size-4" />
+                  <span className="sr-only">{t.theme.toLight}</span>
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </aside>

@@ -23,10 +23,35 @@ export function localPath(lang: Lang, path: string) {
   return lang === "es" ? `/${path}` : `/${lang}/${path}`;
 }
 
-export const creditsSlugs: Localized<string> = { es: "creditos", pt: "creditos", en: "credits" };
+export const sitePageSlugs = {
+  credits: { es: "creditos", pt: "creditos", en: "credits" },
+  privacy: { es: "privacidad", pt: "privacidade", en: "privacy" },
+  settings: { es: "ajustes", pt: "ajustes", en: "settings" },
+} satisfies Record<string, Localized<string>>;
+
+export type SitePage = keyof typeof sitePageSlugs;
+
+export const sitePages = Object.keys(sitePageSlugs) as SitePage[];
+
+export function sitePagePath(page: SitePage, lang: Lang) {
+  return localPath(lang, sitePageSlugs[page][lang]);
+}
+
+export function sitePageAt(lang: Lang, pathname: string): SitePage | undefined {
+  const clean = pathname.replace(/\.data$/, "").replace(/(.)\/+$/, "$1");
+  return sitePages.find((page) => sitePagePath(page, lang) === clean);
+}
 
 export function creditsPath(lang: Lang) {
-  return localPath(lang, creditsSlugs[lang]);
+  return sitePagePath("credits", lang);
+}
+
+export function privacyPath(lang: Lang) {
+  return sitePagePath("privacy", lang);
+}
+
+export function settingsPath(lang: Lang) {
+  return sitePagePath("settings", lang);
 }
 
 export const categorySlugs: Record<Category, Localized<string>> = {

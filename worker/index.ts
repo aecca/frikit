@@ -1,4 +1,4 @@
-import { handleUsage, type UsageDatabase, type Waiter } from "./usage";
+import { handleUsage, type UsageCache, type UsageDatabase, type Waiter } from "./usage";
 
 interface KVNamespaceLike {
   get(key: string, type: "text"): Promise<string | null>;
@@ -704,11 +704,15 @@ async function handleInspect(request: Request, env: Env): Promise<Response> {
   }
 }
 
+function edgeCache() {
+  return (globalThis as { caches?: { default?: UsageCache } }).caches?.default;
+}
+
 export default {
   async fetch(request: Request, env: Env, context: Waiter): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/uso") {
-      return handleUsage(request, env.USAGE, context);
+      return handleUsage(request, env.USAGE, context, new Date(), edgeCache());
     }
     if (url.pathname === "/api/fx") {
       return handleFx(request, env);

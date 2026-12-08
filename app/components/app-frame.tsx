@@ -12,7 +12,7 @@ import { mainActionLabel } from "~/lib/keyboard";
 import { keywordAlternates, keywordFromPath } from "~/lib/keywords";
 import { findLanding, landingAlternates } from "~/lib/landings";
 import { cheer, watchDrags } from "~/lib/pet";
-import { byLang, categoryAlternates, categoryFromPath, creditsPath, homePath, type Lang } from "~/lib/paths";
+import { byLang, categoryAlternates, categoryFromPath, homePath, sitePageAt, sitePagePath, type Lang } from "~/lib/paths";
 import { findTool, toolAlternates, toolById } from "~/lib/registry";
 
 const ToolPalette = lazy(() => import("~/components/tool-palette"));
@@ -46,6 +46,7 @@ function Frame({ children }: { children: ReactNode }) {
   const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
   const currentKeyword = current || currentCategory ? undefined : keywordFromPath(pathname);
   const atHome = pathname === homePath(lang);
+  const sitePage = sitePageAt(lang, pathname);
   const alternates = landing
     ? landingAlternates(landing)
     : current
@@ -54,8 +55,8 @@ function Frame({ children }: { children: ReactNode }) {
         ? categoryAlternates(currentCategory)
         : currentKeyword
           ? keywordAlternates(currentKeyword)
-          : pathname === creditsPath(lang)
-            ? byLang(creditsPath)
+          : sitePage
+            ? byLang((other) => sitePagePath(sitePage, other))
             : byLang(homePath);
   const [files, setFiles] = useState<File[]>([]);
   const [menu, setMenu] = useState(false);

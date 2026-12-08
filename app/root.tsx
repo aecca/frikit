@@ -4,6 +4,7 @@ import { startAgent } from "~/lib/agent";
 import { countryScript } from "~/lib/country";
 import { markHydrated } from "~/lib/entrance";
 import { htmlLang, langFromPath, localPath } from "~/lib/paths";
+import { cloudflareBeacon } from "~/lib/project";
 import { syncColorSchemeOnStorage, themeStorageKey } from "~/lib/theme";
 import type { Route } from "./+types/root";
 import "./app.css";
@@ -14,7 +15,6 @@ export const links: Route.LinksFunction = () => [
 ];
 
 const agentTrial: string | undefined = import.meta.env.VITE_WEBMCP_TRIAL;
-const cfBeaconToken: string | undefined = import.meta.env.VITE_CF_BEACON_TOKEN;
 const googleSiteVerification: string | undefined = import.meta.env.VITE_GOOGLE_SITE_VERIFICATION;
 const bingSiteVerification: string | undefined = import.meta.env.VITE_BING_SITE_VERIFICATION;
 
@@ -45,12 +45,12 @@ export function Layout({ children }: { children: ReactNode }) {
         {children}
         <ScrollRestoration />
         <Scripts />
-        {cfBeaconToken && (
+        {cloudflareBeacon && (
           <script
             defer
             crossOrigin="anonymous"
             src="https://static.cloudflareinsights.com/beacon.min.js"
-            data-cf-beacon={JSON.stringify({ token: cfBeaconToken, spa: true })}
+            data-cf-beacon={JSON.stringify({ token: cloudflareBeacon, spa: true })}
           />
         )}
       </body>

@@ -1,7 +1,7 @@
 import { toolAliases, type Aliases } from "./aliases";
 import { landings } from "./landings";
 import { pagePaths, resourcePaths } from "./pages";
-import { categorySlugs, creditsSlugs, langs, localPath, type Lang, type Localized } from "./paths";
+import { categorySlugs, langs, localPath, sitePages, sitePageSlugs, type Lang, type Localized } from "./paths";
 import { toolById, toolHref, tools } from "./registry";
 import { shortcutTopics, topicTools } from "./topics";
 
@@ -19,7 +19,7 @@ const namedPages: NamedPage[] = [
   ...tools.map((tool) => ({ key: tool.id, slugs: tool.slug, aliases: toolAliases[tool.id] ?? {} })),
   ...landings.map((landing) => ({ key: landing.id, slugs: landing.slug, aliases: landing.aliases })),
   ...Object.entries(categorySlugs).map(([key, slugs]) => ({ key, slugs, aliases: {} })),
-  { key: "credits", slugs: creditsSlugs, aliases: {} },
+  ...sitePages.map((page) => ({ key: page, slugs: sitePageSlugs[page], aliases: {} })),
 ];
 
 function namesIn(page: NamedPage, lang: Lang) {

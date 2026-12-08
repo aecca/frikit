@@ -15,7 +15,7 @@ export function SavedCard() {
   const lang = useLang();
   const locale = useNumberLocale(lang);
   const messages = useMessages();
-  const t = messages.credits.saved;
+  const t = messages.settings.saved;
   const remember = useRemembering();
   const list = useMemo(() => new Intl.ListFormat(lang, { type: "conjunction" }), [lang]);
   const [uses, setUses] = useState<SavedUse[] | null>(null);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addUses, partOfCache, sizeOf, toolOfModel, type StorageUse } from "./storage";
+import { addUses, partOfCache, shownBytes, shownOtherBytes, sizeOf, toolOfModel, type StorageUse } from "./storage";
 
 function use(part: StorageUse["part"], bytes: number, extra: Partial<StorageUse> = {}): StorageUse {
   return { part, bytes, items: 1, tools: [], names: [], ...extra };
@@ -56,5 +56,16 @@ describe("sizeOf", () => {
     expect(sizeOf(record)).toBe(5 + 1000 + 250 + 5 + 30);
     expect(sizeOf(new Blob(["abcd"]))).toBe(4);
     expect(sizeOf(null)).toBe(0);
+  });
+});
+
+describe("shownBytes", () => {
+  it("adds the other space only when it is at least 256 KB and 1% of the total", () => {
+    const uses = [use("offline", 4_000_000), use("models", 0)];
+    expect(shownOtherBytes({ usageBytes: 4_100_000, otherBytes: 100_000, uses })).toBe(0);
+    expect(shownBytes({ usageBytes: 4_100_000, otherBytes: 100_000, uses })).toBe(4_000_000);
+    expect(shownOtherBytes({ usageBytes: 4_300_000, otherBytes: 300_000, uses })).toBe(300_000);
+    expect(shownBytes({ usageBytes: 4_300_000, otherBytes: 300_000, uses })).toBe(4_300_000);
+    expect(shownOtherBytes({ usageBytes: 900_000_000, otherBytes: 300_000, uses })).toBe(0);
   });
 });

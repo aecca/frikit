@@ -5,10 +5,12 @@ import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
 import { useHubLabels } from "~/i18n/hub";
 import { byView, countIn, placeTools } from "~/lib/country";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { categoryPath } from "~/lib/paths";
 import { groups, toolHref, tools } from "~/lib/registry";
 import { growIntoTool } from "~/lib/grow";
 import { preloadToolUi } from "~/lib/tool-ui";
+import { shownSiteUses, useUsageSummary } from "~/lib/usage";
 
 const shown = 5;
 
@@ -24,7 +26,8 @@ export function TopTools() {
         </span>
         <span className="block text-muted-foreground">{messages.home.free}</span>
       </h2>
-      <div className="mt-10 grid gap-x-10 gap-y-11 @2xl/main:grid-cols-2 @4xl/main:grid-cols-3">
+      <SiteUses />
+      <div className="mt-7 grid gap-x-10 gap-y-11 @2xl/main:grid-cols-2 @4xl/main:grid-cols-3">
         {groups.map((group) => {
           const name = messages.app.categories[group.category];
           const more = byView((view) => countIn(group.tools, view) > shown).find((variant) => variant.value);
@@ -84,4 +87,13 @@ export function TopTools() {
       </p>
     </section>
   );
+}
+
+function SiteUses() {
+  const lang = useLang();
+  const locale = useNumberLocale(lang);
+  const t = useMessages().app;
+  const summary = useUsageSummary();
+  const shown = summary !== null && summary.uses >= shownSiteUses;
+  return <p className="mt-3 min-h-5 text-[13.5px] text-muted-foreground tabular-nums">{shown ? t.usage(formatNumber(summary.uses, locale, 0), summary.days) : null}</p>;
 }

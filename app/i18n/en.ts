@@ -38,6 +38,11 @@ const en = {
     footer: "Open source under AGPL-3.0",
     credits: "Credits and licenses",
     creditsShort: "Credits",
+    privacyShort: "Privacy",
+    settings: "Settings",
+    install: "Install",
+    coffee: "Buy me a coffee",
+    usage: (count: string, days: number) => `${count} uses in the last ${days} days`,
     github: "Code on GitHub",
     theme: { toggle: "Toggle theme", toDark: "Switch to dark theme", toLight: "Switch to light theme" },
     shortcuts: "Keyboard shortcuts",
@@ -91,6 +96,7 @@ const en = {
     },
     seoSuffix: "Free, no signup, and your files stay on your device.",
     nav: {
+      about: "About frikit",
       home: "Home",
       favorites: "Favorites",
       favoritesHint: "Star the ones you use most.",
@@ -269,6 +275,91 @@ const en = {
       codes: "Codes and files",
       interface: "Interface",
     },
+    moved: { text: "What frikit keeps in this browser and the space it takes are now in Settings.", link: "Go to Settings" },
+  },
+  privacy: {
+    description: "What frikit does with your files, what it uses the internet for and what it keeps in your browser.",
+    intro: "Your files never leave your device: frikit processes them inside this browser. You don't need an account, and whatever is kept stays here, where you can erase it any time.",
+    files: {
+      title: "What happens to your files",
+      body: [
+        "When you open a file, the browser gives the page access to that file only. The tool reads it into memory and processes it on your device with JavaScript and WebAssembly. Heavy work runs in the background so the page doesn't freeze.",
+        "You save the result with your browser's normal download. No server receives your files.",
+      ],
+    },
+    network: {
+      title: "What the internet is used for",
+      code: "To load frikit, like any web page. Some tools also download what they need the first time you use them, such as the model that removes backgrounds or the one that transcribes audio. Everything comes from frikit.app and is kept for offline use.",
+      rates: (converter: string) =>
+        `For exchange rates: “${converter}” and the search box, when you type a conversion, ask frikit's server for rates, which it gets from public sources. Only the currency and the period are requested; what you type is not sent.`,
+      sites: (inspector: string, preview: string) =>
+        `For site checks: the address you type in “${inspector}” or “${preview}” goes to frikit's server, which visits that page and looks up its DNS records. The result is kept for 30 minutes to answer faster.`,
+      counts: "For the usage count, explained below.",
+      host: "Like any website, the service that hosts frikit (Cloudflare) receives your IP address in order to respond. frikit doesn't keep it.",
+    },
+    stored: {
+      title: "What is kept on this device",
+      intro: "Only in this browser:",
+      items: [
+        "Your preferences: theme, country, sidebar and whether to remember what you type.",
+        "Your favorites, the tools you opened recently and your answers to “Was this useful?”.",
+        "What you type in tools such as the résumé, the quotes, the signature or the diagrams, if “Remember what you type” is on.",
+        "A PDF you were editing, to pick up later.",
+        "Video and audio files while you process them, and the ones you share to frikit from another app.",
+        "The last 30 searches that found no tool.",
+        "Pages and models you have already used, to open them offline.",
+      ],
+      used: (size: string) => `It now takes up ${size} in this browser.`,
+      manage: "See and erase in Settings",
+      clear: "If you clear site data in your browser, everything goes too.",
+    },
+    offline: {
+      title: "Offline",
+      ready: "Ready: frikit opens without internet in this browser. Each tool is kept the first time you open it online.",
+      pending: "Saving frikit for offline use. This finishes after the first visit.",
+      unsupported: "This browser can't keep frikit for offline use.",
+    },
+    limits: {
+      title: "Limits",
+      body: [
+        "Browsers limit the memory of each tab. A very large file, such as a long video or a PDF with hundreds of pages, may not fit.",
+        "Some tools need a recent browser; if yours lacks something, the tool tells you.",
+      ],
+    },
+    counts: {
+      title: "Usage count",
+      body: [
+        "To learn which tools are useful, frikit counts, without cookies, how often each one is opened and used, and the answers to “Was this useful?”. Each ping keeps only the day, the tool, the language and the country, which Cloudflare infers from the connection.",
+        "Your IP address is not kept, nor anything you open or type. If your browser asks not to be tracked (“Do Not Track”), nothing is sent.",
+      ],
+      total: (count: string, days: number) => `In the last ${days} days, the tools were used ${count} times.`,
+      beacon: "Cloudflare Web Analytics also counts page visits, without cookies.",
+    },
+    support: {
+      title: "Support frikit",
+      body: "frikit is free, with no accounts or ads. If it saves you time, you can buy me a coffee. It's a plain link to Buy Me a Coffee: nothing from their site loads until you open it.",
+    },
+    questions: {
+      title: "Questions",
+      body: "Questions about how a tool handles your files? frikit's code is open: you can read it, or ask on GitHub or X.",
+      github: "Ask on GitHub",
+    },
+  },
+  settings: {
+    description: "Theme, language, country and what frikit keeps in this browser.",
+    intro: "Everything on this page is kept in this browser only. Nothing is synced or sent.",
+    theme: { title: "Theme", hint: "“Auto” follows your device's theme.", light: "Light", dark: "Dark", auto: "Auto" },
+    place: {
+      title: "Language and country",
+      hint: "The country picks which local tools you see, such as invoices or ID checks. “All countries” shows them all.",
+    },
+    install: {
+      title: "Install frikit",
+      available: "Open it like an app from your desktop or home screen. It works offline.",
+      installed: "frikit is already installed on this device.",
+    },
+    privacy: "How your data is handled",
+    support: { title: "Support frikit", body: "frikit is free, with no accounts. If it saves you time, you can buy me a coffee." },
     storage: {
       title: "Space in this browser",
       subtitle: "What frikit keeps here to work offline.",

@@ -6,7 +6,7 @@ import { useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
-import { clearLocalStorage, inspectLocalStorage, onStorageChange, type StoragePart, type StorageSnapshot, type StorageUse } from "~/lib/storage";
+import { clearLocalStorage, inspectLocalStorage, onStorageChange, shownOtherBytes, type StoragePart, type StorageSnapshot, type StorageUse } from "~/lib/storage";
 
 type SliceKey = StoragePart | "other";
 
@@ -20,8 +20,6 @@ const swatches: Record<SliceKey, string> = {
   other: "bg-muted-foreground/40",
 };
 
-const minOtherBytes = 256 * 1024;
-
 const percentFormats = new Map<string, Intl.NumberFormat>();
 
 function percentFormat(locale: string) {
@@ -34,7 +32,7 @@ function percentFormat(locale: string) {
 }
 
 function detailOf(use: StorageUse, messages: Messages) {
-  const t = messages.credits.storage.details;
+  const t = messages.settings.storage.details;
   if (use.part === "models") return use.tools.length > 0 ? use.tools.map((id) => messages.tools[id].name).join(" · ") : t.models;
   if (use.part === "files") return t.files(use.items);
   if (use.part === "draft") return use.names.length > 0 ? use.names.join(" · ") : t.draft;
@@ -42,13 +40,12 @@ function detailOf(use: StorageUse, messages: Messages) {
 }
 
 function slicesOf(snapshot: StorageSnapshot, messages: Messages): Slice[] {
-  const t = messages.credits.storage;
+  const t = messages.settings.storage;
   const slices: Slice[] = snapshot.uses
     .filter((use) => use.bytes > 0)
     .map((use) => ({ key: use.part, name: t.parts[use.part], detail: detailOf(use, messages), bytes: use.bytes }));
-  if (snapshot.otherBytes >= Math.max(minOtherBytes, snapshot.usageBytes * 0.01)) {
-    slices.push({ key: "other", name: t.other, bytes: snapshot.otherBytes });
-  }
+  const other = shownOtherBytes(snapshot);
+  if (other > 0) slices.push({ key: "other", name: t.other, bytes: other });
   return slices;
 }
 
@@ -75,7 +72,7 @@ export function StorageCard() {
   const lang = useLang();
   const locale = useNumberLocale(lang);
   const messages = useMessages();
-  const t = messages.credits.storage;
+  const t = messages.settings.storage;
   const [snapshot, setSnapshot] = useSnapshot();
   const [step, setStep] = useState<"idle" | "confirm" | "clearing" | "cleared">("idle");
   const slices = snapshot ? slicesOf(snapshot, messages) : [];

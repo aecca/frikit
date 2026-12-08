@@ -21,7 +21,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Se guardan los datos de mi firma?",
       answer:
-        "Sí, pero solo en este navegador y sin cuenta: la firma que llenas se recuerda para la próxima vez y no se envía a ningún servidor. Puedes borrarla en «Tus datos en este navegador», en la página de créditos.",
+        "Sí, pero solo en este navegador y sin cuenta: la firma que llenas se recuerda para la próxima vez y no se envía a ningún servidor. Puedes borrarla en «Tus datos en este navegador», en la página «Ajustes».",
     },
   ],
   pt: [
@@ -43,7 +43,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Os dados da minha assinatura ficam salvos?",
       answer:
-        "Sim, mas só neste navegador e sem conta: a assinatura que você preenche fica para a próxima vez e não é enviada a nenhum servidor. Você pode apagá-la em «Seus dados neste navegador», na página de créditos.",
+        "Sim, mas só neste navegador e sem conta: a assinatura que você preenche fica para a próxima vez e não é enviada a nenhum servidor. Você pode apagá-la em «Seus dados neste navegador», na página «Ajustes».",
     },
   ],
   en: [
@@ -65,7 +65,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Are my signature details saved?",
       answer:
-        "Yes, but only in this browser and with no account: the signature you fill in is remembered for next time and isn't sent to any server. You can delete it under “Your data in this browser” on the credits page.",
+        "Yes, but only in this browser and with no account: the signature you fill in is remembered for next time and isn't sent to any server. You can delete it under “Your data in this browser” on the “Settings” page.",
     },
   ],
 };

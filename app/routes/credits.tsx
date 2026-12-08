@@ -1,14 +1,13 @@
+import { Link } from "react-router";
 import { ExternalLink } from "~/components/external-link";
 import { GitHubMark } from "~/components/github-mark";
 import { PetMark } from "~/components/logo";
-import { SavedCard } from "~/components/saved-card";
-import { StorageCard } from "~/components/storage-card";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { XMark } from "~/components/x-mark";
 import { allMessages } from "~/i18n/all.server";
-import { useMessages } from "~/i18n/context";
+import { useLang, useMessages } from "~/i18n/context";
 import { creditGroups } from "~/lib/credits";
-import { byLang, creditsPath, langFromRequest } from "~/lib/paths";
+import { byLang, creditsPath, langFromRequest, settingsPath } from "~/lib/paths";
 import { author, repoUrl } from "~/lib/project";
 import { pageMeta } from "~/lib/seo.server";
 import type { Route } from "./+types/credits";
@@ -44,9 +43,7 @@ export default function Credits() {
 
       <MadeBy />
 
-      <SavedCard />
-
-      <StorageCard />
+      <Moved />
 
       {creditGroups.map((group) => (
         <section key={group.id} className="mt-12">
@@ -99,5 +96,22 @@ function MadeBy() {
         </a>
       </div>
     </section>
+  );
+}
+
+function Moved() {
+  const lang = useLang();
+  const t = useMessages().credits.moved;
+  return (
+    <p id="saved" className="mt-6 scroll-mt-20 text-sm text-pretty text-muted-foreground">
+      {t.text}{" "}
+      <Link
+        viewTransition
+        to={`${settingsPath(lang)}#saved`}
+        className="text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground"
+      >
+        {t.link}
+      </Link>
+    </p>
   );
 }

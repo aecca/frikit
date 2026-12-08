@@ -3,8 +3,10 @@ import { ArrowUpRightIcon, ThumbsDownIcon, ThumbsUpIcon } from "~/components/ico
 import { useLang, useMessages } from "~/i18n/context";
 import { recordToolFeedback } from "~/lib/analytics";
 import { saveVote, useVote, type Vote } from "~/lib/feedback";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { repoUrl } from "~/lib/project";
 import type { ToolId } from "~/lib/types";
+import { shownToolUses, useUsageSummary } from "~/lib/usage";
 
 const choice =
   "inline-flex h-8 items-center gap-1.5 rounded-full border border-foreground/[0.1] px-3 text-[13px] text-foreground/75 transition-colors outline-none hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
@@ -13,7 +15,11 @@ export function ToolFeedback({ tool }: { tool: ToolId }) {
   const lang = useLang();
   const messages = useMessages();
   const t = messages.app.feedback;
+  const app = messages.app;
   const vote = useVote(tool);
+  const locale = useNumberLocale(lang);
+  const summary = useUsageSummary();
+  const uses = summary?.tools[tool] ?? 0;
   const issue = `${repoUrl}/issues/new?title=${encodeURIComponent(`${messages.tools[tool].name}: `)}`;
 
   function answer(value: Vote) {
@@ -40,6 +46,7 @@ export function ToolFeedback({ tool }: { tool: ToolId }) {
           </>
         )}
       </div>
+      {summary && uses >= shownToolUses && <p className="tabular-nums">{app.usage(formatNumber(uses, locale, 0), summary.days)}</p>}
       <a
         href={issue}
         target="_blank"
