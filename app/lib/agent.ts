@@ -2,8 +2,7 @@ import { fileKinds, type FileKind } from "./file-kinds";
 import { createIntentIndex, type IntentEntry, understand } from "./intent";
 import { langFromPath, type Lang } from "./paths";
 import { isToolId } from "./registry";
-import { matchesAll, queryWords } from "./search";
-import { loadToolEntries, searchText, type ToolEntry } from "./tool-entries";
+import { findTools, loadToolEntries, type ToolEntry } from "./tool-entries";
 
 type Schema = Record<string, unknown>;
 
@@ -71,21 +70,6 @@ export function registerAgentTools(tools: AgentTool[], signal: AbortSignal) {
       )
       .catch(() => undefined);
   }
-}
-
-function findTools(entries: ToolEntry[], lang: Lang, query = "", takes?: FileKind) {
-  const words = queryWords(query);
-  return entries
-    .filter((entry) => !takes || entry.takes.includes(takes))
-    .filter((entry) => matchesAll(searchText(entry, lang), words))
-    .map((entry) => ({
-      id: entry.id,
-      name: entry.name[lang],
-      description: entry.description[lang],
-      takes: entry.takes,
-      gives: entry.gives,
-      path: entry.path[lang],
-    }));
 }
 
 function planTask(entries: ToolEntry[], lang: Lang, request: string, takes?: FileKind) {

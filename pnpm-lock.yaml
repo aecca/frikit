@@ -122,6 +122,9 @@ importers:
         specifier: 3.1.8
         version: 3.1.8(@types/emscripten@1.41.6)
     devDependencies:
+      '@modelcontextprotocol/server':
+        specifier: 2.4.0
+        version: 2.4.0
       '@phosphor-icons/core':
         specifier: ^2.1.1
         version: 2.1.1

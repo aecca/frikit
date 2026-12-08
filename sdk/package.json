@@ -1,0 +1,29 @@
+{
+  "name": "frikit-tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "frikit's tools for apps and agents: a TypeScript library and a local MCP server.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "frikit-mcp": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@jsquash/jpeg": "1.6.0",
+    "@jsquash/resize": "2.1.1",
+    "@modelcontextprotocol/server": "2.4.0",
+    "fflate": "^0.8.3",
+    "mupdf": "1.28.6",
+    "pdf-lib": "^1.17.1"
+  }
+}
