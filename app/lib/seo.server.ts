@@ -61,13 +61,16 @@ export function pageMeta({
   lang: Lang;
   title: string;
   description: string;
-  alternates: Localized<string>;
+  alternates: Partial<Localized<string>>;
   imagePath?: string;
   imageAlt?: string;
   robots?: string;
   jsonLd?: JsonLd[];
 }): MetaDescriptor[] {
-  const url = siteUrl + alternates[lang];
+  const own = alternates[lang];
+  if (own === undefined) throw new Error(`No ${lang} address for ${title}`);
+  const present = langs.filter((other) => alternates[other] !== undefined);
+  const url = siteUrl + own;
   const image = `${siteUrl}${imagePath ?? `/og/${lang}.png`}`;
   const alt = imageAlt ?? `frikit: ${allMessages[lang].app.homeTitle.toLowerCase()}`;
   return [
@@ -75,19 +78,17 @@ export function pageMeta({
     { name: "description", content: description },
     { name: "robots", content: robots },
     { tagName: "link", rel: "canonical", href: url },
-    ...langs.flatMap((other) =>
+    ...present.flatMap((other) =>
       hreflangs(other).map((code) => ({ tagName: "link", rel: "alternate", hrefLang: code, href: siteUrl + alternates[other] })),
     ),
-    { tagName: "link", rel: "alternate", hrefLang: "x-default", href: siteUrl + alternates.es },
+    { tagName: "link", rel: "alternate", hrefLang: "x-default", href: siteUrl + (alternates.es ?? own) },
     { property: "og:type", content: "website" },
     { property: "og:site_name", content: "frikit" },
     { property: "og:title", content: title },
     { property: "og:description", content: description },
     { property: "og:url", content: url },
     { property: "og:locale", content: ogLocale[lang] },
-    ...langs
-      .filter((other) => other !== lang)
-      .map((other) => ({ property: "og:locale:alternate", content: ogLocale[other] })),
+    ...present.filter((other) => other !== lang).map((other) => ({ property: "og:locale:alternate", content: ogLocale[other] })),
     { property: "og:image", content: image },
     { property: "og:image:width", content: "1200" },
     { property: "og:image:height", content: "630" },

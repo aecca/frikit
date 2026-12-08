@@ -1,6 +1,7 @@
 import type { FaqItem } from "~/lib/faq";
 import type { Format } from "~/lib/formats";
-import type { HubTopic } from "~/lib/topics";
+import type { Lang } from "~/lib/paths";
+import type { HubTopicIn } from "~/lib/topics";
 import type { Category } from "~/lib/types";
 
 export type KeywordCopy = {
@@ -21,9 +22,9 @@ export type CategoryCopy = {
   h1: string;
 };
 
-export type HubCopy = {
+export type HubCopy<L extends Lang> = {
   home: HomeCopy;
   formats: Record<Format, KeywordCopy>;
-  topics: Record<HubTopic, KeywordCopy>;
+  topics: Record<HubTopicIn<L>, KeywordCopy>;
   categories: Record<Category, CategoryCopy>;
 };

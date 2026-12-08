@@ -1,5 +1,5 @@
 import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
-import { keywords } from "./lib/keywords";
+import { keywordPages } from "./lib/keywords";
 import { categorySlug, homePath, langs, localPath, sitePagePath, sitePages, type Lang } from "./lib/paths";
 import { categories } from "./lib/types";
 
@@ -12,7 +12,7 @@ function pages(lang: Lang) {
     ...categories.map((category) =>
       route(categorySlug(category, lang), "routes/category.tsx", { id: `category-${lang}-${category}` }),
     ),
-    ...keywords.map((keyword) => route(keyword, "routes/keyword.tsx", { id: `keyword-${lang}-${keyword}` })),
+    ...keywordPages(lang).map((page) => route(page.slug, "routes/keyword.tsx", { id: `keyword-${lang}-${page.keyword}` })),
     route(":slug", "routes/tool.tsx", { id: `tool-${lang}` }),
     route("*", "routes/not-found.tsx", { id: `not-found-${lang}` }),
   ];

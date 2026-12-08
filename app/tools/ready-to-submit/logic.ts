@@ -1,7 +1,8 @@
 import type { Country } from "~/lib/country";
 import { baseName, extensionOf } from "~/lib/files";
+import { parseNumber } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
-import { type Amount, maxBytes, minBytes, type Photo, type Procedure, type ProcedureId, procedureIds, procedures } from "./procedures";
+import { type Amount, maxBytes, minBytes, type Photo, type ProcedureId, procedureIds, procedures, type Rules } from "./procedures";
 
 export type InputFile = { id: string; name: string; type: string; size: number };
 
@@ -26,6 +27,8 @@ export type Issue =
   | { kind: "perFile"; limit: Amount }
   | { kind: "zip"; limit: Amount }
   | { kind: "photoSize"; width: number; height: number }
+  | { kind: "photoSquare"; min: number; max: number }
+  | { kind: "compression"; ratio: number }
   | { kind: "photoMin"; limit: Amount }
   | { kind: "photoMax"; limit: Amount }
   | { kind: "name" };
@@ -48,7 +51,7 @@ function photoName(name: string, photo: Photo) {
   return `${baseName(name)}${size}.jpg`;
 }
 
-export function planDocuments(procedure: Procedure, inputs: readonly InputFile[]): Plan {
+export function planDocuments(procedure: Rules, inputs: readonly InputFile[]): Plan {
   const rejected: Rejection[] = [];
   const photo = procedure.photo;
   if (photo) {
@@ -129,7 +132,16 @@ export function uniqueNames(names: readonly string[], separator = "-") {
   });
 }
 
-export function outputIssues(procedure: Procedure, output: Output): Issue[] {
+export function compressionFloor(size: { width: number; height: number }, ratio: number) {
+  return Math.ceil((size.width * size.height * 3) / ratio);
+}
+
+function squareIn(output: Output, min: number, max: number) {
+  const { width, height } = output;
+  return width !== undefined && width === height && width >= min && width <= max;
+}
+
+export function outputIssues(procedure: Rules, output: Output): Issue[] {
   const issues: Issue[] = [];
   if (output.kind === "zip") {
     if (procedure.zip && output.size > maxBytes(procedure.zip)) issues.push({ kind: "zip", limit: procedure.zip });
@@ -142,6 +154,13 @@ export function outputIssues(procedure: Procedure, output: Output): Issue[] {
     if (photo.width !== undefined && photo.height !== undefined && (output.width !== photo.width || output.height !== photo.height)) {
       issues.push({ kind: "photoSize", width: photo.width, height: photo.height });
     }
+    const square = squareRange(photo);
+    if (square && !squareIn(output, square.min, square.max)) issues.push({ kind: "photoSquare", ...square });
+    if (photo.compression && output.width && output.height) {
+      if (output.size < compressionFloor({ width: output.width, height: output.height }, photo.compression)) {
+        issues.push({ kind: "compression", ratio: photo.compression });
+      }
+    }
     if (photo.min && output.size < minBytes(photo.min)) issues.push({ kind: "photoMin", limit: photo.min });
     if (output.size > maxBytes(photo.max)) issues.push({ kind: "photoMax", limit: photo.max });
   }
@@ -149,7 +168,7 @@ export function outputIssues(procedure: Procedure, output: Output): Issue[] {
   return issues;
 }
 
-export function setIssues(procedure: Procedure, outputs: readonly Output[]): SetIssue[] {
+export function setIssues(procedure: Rules, outputs: readonly Output[]): SetIssue[] {
   const issues: SetIssue[] = [];
   if (procedure.files !== undefined && outputs.length > procedure.files) issues.push({ kind: "files", limit: procedure.files });
   const total = outputs.reduce((sum, output) => sum + output.size, 0);
@@ -196,8 +215,10 @@ export function photoCrop(width: number, height: number, [across, down]: readonl
 
 export function photoSize(crop: { width: number; height: number }, photo: Photo) {
   if (photo.width !== undefined && photo.height !== undefined) return { width: photo.width, height: photo.height };
+  const shortest = Math.min(crop.width, crop.height);
   const longest = Math.max(crop.width, crop.height);
-  const scale = Math.min(1, (photo.longest ?? longest) / longest);
+  const fitted = Math.min(1, (photo.longest ?? longest) / longest);
+  const scale = photo.shortest === undefined ? fitted : Math.min(photo.shortest / shortest, (photo.longest ?? Infinity) / longest);
   return { width: Math.max(1, Math.round(crop.width * scale)), height: Math.max(1, Math.round(crop.height * scale)) };
 }
 
@@ -217,7 +238,9 @@ export type Requirement =
   | { kind: "formats"; formats: readonly string[] }
   | { kind: "photoPixels"; width: number; height: number }
   | { kind: "photoRatio"; ratio: readonly [number, number] }
+  | { kind: "photoSquare"; min: number; max: number }
   | { kind: "photoWeight"; min?: Amount; max: Amount }
+  | { kind: "compression"; ratio: number }
   | { kind: "dpi"; dpi: number }
   | { kind: "single" }
   | { kind: "zip"; limit: Amount }
@@ -226,16 +249,25 @@ export type Requirement =
   | { kind: "total"; limit: Amount }
   | { kind: "plainNames" };
 
-export function requirementsOf(procedure: Procedure): Requirement[] {
+function squareRange(photo: Photo) {
+  const [across, down] = photo.ratio;
+  if (across !== down || photo.shortest === undefined || photo.longest === undefined) return null;
+  return { min: photo.shortest, max: photo.longest };
+}
+
+function photoShape(photo: Photo): Requirement {
+  if (photo.width !== undefined && photo.height !== undefined) return { kind: "photoPixels", width: photo.width, height: photo.height };
+  const square = squareRange(photo);
+  return square ? { kind: "photoSquare", ...square } : { kind: "photoRatio", ratio: photo.ratio };
+}
+
+export function requirementsOf(procedure: Rules): Requirement[] {
   const { photo } = procedure;
   const list: Requirement[] = [{ kind: "formats", formats: procedure.formats }];
   if (photo) {
-    list.push(
-      photo.width !== undefined && photo.height !== undefined
-        ? { kind: "photoPixels", width: photo.width, height: photo.height }
-        : { kind: "photoRatio", ratio: photo.ratio },
-    );
+    list.push(photoShape(photo));
     list.push({ kind: "photoWeight", min: photo.min, max: photo.max });
+    if (photo.compression) list.push({ kind: "compression", ratio: photo.compression });
     if (photo.dpi) list.push({ kind: "dpi", dpi: photo.dpi });
   }
   if (procedure.single) list.push({ kind: "single" });
@@ -254,8 +286,12 @@ export function isMet(requirement: Requirement, outputs: readonly Output[], issu
       return !has("format");
     case "photoPixels":
       return !has("photoSize");
+    case "photoSquare":
+      return !has("photoSquare");
     case "photoWeight":
       return !has("photoMin", "photoMax");
+    case "compression":
+      return !has("compression");
     case "single":
       return outputs.length <= 1;
     case "zip":
@@ -301,4 +337,65 @@ const fallbackProcedures: Record<Lang, ProcedureId> = { es: "pe-sunat-mesa-parte
 
 export function defaultProcedure(country: Country | null, lang: Lang): ProcedureId {
   return procedureIds.find((id) => procedures[id].country === country) ?? fallbackProcedures[lang];
+}
+
+export type CustomFormat = "pdf" | "jpg";
+
+export type CustomMeasure = "px" | "cm";
+
+export type CustomInput = {
+  format: CustomFormat;
+  weight: string;
+  unit: Amount["unit"];
+  width: string;
+  height: string;
+  measure: CustomMeasure;
+  dpi: string;
+};
+
+export type CustomProblem = "weight" | "size" | "pixels" | "dpi";
+
+export type Custom = { rules: Rules; problem: null } | { rules: null; problem: CustomProblem };
+
+export const customLimits = { pixels: { min: 16, max: 8000 }, dpi: { min: 72, max: 1200 } };
+
+export const blankCustom: CustomInput = { format: "pdf", weight: "2", unit: "MB", width: "", height: "", measure: "px", dpi: "300" };
+
+const centimetersPerInch = 2.54;
+
+function failed(problem: CustomProblem): Custom {
+  return { rules: null, problem };
+}
+
+function positive(text: string, locale: string) {
+  const value = parseNumber(text, locale);
+  return value !== null && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function customPhoto(input: CustomInput, max: Amount, locale: string): Custom {
+  const width = positive(input.width, locale);
+  const height = positive(input.height, locale);
+  if (width === null || height === null) return failed("size");
+  const dpiText = input.dpi.trim();
+  const dpi = dpiText === "" ? null : parseNumber(dpiText, locale);
+  const { min: lowestDpi, max: highestDpi } = customLimits.dpi;
+  if ((dpi === null && input.measure === "cm") || (dpi !== null && (!Number.isInteger(dpi) || dpi < lowestDpi || dpi > highestDpi))) {
+    return failed("dpi");
+  }
+  const toPixels = (value: number) => (input.measure === "px" ? value : Math.round((value / centimetersPerInch) * (dpi ?? 0)));
+  const pixels = { width: toPixels(width), height: toPixels(height) };
+  const { min, max: most } = customLimits.pixels;
+  const fits = (value: number) => Number.isInteger(value) && value >= min && value <= most;
+  if (!fits(pixels.width) || !fits(pixels.height)) return failed("pixels");
+  const photo: Photo = { ratio: [pixels.width, pixels.height], ...pixels, max, ...(dpi === null ? {} : { dpi }) };
+  return { rules: { formats: ["jpg", "jpeg"], photo }, problem: null };
+}
+
+export function readCustom(input: CustomInput, locale: string): Custom {
+  const weight = positive(input.weight, locale);
+  if (weight === null) return failed("weight");
+  const max: Amount = { value: weight, unit: input.unit };
+  if (input.format === "pdf") return { rules: { formats: ["pdf"], perFile: max }, problem: null };
+  if (input.width.trim() === "" && input.height.trim() === "") return { rules: { formats: ["jpg", "jpeg"], perFile: max }, problem: null };
+  return customPhoto(input, max, locale);
 }

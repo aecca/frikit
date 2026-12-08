@@ -1,7 +1,7 @@
-import type { Localized } from "./paths";
+import type { Lang, Localized } from "./paths";
 import type { ToolId } from "./types";
 
-type TopicEntry = { name?: string | Localized<string>; tools: readonly ToolId[] };
+type TopicEntry = { name?: string | Localized<string>; slug?: Partial<Localized<string>>; tools: readonly ToolId[] };
 
 export const hubMinimum = 3;
 
@@ -34,6 +34,26 @@ export const topics = {
     tools: ["password-generator", "pdf-protect", "pdf-unlock"],
   },
   whatsapp: { name: "WhatsApp", tools: ["whatsapp-link", "audio-convert", "audio-transcribe", "video-compress", "qr-code"] },
+  "peru-igv": {
+    name: { es: "IGV Perú", pt: "IGV Peru", en: "Peru IGV" },
+    slug: { es: "igv-peru", en: "igv-peru" },
+    tools: ["vat-calculator", "invoice-generator", "invoice-xml", "margin-calculator", "sunat-due-dates"],
+  },
+  "mexico-iva": {
+    name: { es: "IVA México", pt: "IVA México", en: "Mexico IVA" },
+    slug: { es: "iva-mexico", en: "iva-mexico" },
+    tools: ["vat-calculator", "invoice-generator", "invoice-xml", "margin-calculator"],
+  },
+  "sunedu-photo": {
+    name: { es: "Foto SUNEDU", pt: "Foto SUNEDU", en: "SUNEDU photo" },
+    slug: { es: "foto-sunedu" },
+    tools: ["ready-to-submit", "remove-background", "image-resize", "image-compress"],
+  },
+  "us-visa-photo": {
+    name: { es: "Foto de visa de EE. UU.", pt: "Foto do visto americano", en: "US visa photo" },
+    slug: { es: "foto-visa-americana", pt: "foto-visto-americano", en: "us-visa-photo" },
+    tools: ["id-photo", "ready-to-submit", "remove-background", "image-compress", "image-crop"],
+  },
   uuid: { tools: ["uuid-generator"] },
   guid: { tools: ["uuid-generator"] },
   base64: { tools: ["base64"] },
@@ -81,6 +101,10 @@ type ToolsOf<T extends Topic> = (typeof topics)[T]["tools"];
 
 export type HubTopic = { [T in Topic]: ToolsOf<T> extends readonly [unknown, unknown, unknown, ...unknown[]] ? T : never }[Topic];
 
+type SlugsOf<T extends Topic> = (typeof topics)[T] extends { slug: infer S } ? S : Localized<string>;
+
+export type HubTopicIn<L extends Lang> = { [T in HubTopic]: L extends keyof SlugsOf<T> ? T : never }[HubTopic];
+
 const allTopics = Object.keys(topics) as Topic[];
 
 export function isHubTopic(topic: Topic): topic is HubTopic {
@@ -93,4 +117,9 @@ export const shortcutTopics: Topic[] = allTopics.filter((topic) => !isHubTopic(t
 
 export function topicTools(topic: Topic): readonly ToolId[] {
   return topics[topic].tools;
+}
+
+export function topicSlug(topic: Topic, lang: Lang): string | undefined {
+  const entry: TopicEntry = topics[topic];
+  return entry.slug ? entry.slug[lang] : topic;
 }

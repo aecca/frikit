@@ -1,4 +1,4 @@
-import { keywordPath, keywords } from "./keywords";
+import { keywordPages } from "./keywords";
 import { landingHref, landings } from "./landings";
 import { categoryPath, homePath, langs, localPath, sitePagePath, sitePages, type Lang } from "./paths";
 import { toolHref, tools } from "./registry";
@@ -9,7 +9,7 @@ export function pagePaths(lang: Lang): string[] {
     homePath(lang),
     ...sitePages.map((page) => sitePagePath(page, lang)),
     ...categories.map((category) => categoryPath(lang, category)),
-    ...keywords.map((keyword) => keywordPath(lang, keyword)),
+    ...keywordPages(lang).map((page) => page.path),
     ...tools.map((tool) => toolHref(tool, lang)),
     ...landings.map((landing) => landingHref(landing, lang)),
   ];

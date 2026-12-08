@@ -6,15 +6,18 @@ export type Photo = {
   ratio: readonly [number, number];
   width?: number;
   height?: number;
+  shortest?: number;
   longest?: number;
   min?: Amount;
   max: Amount;
   dpi?: number;
+  compression?: number;
 };
 
-export type Procedure = {
-  country: Country;
-  sources: readonly string[];
+export type Region = Country | "US";
+
+export type Rules = {
+  country?: Region;
   formats: readonly string[];
   perFile?: Amount;
   total?: Amount;
@@ -26,10 +29,13 @@ export type Procedure = {
   plainNames?: boolean;
 };
 
+export type Procedure = Rules & { country: Region; sources: readonly string[] };
+
 export const procedureIds = [
   "pe-sunat-mesa-partes",
   "pe-sunat-devolucion",
   "pe-sunedu-foto",
+  "pe-pj-mesa-partes",
   "mx-sat-devolucion",
   "mx-condusef-queja",
   "co-visa-foto",
@@ -37,6 +43,7 @@ export const procedureIds = [
   "br-receita-ecac",
   "ar-arca-presentaciones",
   "cl-migraciones-residencia",
+  "us-visa-foto",
 ] as const;
 
 export type ProcedureId = (typeof procedureIds)[number];
@@ -66,6 +73,12 @@ export const procedures: Record<ProcedureId, Procedure> = {
     sources: ["https://siucarne.sunedu.gob.pe/carne/validacion"],
     formats: ["jpg", "jpeg"],
     photo: { ratio: [5, 6], width: 240, height: 288, min: kb(4), max: kb(50), dpi: 300 },
+  },
+  "pe-pj-mesa-partes": {
+    country: "PE",
+    sources: ["https://casillas.pj.gob.pe/doc/Manual_usuario_MPE.pdf", "https://busquedas.elperuano.pe/dispositivo/NL/2289531-1"],
+    formats: ["pdf"],
+    total: mb(30),
   },
   "mx-sat-devolucion": {
     country: "MX",
@@ -125,6 +138,12 @@ export const procedures: Record<ProcedureId, Procedure> = {
     sources: ["https://tramites.extranjeria.gob.cl/tramites/ver_ficha/244"],
     formats: ["pdf"],
     perFile: mb(2),
+  },
+  "us-visa-foto": {
+    country: "US",
+    sources: ["https://py.usembassy.gov/visas-para-no-inmigrantes/", "https://be.usembassy.gov/photos/"],
+    formats: ["jpg", "jpeg"],
+    photo: { ratio: [1, 1], shortest: 600, longest: 1200, max: kb(240), compression: 20 },
   },
 };
 

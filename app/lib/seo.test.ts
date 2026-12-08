@@ -3,7 +3,7 @@ import { allMessages } from "~/i18n/all.server";
 import { hubCopy } from "./hub-copy/index.server";
 import { langs } from "./paths";
 import { toolAlternates, tools } from "./registry";
-import { descriptionLimit, metaDescription, pageMeta, titleLimit, toolTitle } from "./seo.server";
+import { descriptionLimit, metaDescription, pageMeta, siteUrl, titleLimit, toolTitle } from "./seo.server";
 import { categories } from "./types";
 
 describe("search snippets", () => {
@@ -49,5 +49,18 @@ describe("page meta", () => {
   it("uses locales social networks know", () => {
     const locales = meta.filter((item) => "property" in item && String(item.property).startsWith("og:locale"));
     expect(locales.map((item) => ("content" in item ? item.content : ""))).toEqual(["pt_BR", "es_LA", "en_US"]);
+  });
+
+  it("only points to the languages a page exists in", () => {
+    const partial = pageMeta({ lang: "en", title: "x", description: "y", alternates: { es: "/igv-peru", en: "/en/igv-peru" } });
+    const partialLinks = partial.filter((item) => "rel" in item && item.rel === "alternate") as { hrefLang: string; href: string }[];
+    expect(partialLinks.map((link) => [link.hrefLang, link.href])).toEqual([
+      ["es", `${siteUrl}/igv-peru`],
+      ["en", `${siteUrl}/en/igv-peru`],
+      ["x-default", `${siteUrl}/igv-peru`],
+    ]);
+    const locales = partial.filter((item) => "property" in item && String(item.property).startsWith("og:locale"));
+    expect(locales.map((item) => ("content" in item ? item.content : ""))).toEqual(["en_US", "es_LA"]);
+    expect(() => pageMeta({ lang: "pt", title: "x", description: "y", alternates: { es: "/igv-peru" } })).toThrow();
   });
 });

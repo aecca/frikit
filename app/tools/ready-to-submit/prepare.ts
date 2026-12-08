@@ -7,8 +7,21 @@ import { zipBlobs } from "~/lib/zip";
 import { withJpegDpi } from "../id-photo/logic";
 import { compressToSize } from "../image-compress/logic";
 import { imagesToPdf, type PageSettings, type PdfImage, prepareImage } from "../images-to-pdf/logic";
-import { type Box, type Output, packZips, photoCrop, photoSize, plainName, planDocuments, type Planned, type Rejection, uniqueNames, zipRoom } from "./logic";
-import { maxBytes, type Photo, type Procedure } from "./procedures";
+import {
+  type Box,
+  compressionFloor,
+  type Output,
+  packZips,
+  photoCrop,
+  photoSize,
+  plainName,
+  planDocuments,
+  type Planned,
+  type Rejection,
+  uniqueNames,
+  zipRoom,
+} from "./logic";
+import { maxBytes, type Photo, type Rules } from "./procedures";
 
 export type Source = { id: string; file: File };
 
@@ -93,11 +106,17 @@ async function bestJpeg(canvas: HTMLCanvasElement, limit: number) {
   return best ?? smallest;
 }
 
+async function denserJpeg(canvas: HTMLCanvasElement, blob: Blob, floor: number, limit: number) {
+  if (blob.size >= floor) return blob;
+  const densest = await encodeCanvas(canvas, "jpeg", 1);
+  return densest.size > blob.size && densest.size <= limit ? densest : blob;
+}
+
 async function fitPhoto(file: File, photo: Photo) {
   const bitmap = await decodeImage(file);
   try {
     const crop = photoCrop(bitmap.width, bitmap.height, photo.ratio);
-    const fixed = photo.width !== undefined && photo.height !== undefined;
+    const fixed = (photo.width !== undefined && photo.height !== undefined) || photo.shortest !== undefined;
     const limit = maxBytes(photo.max) - densityRoom;
     let size = photoSize(crop, photo);
     for (let attempt = 0; ; attempt += 1) {
@@ -105,6 +124,7 @@ async function fitPhoto(file: File, photo: Photo) {
       let blob: Blob;
       try {
         blob = await bestJpeg(canvas, limit);
+        if (photo.compression) blob = await denserJpeg(canvas, blob, compressionFloor(size, photo.compression), limit);
       } finally {
         release(canvas);
       }
@@ -197,7 +217,7 @@ async function buildPdf(planned: Extract<Planned, { kind: "pdf" }>, fileOf: File
   return working(sources[0], planned.name ?? `${names.joined}.pdf`, "pdf", pdfBlob(await merged.save()), sources, [change]);
 }
 
-async function buildDocument(planned: Planned, procedure: Procedure, fileOf: FileOf, settings: PageSettings, names: Names, broken: string[]) {
+async function buildDocument(planned: Planned, procedure: Rules, fileOf: FileOf, settings: PageSettings, names: Names, broken: string[]) {
   if (planned.kind === "pdf") return buildPdf(planned, fileOf, settings, names, broken);
   const file = fileOf(planned.id);
   try {
@@ -216,7 +236,7 @@ async function buildDocument(planned: Planned, procedure: Procedure, fileOf: Fil
 }
 
 export async function build(
-  procedure: Procedure,
+  procedure: Rules,
   sources: readonly Source[],
   names: Names,
   signal: AbortSignal,
@@ -250,7 +270,7 @@ export async function build(
   return { documents, rejected };
 }
 
-export function needsEngine(procedure: Procedure, built: Built) {
+export function needsEngine(procedure: Rules, built: Built) {
   const pdfs = built.documents.filter((document) => document.kind === "pdf");
   if (pdfs.length === 0) return false;
   const { perFile, zip, total } = procedure;
@@ -317,7 +337,7 @@ async function fitTotal(documents: Working[], limit: number, engine: PdfCompress
   }
 }
 
-function renamed(procedure: Procedure, documents: readonly Working[], names: Names) {
+function renamed(procedure: Rules, documents: readonly Working[], names: Names) {
   const wanted = documents.map((document) => (procedure.plainNames ? plainName(document.name, names.plain) : document.name));
   const unique = uniqueNames(wanted, procedure.plainNames ? "_" : "-");
   return documents.map((document, index): Working => {
@@ -345,7 +365,7 @@ async function packed(documents: readonly Working[], limit: number, engine: PdfC
   return zips;
 }
 
-export async function fit(procedure: Procedure, built: Built, engine: PdfCompressor | null, names: Names, signal: AbortSignal): Promise<Result> {
+export async function fit(procedure: Rules, built: Built, engine: PdfCompressor | null, names: Names, signal: AbortSignal): Promise<Result> {
   const documents = built.documents.map((document) => ({ ...document, changes: [...document.changes] }));
   const { perFile, total, zip } = procedure;
   if (perFile) {

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  blankCustom,
+  compressionFloor,
   defaultProcedure,
   formatNames,
   formatSize,
@@ -11,6 +13,7 @@ import {
   photoSize,
   plainName,
   planDocuments,
+  readCustom,
   requirementsOf,
   setIssues,
   sourceLabels,
@@ -95,6 +98,23 @@ describe("planning the files for a procedure", () => {
     expect(many.documents).toHaveLength(15);
   });
 
+  test("keeps court filings apart and turns photos into one PDF", () => {
+    const plan = planDocuments(procedures["pe-pj-mesa-partes"], files("escrito.pdf", "anexo1.pdf", "hoja1.jpg", "hoja2.jpg"));
+    expect(plan.joined).toBeNull();
+    expect(plan.documents).toEqual([
+      { kind: "pdf", parts: [{ kind: "pdf", id: "1" }], name: "escrito.pdf" },
+      { kind: "pdf", parts: [{ kind: "pdf", id: "2" }], name: "anexo1.pdf" },
+      {
+        kind: "pdf",
+        parts: [
+          { kind: "image", id: "3" },
+          { kind: "image", id: "4" },
+        ],
+        name: null,
+      },
+    ]);
+  });
+
   test("takes one photo for a photo procedure", () => {
     const plan = planDocuments(procedures["pe-sunedu-foto"], files("dni.pdf", "cara.png", "otra.jpg"));
     expect(plan.documents).toEqual([{ kind: "photo", id: "2", name: "cara-240x288.jpg" }]);
@@ -102,6 +122,7 @@ describe("planning the files for a procedure", () => {
       { id: "1", name: "dni.pdf", reason: "notPhoto" },
       { id: "3", name: "otra.jpg", reason: "onePhoto" },
     ]);
+    expect(planDocuments(procedures["us-visa-foto"], files("cara.png")).documents).toEqual([{ kind: "photo", id: "1", name: "cara.jpg" }]);
   });
 });
 
@@ -119,6 +140,30 @@ describe("checking the prepared files", () => {
     expect(outputIssues(sunedu, { name: "a.jpg", kind: "photo", size: 30_000, width: 300, height: 400 })).toEqual([
       { kind: "photoSize", width: 240, height: 288 },
     ]);
+  });
+
+  test("checks the square size, weight and compression of the visa photo", () => {
+    const visa = procedures["us-visa-foto"];
+    const photo = (size: number, width: number, height = width) => ({ name: "a.jpg", kind: "photo" as const, size, width, height });
+    expect(outputIssues(visa, photo(100_000, 600))).toEqual([]);
+    expect(outputIssues(visa, photo(230_000, 1200))).toEqual([]);
+    expect(outputIssues(visa, photo(240_001, 600))).toEqual([{ kind: "photoMax", limit: { value: 240, unit: "KB" } }]);
+    expect(outputIssues(visa, photo(53_999, 600))).toEqual([{ kind: "compression", ratio: 20 }]);
+    expect(outputIssues(visa, photo(100_000, 600, 700))).toEqual([{ kind: "photoSquare", min: 600, max: 1200 }]);
+    expect(outputIssues(visa, photo(200_000, 1300))).toEqual([
+      { kind: "photoSquare", min: 600, max: 1200 },
+      { kind: "compression", ratio: 20 },
+    ]);
+    expect(compressionFloor({ width: 600, height: 600 }, 20)).toBe(54_000);
+    expect(compressionFloor({ width: 1200, height: 1200 }, 20)).toBe(216_000);
+  });
+
+  test("checks the 30 MB the court filing desk takes in all", () => {
+    const court = procedures["pe-pj-mesa-partes"];
+    const pdf = (size: number) => ({ name: "a.pdf", kind: "pdf" as const, size });
+    expect(setIssues(court, [pdf(20_000_000), pdf(10_000_000)])).toEqual([]);
+    expect(setIssues(court, [pdf(20_000_000), pdf(10_000_001)])).toEqual([{ kind: "total", limit: { value: 30, unit: "MB" } }]);
+    expect(outputIssues(court, { name: "foto.jpg", kind: "image", size: 1 })).toEqual([{ kind: "format" }]);
   });
 
   test("checks names, counts and totals", () => {
@@ -167,6 +212,13 @@ describe("ZIP files and photos", () => {
     expect(photoSize({ width: 3000, height: 3600 }, procedures["pe-sunedu-foto"].photo!)).toEqual({ width: 240, height: 288 });
   });
 
+  test("makes the visa photo the smallest square it takes", () => {
+    const visa = procedures["us-visa-foto"].photo!;
+    expect(photoCrop(3000, 4000, visa.ratio)).toEqual({ x: 0, y: 250, width: 3000, height: 3000 });
+    expect(photoSize({ width: 3000, height: 3000 }, visa)).toEqual({ width: 600, height: 600 });
+    expect(photoSize({ width: 450, height: 450 }, visa)).toEqual({ width: 600, height: 600 });
+  });
+
   test("never rounds a size down to the limit", () => {
     expect(formatSize(2_000_000, "es")).toBe("2 MB");
     expect(formatSize(2_000_001, "es")).toBe("2,1 MB");
@@ -190,6 +242,21 @@ describe("showing what each procedure asks", () => {
       "plainNames",
     ]);
     expect(requirementsOf(procedures["mx-sat-devolucion"]).map((requirement) => requirement.kind)).toEqual(["formats", "zip"]);
+    expect(requirementsOf(procedures["us-visa-foto"])).toEqual([
+      { kind: "formats", formats: ["jpg", "jpeg"] },
+      { kind: "photoSquare", min: 600, max: 1200 },
+      { kind: "photoWeight", min: undefined, max: { value: 240, unit: "KB" } },
+      { kind: "compression", ratio: 20 },
+    ]);
+    expect(requirementsOf(procedures["pe-pj-mesa-partes"]).map((requirement) => requirement.kind)).toEqual(["formats", "total"]);
+  });
+
+  test("marks the visa photo rules from what each file breaks", () => {
+    const visa = procedures["us-visa-foto"];
+    const outputs = [{ name: "a.jpg", kind: "photo" as const, size: 50_000, width: 600, height: 600 }];
+    const issues = outputs.flatMap((output) => outputIssues(visa, output));
+    const met = Object.fromEntries(requirementsOf(visa).map((requirement) => [requirement.kind, isMet(requirement, outputs, issues, [])]));
+    expect(met).toEqual({ formats: true, photoSquare: true, photoWeight: true, compression: false });
   });
 
   test("marks a rule as met only when no file breaks it", () => {
@@ -217,6 +284,8 @@ describe("showing what each procedure asks", () => {
     expect(sourceLabels(procedures["mx-condusef-queja"].sources)).toEqual(["condusef.gob.mx", "condusef.gob.mx (2)"]);
     expect(sourceLabels(procedures["br-receita-ecac"].sources)).toEqual(["gov.br", "gov.br (2)"]);
     expect(sourceLabels(procedures["ar-arca-presentaciones"].sources)).toEqual(["afip.gob.ar", "afip.gob.ar (2)"]);
+    expect(sourceLabels(procedures["pe-pj-mesa-partes"].sources)).toEqual(["pj.gob.pe", "busquedas.elperuano.pe"]);
+    expect(sourceLabels(procedures["us-visa-foto"].sources)).toEqual(["py.usembassy.gov", "be.usembassy.gov"]);
     for (const id of procedureIds) {
       for (const url of procedures[id].sources) expect(new URL(url).protocol, id).toBe("https:");
     }
@@ -227,5 +296,51 @@ describe("showing what each procedure asks", () => {
     expect(defaultProcedure("CL", "es")).toBe("cl-migraciones-residencia");
     expect(defaultProcedure("EC", "es")).toBe("pe-sunat-mesa-partes");
     expect(defaultProcedure(null, "pt")).toBe("br-receita-ecac");
+  });
+});
+
+describe("typing your own requirements", () => {
+  const input = (patch: Partial<typeof blankCustom>) => ({ ...blankCustom, ...patch });
+
+  test("starts with a PDF of up to 2 MB", () => {
+    expect(readCustom(blankCustom, "es")).toEqual({ rules: { formats: ["pdf"], perFile: { value: 2, unit: "MB" } }, problem: null });
+  });
+
+  test("asks for a weight above zero", () => {
+    expect(readCustom(input({ weight: "" }), "es")).toEqual({ rules: null, problem: "weight" });
+    expect(readCustom(input({ weight: "0" }), "es")).toEqual({ rules: null, problem: "weight" });
+    expect(readCustom(input({ weight: "1,5", unit: "KB" }), "es").rules?.perFile).toEqual({ value: 1.5, unit: "KB" });
+  });
+
+  test("keeps JPG files at their size when no dimensions are given", () => {
+    expect(readCustom(input({ format: "jpg", weight: "500", unit: "KB" }), "es")).toEqual({
+      rules: { formats: ["jpg", "jpeg"], perFile: { value: 500, unit: "KB" } },
+      problem: null,
+    });
+  });
+
+  test("crops a photo to the pixels asked", () => {
+    const read = readCustom(input({ format: "jpg", weight: "50", unit: "KB", width: "240", height: "288" }), "es");
+    expect(read.rules?.photo).toEqual({ ratio: [240, 288], width: 240, height: 288, max: { value: 50, unit: "KB" }, dpi: 300 });
+    const plain = readCustom(input({ format: "jpg", width: "600", height: "600", dpi: "" }), "es");
+    expect(plain.rules?.photo).toEqual({ ratio: [600, 600], width: 600, height: 600, max: { value: 2, unit: "MB" } });
+  });
+
+  test("turns centimeters into pixels at the resolution asked", () => {
+    const read = readCustom(input({ format: "jpg", width: "3,5", height: "4,5", measure: "cm", dpi: "300" }), "es");
+    expect(read.rules?.photo).toMatchObject({ width: 413, height: 531, dpi: 300 });
+    expect(readCustom(input({ format: "jpg", width: "3.5", height: "4.5", measure: "cm", dpi: "300" }), "en").rules?.photo).toMatchObject({
+      width: 413,
+      height: 531,
+    });
+    expect(readCustom(input({ format: "jpg", width: "3,5", height: "4,5", measure: "cm", dpi: "" }), "es")).toEqual({ rules: null, problem: "dpi" });
+  });
+
+  test("explains dimensions it cannot use", () => {
+    expect(readCustom(input({ format: "jpg", width: "240" }), "es")).toEqual({ rules: null, problem: "size" });
+    expect(readCustom(input({ format: "jpg", width: "9000", height: "600" }), "es")).toEqual({ rules: null, problem: "pixels" });
+    expect(readCustom(input({ format: "jpg", width: "240,5", height: "288" }), "es")).toEqual({ rules: null, problem: "pixels" });
+    expect(readCustom(input({ format: "jpg", width: "240", height: "288", dpi: "20" }), "es")).toEqual({ rules: null, problem: "dpi" });
+    expect(readCustom(input({ format: "pdf", width: "abc" }), "es").problem).toBeNull();
   });
 });

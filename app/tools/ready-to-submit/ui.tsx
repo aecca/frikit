@@ -6,8 +6,10 @@ import { FileList, FileRow } from "~/components/file-list";
 import { CheckIcon, DownloadIcon, FileIcon, FileImageIcon, FileTextIcon, FileWarningIcon, FolderArchiveIcon, XIcon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
+import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
+import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -20,6 +22,10 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { zipBlobs } from "~/lib/zip";
 import {
+  blankCustom,
+  type CustomInput,
+  customLimits,
+  type CustomProblem,
   defaultProcedure,
   formatAmount,
   formatNames,
@@ -27,6 +33,7 @@ import {
   type Issue,
   isMet,
   outputIssues,
+  readCustom,
   type Rejection,
   type Requirement,
   requirementsOf,
@@ -34,17 +41,38 @@ import {
   sourceLabels,
 } from "./logic";
 import { build, type Built, type Change, fit, type Names, needsEngine, type Prepared, type Result, type Source } from "./prepare";
-import { type ProcedureId, procedureIds, procedures } from "./procedures";
+import { type ProcedureId, procedureIds, procedures, type Rules } from "./procedures";
 
 export type Texts = {
   procedure: string;
   procedures: Record<ProcedureId, { office: string; name: string }>;
+  custom: {
+    group: string;
+    name: string;
+    format: string;
+    weight: string;
+    unit: string;
+    size: string;
+    sizeHint: string;
+    width: string;
+    height: string;
+    measure: string;
+    dpi: string;
+    problems: {
+      weight: string;
+      size: string;
+      pixels: (min: number, max: number) => string;
+      dpi: (min: number, max: number) => string;
+    };
+  };
   requirements: string;
   requirement: {
     formats: (list: string) => string;
     photoPixels: (width: number, height: number) => string;
     photoRatio: (across: number, down: number) => string;
+    photoSquare: (min: number, max: number) => string;
     photoWeight: (min: string | null, max: string) => string;
+    compression: (ratio: number) => string;
     dpi: (dpi: number) => string;
     single: string;
     zip: (size: string) => string;
@@ -83,15 +111,24 @@ export type Texts = {
     tooBig: (size: string) => string;
     tooSmall: (size: string) => string;
     photoSize: (width: number, height: number) => string;
+    photoSquare: (min: number, max: number) => string;
+    compression: (ratio: number) => string;
     name: string;
   };
   rejected: Record<Rejection["reason"], string>;
   names: Names;
 };
 
-function procedureLabel(t: Texts, id: ProcedureId) {
-  const { office, name } = t.procedures[id];
+type Choice = ProcedureId | "custom";
+
+function choiceLabel(t: Texts, choice: Choice) {
+  if (choice === "custom") return t.custom.name;
+  const { office, name } = t.procedures[choice];
   return `${office} · ${name}`;
+}
+
+function sourcesOf(choice: Choice): readonly string[] {
+  return choice === "custom" ? [] : procedures[choice].sources;
 }
 
 function requirementText(t: Texts, requirement: Requirement, lang: Lang, locale: string) {
@@ -103,8 +140,12 @@ function requirementText(t: Texts, requirement: Requirement, lang: Lang, locale:
       return texts.photoPixels(requirement.width, requirement.height);
     case "photoRatio":
       return texts.photoRatio(...requirement.ratio);
+    case "photoSquare":
+      return texts.photoSquare(requirement.min, requirement.max);
     case "photoWeight":
       return texts.photoWeight(requirement.min ? formatAmount(requirement.min, locale) : null, formatAmount(requirement.max, locale));
+    case "compression":
+      return texts.compression(requirement.ratio);
     case "dpi":
       return texts.dpi(requirement.dpi);
     case "single":
@@ -154,8 +195,26 @@ function issueText(t: Texts, issue: Issue, locale: string) {
       return t.issues.tooSmall(formatAmount(issue.limit, locale));
     case "photoSize":
       return t.issues.photoSize(issue.width, issue.height);
+    case "photoSquare":
+      return t.issues.photoSquare(issue.min, issue.max);
+    case "compression":
+      return t.issues.compression(issue.ratio);
     case "name":
       return t.issues.name;
+  }
+}
+
+function problemText(t: Texts, problem: CustomProblem) {
+  const texts = t.custom.problems;
+  switch (problem) {
+    case "weight":
+      return texts.weight;
+    case "size":
+      return texts.size;
+    case "pixels":
+      return texts.pixels(customLimits.pixels.min, customLimits.pixels.max);
+    case "dpi":
+      return texts.dpi(customLimits.dpi.min, customLimits.dpi.max);
   }
 }
 
@@ -181,24 +240,24 @@ function useObjectUrl(blob: Blob | null) {
   return url && url.blob === blob ? url.url : null;
 }
 
-function usePrepared(procedureId: ProcedureId, sources: readonly Source[], names: Names) {
-  const procedure = procedures[procedureId];
+function usePrepared(rules: Rules | null, sources: readonly Source[], names: Names) {
   const [attempt, setAttempt] = useState(0);
-  const key = `${procedureId}|${attempt}|${sources.map((source) => source.id).join(",")}`;
+  const key = rules ? `${JSON.stringify(rules)}|${attempt}|${sources.map((source) => source.id).join(",")}` : null;
   const [built, setBuilt] = useState<{ key: string; value: Built } | null>(null);
   const [result, setResult] = useState<{ key: string; value: Result } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
-  const current = built?.key === key ? built.value : null;
-  const needed = current !== null && needsEngine(procedure, current);
+  const current = key !== null && built?.key === key ? built.value : null;
+  const needed = current !== null && rules !== null && needsEngine(rules, current);
   const engine = usePdfEngine(needed);
   const engineState = engine.model.state;
   const settled = !needed || engineState === "ready" || engineState === "failed";
   const hasSources = sources.length > 0;
 
   const startBuild = useEffectEvent((signal: AbortSignal) => {
+    if (!rules || key === null) return;
     setProgress(0);
-    build(procedure, sources, names, signal, (value) => {
+    build(rules, sources, names, signal, (value) => {
       if (!signal.aborted) setProgress(value);
     }).then(
       (value) => {
@@ -211,15 +270,16 @@ function usePrepared(procedureId: ProcedureId, sources: readonly Source[], names
   });
 
   useEffect(() => {
-    if (!hasSources) return;
+    if (!hasSources || key === null) return;
     const controller = new AbortController();
     startBuild(controller.signal);
     return () => controller.abort();
   }, [key, hasSources]);
 
   const startFit = useEffectEvent((value: Built, signal: AbortSignal) => {
+    if (!rules || key === null) return;
     const compressor = engineState === "ready" ? (engine.engine.current ?? null) : null;
-    fit(procedure, value, compressor, names, signal).then(
+    fit(rules, value, compressor, names, signal).then(
       (fitted) => {
         if (!signal.aborted) setResult({ key, value: fitted });
       },
@@ -237,8 +297,8 @@ function usePrepared(procedureId: ProcedureId, sources: readonly Source[], names
   }, [current, settled]);
 
   return {
-    result: result?.key === key ? result.value : null,
-    failed: failed === key,
+    result: key !== null && result?.key === key ? result.value : null,
+    failed: key !== null && failed === key,
     building: current === null,
     waiting: current !== null && !settled,
     progress,
@@ -249,51 +309,55 @@ function usePrepared(procedureId: ProcedureId, sources: readonly Source[], names
 
 export default function ReadyToSubmit({ lang }: { lang: Lang }) {
   const t = useMessages().tools["ready-to-submit"].ui;
+  const locale = useNumberLocale(lang);
   const detected = useBrowserValue(() => defaultProcedure(visitorCountry(), lang), defaultProcedure(null, lang));
-  const [chosen, setChosen] = useState<ProcedureId | null>(null);
+  const [chosen, setChosen] = useState<Choice | null>(null);
+  const [custom, setCustom] = useState<CustomInput>(blankCustom);
   const [sources, setSources] = useState<Source[]>([]);
-  const procedureId = chosen ?? detected;
-  const procedure = procedures[procedureId];
-  const prepared = usePrepared(procedureId, sources, t.names);
+  const choice = chosen ?? detected;
+  const read = choice === "custom" ? readCustom(custom, locale) : null;
+  const rules = choice === "custom" ? (read?.rules ?? null) : procedures[choice];
+  const problem = read?.problem ?? null;
+  const photo = Boolean(rules?.photo);
+  const prepared = usePrepared(rules, sources, t.names);
 
   function add(files: File[]) {
     const added = files.map((file) => ({ id: crypto.randomUUID(), file }));
-    setSources((current) => (procedure.photo ? added : [...current, ...added]));
+    setSources((current) => (photo ? added : [...current, ...added]));
   }
 
   function remove(ids: readonly string[]) {
     setSources((current) => current.filter((source) => !ids.includes(source.id)));
   }
 
+  const customFields = choice === "custom" ? <CustomFields value={custom} problem={problem} onChange={setCustom} /> : null;
+
   if (sources.length === 0) {
     return (
       <WorkspaceEmpty className="gap-5">
-        <ProcedureIntro lang={lang} procedureId={procedureId} onChange={setChosen} />
-        <FileDrop
-          key={procedure.photo ? "photo" : "files"}
-          lang={lang}
-          kind={procedure.photo ? "image" : "any"}
-          multiple={!procedure.photo}
-          onFiles={add}
-        />
+        <ProcedureIntro lang={lang} choice={choice} rules={rules} onChange={setChosen}>
+          {customFields}
+        </ProcedureIntro>
+        <FileDrop key={photo ? "photo" : "files"} lang={lang} kind={photo ? "image" : "any"} multiple={!photo} onFiles={add} />
       </WorkspaceEmpty>
     );
   }
 
   return (
     <Workspace>
-      <Outputs lang={lang} procedureId={procedureId} sources={sources} result={prepared.result} onAdd={add} onRemove={remove} />
-      <Panel aria-label={procedureLabel(t, procedureId)}>
-        <ProcedureField lang={lang} procedureId={procedureId} onChange={setChosen} />
-        <Requirements lang={lang} procedureId={procedureId} result={prepared.result} />
-        <Notes procedureId={procedureId} />
-        <Outcome lang={lang} procedureId={procedureId} prepared={prepared} />
+      <Outputs lang={lang} choice={choice} rules={rules} sources={sources} result={prepared.result} onAdd={add} onRemove={remove} />
+      <Panel aria-label={choiceLabel(t, choice)}>
+        <ProcedureField lang={lang} choice={choice} onChange={setChosen} />
+        {customFields}
+        {rules && <Requirements lang={lang} choice={choice} rules={rules} result={prepared.result} />}
+        {choice !== "custom" && <Notes procedureId={choice} />}
+        <Outcome lang={lang} choice={choice} rules={rules} prepared={prepared} />
       </Panel>
     </Workspace>
   );
 }
 
-function ProcedureField({ lang, procedureId, onChange }: { lang: Lang; procedureId: ProcedureId; onChange: (id: ProcedureId) => void }) {
+function ProcedureField({ lang, choice, onChange }: { lang: Lang; choice: Choice; onChange: (choice: Choice) => void }) {
   const t = useMessages().tools["ready-to-submit"].ui;
   const id = useId();
   const groups = useMemo(() => {
@@ -307,11 +371,14 @@ function ProcedureField({ lang, procedureId, onChange }: { lang: Lang; procedure
       }))
       .sort((a, b) => a.label.localeCompare(b.label, lang));
   }, [lang]);
-  const items = procedureIds.map((procedure) => ({ value: procedure, label: procedureLabel(t, procedure) }));
+  const items: { value: Choice; label: string }[] = [
+    ...procedureIds.map((procedure) => ({ value: procedure, label: choiceLabel(t, procedure) })),
+    { value: "custom", label: choiceLabel(t, "custom") },
+  ];
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{t.procedure}</Label>
-      <Select items={items} value={procedureId} onValueChange={(next) => next && onChange(next)}>
+      <Select items={items} value={choice} onValueChange={(next) => next && onChange(next)}>
         <SelectTrigger id={id} className="w-full min-w-0 [&>span]:truncate">
           <SelectValue />
         </SelectTrigger>
@@ -321,25 +388,134 @@ function ProcedureField({ lang, procedureId, onChange }: { lang: Lang; procedure
               <SelectLabel>{group.label}</SelectLabel>
               {group.ids.map((procedure) => (
                 <SelectItem key={procedure} value={procedure}>
-                  {procedureLabel(t, procedure)}
+                  {choiceLabel(t, procedure)}
                 </SelectItem>
               ))}
             </SelectGroup>
           ))}
+          <SelectGroup>
+            <SelectLabel>{t.custom.group}</SelectLabel>
+            <SelectItem value="custom">{choiceLabel(t, "custom")}</SelectItem>
+          </SelectGroup>
         </SelectContent>
       </Select>
     </div>
   );
 }
 
-function Sources({ procedureId }: { procedureId: ProcedureId }) {
+function CustomFields({ value, problem, onChange }: { value: CustomInput; problem: CustomProblem | null; onChange: (next: CustomInput) => void }) {
   const t = useMessages().tools["ready-to-submit"].ui;
-  const { sources } = procedures[procedureId];
-  const labels = sourceLabels(sources);
+  const texts = t.custom;
+  const id = useId();
+  const change = (patch: Partial<CustomInput>) => onChange({ ...value, ...patch });
+  const measured = value.width.trim() !== "" || value.height.trim() !== "";
+  const wrongSize = problem === "size" || problem === "pixels";
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <span id={`${id}-format`} className="text-sm font-medium">
+          {texts.format}
+        </span>
+        <SegmentedControl
+          aria-labelledby={`${id}-format`}
+          value={value.format}
+          onValueChange={(format) => change({ format })}
+          options={[
+            { value: "pdf", label: "PDF" },
+            { value: "jpg", label: "JPG" },
+          ]}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-weight`}>{texts.weight}</Label>
+        <div className="flex items-center gap-2">
+          <NumberField
+            id={`${id}-weight`}
+            value={value.weight}
+            aria-invalid={problem === "weight" || undefined}
+            onChange={(weight) => change({ weight })}
+            className="w-24"
+          />
+          <SegmentedControl
+            aria-label={texts.unit}
+            value={value.unit}
+            onValueChange={(unit) => change({ unit })}
+            options={[
+              { value: "KB", label: "KB" },
+              { value: "MB", label: "MB" },
+            ]}
+          />
+        </div>
+      </div>
+      {value.format === "jpg" && (
+        <div role="group" aria-labelledby={`${id}-size`} className="grid gap-2">
+          <span id={`${id}-size`} className="text-sm font-medium">
+            {texts.size}
+          </span>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-width`} className="font-normal text-muted-foreground">
+                {texts.width}
+              </Label>
+              <NumberField
+                id={`${id}-width`}
+                value={value.width}
+                aria-invalid={wrongSize || undefined}
+                onChange={(width) => change({ width })}
+                className="w-full"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor={`${id}-height`} className="font-normal text-muted-foreground">
+                {texts.height}
+              </Label>
+              <NumberField
+                id={`${id}-height`}
+                value={value.height}
+                aria-invalid={wrongSize || undefined}
+                onChange={(height) => change({ height })}
+                className="w-full"
+              />
+            </div>
+            <SegmentedControl
+              aria-label={texts.measure}
+              value={value.measure}
+              onValueChange={(measure) => change({ measure })}
+              options={[
+                { value: "px", label: "px" },
+                { value: "cm", label: "cm" },
+              ]}
+            />
+          </div>
+          <p className="text-sm text-pretty text-muted-foreground">{texts.sizeHint}</p>
+        </div>
+      )}
+      {value.format === "jpg" && measured && (
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-dpi`}>{texts.dpi}</Label>
+          <NumberField
+            id={`${id}-dpi`}
+            value={value.dpi}
+            aria-invalid={problem === "dpi" || undefined}
+            onChange={(dpi) => change({ dpi })}
+            className="w-24"
+          />
+        </div>
+      )}
+      <p aria-live="polite" className="text-sm text-pretty text-destructive empty:hidden">
+        {problem ? problemText(t, problem) : null}
+      </p>
+    </div>
+  );
+}
+
+function Sources({ urls }: { urls: readonly string[] }) {
+  const t = useMessages().tools["ready-to-submit"].ui;
+  const labels = sourceLabels(urls);
   return (
     <span>
-      {t.sources(sources.length)}{" "}
-      {sources.map((url, index) => (
+      {t.sources(urls.length)}{" "}
+      {urls.map((url, index) => (
         <span key={url}>
           {index > 0 && " · "}
           <ExternalLink href={url}>{labels[index]}</ExternalLink>
@@ -349,34 +525,40 @@ function Sources({ procedureId }: { procedureId: ProcedureId }) {
   );
 }
 
-function ProcedureIntro({ lang, procedureId, onChange }: { lang: Lang; procedureId: ProcedureId; onChange: (id: ProcedureId) => void }) {
+type IntroProps = { lang: Lang; choice: Choice; rules: Rules | null; onChange: (choice: Choice) => void; children: ReactNode };
+
+function ProcedureIntro({ lang, choice, rules, onChange, children }: IntroProps) {
   const t = useMessages().tools["ready-to-submit"].ui;
   const locale = useNumberLocale(lang);
-  const texts = requirementsOf(procedures[procedureId]).map((requirement) => requirementText(t, requirement, lang, locale));
+  const texts = rules ? requirementsOf(rules).map((requirement) => requirementText(t, requirement, lang, locale)) : [];
+  const urls = sourcesOf(choice);
   return (
     <div className="grid gap-x-8 gap-y-3 @4xl/main:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @4xl/main:items-end">
-      <ProcedureField lang={lang} procedureId={procedureId} onChange={onChange} />
+      <ProcedureField lang={lang} choice={choice} onChange={onChange} />
       <p className="text-sm text-pretty text-muted-foreground @4xl/main:pb-2">
-        {texts.join(" · ")} · <Sources procedureId={procedureId} />
+        {texts.join(" · ")}
+        {texts.length > 0 && urls.length > 0 && " · "}
+        {urls.length > 0 && <Sources urls={urls} />}
       </p>
+      {children && <div className="pt-2 @4xl/main:col-start-1">{children}</div>}
     </div>
   );
 }
 
-function issuesOf(procedureId: ProcedureId, result: Result) {
-  const procedure = procedures[procedureId];
-  const each = result.documents.map((document) => outputIssues(procedure, document));
-  return { each, all: each.flat(), set: setIssues(procedure, result.documents) };
+function issuesOf(rules: Rules, result: Result) {
+  const each = result.documents.map((document) => outputIssues(rules, document));
+  return { each, all: each.flat(), set: setIssues(rules, result.documents) };
 }
 
-function Requirements({ lang, procedureId, result }: { lang: Lang; procedureId: ProcedureId; result: Result | null }) {
+function Requirements({ lang, choice, rules, result }: { lang: Lang; choice: Choice; rules: Rules; result: Result | null }) {
   const t = useMessages().tools["ready-to-submit"].ui;
   const locale = useNumberLocale(lang);
-  const checked = result && result.documents.length > 0 ? issuesOf(procedureId, result) : null;
+  const checked = result && result.documents.length > 0 ? issuesOf(rules, result) : null;
+  const urls = sourcesOf(choice);
   return (
     <PanelGroup label={t.requirements}>
       <ul className="grid gap-1.5 text-sm">
-        {requirementsOf(procedures[procedureId]).map((requirement) => {
+        {requirementsOf(rules).map((requirement) => {
           const met = checked && result ? isMet(requirement, result.documents, checked.all, checked.set) : null;
           return (
             <li key={requirement.kind} className={cn("flex items-start gap-2 text-pretty", met === false && "text-destructive")}>
@@ -395,9 +577,11 @@ function Requirements({ lang, procedureId, result }: { lang: Lang; procedureId: 
           );
         })}
       </ul>
-      <p className="text-sm text-muted-foreground">
-        <Sources procedureId={procedureId} />
-      </p>
+      {urls.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          <Sources urls={urls} />
+        </p>
+      )}
     </PanelGroup>
   );
 }
@@ -422,22 +606,23 @@ function Notes({ procedureId }: { procedureId: ProcedureId }) {
 
 type OutputsProps = {
   lang: Lang;
-  procedureId: ProcedureId;
+  choice: Choice;
+  rules: Rules | null;
   sources: readonly Source[];
   result: Result | null;
   onAdd: (files: File[]) => void;
   onRemove: (ids: readonly string[]) => void;
 };
 
-function Outputs({ lang, procedureId, sources, result, onAdd, onRemove }: OutputsProps) {
+function Outputs({ lang, choice, rules, sources, result, onAdd, onRemove }: OutputsProps) {
   const t = useMessages().tools["ready-to-submit"].ui;
   const locale = useNumberLocale(lang);
-  const procedure = procedures[procedureId];
   const documents = result?.documents ?? [];
-  const checked = result ? issuesOf(procedureId, result) : null;
+  const checked = result && rules ? issuesOf(rules, result) : null;
   const photo = documents.find((document) => document.kind === "photo") ?? null;
-  const title = procedureLabel(t, procedureId);
-  const meta = result ? t.summary(documents.length, formatSize(totalSize(documents), locale)) : t.preparing;
+  const single = Boolean(rules?.photo);
+  const title = choiceLabel(t, choice);
+  const meta = result ? t.summary(documents.length, formatSize(totalSize(documents), locale)) : rules ? t.preparing : undefined;
 
   const removeButton = (name: string, ids: readonly string[]) => (
     <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${name}`} onClick={() => onRemove(ids)}>
@@ -448,20 +633,13 @@ function Outputs({ lang, procedureId, sources, result, onAdd, onRemove }: Output
   return (
     <Canvas aria-label={title}>
       <CanvasBar title={title} meta={meta}>
-        <FileDrop
-          key={procedure.photo ? "photo" : "files"}
-          lang={lang}
-          kind={procedure.photo ? "image" : "any"}
-          multiple={!procedure.photo}
-          compact
-          onFiles={onAdd}
-        />
+        <FileDrop key={single ? "photo" : "files"} lang={lang} kind={single ? "image" : "any"} multiple={!single} compact onFiles={onAdd} />
       </CanvasBar>
       {photo && <PhotoPreview document={photo} />}
       <FileList>
         {!result &&
           sources.map((source) => (
-            <FileRow key={source.id} icon={<FileIcon />} name={source.file.name} meta={t.preparing}>
+            <FileRow key={source.id} icon={<FileIcon />} name={source.file.name} meta={rules ? t.preparing : undefined}>
               {removeButton(source.file.name, [source.id])}
             </FileRow>
           ))}
@@ -527,16 +705,15 @@ function PhotoPreview({ document }: { document: Prepared }) {
   );
 }
 
-type OutcomeProps = { lang: Lang; procedureId: ProcedureId; prepared: ReturnType<typeof usePrepared> };
+type OutcomeProps = { lang: Lang; choice: Choice; rules: Rules | null; prepared: ReturnType<typeof usePrepared> };
 
-function Outcome({ lang, procedureId, prepared }: OutcomeProps) {
+function Outcome({ lang, choice, rules, prepared }: OutcomeProps) {
   const t = useMessages().tools["ready-to-submit"].ui;
   const locale = useNumberLocale(lang);
   const { result } = prepared;
   const documents = result?.documents ?? [];
-  const checked = result ? issuesOf(procedureId, result) : null;
+  const checked = result && rules ? issuesOf(rules, result) : null;
   const ready = checked !== null && documents.length > 0 && checked.all.length === 0 && checked.set.length === 0;
-  const { office, name } = t.procedures[procedureId];
 
   async function download() {
     if (documents.length === 1) {
@@ -544,11 +721,13 @@ function Outcome({ lang, procedureId, prepared }: OutcomeProps) {
       return;
     }
     const bundle = await zipBlobs(documents.map((document) => ({ name: document.name, blob: document.blob })));
-    saveBlob(bundle, `${fileSlug(`${office} ${name}`)}.zip`);
+    saveBlob(bundle, `${fileSlug(choiceLabel(t, choice).replace(" · ", " "))}.zip`);
   }
 
   let status: ReactNode;
-  if (prepared.failed) {
+  if (!rules) {
+    status = null;
+  } else if (prepared.failed) {
     status = (
       <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="text-sm text-destructive">{t.failed}</p>

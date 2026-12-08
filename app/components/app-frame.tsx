@@ -9,7 +9,7 @@ import type { Messages } from "~/i18n/es";
 import { useEmbedMode } from "~/lib/embed";
 import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
 import { mainActionLabel } from "~/lib/keyboard";
-import { keywordAlternates, keywordFromPath } from "~/lib/keywords";
+import { findKeywordPage, keywordLinks } from "~/lib/keywords";
 import { findLanding, landingAlternates } from "~/lib/landings";
 import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, homePath, sitePageAt, sitePagePath, type Lang } from "~/lib/paths";
@@ -44,7 +44,7 @@ function Frame({ children }: { children: ReactNode }) {
   const landing = findLanding(lang, slug);
   const current = landing ? toolById(landing.tool) : findTool(lang, slug);
   const currentCategory = current ? undefined : categoryFromPath(lang, pathname);
-  const currentKeyword = current || currentCategory ? undefined : keywordFromPath(pathname);
+  const currentKeyword = current || currentCategory ? undefined : findKeywordPage(lang, pathname)?.keyword;
   const atHome = pathname === homePath(lang);
   const sitePage = sitePageAt(lang, pathname);
   const alternates = landing
@@ -54,7 +54,7 @@ function Frame({ children }: { children: ReactNode }) {
       : currentCategory
         ? categoryAlternates(currentCategory)
         : currentKeyword
-          ? keywordAlternates(currentKeyword)
+          ? keywordLinks(currentKeyword)
           : sitePage
             ? byLang((other) => sitePagePath(sitePage, other))
             : byLang(homePath);

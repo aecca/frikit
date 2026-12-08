@@ -1,12 +1,16 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { photoPixels, presetSize } from "~/tools/id-photo/logic";
+import { procedures } from "~/tools/ready-to-submit/procedures";
+import { vat } from "~/tools/vat-calculator/logic";
 import { categoryPopular, formatNames, formats, formatTools, popularTools, type Format } from "./formats";
 import { hubCopy, keywordCopy } from "./hub-copy/index.server";
-import { keywords, keywordTools } from "./keywords";
-import { categorySlugs, langs, sitePageSlugs } from "./paths";
-import { toolById, tools } from "./registry";
+import type { KeywordCopy } from "./hub-copy/types";
+import { keywordAlternates, keywordLinks, keywordPages, keywords, keywordTools, type Keyword } from "./keywords";
+import { categorySlugs, langs, sitePageSlugs, type Lang, type Localized } from "./paths";
+import { toolById, toolHref, tools } from "./registry";
 import { descriptionLimit, titleLimit } from "./seo.server";
-import { topics, type Topic } from "./topics";
+import { shortcutTopics, topics, type Topic } from "./topics";
 import { categories, inputsOf } from "./types";
 import type { FileKind } from "./file-kinds";
 
@@ -19,6 +23,12 @@ const kindOf: Partial<Record<Format, FileKind>> = {
   mp3: "audio",
 };
 
+function copyOf(lang: Lang, keyword: Keyword): KeywordCopy {
+  const copy = keywordCopy(lang, keyword);
+  if (!copy) throw new Error(`No ${lang} copy for ${keyword}`);
+  return copy;
+}
+
 describe("format and topic pages", () => {
   const topicKeys = Object.keys(topics) as Topic[];
 
@@ -29,11 +39,22 @@ describe("format and topic pages", () => {
       for (const slugs of Object.values(categorySlugs)) taken.add(slugs[lang]);
       for (const slugs of Object.values(sitePageSlugs)) taken.add(slugs[lang]);
     }
-    for (const key of [...formats, ...topicKeys]) {
-      expect(taken.has(key), key).toBe(false);
-      expect(key).toMatch(/^[a-z0-9]+$/);
+    for (const lang of langs) {
+      const slugs = [...keywordPages(lang).map((page) => page.slug), ...shortcutTopics];
+      for (const slug of slugs) {
+        expect(taken.has(slug), `${lang} ${slug}`).toBe(false);
+        expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      }
+      expect(new Set(slugs).size, lang).toBe(slugs.length);
     }
-    expect(new Set([...formats, ...topicKeys]).size).toBe(formats.length + topicKeys.length);
+  });
+
+  it("exist in Spanish and send the other languages to their first tool", () => {
+    for (const keyword of keywords) expect(keywordAlternates(keyword).es, keyword).toBeDefined();
+    expect(keywordAlternates("sunedu-photo")).toEqual({ es: "/foto-sunedu" });
+    expect(keywordAlternates("us-visa-photo")).toEqual({ es: "/foto-visa-americana", pt: "/pt/foto-visto-americano", en: "/en/us-visa-photo" });
+    expect(keywordLinks("peru-igv")).toEqual({ es: "/igv-peru", pt: toolHref(toolById("vat-calculator"), "pt"), en: "/en/igv-peru" });
+    expect(keywordLinks("jpg")).toEqual({ es: "/jpg", pt: "/pt/jpg", en: "/en/jpg" });
   });
 
   it("list existing tools once each", () => {
@@ -80,8 +101,8 @@ describe("hub copy", () => {
   it("covers every format, topic and category in every language within search limits", () => {
     for (const lang of langs) {
       const copy = hubCopy[lang];
-      for (const keyword of keywords) {
-        const page = keywordCopy(lang, keyword);
+      for (const { keyword } of keywordPages(lang)) {
+        const page = copyOf(lang, keyword);
         expect(`${page.title} · frikit`.length, `${lang} ${keyword} title`).toBeLessThanOrEqual(titleLimit);
         expect(page.description.length, `${lang} ${keyword} description`).toBeGreaterThanOrEqual(100);
         expect(page.description.length, `${lang} ${keyword} description`).toBeLessThanOrEqual(descriptionLimit);
@@ -103,8 +124,42 @@ describe("hub copy", () => {
       for (const category of categories) {
         expect(existsSync(new URL(`${lang}-${category}.png`, ogDir)), `${lang}-${category}.png`).toBe(true);
       }
-      for (const keyword of keywords) {
+      for (const { keyword } of keywordPages(lang)) {
         expect(existsSync(new URL(`${lang}-${keyword}.png`, ogDir)), `${lang}-${keyword}.png`).toBe(true);
+      }
+    }
+  });
+
+  it("states the same rates and sizes the tools use", () => {
+    const sunedu = procedures["pe-sunedu-foto"].photo!;
+    const visa = procedures["us-visa-foto"].photo!;
+    const side = (pixels?: number) => `${pixels} × ${pixels}`;
+    const percent: Localized<(rate: number) => string> = { es: (rate) => `${rate} %`, pt: (rate) => `${rate}%`, en: (rate) => `${rate}%` };
+    const range: Localized<(low: string, high: string) => string> = {
+      es: (low, high) => `de ${low} a ${high}`,
+      pt: (low, high) => `de ${low} a ${high}`,
+      en: (low, high) => `from ${low} to ${high}`,
+    };
+    const facts: Partial<Record<Keyword, (lang: Lang) => string[]>> = {
+      "peru-igv": (lang) => [percent[lang](vat.pe.rate)],
+      "mexico-iva": (lang) => [percent[lang](vat.mx.rate)],
+      "sunedu-photo": (lang) => [
+        `${sunedu.width} × ${sunedu.height} px`,
+        `${sunedu.dpi} dpi`,
+        `${range[lang](String(sunedu.min?.value), String(sunedu.max.value))} ${sunedu.max.unit}`,
+      ],
+      "us-visa-photo": (lang) => [
+        `${range[lang](side(visa.shortest), side(visa.longest))} px`,
+        `${visa.max.value} ${visa.max.unit}`,
+        `${visa.compression}:1`,
+      ],
+    };
+    expect(photoPixels(presetSize("2x2in"))).toEqual({ width: visa.shortest, height: visa.shortest });
+    for (const lang of langs) {
+      for (const { keyword } of keywordPages(lang)) {
+        const page = copyOf(lang, keyword);
+        const text = [page.title, page.description, page.lead, ...page.faqs.flatMap((faq) => [faq.question, faq.answer])].join(" ");
+        for (const fact of facts[keyword]?.(lang) ?? []) expect(text, `${lang} ${keyword}`).toContain(fact);
       }
     }
   });

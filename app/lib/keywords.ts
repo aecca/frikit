@@ -1,28 +1,48 @@
 import { formatNames, formats, formatTools, isFormat, type Format } from "./formats";
-import { byLang, localPath, type Lang, type Localized } from "./paths";
-import { toolById } from "./registry";
-import { hubTopics, topics, topicTools, type HubTopic } from "./topics";
+import { byLang, langs, localPath, type Lang, type Localized } from "./paths";
+import { toolById, toolHref } from "./registry";
+import { hubTopics, topics, topicSlug, topicTools, type HubTopic } from "./topics";
 import type { Category, ToolId } from "./types";
 
 export type Keyword = Format | HubTopic;
 
+export type KeywordPage = { keyword: Keyword; slug: string; path: string };
+
 export const keywords: Keyword[] = [...formats, ...hubTopics];
 
-export function isKeyword(value: string | undefined): value is Keyword {
-  return keywords.some((keyword) => keyword === value);
+export function keywordSlug(lang: Lang, keyword: Keyword): string | undefined {
+  return isFormat(keyword) ? keyword : topicSlug(keyword, lang);
 }
 
-export function keywordPath(lang: Lang, keyword: Keyword) {
-  return localPath(lang, keyword);
+export function keywordPath(lang: Lang, keyword: Keyword): string | undefined {
+  const slug = keywordSlug(lang, keyword);
+  return slug === undefined ? undefined : localPath(lang, slug);
 }
 
-export function keywordAlternates(keyword: Keyword): Localized<string> {
-  return byLang((lang) => keywordPath(lang, keyword));
+export function keywordPages(lang: Lang): KeywordPage[] {
+  return keywords.flatMap((keyword) => {
+    const slug = keywordSlug(lang, keyword);
+    return slug === undefined ? [] : [{ keyword, slug, path: localPath(lang, slug) }];
+  });
 }
 
-export function keywordFromPath(pathname: string): Keyword | undefined {
+export function keywordAlternates(keyword: Keyword): Partial<Localized<string>> {
+  return Object.fromEntries(
+    langs.flatMap((lang) => {
+      const path = keywordPath(lang, keyword);
+      return path === undefined ? [] : [[lang, path]];
+    }),
+  );
+}
+
+export function keywordLinks(keyword: Keyword): Localized<string> {
+  const fallback = toolById(keywordTools(keyword)[0]);
+  return byLang((lang) => keywordPath(lang, keyword) ?? toolHref(fallback, lang));
+}
+
+export function findKeywordPage(lang: Lang, pathname: string): KeywordPage | undefined {
   const last = pathname.replace(/\.data$/, "").replace(/\/+$/, "").split("/").pop();
-  return isKeyword(last) ? last : undefined;
+  return keywordPages(lang).find((page) => page.slug === last);
 }
 
 export function keywordTools(keyword: Keyword): readonly ToolId[] {

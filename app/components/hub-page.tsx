@@ -11,11 +11,10 @@ import { useLang, useMessages } from "~/i18n/context";
 import { useHubLabels } from "~/i18n/hub";
 import { useEntrance } from "~/lib/entrance";
 import type { FaqItem } from "~/lib/faq";
-import { formatNames, formatPath, formats, popularCount } from "~/lib/formats";
-import { keywordName, keywordPath, type Keyword } from "~/lib/keywords";
+import { formatNames, formatPath, formats, isFormat, popularCount } from "~/lib/formats";
+import { keywordName, keywordPages, type Keyword } from "~/lib/keywords";
 import { categoryPath, homePath } from "~/lib/paths";
 import { groups, toolById } from "~/lib/registry";
-import { hubTopics } from "~/lib/topics";
 import type { Category, ToolId, ToolInfo } from "~/lib/types";
 
 export type HubContent = {
@@ -81,12 +80,14 @@ function HubLinks({ current }: Pick<HubContent, "current">) {
       active: current.keyword === format,
     })),
   ];
-  const topicLinks = hubTopics.map((topic) => ({
-    key: topic,
-    name: keywordName(topic, lang),
-    to: keywordPath(lang, topic),
-    active: current.keyword === topic,
-  }));
+  const topicLinks = keywordPages(lang)
+    .filter((page) => !isFormat(page.keyword))
+    .map((page) => ({
+      key: page.keyword,
+      name: keywordName(page.keyword, lang),
+      to: page.path,
+      active: current.keyword === page.keyword,
+    }));
   return (
     <nav aria-label={labels.formats} className="reveal mt-14 grid gap-6">
       <HubChips label={labels.formats} links={formatLinks} />

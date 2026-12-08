@@ -1,6 +1,6 @@
 import type { HubCopy } from "./types";
 
-export const es: HubCopy = {
+export const es: HubCopy<"es"> = {
   home: {
     title: "frikit: herramientas online gratis, sin subir archivos",
     description:
@@ -384,6 +384,102 @@ export const es: HubCopy = {
         {
           question: "¿Cómo mando un video pesado por WhatsApp?",
           answer: "Abre Comprimir video, suelta tu video y descarga una versión más liviana, que se envía más rápido.",
+        },
+      ],
+    },
+    "peru-igv": {
+      title: "IGV Perú: calcula el 18 % y abre tus facturas XML",
+      description:
+        "Suma o quita el IGV de 18 % a un monto, abre tus facturas XML de SUNAT, saca tu margen con IGV y mira cuándo vence tu declaración mensual. Gratis.",
+      h1: "IGV en Perú",
+      lead: "Calcula el IGV de un precio, arma una cotización con IGV, abre la factura electrónica en XML y mira cuándo declarar según tu RUC.",
+      faqs: [
+        {
+          question: "¿Cómo calculo el IGV de un monto?",
+          answer:
+            "Abre la Calculadora de IVA, elige Perú en «País» y marca «Agregar IGV» o «Quitar IGV». Con 18 %, a 100 se le suman 18 y de 118 quedan 100 sin IGV.",
+        },
+        {
+          question: "¿El IGV es 18 % o 16 %?",
+          answer:
+            "La tasa general es 18 % y junta el IGV y el Impuesto de Promoción Municipal (IPM). Por la Ley 32387, el IPM sube medio punto cada año hasta llegar a 4 % en 2029 y el IGV baja lo mismo, así que el total sigue en 18 %.",
+        },
+        {
+          question: "¿Cuándo vence mi declaración mensual?",
+          answer:
+            "Depende del último dígito de tu RUC. Abre Cronograma SUNAT, elige el dígito en «Último dígito de tu RUC» y mira la «Próxima declaración». También puedes pasar las fechas a tu calendario.",
+        },
+      ],
+    },
+    "mexico-iva": {
+      title: "IVA México: calcula el 16 % y abre tus CFDI",
+      description:
+        "Suma o quita el IVA de 16 % a un monto, abre tus CFDI en XML y pásalos a PDF, arma cotizaciones con IVA y saca tu margen. Gratis y en tu navegador.",
+      h1: "IVA en México",
+      lead:
+        "Calcula el IVA de un precio, abre tus CFDI y pásalos a PDF o Excel, arma una cotización con IVA y saca el precio para el margen que buscas.",
+      faqs: [
+        {
+          question: "¿Cómo calculo el IVA de un monto?",
+          answer:
+            "Abre la Calculadora de IVA, elige México en «País» y marca «Agregar IVA» o «Quitar IVA». Con 16 %, a 100 se le suman 16 y de 116 quedan 100 sin IVA.",
+        },
+        {
+          question: "¿Qué tasa de IVA se cobra en México?",
+          answer: "La general es 16 %, según el artículo 1 de la Ley del IVA. Si tu venta lleva otra tasa, como 0 %, escríbela en «Tasa».",
+        },
+        {
+          question: "¿Puedo pasar un CFDI a PDF?",
+          answer:
+            "Sí. Abre Ver factura electrónica XML y suelta el XML. Lee CFDI 4.0 y 3.3, incluidos los de pago, y descargas el PDF o un Excel. El PDF es una copia para leer, no un documento oficial.",
+        },
+      ],
+    },
+    "sunedu-photo": {
+      title: "Foto SUNEDU: déjala en 240 × 288 px y hasta 50 KB",
+      description:
+        "Deja la foto del carné universitario de SUNEDU en JPG de 240 × 288 px, a 300 dpi y de 4 a 50 KB, con fondo blanco. Gratis y sin subir tu foto.",
+      h1: "Foto para el carné de SUNEDU",
+      lead: "Prepara la foto del carné universitario de SUNEDU: ponle fondo blanco y déjala con la medida, la resolución y el peso que piden.",
+      faqs: [
+        {
+          question: "¿Qué medidas tiene la foto para SUNEDU?",
+          answer:
+            "Un JPG de 240 × 288 px (ancho por alto), a 300 dpi y de 4 a 50 KB. Va a color, con fondo blanco, de frente, desde los hombros y sin gorra ni lentes oscuros.",
+        },
+        {
+          question: "¿Cómo dejo mi foto en 240 × 288 px y hasta 50 KB?",
+          answer:
+            "Abre Listo para trámite, elige «Foto del carné universitario» en «Trámite» y suelta tu foto. La recorta, la deja en 240 × 288 px a 300 dpi y le da la mejor calidad que entra en 50 KB.",
+        },
+        {
+          question: "¿Cómo le pongo fondo blanco?",
+          answer:
+            "Abre Quitar fondo de imagen, elige «Blanco» en «Fondo» y descarga la foto. Después pásala por Listo para trámite para dejarla en la medida y el peso.",
+        },
+      ],
+    },
+    "us-visa-photo": {
+      title: "Foto para visa americana de 600 × 600 px",
+      description:
+        "Recorta la foto de la visa de EE. UU. en cuadrado, ponle fondo blanco y déjala en JPG de 600 × 600 px y hasta 240 KB para el DS-160. Gratis.",
+      h1: "Foto para la visa de EE. UU.",
+      lead: "Prepara la foto digital del formulario DS-160: cuadrada, a color, con fondo blanco y en un JPG de hasta 240 KB.",
+      faqs: [
+        {
+          question: "¿Qué medidas tiene la foto digital de la visa?",
+          answer:
+            "Va cuadrada, de 600 × 600 a 1200 × 1200 px, a color y en JPG de hasta 240 KB. Algunas embajadas aceptan archivos más pesados: revisa la página de la tuya.",
+        },
+        {
+          question: "¿Cómo recorto la foto para la visa?",
+          answer:
+            "Abre Foto para carné y pasaporte y elige «Visa de EE. UU.» en «Tamaño». Ajusta el recorte hasta que la cabeza llene el óvalo, elige «Blanco» en «Fondo» y «Solo la foto» en «Formato»: descargas un JPG de 600 × 600 px.",
+        },
+        {
+          question: "¿Y si la foto pesa más de 240 KB?",
+          answer:
+            "Abre Listo para trámite y elige «Foto de la visa (DS-160)» en «Trámite»: la foto queda cuadrada, en 600 × 600 px y por debajo de 240 KB, sin comprimirse más de 20:1. No revisa el fondo, la pose ni los lentes: eso te toca a ti.",
         },
       ],
     },

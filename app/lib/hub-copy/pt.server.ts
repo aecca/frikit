@@ -1,6 +1,6 @@
 import type { HubCopy } from "./types";
 
-export const pt: HubCopy = {
+export const pt: HubCopy<"pt"> = {
   home: {
     title: "frikit: ferramentas online grátis, sem enviar arquivos",
     description:
@@ -387,6 +387,30 @@ export const pt: HubCopy = {
         {
           question: "Como mando um vídeo pesado pelo WhatsApp?",
           answer: "Abra Comprimir vídeo, solte o vídeo e baixe uma versão mais leve, que é enviada mais rápido.",
+        },
+      ],
+    },
+    "us-visa-photo": {
+      title: "Foto do visto americano de 600 × 600 px",
+      description:
+        "Recorte a foto do visto dos EUA em formato quadrado, coloque fundo branco e deixe em JPG de 600 × 600 px e até 240 KB para o DS-160. Grátis.",
+      h1: "Foto para o visto dos EUA",
+      lead: "Prepare a foto digital do formulário DS-160: quadrada, colorida, com fundo branco e em um JPG de até 240 KB.",
+      faqs: [
+        {
+          question: "Qual é o tamanho da foto digital do visto?",
+          answer:
+            "Ela é quadrada, de 600 × 600 a 1200 × 1200 px, colorida e em JPG de até 240 KB. Algumas embaixadas aceitam arquivos maiores: confira a página da sua.",
+        },
+        {
+          question: "Como recorto a foto do visto?",
+          answer:
+            "Abra Foto 3x4 e de passaporte e escolha «Visto dos EUA» em «Tamanho». Ajuste o corte até a cabeça preencher o oval, escolha «Branco» em «Fundo» e «Só a foto» em «Formato»: você baixa um JPG de 600 × 600 px.",
+        },
+        {
+          question: "E se a foto passar de 240 KB?",
+          answer:
+            "Abra Pronto para enviar e escolha «Foto do visto (DS-160)» em «Procedimento»: a foto fica quadrada, com 600 × 600 px e abaixo de 240 KB, sem compressão acima de 20:1. Fundo, pose e óculos não são verificados: isso fica com você.",
         },
       ],
     },

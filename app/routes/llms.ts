@@ -1,21 +1,21 @@
 import { allMessages } from "~/i18n/all.server";
-import { formats } from "~/lib/formats";
+import { isFormat } from "~/lib/formats";
 import { keywordCopy } from "~/lib/hub-copy/index.server";
-import { keywordPath, type Keyword } from "~/lib/keywords";
+import { keywordPages, type KeywordPage } from "~/lib/keywords";
 import { categoryPath } from "~/lib/paths";
 import { groups, toolHref } from "~/lib/registry";
 import { author, repoUrl } from "~/lib/project";
 import { siteUrl } from "~/lib/seo.server";
 import { skill } from "~/lib/skill.server";
-import { hubTopics } from "~/lib/topics";
 
-function keywordLine(keyword: Keyword) {
-  const page = keywordCopy("es", keyword);
-  return `- [${page.h1}](${siteUrl}${keywordPath("es", keyword)}): ${page.description}`;
+function keywordLine({ keyword, path }: KeywordPage) {
+  const copy = keywordCopy("es", keyword);
+  return copy ? [`- [${copy.h1}](${siteUrl}${path}): ${copy.description}`] : [];
 }
 
 export function loader() {
   const messages = allMessages.es;
+  const pages = keywordPages("es");
   const t = messages.app;
   const lines = [
     "# frikit",
@@ -34,11 +34,11 @@ export function loader() {
     "",
     "## Por formato",
     "",
-    ...formats.map(keywordLine),
+    ...pages.filter((page) => isFormat(page.keyword)).flatMap(keywordLine),
     "",
     "## Por tema",
     "",
-    ...hubTopics.map(keywordLine),
+    ...pages.filter((page) => !isFormat(page.keyword)).flatMap(keywordLine),
     ...groups.flatMap((group) => [
       "",
       `## [${t.categories[group.category]}](${siteUrl}${categoryPath("es", group.category)})`,

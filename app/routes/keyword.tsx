@@ -2,7 +2,7 @@ import { data } from "react-router";
 import { HubPage } from "~/components/hub-page";
 import { allMessages } from "~/i18n/all.server";
 import { keywordCopy } from "~/lib/hub-copy/index.server";
-import { keywordAlternates, keywordArt, keywordFromPath, keywordName, keywordPath, keywordTools } from "~/lib/keywords";
+import { findKeywordPage, keywordAlternates, keywordArt, keywordName, keywordTools } from "~/lib/keywords";
 import { homePath, langFromRequest } from "~/lib/paths";
 import { toolById, toolHref } from "~/lib/registry";
 import { categoryJsonLd, pageMeta } from "~/lib/seo.server";
@@ -10,10 +10,11 @@ import type { Route } from "./+types/keyword";
 
 export function loader({ request }: Route.LoaderArgs) {
   const lang = langFromRequest(request);
-  const keyword = keywordFromPath(new URL(request.url).pathname);
-  if (!keyword) throw data(null, { status: 404 });
+  const page = findKeywordPage(lang, new URL(request.url).pathname);
+  const copy = page && keywordCopy(lang, page.keyword);
+  if (!page || !copy) throw data(null, { status: 404 });
+  const { keyword } = page;
   const messages = allMessages[lang];
-  const copy = keywordCopy(lang, keyword);
   const name = keywordName(keyword, lang);
   const title = `${copy.title} · frikit`;
   return {
@@ -33,7 +34,7 @@ export function loader({ request }: Route.LoaderArgs) {
         lang,
         name,
         description: copy.description,
-        path: keywordPath(lang, keyword),
+        path: page.path,
         homeName: messages.app.nav.home,
         homeUrlPath: homePath(lang),
         tools: keywordTools(keyword).map(toolById).map((tool) => ({

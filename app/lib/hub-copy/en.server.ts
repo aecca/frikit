@@ -1,6 +1,6 @@
 import type { HubCopy } from "./types";
 
-export const en: HubCopy = {
+export const en: HubCopy<"en"> = {
   home: {
     title: "frikit: free online tools that never upload your files",
     description:
@@ -386,6 +386,78 @@ export const en: HubCopy = {
         {
           question: "How do I send a large video on WhatsApp?",
           answer: "Open Compress video, drop in your video and download a lighter version that sends faster.",
+        },
+      ],
+    },
+    "peru-igv": {
+      title: "Peru IGV: add or remove 18% and open SUNAT XML",
+      description:
+        "Add or remove Peru's 18% IGV, open SUNAT XML invoices, price with IGV for your margin and see when your monthly return is due. Free, in your browser.",
+      h1: "IGV in Peru",
+      lead: "Work out the IGV on a price, make a quote with IGV, open an e-invoice XML and check when your monthly return is due by RUC.",
+      faqs: [
+        {
+          question: "How do I add or remove IGV from an amount?",
+          answer:
+            "Open the VAT calculator, pick Peru in “Country” and choose “Add IGV” or “Remove IGV”. At 18%, 100 becomes 118, and 118 with IGV leaves 100 before tax.",
+        },
+        {
+          question: "Is Peru's IGV 18% or 16%?",
+          answer:
+            "The general rate is 18%, and it combines IGV and the Municipal Promotion Tax (IPM). Under Law 32387 the IPM rises half a point a year until it reaches 4% in 2029 and IGV drops by the same amount, so the total stays at 18%.",
+        },
+        {
+          question: "When is my monthly return due?",
+          answer:
+            "It depends on the last digit of your RUC. Open SUNAT due dates, pick it in “Last digit of your RUC” and see your “Next return”. You can also add the dates to your calendar.",
+        },
+      ],
+    },
+    "mexico-iva": {
+      title: "Mexico IVA: add or remove 16% and open CFDI",
+      description:
+        "Add or remove Mexico's 16% IVA, open CFDI XML invoices and turn them into PDF, make quotes with IVA and price for your margin. Free, in your browser.",
+      h1: "IVA in Mexico",
+      lead:
+        "Work out the IVA on a price, open your CFDI and turn it into PDF or Excel, make a quote with IVA and find the price for the margin you want.",
+      faqs: [
+        {
+          question: "How do I add or remove IVA from an amount?",
+          answer:
+            "Open the VAT calculator, pick Mexico in “Country” and choose “Add IVA” or “Remove IVA”. At 16%, 100 becomes 116, and 116 with IVA leaves 100 before tax.",
+        },
+        {
+          question: "What is Mexico's IVA rate?",
+          answer: "The general rate is 16%, set in article 1 of the IVA law. If your sale takes another rate, such as 0%, type it in “Rate”.",
+        },
+        {
+          question: "Can I turn a CFDI into a PDF?",
+          answer:
+            "Yes. Open the E-invoice XML viewer and drop the XML. It reads CFDI 4.0 and 3.3, including payment CFDI, and you download a PDF or an Excel file. The PDF is a readable copy, not an official document.",
+        },
+      ],
+    },
+    "us-visa-photo": {
+      title: "US visa photo: 600 × 600 px JPEG up to 240 KB",
+      description:
+        "Crop your US visa photo to a square, give it a white background and save a 600 × 600 px JPEG up to 240 KB for the DS-160 form. Free, in your browser.",
+      h1: "US visa photo",
+      lead: "Get the DS-160 digital photo ready: square, in color, on a white background and in a JPEG of up to 240 KB.",
+      faqs: [
+        {
+          question: "What size is the digital visa photo?",
+          answer:
+            "It's square, from 600 × 600 to 1200 × 1200 px, in color and a JPEG of up to 240 KB. Some embassies accept larger files: check your embassy's page.",
+        },
+        {
+          question: "How do I crop my visa photo?",
+          answer:
+            "Open Passport and ID photo and pick “US visa and passport” in “Size”. Adjust the crop until the head fills the oval, choose “White” under “Background” and “Just the photo” under “Format”: you get a 600 × 600 px JPEG.",
+        },
+        {
+          question: "What if the photo is over 240 KB?",
+          answer:
+            "Open Ready to submit and pick “Visa photo (DS-160)” under “Procedure”: the photo comes out square, 600 × 600 px and under 240 KB, compressed no more than 20:1. It doesn't check the background, pose or glasses: that's up to you.",
         },
       ],
     },
