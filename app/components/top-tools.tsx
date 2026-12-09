@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { CountryCount } from "~/components/country-count";
+import { Recipes } from "~/components/recipes";
 import { ArrowRightIcon, BotIcon } from "~/components/icons";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
@@ -27,6 +28,7 @@ export function TopTools() {
         <span className="block text-muted-foreground">{messages.home.free}</span>
       </h2>
       <SiteUses />
+      <Recipes />
       <div className="mt-7 grid gap-x-10 gap-y-11 @2xl/main:grid-cols-2 @4xl/main:grid-cols-3">
         {groups.map((group) => {
           const name = messages.app.categories[group.category];

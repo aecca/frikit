@@ -2,10 +2,11 @@ import type { Lang } from "~/lib/paths";
 import type { Cell, Column, Sheet } from "~/lib/xlsx";
 import { codeName, excelDate, unitName, vocabulary } from "./labels";
 import type { Invoice, Receipt, TotalKind } from "./model";
+import { type SatAnswer, satSummary } from "./sat";
 import { inSoles, type SbsRate } from "./sbs";
 import { documentName, totalLabel } from "./view";
 
-export type SheetSource = { file: string; invoice: Invoice; receipt?: Receipt; sbs?: SbsRate };
+export type SheetSource = { file: string; invoice: Invoice; receipt?: Receipt; sbs?: SbsRate; sat?: SatAnswer };
 
 type DocumentColumn = Column & { value: (source: SheetSource) => Cell; optional?: boolean };
 
@@ -146,6 +147,7 @@ function documentColumns(sources: SheetSource[], lang: Lang, locale: string): Do
       optional: true,
       value: ({ receipt }) => (receipt ? vocab.answer(receipt) : undefined),
     },
+    { header: columns.sat, kind: "text", width: 30, optional: true, value: ({ sat }) => (sat ? satSummary(sat, vocab) : undefined) },
     { header: columns.uniqueId, kind: "text", width: 40, optional: true, value: ({ invoice }) => invoice.ids.uuid?.value },
     { header: columns.accessKey, kind: "text", width: 50, optional: true, value: ({ invoice }) => invoice.ids.accessKey },
   ];

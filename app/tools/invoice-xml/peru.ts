@@ -7,7 +7,8 @@ import {
   peruIdentity,
   peruTaxes,
 } from "./catalogs";
-import type { Invoice, Line, Party, PaymentTerms, Receipt, Reference, TotalRow } from "./model";
+import type { Identifiers, Invoice, Line, Party, PaymentTerms, Receipt, Reference, TotalRow } from "./model";
+import { sunatQrText } from "./qr";
 import {
   all,
   allowanceCharges,
@@ -25,9 +26,10 @@ import {
   textOf,
   timeOf,
 } from "./ubl";
-import type { XmlElement } from "./xml";
+import { descendant, type XmlElement } from "./xml";
 
 const sunat = "PE:SUNAT";
+const signature = "http://www.w3.org/2000/09/xmldsig#";
 
 export function isPeru(root: XmlElement) {
   if (attributeOf(at(root, "cbc:CustomizationID"), "schemeAgencyName") === sunat) return true;
@@ -207,6 +209,31 @@ function references(root: XmlElement): Reference[] {
   return found;
 }
 
+function identifiers(root: XmlElement, typeCode: string): Identifiers {
+  const digest = clean(textOf(descendant(at(root, "ext:UBLExtensions"), signature, "DigestValue")));
+  const ruc = clean(text(root, "cac:AccountingSupplierParty/cac:Party/cac:PartyIdentification/cbc:ID"));
+  const id = clean(text(root, "cbc:ID"));
+  if (!ruc || !id) return digest ? { digest } : {};
+  const dash = id.indexOf("-");
+  const buyer = at(root, "cac:AccountingCustomerParty/cac:Party/cac:PartyIdentification/cbc:ID");
+  const igv = all(root, "cac:TaxTotal/cac:TaxSubtotal").find((subtotal) => text(subtotal, "cac:TaxCategory/cac:TaxScheme/cbc:ID") === "1000");
+  return {
+    qr: sunatQrText({
+      ruc,
+      type: typeCode,
+      series: dash < 0 ? undefined : id.slice(0, dash),
+      number: dash < 0 ? id : id.slice(dash + 1),
+      igv: text(igv, "cbc:TaxAmount"),
+      total: text(monetaryTotal(root), "cbc:PayableAmount"),
+      issued: text(root, "cbc:IssueDate"),
+      buyerType: attributeOf(buyer, "schemeID")?.trim(),
+      buyerId: textOf(buyer),
+      digest,
+    }),
+    digest,
+  };
+}
+
 export function mapPeru(root: XmlElement): Invoice {
   const typeCode =
     root.local === "CreditNote" ? "07" : root.local === "DebitNote" ? "08" : clean(text(root, "cbc:InvoiceTypeCode")) ?? "01";
@@ -237,7 +264,7 @@ export function mapPeru(root: XmlElement): Invoice {
       ? { ...coded(reasonCode, reasons), text: clean(text(discrepancy, "cbc:Description")) }
       : undefined,
     notes: all(root, "cbc:Note").map(textOf).filter(Boolean),
-    ids: {},
+    ids: identifiers(root, typeCode),
   };
 }
 

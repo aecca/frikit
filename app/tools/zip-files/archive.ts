@@ -1,4 +1,4 @@
-import { inflateSync, zipSync, type Zippable } from "fflate";
+import { inflateSync, Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { littleEndianCtr } from "./aes";
 
 export type Encryption = "none" | "zipcrypto" | "aes" | "unsupported";
@@ -31,8 +31,11 @@ export class EntryError extends Error {
   }
 }
 
-export type PackFile = { path: string; data: Uint8Array; modified: number | null; store: boolean };
+export type PackFile = { path: string; size: number; modified: number | null; store: boolean; read: () => Promise<Uint8Array> };
 export type PackFolder = { path: string; modified: number | null };
+export type PackProgress = { done: number; total: number; file: number };
+
+const packChunk = 256 * 1024;
 
 const maxEntrySize = 2 * 1024 ** 3;
 
@@ -366,14 +369,52 @@ function timeField(modified: number | null) {
   return { 0x5455: field };
 }
 
-export function packArchive(files: PackFile[], folders: PackFolder[]) {
+export async function packArchive(
+  files: PackFile[],
+  folders: PackFolder[],
+  { onProgress, pause }: { onProgress?: (progress: PackProgress) => void; pause?: () => Promise<void> } = {},
+) {
+  const empty = async () => new Uint8Array(0);
   const items = [
-    ...folders.map((folder) => ({ key: `${folder.path}/`, data: new Uint8Array(0), modified: folder.modified, level: 0 as const, attrs: 0x10 })),
-    ...files.map((file) => ({ key: file.path, data: file.data, modified: file.modified, level: file.store ? (0 as const) : (6 as const), attrs: 0 })),
+    ...folders.map((folder) => ({ key: `${folder.path}/`, read: empty, modified: folder.modified, store: true, folder: true })),
+    ...files.map((file) => ({ key: file.path, read: file.read, modified: file.modified, store: file.store, folder: false })),
   ].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const zippable: Zippable = {};
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  const failed: string[] = [];
+  let failure: Error | null = null;
+  const zip = new Zip((error, chunk) => {
+    if (error) failure = error;
+    else parts.push(chunk.slice());
+  });
+  let done = 0;
+  let file = 0;
   for (const item of items) {
-    zippable[item.key] = [item.data, { level: item.level, mtime: zipMoment(item.modified), attrs: item.attrs, extra: timeField(item.modified) }];
+    if (!item.folder) file += 1;
+    let data: Uint8Array;
+    try {
+      data = await item.read();
+    } catch {
+      failed.push(item.key);
+      continue;
+    }
+    const entry = item.store ? new ZipPassThrough(item.key) : new ZipDeflate(item.key, { level: 6 });
+    entry.mtime = zipMoment(item.modified);
+    entry.attrs = item.folder ? 0x10 : 0;
+    entry.extra = timeField(item.modified);
+    zip.add(entry);
+    let at = 0;
+    do {
+      const end = Math.min(at + packChunk, data.length);
+      entry.push(data.subarray(at, end), end === data.length);
+      done += end - at;
+      at = end;
+      onProgress?.({ done, total, file });
+      await pause?.();
+    } while (at < data.length);
+    if (failure) throw failure;
   }
-  return zipSync(zippable);
+  zip.end();
+  if (failure) throw failure;
+  return { blob: new Blob(parts, { type: "application/zip" }), failed };
 }

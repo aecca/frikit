@@ -4,6 +4,7 @@ import { ContinueWith } from "~/components/continue-with";
 import { DownloadIcon, EraserIcon, FilePlus2Icon, ImagePlusIcon, PlusIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
+import { ProfileSync, useProfileStart } from "~/components/profile-sync";
 import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -17,11 +18,12 @@ import type { Messages } from "~/i18n/es";
 import { useBrowserValue } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { fileSlug } from "~/lib/files";
-import { decodeImage, fitWithin, paint } from "~/lib/image";
+import { pngLogo } from "~/lib/logo";
 import { parseNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob } from "~/lib/pdf-edit";
 import { useLostCharacters } from "~/lib/printable";
+import { joinContact, type Profile, splitContact, useProfile } from "~/lib/profile";
 import { storedValue } from "~/lib/stored";
 import {
   blankParty,
@@ -72,14 +74,42 @@ function changeIssuer(next: Partial<Party>) {
   settings.update((current) => ({ ...current, issuer: { ...current.issuer, ...next } }));
 }
 
-async function logoOf(file: File) {
-  const bitmap = await decodeImage(file);
-  try {
-    const size = fitWithin(bitmap.width, bitmap.height, 480, 480);
-    return paint(bitmap, size.width, size.height).toDataURL("image/png");
-  } finally {
-    bitmap.close();
-  }
+function issuerFrom(issuer: Party, profile: Profile): Party {
+  const reached = [profile.address, profile.email, profile.phone, profile.website].some((value) => value.trim() !== "");
+  const contact = splitContact(issuer.contact);
+  return {
+    name: profile.company || profile.name || issuer.name,
+    taxId: profile.taxId || issuer.taxId,
+    contact: reached
+      ? joinContact({
+          address: profile.address || contact.address,
+          email: profile.email || contact.email,
+          phone: profile.phone || contact.phone,
+          website: profile.website || contact.website,
+        })
+      : issuer.contact,
+  };
+}
+
+function takeProfile(profile: Profile) {
+  settings.update((current) => ({ ...current, issuer: issuerFrom(current.issuer, profile), accent: profile.color || current.accent }));
+  if (profile.logo) savedLogo.set(profile.logo);
+}
+
+function noIssuer(issuer: Party, logo: string) {
+  return !issuer.name.trim() && !issuer.taxId.trim() && !issuer.contact.trim() && !logo;
+}
+
+function issuerFound(issuer: Party, accent: string, logo: string, profile: Profile): Partial<Profile> {
+  const contact = splitContact(issuer.contact);
+  const named = issuer.name.trim() !== "" && issuer.name.trim() === profile.name.trim() ? "name" : "company";
+  return {
+    [named]: issuer.name,
+    taxId: issuer.taxId,
+    ...contact,
+    logo,
+    color: accent === emptySettings.accent ? "" : accent,
+  };
 }
 
 export default function InvoiceGenerator({ lang }: { lang: Lang }) {
@@ -88,6 +118,7 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
   const saved = settings.use();
   const logo = savedLogo.use();
   const locale = useNumberLocale(lang);
+  useProfileStart(() => noIssuer(settings.get().issuer, savedLogo.get()), takeProfile);
   const today = useBrowserValue(() => localDate(), "");
   const [draft, setDraft] = useState(freshDraft);
   const [exporting, setExporting] = useState(false);
@@ -183,7 +214,9 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
     <Workspace>
       <Canvas aria-label={t.preview}>
         <CanvasBar title={[view.title, view.number].filter(Boolean).join(" ")} meta={view.total} />
-        <Sheet view={view} accent={saved.accent} logo={logo} t={t} />
+        <div className="-m-1 p-1 @2xl/main:sticky @2xl/main:top-2 @2xl/main:max-h-[calc(100dvh-1rem)] @2xl/main:overflow-y-auto">
+          <Sheet view={view} accent={saved.accent} logo={logo} t={t} />
+        </div>
       </Canvas>
 
       <Panel aria-label={texts.name}>
@@ -483,11 +516,19 @@ function DocumentGroup({
 function IssuerGroup({ issuer, accent, logo, t }: { issuer: Party; accent: string; logo: string; t: Texts }) {
   const input = useRef<HTMLInputElement>(null);
   const [logoFailed, setLogoFailed] = useState(false);
+  const profile = useProfile();
+  const next = issuerFrom(issuer, profile);
+  const usable =
+    next.name !== issuer.name ||
+    next.taxId !== issuer.taxId ||
+    next.contact !== issuer.contact ||
+    (profile.logo !== "" && profile.logo !== logo) ||
+    (profile.color !== "" && profile.color !== accent);
 
   async function pick(file: File | undefined) {
     if (!file) return;
     try {
-      savedLogo.set(await logoOf(file));
+      savedLogo.set(await pngLogo(file));
       setLogoFailed(false);
     } catch {
       setLogoFailed(true);
@@ -495,7 +536,7 @@ function IssuerGroup({ issuer, accent, logo, t }: { issuer: Party; accent: strin
   }
 
   return (
-    <PanelGroup label={t.from}>
+    <PanelGroup label={t.from} value={<ProfileSync found={issuerFound(issuer, accent, logo, profile)} usable={usable} onUse={takeProfile} />}>
       <PartyFields party={issuer} namePlaceholder={t.issuerNamePlaceholder} t={t} onChange={changeIssuer} />
       <div className="flex items-center gap-2 pt-1">
         <input

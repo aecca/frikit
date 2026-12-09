@@ -1,1 +1,1 @@
-export type PdfProblem = "protected" | "broken";
+export type PdfProblem = "protected" | "broken" | "offline";

@@ -8,4 +8,6 @@ export const tool = {
   layout: "workspace",
   input: "image",
   output: "image",
+  internet: "first-use",
+  sample: ["paisaje.jpg"],
 } satisfies ToolInfo;

@@ -1,0 +1,168 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": [
+        "https://sedeelectronica.minhacienda.gov.co/SedeElectronica/info/inicio.do?formAction=btDiasInhabiles",
+        "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm"
+      ],
+      "checked": "2026-12-08"
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "01-06",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Día de los Reyes Magos", "pt": "Dia de Reis", "en": "Epiphany" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "03-19",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Día de San José", "pt": "Dia de São José", "en": "Saint Joseph's Day" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -3, "name": { "es": "Jueves Santo", "pt": "Quinta-feira Santa", "en": "Holy Thursday" } },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Viernes Santo", "pt": "Sexta-feira Santa", "en": "Good Friday" } },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "05-01", "name": { "es": "Día del Trabajo", "pt": "Dia do Trabalho", "en": "Labor Day" } },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "easter": 39,
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Ascensión del Señor", "pt": "Ascensão do Senhor", "en": "Ascension Day" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "easter": 60,
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Corpus Christi", "pt": "Corpus Christi", "en": "Corpus Christi" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "easter": 68,
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Sagrado Corazón de Jesús", "pt": "Sagrado Coração de Jesus", "en": "Sacred Heart" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "06-29",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "San Pedro y San Pablo", "pt": "São Pedro e São Paulo", "en": "Saints Peter and Paul" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "07-09",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": {
+          "es": "Nuestra Señora del Rosario de Chiquinquirá",
+          "pt": "Nossa Senhora do Rosário de Chiquinquirá",
+          "en": "Our Lady of the Rosary of Chiquinquirá"
+        }
+      },
+      "from": "2026-06-02",
+      "source": [
+        "https://sedeelectronica.minhacienda.gov.co/SedeElectronica/info/inicio.do?formAction=btDiasInhabiles",
+        "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ley 2578 de 2026, art. 6 (Diario Oficial 53.510, 2 June 2026), in force on promulgation; it moves the day under Ley 51 de 1983."
+    },
+    {
+      "value": {
+        "date": "07-20",
+        "name": { "es": "Día de la Independencia", "pt": "Dia da Independência", "en": "Independence Day" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "08-07", "name": { "es": "Batalla de Boyacá", "pt": "Batalha de Boyacá", "en": "Battle of Boyacá" } },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "08-15",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Asunción de la Virgen", "pt": "Assunção de Nossa Senhora", "en": "Assumption Day" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "10-12",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Día de la Raza", "pt": "Dia da Raça", "en": "Columbus Day" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "11-01",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Todos los Santos", "pt": "Todos os Santos", "en": "All Saints' Day" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "11-11",
+        "move": { "tuesday": 6, "wednesday": 5, "thursday": 4, "friday": 3, "saturday": 2, "sunday": 1 },
+        "name": { "es": "Independencia de Cartagena", "pt": "Independência de Cartagena", "en": "Independence of Cartagena" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "12-08",
+        "name": { "es": "Inmaculada Concepción", "pt": "Imaculada Conceição", "en": "Immaculate Conception" }
+      },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": "https://cancilleria.gov.co/sites/default/files/Normograma/docs/ley_0051_1983.htm",
+      "checked": "2026-12-08"
+    }
+  ]
+}

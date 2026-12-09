@@ -10,7 +10,7 @@ import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { type Form, formFrom, linkFields, linkValues, samples } from "./link";
-import { type Card, type Country, countries, minimumFor, type Payoff, payOff } from "./logic";
+import { type Card, comparisonFactor, type Country, countries, minimumFor, type Payoff, paces, payOff, payOffAt } from "./logic";
 
 export type Texts = {
   country: string;
@@ -97,15 +97,13 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
   const ready =
     !invalid && !factorLow && Boolean(balance.value) && rate.value !== null && (mexico ? Boolean(limit.value) : factor.value !== null);
   const card: Card | null = ready
-    ? { country, balance: balance.value ?? 0, rate: (rate.value ?? 0) / 100, limit: limit.value ?? 0, factor: factor.value ?? 24 }
+    ? { country, balance: balance.value ?? 0, rate: (rate.value ?? 0) / 100, limit: limit.value ?? 0, factor: factor.value ?? comparisonFactor }
     : null;
   const first = card ? minimumFor(card, card.balance) : null;
   const low = first !== null && fixed.value !== null && fixed.value > 0 && fixed.value < first.amount;
   const plans = card
     ? [
-        { label: t.plans.minimum, result: payOff(card, { times: 1 }), varies: true },
-        { label: t.plans.double, result: payOff(card, { times: 2 }), varies: true },
-        { label: t.plans.five, result: payOff(card, { times: 5 }), varies: true },
+        ...paces.map((pace) => ({ label: t.plans[pace], result: payOffAt(card, pace), varies: true })),
         ...(fixed.value && !low ? [{ label: t.fixedPlan(format.money(fixed.value)), result: payOff(card, { fixed: fixed.value }), varies: false }] : []),
       ]
     : [];
@@ -128,7 +126,7 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
     : [];
   const rule = first
     ? first.rule === "factor"
-      ? t.rules.factor(format.number(factor.value ?? 24))
+      ? t.rules.factor(format.number(factor.value ?? comparisonFactor))
       : t.rules[first.rule]
     : "";
   const notes = first ? [rule, t.assumptions, ...(mexico ? [t.vatNote] : [])] : [];

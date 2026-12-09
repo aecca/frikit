@@ -1,23 +1,34 @@
+import { currentValue, inForce, readData, startOf } from "~/lib/country-data";
+import laborJson from "../../../data/mx/labor.json";
+
 export type Exit = "resignation" | "justified" | "unjustified" | "constructive";
 
 export const exits: readonly Exit[] = ["resignation", "justified", "unjustified", "constructive"];
 
-export const firstDay = "2026-01-01";
+const labor = readData("mx/labor.json", laborJson);
 
-const minimumWages: readonly (readonly [string, number, number])[] = [
-  ["2026-01-01", 315.04, 440.87],
-  ["2027-01-01", 348.12, 462.91],
-];
+const vacations = currentValue(labor.vacations);
+
+const seniorityPremium = currentValue(labor.seniorityPremium);
+
+const dismissal = currentValue(labor.dismissal);
+
+export const yearEndBonusDays = currentValue(labor.yearEndBonus);
+
+export const vacationBonusPercent = currentValue(labor.vacationBonus);
+
+export const firstDay = startOf(labor.minimumWage[0]);
 
 export function minimumWageOn(date: string, border: boolean) {
-  const [, general, north] = minimumWages.reduce((found, entry) => (date >= entry[0] ? entry : found), minimumWages[0]);
-  return border ? north : general;
+  const wage = inForce(labor.minimumWage, date).value;
+  return border ? wage.border : wage.general;
 }
 
 export function vacationDays(serviceYear: number) {
   if (serviceYear <= 0) return 0;
-  if (serviceYear <= 5) return 10 + 2 * serviceYear;
-  return 22 + 2 * Math.floor((serviceYear - 6) / 5);
+  const firstYears = Math.min(serviceYear, vacations.upTo);
+  const laterSteps = Math.ceil(Math.max(0, serviceYear - vacations.upTo) / vacations.every);
+  return vacations.firstYear + vacations.yearlyIncrease * (firstYears - 1) + vacations.laterIncrease * laterSteps;
 }
 
 function round(value: number) {
@@ -77,12 +88,13 @@ export function settle(input: FiniquitoInput) {
   const unpaid = round(daily * unpaidDays);
 
   const minimum = minimumWageOn(input.end, input.border);
-  const seniorityBase = Math.min(Math.max(daily, minimum), 2 * minimum);
-  const seniorityOwed = input.exit !== "resignation" || service.years >= 15;
-  const seniority = seniorityOwed ? round(12 * seniorityBase * yearsWorked) : 0;
+  const seniorityCap = seniorityPremium.maxMinimumWages * minimum;
+  const seniorityBase = Math.min(Math.max(daily, minimum), seniorityCap);
+  const seniorityOwed = input.exit !== "resignation" || service.years >= seniorityPremium.resignationYears;
+  const seniority = seniorityOwed ? round(seniorityPremium.daysPerYear * seniorityBase * yearsWorked) : 0;
   const dismissed = input.exit === "unjustified" || input.exit === "constructive";
-  const threeMonths = dismissed ? round(90 * integrated) : 0;
-  const twentyDays = input.exit === "constructive" ? round(20 * integrated * yearsWorked) : 0;
+  const threeMonths = dismissed ? round(dismissal.months * 30 * integrated) : 0;
+  const twentyDays = input.exit === "constructive" ? round(dismissal.daysPerYear * integrated * yearsWorked) : 0;
 
   const total = round(unpaid + bonus + proportional + pending + vacationBonus + seniority + threeMonths + twentyDays);
 
@@ -95,7 +107,7 @@ export function settle(input: FiniquitoInput) {
     vacations: { days: proportionalDays, amount: proportional },
     pending: { days: pendingDays, amount: pending },
     vacationBonus,
-    seniority: { amount: seniority, base: seniorityBase, capped: daily > 2 * minimum },
+    seniority: { amount: seniority, base: seniorityBase, capped: daily > seniorityCap },
     threeMonths,
     twentyDays,
     total,

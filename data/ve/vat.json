@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 16, "inPrice": false },
+      "source": "https://www.seniat.gob.ve/",
+      "checked": null,
+      "note": "Not confirmed: the tax authority's site blocks automated access."
+    }
+  ]
+}

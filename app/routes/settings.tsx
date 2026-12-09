@@ -2,6 +2,8 @@ import { useId, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CoffeeIcon, DownloadIcon } from "~/components/icons";
 import { LocaleMenu } from "~/components/locale-menu";
+import { EraseCard } from "~/components/erase-card";
+import { ProfileCard } from "~/components/profile-card";
 import { SavedCard } from "~/components/saved-card";
 import { StorageCard } from "~/components/storage-card";
 import { Button } from "~/components/ui/button";
@@ -59,9 +61,13 @@ export default function Settings() {
         <InstallRow />
       </section>
 
+      <ProfileCard />
+
       <SavedCard />
 
       <StorageCard />
+
+      <EraseCard />
 
       {coffeeUrl && (
         <section className="mt-8 flex flex-wrap items-center gap-4 rounded-2xl border bg-card p-5 sm:p-6">

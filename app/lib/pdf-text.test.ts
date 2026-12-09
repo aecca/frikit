@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
+import { textWidth } from "./pdf-edit";
 import { canPrint, lostCharacters, printableText, standardCharset, wrapText } from "./pdf-text";
 
 describe("printableText", () => {
@@ -44,12 +45,20 @@ describe("wrapText", () => {
   it("wraps at the width and splits words longer than a line", async () => {
     const document = await PDFDocument.create();
     const font = await document.embedFont(StandardFonts.Helvetica);
-    const width = font.widthOfTextAtSize("uno dos tres", 10);
+    const width = textWidth(font, "uno dos tres", 10);
     expect(wrapText("uno dos tres cuatro cinco", font, 10, width)).toEqual(["uno dos tres", "cuatro cinco"]);
     const long = wrapText("https://ejemplo.com/una/ruta/muy/larga/sin/espacios", font, 10, width);
     expect(long.length).toBeGreaterThan(1);
     expect(long.join("")).toBe("https://ejemplo.com/una/ruta/muy/larga/sin/espacios");
-    expect(long.every((line) => font.widthOfTextAtSize(line, 10) <= width)).toBe(true);
+    expect(long.every((line) => textWidth(font, line, 10) <= width)).toBe(true);
     expect(wrapText("  ", font, 10, width)).toEqual([]);
+  });
+
+  it("measures lines the way pdf-lib draws them, without kerning", async () => {
+    const document = await PDFDocument.create();
+    const font = await document.embedFont(StandardFonts.TimesRoman);
+    const line = "AVENIDA TAVARES";
+    expect(font.widthOfTextAtSize(line, 10)).toBeLessThan(textWidth(font, line, 10));
+    expect(wrapText(line, font, 10, font.widthOfTextAtSize(line, 10))).toEqual(["AVENIDA", "TAVARES"]);
   });
 });

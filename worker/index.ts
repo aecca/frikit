@@ -1,4 +1,5 @@
 import { type BcrpPeriod, parseBcrpDate, type SbsTable, sbsTable, sbsUrl } from "./bcrp";
+import { handleCfdi } from "./cfdi";
 import { withSecurityHeaders } from "./headers";
 import { handleUsage, type UsageCache, type UsageDatabase, type Waiter } from "./usage";
 
@@ -719,6 +720,9 @@ export default {
     }
     if (url.pathname === "/api/inspect") {
       return withSecurityHeaders(await handleInspect(request, env));
+    }
+    if (url.pathname === "/api/cfdi") {
+      return withSecurityHeaders(await handleCfdi(request));
     }
     return env.ASSETS.fetch(request);
   },

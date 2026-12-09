@@ -166,7 +166,7 @@ describe("invoiceView", () => {
     ]);
     expect(view.references).toEqual([{ label: "Orden de compra", value: "OC-2026-0157" }]);
     expect(view.notes).toHaveLength(2);
-    expect(view.ids).toEqual([]);
+    expect(view.ids).toEqual([{ label: "Valor resumen", value: "1RlL6/YVb3P60WAFV2sotU34XkE=" }]);
   });
 
   it("explains a credit note's reason and the invoice it changes", () => {

@@ -1,4 +1,5 @@
 import type { Size } from "~/lib/geometry";
+import { VendorDownloadError } from "~/lib/vendor";
 import type { CodecProblem, CodecReply, CodecRequest, Encoded, Encoding } from "./types";
 
 export class CodecError extends Error {
@@ -6,6 +7,11 @@ export class CodecError extends Error {
     super(problem);
     this.name = "CodecError";
   }
+}
+
+export function codecProblem(error: unknown): CodecProblem {
+  if (error instanceof CodecError) return error.problem;
+  return error instanceof VendorDownloadError && !navigator.onLine ? "offline" : "failed";
 }
 
 type Target = {
@@ -43,7 +49,7 @@ function settle(job: Job) {
 }
 
 function fail(job: Job, problem: CodecProblem) {
-  if (problem === "failed") stopWorker();
+  if (problem !== "unreadable") stopWorker();
   job.reject(new CodecError(problem));
   settle(job);
 }
@@ -66,7 +72,7 @@ function startWorker() {
   };
   started.onerror = (event) => {
     event.preventDefault();
-    if (running) fail(running, "failed");
+    if (running) fail(running, navigator.onLine ? "failed" : "offline");
     else stopWorker();
   };
   return started;

@@ -37,6 +37,7 @@ export function PhotoCropper({
   crop,
   onCropChange,
   overlay,
+  cover,
 }: {
   picture: CropPicture;
   label: string;
@@ -45,6 +46,7 @@ export function PhotoCropper({
   crop?: Crop;
   onCropChange: (crop: Crop, details: ImageCropperCropChangeDetails) => void;
   overlay?: ReactNode;
+  cover?: ReactNode;
 }) {
   const t = useMessages().components.photoCropper;
 
@@ -90,6 +92,11 @@ export function PhotoCropper({
             className={`${handleClass} ${cornerClasses[position]}`}
           />
         ))}
+        {cover && (
+          <div className="contents" onPointerDown={(event) => event.stopPropagation()}>
+            {cover}
+          </div>
+        )}
       </ImageCropperViewport>
     </ImageCropper>
   );

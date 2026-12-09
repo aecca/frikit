@@ -1,6 +1,6 @@
 import { amountField } from "~/components/pay-result";
 import { choice, day, type Fields, flag } from "~/lib/link-state";
-import { type Exit, exits } from "./logic";
+import { type Exit, exits, vacationBonusPercent, yearEndBonusDays } from "./logic";
 
 export type Form = {
   start: string;
@@ -20,8 +20,8 @@ export const initial: Form = {
   end: null,
   exit: "resignation",
   monthly: "15000",
-  bonusDays: "15",
-  vacationRate: "25",
+  bonusDays: String(yearEndBonusDays),
+  vacationRate: String(vacationBonusPercent),
   pendingDays: "",
   unpaidDays: "",
   border: false,

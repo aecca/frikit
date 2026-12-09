@@ -2,12 +2,15 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
+import { ModelWorking, modelProgress } from "~/components/model-working";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { downloadSize, flatten, openRemover } from "~/lib/background/remover";
@@ -16,14 +19,18 @@ import { decodePreview, usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { zipFiles } from "~/lib/files";
 import { mapLimit } from "~/lib/limit";
+import { estimateModelRamMb } from "~/lib/memory";
 import { useModel } from "~/lib/model";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { stageCover } from "~/lib/stage";
+import { useSteadyProgress } from "~/lib/steady-progress";
 import { type Background, exportFormat, outputName } from "./logic";
 
 type Status = "waiting" | "working" | "done" | "unreadable" | "failed";
 type Item = { id: string; file: File; preview?: string; status: Status; cutout?: Cutout & { url: string } };
 type Done = Item & { cutout: Cutout & { url: string } };
+type Remover = ReturnType<typeof useRemoval>["remover"];
 
 const backgrounds: Background[] = ["transparent", "white", "color"];
 
@@ -177,14 +184,27 @@ function useExports(items: Item[], background: Background, color: string) {
   };
 }
 
+function useBusy(items: Item[], remover: Remover) {
+  const messages = useMessages();
+  const t = messages.tools["remove-background"].ui;
+  const model = messages.components.modelStatus;
+  const finished = items.filter((item) => !isPending(item)).length;
+  const progress = useSteadyProgress(finished, items.length, { key: items[0]?.id, guess: 1500 });
+  if (!items.some(isPending)) return null;
+  if (remover.model.state === "downloading") return { label: model.downloading, value: modelProgress(remover.model) };
+  if (remover.model.state !== "ready") return { label: model.preparing, value: null };
+  return { label: t.working, value: items.length > 1 ? progress : null };
+}
+
 export default function RemoveBackground({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["remove-background"];
   const t = texts.ui;
   const [background, setBackground] = useState<Background>("transparent");
   const [color, setColor] = useState("#d5e3f3");
   const { items, current, select, remover, add, remove, cancel } = useRemoval();
-  const { done, busy, saveFailed, resetFailure, save, files } = useExports(items, background, color);
+  const { done, saveFailed, resetFailure, save, files } = useExports(items, background, color);
   const { model } = remover;
+  const working = useBusy(items, remover);
 
   if (!current) {
     return (
@@ -199,12 +219,14 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
     <Workspace>
       <Canvas aria-label={current.file.name}>
         <CutoutBar lang={lang} item={current} many={items.length > 1} onSave={save} onRemove={remove} onAdd={add} />
-
-        {model.state !== "ready" && (
-          <ModelStatus lang={lang} model={model} size={remover.size} onRetry={remover.retry} onCancel={cancel} />
-        )}
-
-        <CutoutView item={current} surface={background === "transparent" ? "checkers" : fill(background, color)} />
+        {model.state !== "ready" && <MemoryWarning neededMb={estimateModelRamMb(remover.size)} />}
+        <CutoutView
+          lang={lang}
+          item={current}
+          remover={remover}
+          surface={background === "transparent" ? "checkers" : fill(background, color)}
+          onCancel={cancel}
+        />
 
         {items.length > 1 && (
           <ThumbStrip
@@ -236,10 +258,14 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
           <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
             {saveFailed ? <span className="text-destructive">{t.saveFailed}</span> : t.formats[background]}
           </p>
-          <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => save(done)}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {working ? (
+            <WorkingButton className="w-full" label={working.label} value={working.value} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={done.length === 0} onClick={() => save(done)}>
+              <DownloadIcon />
+              {done.length > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {files && <ContinueWith className="w-full justify-center" files={() => files} />}
         </PanelResult>
       </Panel>
@@ -290,33 +316,45 @@ function CutoutBar({
   );
 }
 
-function CutoutView({ item, surface }: { item: Item; surface: string }) {
+function CutoutView({
+  lang,
+  item,
+  remover,
+  surface,
+  onCancel,
+}: {
+  lang: Lang;
+  item: Item;
+  remover: Remover;
+  surface: string;
+  onCancel: () => void;
+}) {
   const t = useMessages().tools["remove-background"].ui;
 
   if (isBroken(item)) {
     return <CanvasProblem icon={<ImageOffIcon />}>{item.status === "unreadable" ? t.unreadable : t.failed}</CanvasProblem>;
   }
 
+  function cover() {
+    if (!isPending(item)) return null;
+    if (remover.model.state !== "ready") {
+      return <ModelWorking lang={lang} model={remover.model} className={stageCover} onCancel={onCancel} onRetry={remover.retry} />;
+    }
+    return <Working className={stageCover} title={item.status === "working" ? t.working : t.waiting} onCancel={onCancel} />;
+  }
+
   return (
-    <div className="relative flex flex-1 flex-col">
-      <CompareView
-        key={item.id}
-        before={item.preview}
-        after={item.cutout?.url}
-        afterSurface={surface}
-        beforeLabel={t.before}
-        afterLabel={t.after}
-        label={t.compare}
-      />
-      {isPending(item) && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-          <span className="inline-flex items-center gap-2 rounded-full border bg-card/90 px-3 py-1 text-xs font-medium shadow-sm backdrop-blur-sm">
-            <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
-            {item.status === "working" ? t.working : t.waiting}
-          </span>
-        </div>
-      )}
-    </div>
+    <CompareView
+      key={item.id}
+      before={item.preview}
+      after={item.cutout?.url}
+      afterSurface={surface}
+      beforeLabel={t.before}
+      afterLabel={t.after}
+      label={t.compare}
+    >
+      {cover()}
+    </CompareView>
   );
 }
 

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useRef, useState } from "react";
 import { CheckIcon, CopyIcon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
@@ -7,10 +8,14 @@ export function CopyButton({
   value,
   label,
   size = "default",
+  variant = "outline",
+  compact = false,
 }: {
   value: string;
   label?: string;
   size?: "default" | "sm";
+  variant?: "outline" | "ghost";
+  compact?: boolean;
 }) {
   const t = useMessages().app;
   const [copiedValue, setCopiedValue] = useState<string | null>(null);
@@ -19,8 +24,9 @@ export function CopyButton({
 
   return (
     <Button
-      variant="outline"
+      variant={variant}
       size={size}
+      className={compact ? "size-10 px-0" : undefined}
       disabled={!value}
       onClick={async () => {
         await navigator.clipboard.writeText(value);
@@ -34,7 +40,7 @@ export function CopyButton({
       ) : (
         <CopyIcon key="icon-copy" className="animate-in duration-200 fade-in-0 motion-reduce:animate-none" />
       )}
-      <span key={copied ? "label-done" : "label-copy"} className="animate-in duration-200 fade-in-0 motion-reduce:animate-none">
+      <span key={copied ? "label-done" : "label-copy"} className={cn("animate-in duration-200 fade-in-0 motion-reduce:animate-none", compact && "sr-only")}>
         {copied ? t.copied : (label ?? t.copy)}
       </span>
     </Button>

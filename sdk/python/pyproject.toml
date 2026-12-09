@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "frikit"
+version = "0.1.0"
+description = "frikit's tools from Python: e-invoices, PDFs and Latin American tax IDs, on this computer. Nothing is uploaded."
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Andy Ecca" }]
+keywords = ["mcp", "pdf", "e-invoice", "cfdi", "nfe", "ruc", "latin-america"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent"]
+
+[project.urls]
+Homepage = "https://frikit.app"
+Source = "https://github.com/aecca/frikit/tree/main/sdk"
+Issues = "https://github.com/aecca/frikit/issues"
+
+[tool.setuptools]
+packages = ["frikit"]

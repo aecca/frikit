@@ -1,8 +1,11 @@
+import { forgetOurKeys, kept } from "./place";
+import { profileKey } from "./profile";
 import { reloadShelf } from "./shelf";
-import { deleteDrafts, draftUse, storageChanged } from "./storage";
+import { clearLocalStorage, deleteDrafts, draftUse, storageChanged } from "./storage";
 import { recordOf, reloadStored } from "./stored";
 
 export type SavedId =
+  | "profile"
   | "cv-builder"
   | "invoice-generator"
   | "email-signature"
@@ -19,6 +22,7 @@ export type Restore = { ok: true; ids: SavedId[] } | { ok: false; reason: "inval
 const shelfKey = "frikit:shelf";
 
 const savedKeys: Record<Exclude<SavedId, "pdf-editor">, readonly string[]> = {
+  profile: [profileKey],
   "cv-builder": ["frikit:cv-builder"],
   "invoice-generator": ["frikit:invoice-generator", "frikit:invoice-generator:logo"],
   "email-signature": ["frikit:email-signature"],
@@ -28,9 +32,9 @@ const savedKeys: Record<Exclude<SavedId, "pdf-editor">, readonly string[]> = {
   shelf: [shelfKey],
 };
 
-const keptIds = ["cv-builder", "invoice-generator", "email-signature", "diagram-editor", "data-classifier", "pdf-sign", "shelf"] as const;
+const keptIds = ["profile", "cv-builder", "invoice-generator", "email-signature", "diagram-editor", "data-classifier", "pdf-sign", "shelf"] as const;
 
-export const writtenIds: SavedId[] = ["cv-builder", "invoice-generator", "email-signature", "diagram-editor", "data-classifier", "pdf-sign", "pdf-editor"];
+export const writtenIds: SavedId[] = ["profile", "cv-builder", "invoice-generator", "email-signature", "diagram-editor", "data-classifier", "pdf-sign", "pdf-editor"];
 
 const backupVersion = 1;
 
@@ -38,7 +42,7 @@ export const largestBackup = 16 * 1024 * 1024;
 
 function readKey(key: string) {
   try {
-    return localStorage.getItem(key);
+    return kept().getItem(key);
   } catch {
     return null;
   }
@@ -73,7 +77,7 @@ export async function forgetSaved(ids: readonly SavedId[]) {
     }
     for (const key of savedKeys[id]) {
       try {
-        localStorage.removeItem(key);
+        kept().removeItem(key);
       } catch {}
       reload(key);
     }
@@ -123,14 +127,14 @@ export function restoreBackup(text: string): Restore {
   try {
     for (const key of keys) {
       const value = saved[key];
-      if (isJson(value)) localStorage.setItem(key, value);
-      else localStorage.removeItem(key);
+      if (isJson(value)) kept().setItem(key, value);
+      else kept().removeItem(key);
     }
   } catch {
     for (const [key, value] of previous) {
       try {
-        if (value === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
+        if (value === null) kept().removeItem(key);
+        else kept().setItem(key, value);
       } catch {}
     }
     return { ok: false, reason: "full" };
@@ -138,4 +142,9 @@ export function restoreBackup(text: string): Restore {
     for (const key of keys) reload(key);
   }
   return { ok: true, ids };
+}
+
+export async function eraseEverything() {
+  forgetOurKeys();
+  await clearLocalStorage();
 }

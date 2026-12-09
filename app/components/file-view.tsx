@@ -213,14 +213,14 @@ export function FileView({ files, onClear }: { files: File[]; onClear: () => voi
           </h1>
           <p className="mt-1 text-muted-foreground tabular-nums">{detailLine(size, diagnosis, t.facts)}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <FileInputTrigger className="inline-flex h-9 items-center gap-2 rounded-full border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent">
+            <FileInputTrigger className="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent">
               <UploadIcon aria-hidden className="size-4" />
               {t.change}
             </FileInputTrigger>
             <button
               type="button"
               onClick={onClear}
-              className="inline-flex h-9 items-center gap-2 rounded-full border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent"
+              className="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent"
             >
               <XIcon aria-hidden className="size-4" />
               {t.remove}
@@ -293,7 +293,7 @@ function Suggestion({ id, text, onOpen }: { id: ToolId; text: string; onOpen: ()
       <Link
         to={toolHref(tool, lang)}
         onClick={onOpen}
-        className="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-4.5 font-medium text-background transition-opacity hover:opacity-90"
+        className="inline-flex h-10 items-center gap-2 rounded-md bg-foreground px-4.5 font-medium text-background transition-opacity hover:opacity-90"
       >
         <ToolIcon tool={tool} className="size-4" />
         {messages.tools[id].name}

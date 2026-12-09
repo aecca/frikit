@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { kept } from "./place";
 
 export type ColorScheme = "light" | "dark";
 
@@ -18,7 +19,7 @@ export function nextScheme(stored: ColorScheme | null, system: ColorScheme): Col
 
 export function readStoredScheme(): ColorScheme | null {
   try {
-    return parseStoredScheme(localStorage.getItem(themeStorageKey));
+    return parseStoredScheme(kept().getItem(themeStorageKey));
   } catch {
     return null;
   }
@@ -53,8 +54,8 @@ export function chooseColorScheme(choice: SchemeChoice) {
 
 function setColorScheme(next: ColorScheme | null) {
   try {
-    if (next) localStorage.setItem(themeStorageKey, next);
-    else localStorage.removeItem(themeStorageKey);
+    if (next) kept().setItem(themeStorageKey, next);
+    else kept().removeItem(themeStorageKey);
   } catch {}
   const root = document.documentElement;
   if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

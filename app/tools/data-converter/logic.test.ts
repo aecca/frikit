@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertData, detectFormat, parseToml, parseYaml } from "./logic";
+import { convertData, convertText, detectFormat, parseToml, parseYaml } from "./logic";
 
 describe("data-converter logic", () => {
   it("converts JSON -> YAML -> TOML -> JSON preserving nested objects and arrays", () => {
@@ -42,5 +42,16 @@ describe("data-converter logic", () => {
   it("reports clear errors on invalid input and non-object TOML roots", () => {
     expect(convertData("{bad json", "json", "yaml").ok).toBe(false);
     expect(convertData("[1, 2, 3]", "json", "toml").ok).toBe(false);
+  });
+});
+
+describe("convertText", () => {
+  it("detects the source and never converts a format into itself", () => {
+    expect(convertText('{"a": 1}', null, "json")).toEqual({ from: "json", to: "yaml", result: { ok: true, output: "a: 1" } });
+    expect(convertText("a = 1", null, "json")).toEqual({ from: "toml", to: "json", result: { ok: true, output: '{\n  "a": 1\n}' } });
+  });
+
+  it("keeps the chosen source format", () => {
+    expect(convertText("a: 1", "yaml", "yaml")).toEqual({ from: "yaml", to: "json", result: { ok: true, output: '{\n  "a": 1\n}' } });
   });
 });

@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "imagen-a-texto", pt: "imagem-para-texto", en: "image-to-text" },
   layout: "workspace",
   input: "image",
+  internet: "first-use",
+  sample: ["recibo.jpg"],
 } satisfies ToolInfo;

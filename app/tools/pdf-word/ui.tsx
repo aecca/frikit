@@ -3,14 +3,15 @@ import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } 
 import { ContinueWith } from "~/components/continue-with";
 import { DropStage } from "~/components/file-drop";
 import { DownloadIcon, FileTextIcon, FileWarningIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
-import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { ModelStatus } from "~/components/model-status";
+import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
+import { WorkingOver } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
-import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Working, WorkingButton } from "~/components/working";
+import { Canvas, CanvasBar, CanvasProblem, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, extensionOf, formatBytes } from "~/lib/files";
@@ -18,15 +19,16 @@ import { takeAllFiles } from "~/lib/handoff";
 import { isLowMemoryDevice } from "~/lib/memory";
 import { useModel } from "~/lib/model";
 import { faultOf } from "~/lib/mupdf/client";
-import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
+import { PdfEngineFailure, useEngineProgress, useEngineWorking, usePdfEngine } from "~/lib/mupdf/engine";
 import type { EngineJobs, PdfFault } from "~/lib/mupdf/types";
 import type { SourceDocument, SourcePage } from "~/lib/mupdf/word";
-import { useNumberLocale } from "~/lib/numbers";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { OcrBox } from "~/lib/ocr/engine";
 import { ocrDownloadSize, openOcrReader } from "~/lib/ocr/reader";
+import { useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { writeDocx } from "./docx";
-import { buildWordDocument, type OcrLine, type PageScan } from "./layout";
+import { buildWordDocument, type OcrLine, type PageScan, readsAsText } from "./layout";
 import type { Block, Picture, WordDocument } from "./model";
 import { WordPreview } from "./preview";
 
@@ -35,6 +37,7 @@ type Engine = ReturnType<typeof usePdfEngine>;
 type Reading = { progress: number } | { problem: PdfFault } | { source: SourceDocument };
 type Reads = { lines: Map<number, OcrLine[]>; scans: Map<number, PageScan> };
 type EngineOutput = EngineJobs["docx"]["output"];
+type Busy = { title: string; value: number | null };
 
 const accept = ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -71,7 +74,7 @@ export default function PdfWord({ lang }: { lang: Lang }) {
     return (
       <WorkspaceEmpty className="gap-3">
         <FileInput className="flex flex-1 flex-col" accept={accept} value={[]} onValueChange={open}>
-          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" />
+          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" onSample={open} />
         </FileInput>
       </WorkspaceEmpty>
     );
@@ -89,18 +92,39 @@ function OtherFile({ onFiles }: { onFiles: (files: File[]) => void }) {
   );
 }
 
-function SheetLoading({ children }: { children?: ReactNode }) {
+function SheetLoading({ note, working }: { note?: ReactNode; working?: ReactNode }) {
   return (
     <div className="grid content-start gap-4">
-      {children}
-      <div aria-busy className={`${sheet} grid aspect-[1/1.3] content-start gap-3.5 p-[9%]`}>
-        {skeleton.map((width, index) => (
-          <div key={index} className={`h-2.5 animate-pulse rounded-full bg-zinc-200 ${width}`} />
-        ))}
-      </div>
+      {note}
+      <WorkingOver className={`${sheet} aspect-[1/1.3]`} working={working}>
+        <div aria-busy className="grid content-start gap-3.5 p-[9%]">
+          {skeleton.map((width, index) => (
+            <div key={index} className={`h-2.5 animate-pulse rounded-full bg-zinc-200 motion-reduce:animate-none ${width}`} />
+          ))}
+        </div>
+      </WorkingOver>
     </div>
   );
 }
+
+function Actions({ wide, busy, children }: { wide: boolean; busy: Busy | null; children: ReactNode }) {
+  if (busy) return <WorkingButton className={wide ? "h-9 w-64" : "h-10 min-w-0 flex-1"} label={busy.title} value={busy.value} />;
+  return children;
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <div role="status" className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-pretty text-muted-foreground">
+      {notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+    </div>
+  );
+}
+
+const mobileBar = "sticky bottom-0 z-20 -mx-(--gutter) -mb-4 mt-auto flex items-center gap-2 border-t bg-background px-(--gutter) py-3 @2xl/main:hidden";
+const separator = "mx-1.5 hidden h-5 w-px bg-border @2xl/main:block";
 
 function useWordSource(file: File, engine: Engine) {
   const ready = engine.model.state === "ready";
@@ -160,11 +184,11 @@ function hasContent(doc: WordDocument) {
 }
 
 function PdfToWord({ lang, file, engine, onFiles }: { lang: Lang; file: File; engine: Engine; onFiles: (files: File[]) => void }) {
-  const texts = useMessages().tools["pdf-word"];
-  const t = texts.ui;
+  const t = useMessages().tools["pdf-word"].ui;
   const locale = useNumberLocale(lang);
   const reading = useWordSource(file, engine);
   const [reads, setReads] = useState<Reads | null>(null);
+  const [ocr, setOcr] = useState<Busy | null>(null);
   const source = "source" in reading ? reading.source : null;
   const unread = useMemo(() => (source ? source.pages.flatMap((page, index) => (page.needsOcr ? [index] : [])) : []), [source]);
   const settled = source !== null && (unread.length === 0 || reads !== null);
@@ -173,18 +197,45 @@ function PdfToWord({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
   const problem = "problem" in reading ? t.problems[problemKey(reading.problem)] : doc && !hasContent(doc) ? t.empty : null;
   const pages = source?.pages.length;
   const meta = ["PDF → Word (.docx)", pages ? t.pages(pages) : null, formatBytes(file.size, locale)].filter(Boolean).join(" · ");
+  const loading = useEngineProgress(engine);
+  const engineWorking = useEngineWorking(engine);
+  const parsed = engine.model.state === "ready" && "progress" in reading ? reading.progress : null;
+  const late = useSlow(parsed !== null);
+  const ocrPass = source !== null && unread.length > 0 && !settled;
+  const busy = doc || problem ? null : (loading ?? (parsed !== null ? { title: t.reading, value: parsed } : ocrPass ? ocr : null));
+  const notes = doc
+    ? [t.toWordNote, reads && reads.lines.size > 0 ? t.readWithOcr(reads.lines.size) : null, reads && reads.scans.size > 0 ? t.asImages(reads.scans.size) : null].filter(
+        (note) => note !== null,
+      )
+    : [];
 
   function download() {
     if (!doc) return;
     saveBlob(new Blob([writeDocx(doc) as Uint8Array<ArrayBuffer>], { type: docxType }), `${baseName(file.name)}.docx`);
   }
 
+  function actions(wide: boolean) {
+    return (
+      <Actions wide={wide} busy={busy}>
+        <MainButton size={wide ? "default" : "lg"} className={wide ? undefined : "min-w-0 flex-1"} disabled={!doc} onClick={download}>
+          <DownloadIcon />
+          {t.downloadDocx}
+        </MainButton>
+      </Actions>
+    );
+  }
+
   return (
     <Workspace>
-      <Canvas aria-label={file.name} className={problem ? "@2xl/main:col-span-2" : undefined}>
+      <Canvas aria-label={file.name} className="@2xl/main:col-span-2">
         <CanvasBar title={file.name} meta={meta}>
           <OtherFile onFiles={onFiles} />
+          {!problem && <span aria-hidden className={separator} />}
+          {!problem && <div className="hidden items-center gap-2 @2xl/main:flex">{actions(true)}</div>}
         </CanvasBar>
+        <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 6))} />
+        <PdfEngineFailure engine={engine} />
+        <Notes notes={notes} />
         {problem ? (
           <CanvasProblem icon={<FileWarningIcon />}>{problem}</CanvasProblem>
         ) : doc ? (
@@ -193,32 +244,12 @@ function PdfToWord({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
             <WordPreview doc={doc} source={pictureUrl} limit={previewPages} label={t.pageLabel} />
           </div>
         ) : source && unread.length > 0 ? (
-          <OcrPass lang={lang} file={file} engine={engine} source={source} pages={unread} onDone={setReads} />
+          <OcrPass lang={lang} file={file} engine={engine} source={source} pages={unread} onStatus={setOcr} onDone={setReads} />
         ) : (
-          <SheetLoading>
-            {engine.model.state === "ready" && "progress" in reading && <JobProgress label={t.reading} value={reading.progress} />}
-          </SheetLoading>
+          <SheetLoading working={late && parsed !== null ? <Working title={t.reading} value={parsed} /> : engineWorking} />
         )}
+        {!problem && <div className={mobileBar}>{actions(false)}</div>}
       </Canvas>
-      {!problem && (
-        <Panel aria-label={texts.name}>
-          <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 6))} />
-          <PdfEngineStatus engine={engine} />
-          {doc && (
-            <PanelGroup label={t.summary}>
-              <p className="text-sm text-pretty text-muted-foreground">{t.toWordNote}</p>
-              {reads && reads.lines.size > 0 && <p className="text-sm text-pretty text-muted-foreground">{t.readWithOcr(reads.lines.size)}</p>}
-              {reads && reads.scans.size > 0 && <p className="text-sm text-pretty text-muted-foreground">{t.asImages(reads.scans.size)}</p>}
-            </PanelGroup>
-          )}
-          <PanelResult>
-            <MainButton size="lg" className="w-full" disabled={!doc} onClick={download}>
-              <DownloadIcon />
-              {t.downloadDocx}
-            </MainButton>
-          </PanelResult>
-        </Panel>
-      )}
     </Workspace>
   );
 }
@@ -236,6 +267,7 @@ function OcrPass({
   engine,
   source,
   pages,
+  onStatus,
   onDone,
 }: {
   lang: Lang;
@@ -243,9 +275,13 @@ function OcrPass({
   engine: Engine;
   source: SourceDocument;
   pages: number[];
+  onStatus: (status: Busy | null) => void;
   onDone: (reads: Reads) => void;
 }) {
-  const t = useMessages().tools["pdf-word"].ui;
+  const messages = useMessages();
+  const t = messages.tools["pdf-word"].ui;
+  const model = messages.components.modelStatus;
+  const locale = useNumberLocale(lang);
   const reader = useModel({ open: openOcrReader, size: ocrDownloadSize, needed: true });
   const [step, setStep] = useState<{ order: number; value: number } | null>(null);
   const [skipping, setSkipping] = useState(false);
@@ -292,7 +328,7 @@ function OcrPass({
           : await ocr.read(new Blob([image as Uint8Array<ArrayBuffer>], { type: "image/png" }), 0, (done, total) => {
               if (alive.current) setStep({ order, value: (order + (total > 0 ? done / total : 0)) / pages.length });
             });
-        if (result && "text" in result && result.boxes.length > 0) lines.set(index, linesFrom(result.boxes, source.pages[index]));
+        if (result && "text" in result && readsAsText(result.boxes)) lines.set(index, linesFrom(result.boxes, source.pages[index]));
         else scans.set(index, { data: image, type: "png" });
       } catch {
         continue;
@@ -317,27 +353,51 @@ function OcrPass({
   }
 
   const working = reader.model.state === "ready" ? step : null;
+  const downloading = reader.model.state === "downloading" ? reader.model : null;
+  const failed = reader.model.state === "failed" && !skipping;
+  let status: Busy | null = null;
+  if (skipping) status = { title: t.skipping, value: null };
+  else if (working) status = { title: t.ocrProgress(working.order + 1, pages.length), value: working.value };
+  else if (downloading) status = { title: model.downloading, value: downloading.total > 0 ? downloading.loaded / downloading.total : null };
+  else if (!failed) status = { title: model.preparing, value: null };
+  const title = status?.title ?? null;
+  const value = status?.value ?? null;
+
+  useEffect(() => {
+    onStatus(title === null ? null : { title, value });
+  }, [title, value, onStatus]);
+
+  let notice: ReactNode = null;
+  if (failed) {
+    notice = (
+      <div className="grid justify-items-center gap-3 p-6">
+        <ModelStatus lang={lang} model={reader.model} size={reader.size} onRetry={reader.retry} />
+        <Button variant="outline" onClick={skip}>
+          {t.skip}
+        </Button>
+      </div>
+    );
+  } else if (title !== null) {
+    notice = (
+      <Working
+        title={title}
+        detail={downloading && downloading.total > 0 ? model.downloaded(formatNumber(downloading.loaded / 1048576, locale, 1), formatBytes(downloading.total, locale)) : undefined}
+        value={value}
+        onCancel={skipping ? undefined : skip}
+      />
+    );
+  }
+
   return (
-    <SheetLoading>
-      <div className="grid gap-3">
+    <SheetLoading
+      note={
         <p className="flex items-center gap-2 text-sm text-pretty text-muted-foreground">
           <FileTextIcon className="size-4 shrink-0" />
           {t.drawnText(pages.length, source.pages.length)}
         </p>
-        {skipping ? (
-          <JobProgress label={t.skipping} value={null} />
-        ) : working ? (
-          <JobProgress label={t.ocrProgress(working.order + 1, pages.length)} value={working.value} onCancel={skip} />
-        ) : (
-          <ModelStatus lang={lang} model={reader.model} size={reader.size} onRetry={reader.retry} onCancel={skip} />
-        )}
-        {reader.model.state === "failed" && !skipping && (
-          <Button variant="outline" className="justify-self-start" onClick={skip}>
-            {t.skip}
-          </Button>
-        )}
-      </div>
-    </SheetLoading>
+      }
+      working={notice}
+    />
   );
 }
 
@@ -394,10 +454,13 @@ function PdfSheet({ pages, index, label }: { pages: PdfPages; index: number; lab
 }
 
 function PdfSheets({ file }: { file: File }) {
-  const t = useMessages().tools["pdf-word"].ui;
+  const messages = useMessages();
+  const t = messages.tools["pdf-word"].ui;
   const state = usePdfPages(file);
   if (state.status === "loading") return <SheetLoading />;
-  if (state.status === "problem") return <CanvasProblem icon={<FileWarningIcon />}>{t.toPdfFailed}</CanvasProblem>;
+  if (state.status === "problem") {
+    return <CanvasProblem icon={<FileWarningIcon />}>{state.problem === "offline" ? messages.pdfProblems.offline : t.toPdfFailed}</CanvasProblem>;
+  }
   const total = state.pages.sizes.length;
   return (
     <div className="grid content-start gap-3">
@@ -412,48 +475,56 @@ function PdfSheets({ file }: { file: File }) {
 }
 
 function WordToPdf({ lang, file, engine, onFiles }: { lang: Lang; file: File; engine: Engine; onFiles: (files: File[]) => void }) {
-  const texts = useMessages().tools["pdf-word"];
-  const t = texts.ui;
+  const t = useMessages().tools["pdf-word"].ui;
   const locale = useNumberLocale(lang);
   const made = useWordPdf(file, engine);
   const result = made && "file" in made ? made : null;
   const problem = made && "problem" in made ? (made.problem === "broken" ? t.unreadable : t.toPdfFailed) : null;
   const meta = ["Word (.docx) → PDF", result ? t.pages(result.pages) : null, formatBytes(file.size, locale)].filter(Boolean).join(" · ");
+  const loading = useEngineProgress(engine);
+  const engineWorking = useEngineWorking(engine);
+  const converting = engine.model.state === "ready" && made === null;
+  const late = useSlow(converting);
+  const busy = result || problem ? null : (loading ?? (converting ? { title: t.converting, value: null } : null));
+  const notes = result && result.fonts.length > 0 ? [t.fontsSwapped(new Intl.ListFormat(lang, { type: "conjunction" }).format(result.fonts), result.fonts.length)] : [];
+
+  function actions(wide: boolean) {
+    return (
+      <Actions wide={wide} busy={busy}>
+        {result && wide && <ContinueWith files={() => [result.file]} />}
+        <MainButton
+          size={wide ? "default" : "lg"}
+          className={wide ? undefined : "min-w-0 flex-1"}
+          disabled={!result}
+          onClick={() => result && saveBlob(result.file, result.file.name)}
+        >
+          <DownloadIcon />
+          {t.downloadPdf}
+        </MainButton>
+      </Actions>
+    );
+  }
 
   return (
     <Workspace>
-      <Canvas aria-label={file.name} className={problem ? "@2xl/main:col-span-2" : undefined}>
+      <Canvas aria-label={file.name} className="@2xl/main:col-span-2">
         <CanvasBar title={file.name} meta={meta}>
           <OtherFile onFiles={onFiles} />
+          {!problem && <span aria-hidden className={separator} />}
+          {!problem && <div className="hidden items-center gap-2 @2xl/main:flex">{actions(true)}</div>}
         </CanvasBar>
+        <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 10))} />
+        <PdfEngineFailure engine={engine} />
+        <Notes notes={notes} />
         {problem ? (
           <CanvasProblem icon={<FileWarningIcon />}>{problem}</CanvasProblem>
         ) : result ? (
           <PdfSheets file={result.file} />
         ) : (
-          <SheetLoading>{engine.model.state === "ready" && <JobProgress label={t.converting} value={null} />}</SheetLoading>
+          <SheetLoading working={late ? <Working title={t.converting} /> : engineWorking} />
         )}
+        {!problem && <div className={mobileBar}>{actions(false)}</div>}
       </Canvas>
-      {!problem && (
-        <Panel aria-label={texts.name}>
-          <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 10))} />
-          <PdfEngineStatus engine={engine} />
-          {result && result.fonts.length > 0 && (
-            <PanelGroup label={t.summary}>
-              <p className="text-sm text-pretty text-muted-foreground">
-                {t.fontsSwapped(new Intl.ListFormat(lang, { type: "conjunction" }).format(result.fonts), result.fonts.length)}
-              </p>
-            </PanelGroup>
-          )}
-          <PanelResult>
-            <MainButton size="lg" className="w-full" disabled={!result} onClick={() => result && saveBlob(result.file, result.file.name)}>
-              <DownloadIcon />
-              {t.downloadPdf}
-            </MainButton>
-            {result && <ContinueWith className="w-full justify-center" files={() => [result.file]} />}
-          </PanelResult>
-        </Panel>
-      )}
     </Workspace>
   );
 }

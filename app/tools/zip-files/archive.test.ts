@@ -380,14 +380,20 @@ describe("readArchive and extractRecord", () => {
   });
 });
 
+function packFile(path: string, data: Uint8Array, modified: number | null, store: boolean) {
+  return { path, size: data.length, modified, store, read: async () => data };
+}
+
+async function packed(...args: Parameters<typeof packArchive>) {
+  const { blob, failed } = await packArchive(...args);
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), failed };
+}
+
 describe("packArchive", () => {
   it("keeps empty folders, dates and stored entries", async () => {
     const modified = Date.UTC(2019, 4, 17, 15, 30, 20);
-    const bytes = packArchive(
-      [
-        { path: "Año/Señal.txt", data: strToU8("hola hola hola hola"), modified, store: false },
-        { path: "foto.jpg", data: Uint8Array.from([1, 2, 3]), modified: null, store: true },
-      ],
+    const { bytes } = await packed(
+      [packFile("Año/Señal.txt", strToU8("hola hola hola hola"), modified, false), packFile("foto.jpg", Uint8Array.from([1, 2, 3]), null, true)],
       [
         { path: "Año", modified },
         { path: "vacia", modified },
@@ -405,8 +411,36 @@ describe("packArchive", () => {
   });
 
   it("accepts dates outside the ZIP range", async () => {
-    const bytes = packArchive([{ path: "viejo.txt", data: strToU8("x"), modified: 0, store: false }], []);
+    const { bytes } = await packed([packFile("viejo.txt", strToU8("x"), 0, false)], []);
     const [record] = await open(bytes);
     expect(record.modified).toBe(0);
+  });
+
+  it("writes large files in pieces and reports the progress", async () => {
+    const big = new Uint8Array(700 * 1024).map((_, index) => index % 251);
+    const steps: { done: number; total: number; file: number }[] = [];
+    let pauses = 0;
+    const { bytes } = await packed([packFile("a.bin", big, null, false), packFile("b.jpg", Uint8Array.from([7, 8]), null, true)], [], {
+      onProgress: (step) => steps.push(step),
+      pause: async () => {
+        pauses += 1;
+      },
+    });
+    const records = await open(bytes);
+    expect(records.map((record) => [record.name, record.method, record.size])).toEqual([
+      ["a.bin", 8, big.length],
+      ["b.jpg", 0, 2],
+    ]);
+    expect(await extractRecord(new Blob([bytes]), records[0])).toEqual(big);
+    expect(steps.map((step) => step.file)).toEqual([1, 1, 1, 2]);
+    expect(steps.at(-1)).toEqual({ done: big.length + 2, total: big.length + 2, file: 2 });
+    expect(pauses).toBe(4);
+  });
+
+  it("leaves out files that can't be read", async () => {
+    const broken = { path: "roto.txt", size: 3, modified: null, store: false, read: () => Promise.reject(new Error("gone")) };
+    const { bytes, failed } = await packed([broken, packFile("bien.txt", strToU8("ok"), null, false)], []);
+    expect(failed).toEqual(["roto.txt"]);
+    expect((await open(bytes)).map((record) => record.name)).toEqual(["bien.txt"]);
   });
 });

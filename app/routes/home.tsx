@@ -1,11 +1,16 @@
 import { FileInput, FileInputDropzone } from "@ui-sdk/react/file-input";
+import { useLocation } from "react-router";
 import { useOpenFiles } from "~/components/app-frame";
 import { FileView } from "~/components/file-view";
 import { Hero } from "~/components/hero";
 import { TopTools } from "~/components/top-tools";
-import { useMessages } from "~/i18n/context";
+import { useLang, useMessages } from "~/i18n/context";
 import { allMessages } from "~/i18n/all.server";
+import { problemFrom } from "~/lib/extension";
+import { deliveryLimit } from "~/lib/extension-channel";
+import { formatBytes } from "~/lib/files";
 import { hubCopy } from "~/lib/hub-copy/index.server";
+import { useNumberLocale } from "~/lib/numbers";
 import { byLang, categoryPath, homePath, langFromRequest } from "~/lib/paths";
 import { groups } from "~/lib/registry";
 import { cheer } from "~/lib/pet";
@@ -41,6 +46,9 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function Home() {
   const t = useMessages().home;
+  const lang = useLang();
+  const locale = useNumberLocale(lang);
+  const problem = problemFrom(useLocation().state);
   const { files, setFiles } = useOpenFiles();
   return (
     <FileInput
@@ -58,6 +66,11 @@ export default function Home() {
           <FileView files={files} onClear={() => setFiles([])} />
         ) : (
           <>
+            {problem && (
+              <p role="alert" className="mx-5 mt-8 rounded-xl border bg-card px-4 py-2.5 text-center text-sm text-pretty sm:mx-auto sm:max-w-lg">
+                {problem === "tooBig" ? t.extension.tooBig(formatBytes(deliveryLimit, locale)) : t.extension.download}
+              </p>
+            )}
             <Hero />
             <TopTools />
           </>

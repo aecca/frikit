@@ -1,0 +1,49 @@
+{
+  "minimumWage": [
+    {
+      "value": 1750905,
+      "from": "2026-01-01",
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/decreto_1469_2025.htm",
+        "https://cancilleria.gov.co/normograma/compilacion/docs/decreto_0159_2026.htm"
+      ],
+      "checked": "2026-12-08",
+      "note": "Pesos a month (Decreto 1469 de 2025). Decreto 0159 de 2026 kept the same amount while the Consejo de Estado suspended the first decree."
+    }
+  ],
+  "health": [
+    {
+      "value": 4,
+      "source": "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0100_1993.htm",
+      "checked": "2026-12-08",
+      "note": "Worker's percent of pay (Ley 100 art. 204)."
+    }
+  ],
+  "pension": [
+    {
+      "value": 4,
+      "source": "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0100_1993.htm",
+      "checked": "2026-12-08",
+      "note": "Worker's percent of pay: a quarter of the 16% total (Ley 100 art. 20)."
+    }
+  ],
+  "solidarityFund": [
+    {
+      "value": { "fromMinimumWages": 4, "rate": 1 },
+      "source": "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0100_1993.htm",
+      "checked": "2026-12-08",
+      "note": "Extra percent for pay of 4 minimum wages or more (Ley 100 art. 20). From 16 minimum wages it rises by 0.2 points per wage, up to 2% from 20."
+    }
+  ],
+  "benefits": [
+    {
+      "value": { "servicePremiumMonths": 1, "severanceMonths": 1, "severanceInterest": 12 },
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/codigo_sustantivo_trabajo.htm",
+        "https://www.alcaldiabogota.gov.co/sisjur/normas/Norma1.jsp?i=87488"
+      ],
+      "checked": "2026-12-08",
+      "note": "Months of pay per year: service premium (CST art. 306) and severance (CST art. 249), plus yearly interest in percent on severance (Ley 52 de 1975)."
+    }
+  ]
+}

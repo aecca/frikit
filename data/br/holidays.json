@@ -1,0 +1,135 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": [
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026",
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2024/dezembro/gestao-divulga-calendario-de-feriados-e-pontos-facultativos-em-2025"
+      ],
+      "checked": "2026-12-08"
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Confraternização Universal", "en": "New Year's Day" } },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Viernes Santo", "pt": "Paixão de Cristo", "en": "Good Friday" } },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l9093.htm",
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026"
+      ],
+      "checked": "2026-12-08",
+      "note": "No federal law makes it a national holiday: Lei 9.093 counts it among the municipal religious holidays, and the federal calendar lists it as national."
+    },
+    {
+      "value": { "date": "04-21", "name": { "es": "Tiradentes", "pt": "Tiradentes", "en": "Tiradentes Day" } },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "05-01", "name": { "es": "Día del Trabajo", "pt": "Dia do Trabalho", "en": "Labor Day" } },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-07",
+        "name": { "es": "Independencia de Brasil", "pt": "Independência do Brasil", "en": "Independence Day" }
+      },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "10-12",
+        "name": { "es": "Nuestra Señora Aparecida", "pt": "Nossa Senhora Aparecida", "en": "Our Lady of Aparecida" }
+      },
+      "source": "https://www.planalto.gov.br/ccivil_03/leis/l6802.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "11-02", "name": { "es": "Día de los Difuntos", "pt": "Finados", "en": "All Souls' Day" } },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "11-15",
+        "name": { "es": "Proclamación de la República", "pt": "Proclamação da República", "en": "Republic Day" }
+      },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "11-20",
+        "name": {
+          "es": "Día de Zumbi y de la Conciencia Negra",
+          "pt": "Dia Nacional de Zumbi e da Consciência Negra",
+          "en": "Black Awareness Day"
+        }
+      },
+      "from": "2023-12-22",
+      "source": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2023/lei/l14759.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l0662.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/2002/l10607.htm"
+      ],
+      "checked": "2026-12-08"
+    }
+  ],
+  "optional": [
+    {
+      "value": { "easter": -48, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": [
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026",
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2024/dezembro/gestao-divulga-calendario-de-feriados-e-pontos-facultativos-em-2025"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ponto facultativo of the federal administration, set by the yearly MGI portaria."
+    },
+    {
+      "value": { "easter": -47, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": [
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026",
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2024/dezembro/gestao-divulga-calendario-de-feriados-e-pontos-facultativos-em-2025"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ponto facultativo of the federal administration, set by the yearly MGI portaria."
+    },
+    {
+      "value": { "easter": 60, "name": { "es": "Corpus Christi", "pt": "Corpus Christi", "en": "Corpus Christi" } },
+      "source": [
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2025/dezembro/confira-o-calendario-oficial-de-feriados-nacionais-e-pontos-facultativos-em-2026",
+        "https://www.gov.br/gestao/pt-br/assuntos/noticias/2024/dezembro/gestao-divulga-calendario-de-feriados-e-pontos-facultativos-em-2025"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ponto facultativo of the federal administration, set by the yearly MGI portaria."
+    }
+  ]
+}

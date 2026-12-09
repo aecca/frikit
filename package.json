@@ -51,8 +51,8 @@
     "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
+    "@hugeicons/core-free-icons": "4.3.5",
     "@modelcontextprotocol/server": "2.4.0",
-    "@phosphor-icons/core": "^2.1.1",
     "@react-router/dev": "^8.5.3",
     "@tailwindcss/vite": "^4.3.5",
     "@types/katex": "^0.16.8",

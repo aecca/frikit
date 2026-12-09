@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { type CSSProperties, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, FileUpIcon, ImageOffIcon } from "~/components/icons";
@@ -33,7 +33,6 @@ const scaleOptions: { value: ScaleOption; label: string }[] = [
   { value: "2", label: "2×" },
   { value: "4", label: "4×" },
 ];
-const previewHeight = { "--stage-h": "min(42dvh, 20rem)" } as CSSProperties;
 const lightCheckers = "bg-white bg-[repeating-conic-gradient(#e7e5e4_0_25%,#ffffff_0_50%)] bg-size-[16px_16px]";
 
 export default function SvgConverter({ lang }: { lang: Lang }) {
@@ -143,7 +142,7 @@ export default function SvgConverter({ lang }: { lang: Lang }) {
 
         {doc === null && <CanvasProblem icon={<ImageOffIcon />}>{t.invalidSvg}</CanvasProblem>}
         {doc !== null && (
-          <div className={stage} style={previewHeight}>
+          <div className={cn(stage, "[--stage-h:min(42dvh,20rem)] md:[--stage-h:calc(100dvh-21rem)]")}>
             {base && previewUrl ? (
               <div
                 style={fitStage(base.width / base.height)}

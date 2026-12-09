@@ -113,6 +113,43 @@ describe("readSources", () => {
     ]);
   });
 
+  it("opens the ZIPs inside a ZIP, as SUNAT sends them, up to two levels", () => {
+    const zip = zipSync({
+      "20987654326-01-F001-00000482.zip": zipSync({ "20987654326-01-F001-00000482.xml": strToU8("<a/>") }),
+      "R-20987654326-01-F001-00000482.zip": zipSync({ "R-20987654326-01-F001-00000482.xml": strToU8("<b/>") }),
+      "representacion.zip": zipSync({ "F001-00000482.pdf": strToU8("%PDF-1.7") }),
+      "uno/dos.zip": zipSync({ "tres.zip": zipSync({ "cuatro.zip": zipSync({ "hondo.xml": strToU8("<c/>") }), "tres.xml": strToU8("<d/>") }) }),
+    });
+    expect(readSources("lote.zip", zip)).toEqual([
+      { name: "20987654326-01-F001-00000482.xml", container: "lote.zip", text: "<a/>" },
+      { name: "R-20987654326-01-F001-00000482.xml", container: "lote.zip", text: "<b/>" },
+      { name: "tres.xml", container: "lote.zip", text: "<d/>" },
+    ]);
+  });
+
+  it("names a damaged ZIP inside a ZIP and keeps reading the rest", () => {
+    const cut = zipSync({ "factura.xml": strToU8(text.repeat(50)) }).slice(0, 60);
+    expect(readSources("lote.zip", zipSync({ "F001-1.zip": cut, "F001-2.xml": strToU8("<a/>") }))).toEqual([
+      { name: "F001-1.zip", container: "lote.zip", problem: "brokenZip" },
+      { name: "F001-2.xml", container: "lote.zip", text: "<a/>" },
+    ]);
+  });
+
+  it("says when the file is a PDF, a web page or empty instead of XML", () => {
+    expect(readSources("F001-1.xml", strToU8("%PDF-1.7\n%âãÏÓ"))).toEqual([{ name: "F001-1.xml", problem: "pdf" }]);
+    expect(readSources("F001-2.xml", strToU8("\n<!DOCTYPE html><html><body>Sesión expirada</body></html>"))).toEqual([
+      { name: "F001-2.xml", problem: "page" },
+    ]);
+    expect(readSources("F001-3.xml", strToU8('<?xml version="1.0"?>\n<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>'))).toEqual([
+      { name: "F001-3.xml", problem: "page" },
+    ]);
+    expect(readSources("F001-4.xml", new Uint8Array())).toEqual([{ name: "F001-4.xml", problem: "empty" }]);
+    expect(readSources("F001-5.xml", strToU8("\uFEFF \r\n"))).toEqual([{ name: "F001-5.xml", problem: "empty" }]);
+    expect(readSources("lote.zip", zipSync({ "F001-6.xml": strToU8("%PDF-1.4") }))).toEqual([
+      { name: "F001-6.xml", container: "lote.zip", problem: "pdf" },
+    ]);
+  });
+
   it("recognizes ZIP files by their signature, not by their name", () => {
     expect(isZip(zipSync({ "a.xml": strToU8("<a/>") }))).toBe(true);
     expect(isZip(zipSync({}))).toBe(true);

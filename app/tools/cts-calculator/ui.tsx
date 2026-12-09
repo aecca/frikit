@@ -9,9 +9,9 @@ import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { familyAllowanceOn } from "~/lib/peru-labor";
-import { calculateGratification, fullMonths, semesterOf } from "../gratification-calculator/logic";
+import { semesterOf } from "../gratification-calculator/logic";
 import { linkFields } from "./link";
-import { calculateCts, previousPeriod, timeWorked, upcomingPeriod } from "./logic";
+import { calculateCts, periodGratification, previousPeriod, timeWorked, upcomingPeriod } from "./logic";
 
 export type Texts = {
   deposit: string;
@@ -59,15 +59,13 @@ export default function CtsCalculator({ lang }: { lang: Lang }) {
   const expected =
     reading.salary === null
       ? null
-      : calculateGratification({
-          semester,
+      : periodGratification(period, {
           salary: reading.salary,
           family: pay.family,
           variable: reading.variable,
-          months: fullMonths(reading.start, semester),
+          start: reading.start,
           regime: pay.regime,
-          health: "essalud",
-        }).gratification;
+        });
   const gratificationShown = gratificationText ?? (expected === null ? "" : format.typed(expected));
   const gratification = readAmount(gratificationShown, locale);
   const worked = timeWorked(reading.start, period);

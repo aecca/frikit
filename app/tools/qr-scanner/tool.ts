@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "lector-qr", pt: "leitor-qr-code", en: "qr-code-scanner" },
   layout: "workspace",
   input: "image",
+  internet: "first-use",
+  sample: ["qr-wifi.png"],
 } satisfies ToolInfo;

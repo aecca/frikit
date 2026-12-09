@@ -111,7 +111,7 @@ export function linkFragment<Values>(fields: Fields<Values>, values: Partial<Val
   return full && full !== writeLink(fields, defaults, locale) ? `#${full}` : "";
 }
 
-function replaceFragment(path: string, fragment: string) {
+export function replaceFragment(path: string, fragment: string) {
   const { pathname, search, hash } = window.location;
   if (pathname !== path || hash === fragment) return;
   try {

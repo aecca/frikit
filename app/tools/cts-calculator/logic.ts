@@ -1,5 +1,5 @@
-import { cents, familyAllowanceOn, lastDayOfMonth, monthsBetween, nextWorkday, type Regime, regimeShare } from "~/lib/peru-labor";
-import type { Half } from "../gratification-calculator/logic";
+import { cents, ctsDepositBy, familyAllowanceOn, lastDayOfMonth, monthsBetween, nextWorkday, type Regime, regimeShare } from "~/lib/peru-labor";
+import { calculateGratification, fullMonths, type Half, semesterOf } from "../gratification-calculator/logic";
 
 export type Deposit = "may" | "november";
 
@@ -7,8 +7,8 @@ export type Period = { deposit: Deposit; year: number; from: string; to: string;
 
 export function periodOf(deposit: Deposit, year: number): Period {
   return deposit === "may"
-    ? { deposit, year, from: `${year - 1}-11-01`, to: `${year}-04-30`, payBy: nextWorkday(`${year}-05-15`), gratification: "december", gratificationYear: year - 1 }
-    : { deposit, year, from: `${year}-05-01`, to: `${year}-10-31`, payBy: nextWorkday(`${year}-11-15`), gratification: "july", gratificationYear: year };
+    ? { deposit, year, from: `${year - 1}-11-01`, to: `${year}-04-30`, payBy: nextWorkday(`${year}-${ctsDepositBy.mayDepositBy}`), gratification: "december", gratificationYear: year - 1 }
+    : { deposit, year, from: `${year}-05-01`, to: `${year}-10-31`, payBy: nextWorkday(`${year}-${ctsDepositBy.novemberDepositBy}`), gratification: "july", gratificationYear: year };
 }
 
 export function upcomingPeriod(today: string): Period {
@@ -50,4 +50,19 @@ export function calculateCts(input: CtsInput) {
   const byMonths = cents((computable / 12) * months * share);
   const byDays = cents((computable / 360) * days * share);
   return { allowance, sixth, computable, months, days, owed, byMonths, byDays, total: cents(byMonths + byDays) };
+}
+
+export type CtsPay = { salary: number; family: boolean; variable: number; start: string | null; regime: Regime };
+
+export function periodGratification(period: Period, pay: CtsPay) {
+  const semester = semesterOf(period.gratification, period.gratificationYear);
+  return calculateGratification({
+    semester,
+    salary: pay.salary,
+    family: pay.family,
+    variable: pay.variable,
+    months: fullMonths(pay.start, semester),
+    regime: pay.regime,
+    health: "essalud",
+  }).gratification;
 }

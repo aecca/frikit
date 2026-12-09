@@ -10,6 +10,10 @@ export type Category = (typeof categories)[number];
 
 export type ToolId = keyof Messages["tools"];
 
+export type SampleFiles = readonly string[];
+
+export type Sample = SampleFiles | (Partial<Record<Country, SampleFiles>> & { any: SampleFiles });
+
 export type ToolInfo = {
   id: ToolId;
   category: Category;
@@ -19,6 +23,8 @@ export type ToolInfo = {
   output?: FileKind;
   layout?: "workspace";
   countries?: readonly Country[];
+  internet?: "always" | "first-use";
+  sample?: Sample;
 };
 
 export function inputsOf(input: ToolInfo["input"]): FileKind[] {

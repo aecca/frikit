@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
 import { DownloadIcon, PlusIcon, RotateCcwIcon, Trash2Icon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { ProfileSync, useProfileStart } from "~/components/profile-sync";
 import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -16,6 +17,7 @@ import type { Lang } from "~/lib/paths";
 import { openPdf, renderPage } from "~/lib/pdf";
 import { pdfBlob } from "~/lib/pdf-edit";
 import { useLostCharacters } from "~/lib/printable";
+import { type Profile, useProfile } from "~/lib/profile";
 import { storedValue } from "~/lib/stored";
 import {
   accents,
@@ -38,10 +40,23 @@ import {
 type Texts = Messages["tools"]["cv-builder"]["ui"];
 
 const draft = storedValue("frikit:cv-builder", readCv, emptyCv);
-const sheet = { aspectRatio: "595.28 / 841.89" };
+const sheet = { width: "min(100%, var(--stage-h) * 595.28 / 841.89)", aspectRatio: "595.28 / 841.89" };
 
 function change(next: Partial<CvData>) {
   draft.update((current) => ({ ...current, ...next }));
+}
+
+function fromProfile(cv: CvData, profile: Profile) {
+  return {
+    fullName: profile.name || cv.fullName,
+    email: profile.email || cv.email,
+    phone: profile.phone || cv.phone,
+    website: profile.website || cv.website,
+  };
+}
+
+function takeProfile(profile: Profile) {
+  change(fromProfile(draft.get(), profile));
 }
 
 function changeJob(id: string, next: Partial<CvExperience>) {
@@ -100,6 +115,7 @@ export default function CvBuilder({ lang }: { lang: Lang }) {
   const cv = draft.use();
   const pages = usePreview(cv, t, lang);
   const blank = isBlankCv(cv);
+  useProfileStart(() => isBlankCv(draft.get()), takeProfile);
   const named = cv.fullName.trim() !== "";
   const lost = useLostCharacters(cvTexts(cv).join("\n"));
   const [exporting, setExporting] = useState(false);
@@ -118,15 +134,14 @@ export default function CvBuilder({ lang }: { lang: Lang }) {
     <Workspace>
       <Canvas aria-label={t.preview}>
         <CanvasBar title={t.preview} meta={pages ? t.pages(pages.length) : undefined} />
-        <div className="mx-auto grid w-full max-w-[46rem] gap-4">
+        <div className="-m-1 grid justify-items-center gap-4 p-1 @2xl/main:sticky @2xl/main:top-2 @2xl/main:max-h-[calc(100dvh-1rem)] @2xl/main:overflow-y-auto">
           {pages ? (
             pages.map((url, index) => (
-              <div key={index} className="relative">
+              <div key={index} className="relative" style={sheet}>
                 <img
                   src={url}
                   alt={t.pageAlt(index + 1, pages.length)}
-                  className="block w-full rounded-xs bg-white shadow-[0_1px_3px_oklch(0_0_0/12%)]"
-                  style={sheet}
+                  className="block size-full rounded-xs bg-white shadow-[0_1px_3px_oklch(0_0_0/12%)]"
                 />
                 {blank && index === 0 && (
                   <p className="absolute inset-x-6 top-1/3 text-center text-sm text-pretty text-zinc-500">{t.emptyPreview}</p>
@@ -134,7 +149,7 @@ export default function CvBuilder({ lang }: { lang: Lang }) {
               </div>
             ))
           ) : (
-            <div className="w-full animate-pulse rounded-xs bg-muted" style={sheet} />
+            <div className="animate-pulse rounded-xs bg-muted" style={sheet} />
           )}
         </div>
       </Canvas>
@@ -211,8 +226,14 @@ function LookGroup({ cv, t }: { cv: CvData; t: Texts }) {
 
 function PersonalGroup({ cv, t }: { cv: CvData; t: Texts }) {
   const id = useId();
+  const profile = useProfile();
+  const next = fromProfile(cv, profile);
+  const usable = next.fullName !== cv.fullName || next.email !== cv.email || next.phone !== cv.phone || next.website !== cv.website;
   return (
-    <PanelGroup label={t.personalHeading}>
+    <PanelGroup
+      label={t.personalHeading}
+      value={<ProfileSync found={{ name: cv.fullName, email: cv.email, phone: cv.phone, website: cv.website }} usable={usable} onUse={takeProfile} />}
+    >
       <TextField id={`${id}-name`} label={t.name} autoComplete="name" value={cv.fullName} onChange={(event) => change({ fullName: event.target.value })} />
       <TextField
         id={`${id}-headline`}

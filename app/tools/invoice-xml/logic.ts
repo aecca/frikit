@@ -5,7 +5,7 @@ import { mapEcuador, sriDocument } from "./ecuador";
 import { isMexico, isOldCfdi, mapMexico } from "./mexico";
 import type { Invoice, ReadResult } from "./model";
 import { isPeru, mapPeru, mapSunatReceipt } from "./peru";
-import { readSources } from "./source";
+import { readSources, type Source } from "./source";
 import { isUblDocument, text, ubl } from "./ubl";
 import { parseXml, type XmlElement } from "./xml";
 
@@ -59,12 +59,14 @@ export function readInvoiceXml(xml: string): ReadResult[] {
   }
 }
 
-export function readInvoiceFile(name: string, bytes: Uint8Array): Entry[] {
-  return readSources(name, bytes).flatMap((source) =>
-    ("text" in source ? readInvoiceXml(source.text) : [{ kind: "problem", problem: source.problem } as const]).map(
-      (result): Entry => ({ name: source.name, container: source.container, result }),
-    ),
+export function readSource(source: Source): Entry[] {
+  return ("text" in source ? readInvoiceXml(source.text) : [{ kind: "problem", problem: source.problem } as const]).map(
+    (result): Entry => ({ name: source.name, container: source.container, result }),
   );
+}
+
+export function readInvoiceFile(name: string, bytes: Uint8Array): Entry[] {
+  return readSources(name, bytes).flatMap(readSource);
 }
 
 export function invoiceKey(invoice: Invoice) {

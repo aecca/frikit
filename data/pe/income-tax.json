@@ -1,0 +1,68 @@
+{
+  "uit": [
+    {
+      "value": 5350,
+      "year": 2025,
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2354583-4",
+      "checked": "2026-12-08",
+      "note": "DS 260-2024-EF."
+    },
+    {
+      "value": 5500,
+      "year": 2026,
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2469116-1",
+      "checked": "2026-12-08",
+      "note": "DS 301-2025-EF."
+    }
+  ],
+  "employmentDeduction": [
+    {
+      "value": 7,
+      "source": "https://www.sunat.gob.pe/legislacion/renta/ley/capvi.pdf",
+      "checked": "2026-12-08",
+      "note": "UIT per year (LIR art. 46), one deduction shared by fee and employment income."
+    }
+  ],
+  "employmentBrackets": [
+    {
+      "value": [
+        { "upTo": 5, "rate": 8 },
+        { "upTo": 20, "rate": 14 },
+        { "upTo": 35, "rate": 17 },
+        { "upTo": 45, "rate": 20 },
+        { "upTo": null, "rate": 30 }
+      ],
+      "from": "2015-01-01",
+      "source": "https://www.sunat.gob.pe/legislacion/renta/ley/capvii.pdf",
+      "checked": "2026-12-08",
+      "note": "Limits in UIT of yearly net income, rates in percent (LIR art. 53)."
+    }
+  ],
+  "feeWithholding": [
+    {
+      "value": { "rate": 8, "above": 1500 },
+      "source": [
+        "https://www.sunat.gob.pe/legislacion/renta/ley/capx.pdf",
+        "https://www.sunat.gob.pe/legislacion/superin/2007/013.htm"
+      ],
+      "checked": "2026-12-08",
+      "note": "Percent withheld from fee receipts above S/ 1,500 (LIR art. 74, RS 013-2007/SUNAT arts. 2.2 and 9)."
+    }
+  ],
+  "feeSuspensionLimit": [
+    {
+      "value": 46813,
+      "year": 2025,
+      "source": "https://www.sunat.gob.pe/legislacion/superin/2024/000297-2024.pdf",
+      "checked": "2026-12-08",
+      "note": "Yearly fee income below which withholding can be suspended (RS 000297-2024/SUNAT art. 3)."
+    },
+    {
+      "value": 48125,
+      "year": 2026,
+      "source": "https://www.sunat.gob.pe/legislacion/superin/2025/000390-2025.pdf",
+      "checked": "2026-12-08",
+      "note": "Yearly fee income below which withholding can be suspended (RS 000390-2025/SUNAT art. 3)."
+    }
+  ]
+}

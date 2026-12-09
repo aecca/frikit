@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "generador-favicon", pt: "gerador-favicon", en: "favicon-generator" },
   layout: "workspace",
   input: "image",
+  internet: "first-use",
+  sample: ["logo.svg"],
 } satisfies ToolInfo;

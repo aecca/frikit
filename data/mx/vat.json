@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 16, "inPrice": false },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf",
+      "checked": "2026-12-08",
+      "note": "Ley del IVA art. 1."
+    }
+  ]
+}

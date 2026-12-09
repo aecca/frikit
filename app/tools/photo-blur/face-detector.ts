@@ -1,6 +1,8 @@
+import { afterPaint } from "~/lib/paint";
 import { fetchVendorFiles, vendorUrl } from "~/lib/vendor";
 
 export type FaceBox = { x: number; y: number; width: number; height: number; score: number };
+export type DetectStage = { state: "downloading"; loaded: number; total: number } | { state: "preparing" } | { state: "detecting" };
 
 export const YUNET_INPUT_SIZE = 640;
 export const YUNET_STRIDES = [8, 16, 32] as const;
@@ -112,9 +114,12 @@ export function decodeYuNetOutputs(
   return nmsFaces(raw, iouThreshold);
 }
 
-async function loadYuNet() {
+async function loadYuNet(onStage: (stage: DetectStage) => void) {
   sessionPromise ??= (async () => {
-    const [binary, model] = await fetchVendorFiles([runtimeFiles.binary, yunetModel]);
+    const [binary, model] = await fetchVendorFiles([runtimeFiles.binary, yunetModel], {
+      onProgress: (loaded, total) => onStage({ state: "downloading", loaded, total }),
+    });
+    onStage({ state: "preparing" });
     const ort: Ort = await import("onnxruntime-web/wasm");
     ort.env.logLevel = "error";
     ort.env.wasm.numThreads = 1;
@@ -136,11 +141,13 @@ type NativeFaceDetectorCtor = new (options?: { fastMode?: boolean }) => {
   detect(image: ImageBitmapSource): Promise<{ boundingBox: { x: number; y: number; width: number; height: number } }[]>;
 };
 
-export async function detectFacesInImage(image: ImageBitmap): Promise<FaceBox[]> {
+export async function detectFacesInImage(image: ImageBitmap, onStage: (stage: DetectStage) => void = () => undefined): Promise<FaceBox[]> {
   const origWidth = Math.max(1, image.width);
   const origHeight = Math.max(1, image.height);
   try {
-    const { ort, session } = await loadYuNet();
+    const { ort, session } = await loadYuNet(onStage);
+    onStage({ state: "detecting" });
+    await afterPaint();
     const scale = Math.min(YUNET_INPUT_SIZE / origWidth, YUNET_INPUT_SIZE / origHeight);
     const drawW = Math.max(1, Math.round(origWidth * scale));
     const drawH = Math.max(1, Math.round(origHeight * scale));

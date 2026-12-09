@@ -1,0 +1,237 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": "https://www.gob.cl/noticias/feriados-2026-revisa-cuantos-habra-y-cuales-son-irrenunciables/",
+      "checked": "2026-12-08"
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "01-02",
+        "onlyOn": ["monday"],
+        "name": {
+          "es": "Feriado adicional de Año Nuevo",
+          "pt": "Feriado adicional de Ano-Novo",
+          "en": "Extra New Year holiday"
+        }
+      },
+      "from": "2016-12-30",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=20983",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Viernes Santo", "pt": "Sexta-feira Santa", "en": "Good Friday" } },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -1, "name": { "es": "Sábado Santo", "pt": "Sábado de Aleluia", "en": "Holy Saturday" } },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "05-01",
+        "name": { "es": "Día Nacional del Trabajo", "pt": "Dia Nacional do Trabalho", "en": "Labor Day" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8511865",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "05-21",
+        "name": { "es": "Día de las Glorias Navales", "pt": "Dia das Glórias Navais", "en": "Navy Day" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "2021-06-21",
+        "name": {
+          "es": "Día Nacional de los Pueblos Indígenas",
+          "pt": "Dia Nacional dos Povos Indígenas",
+          "en": "National Indigenous Peoples Day"
+        }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=21357",
+      "checked": "2026-12-08",
+      "note": "Transitional article of Ley 21.357."
+    },
+    {
+      "value": {
+        "juneSolstice": { "utcOffset": -4 },
+        "name": {
+          "es": "Día Nacional de los Pueblos Indígenas",
+          "pt": "Dia Nacional dos Povos Indígenas",
+          "en": "National Indigenous Peoples Day"
+        }
+      },
+      "from": "2022-01-01",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=21357",
+      "checked": "2026-12-08",
+      "note": "The day of the southern winter solstice. The law names no time zone; UTC−4 gives the official 2025 date."
+    },
+    {
+      "value": {
+        "date": "06-29",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": -3, "friday": 3 },
+        "name": { "es": "San Pedro y San Pablo", "pt": "São Pedro e São Paulo", "en": "Saints Peter and Paul" }
+      },
+      "source": ["https://www.bcn.cl/leychile/navegar?idLey=18432", "https://www.bcn.cl/leychile/navegar?idLey=19668"],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "07-16",
+        "name": { "es": "Virgen del Carmen", "pt": "Virgem do Carmo", "en": "Our Lady of Mount Carmel" }
+      },
+      "from": "2007-01-06",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=20148",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "08-15",
+        "name": { "es": "Asunción de la Virgen", "pt": "Assunção de Nossa Senhora", "en": "Assumption Day" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-17",
+        "onlyOn": ["monday"],
+        "name": {
+          "es": "Feriado adicional de Fiestas Patrias",
+          "pt": "Feriado adicional das Festas Pátrias",
+          "en": "Extra Independence holiday"
+        }
+      },
+      "from": "2007-09-14",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=20215",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-20",
+        "onlyOn": ["friday"],
+        "name": {
+          "es": "Feriado adicional de Fiestas Patrias",
+          "pt": "Feriado adicional das Festas Pátrias",
+          "en": "Extra Independence holiday"
+        }
+      },
+      "from": "2007-09-14",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=20215",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-17",
+        "onlyOn": ["friday"],
+        "name": {
+          "es": "Feriado adicional de Fiestas Patrias",
+          "pt": "Feriado adicional das Festas Pátrias",
+          "en": "Extra Independence holiday"
+        }
+      },
+      "from": "2016-12-30",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=20983",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-18",
+        "name": { "es": "Independencia Nacional", "pt": "Independência do Chile", "en": "Independence Day" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-19",
+        "name": { "es": "Día de las Glorias del Ejército", "pt": "Dia das Glórias do Exército", "en": "Army Day" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "10-12",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": -3, "friday": 3 },
+        "name": { "es": "Encuentro de Dos Mundos", "pt": "Encontro de Dois Mundos", "en": "Meeting of Two Worlds Day" }
+      },
+      "source": ["https://www.bcn.cl/leychile/navegar?idLey=3810", "https://www.bcn.cl/leychile/navegar?idLey=19668"],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "10-31",
+        "move": { "tuesday": -4, "wednesday": 2 },
+        "name": {
+          "es": "Día de las Iglesias Evangélicas y Protestantes",
+          "pt": "Dia das Igrejas Evangélicas e Protestantes",
+          "en": "Evangelical and Protestant Churches Day"
+        }
+      },
+      "from": "2008-10-11",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=20299",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "11-01",
+        "name": { "es": "Día de Todos los Santos", "pt": "Dia de Todos os Santos", "en": "All Saints' Day" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "12-08",
+        "name": { "es": "Inmaculada Concepción", "pt": "Imaculada Conceição", "en": "Immaculate Conception" }
+      },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=2977",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "2025-11-16",
+        "name": {
+          "es": "Elecciones presidenciales y parlamentarias",
+          "pt": "Eleições presidenciais e parlamentares",
+          "en": "Presidential and parliamentary elections"
+        }
+      },
+      "source": [
+        "https://www.bcn.cl/leychile/navegar?idNorma=1108229&idParte=9836511",
+        "https://www.dt.gob.cl/portal/1627/w3-article-128519.html"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "2025-12-14",
+        "name": { "es": "Segunda vuelta presidencial", "pt": "Segundo turno presidencial", "en": "Presidential runoff" }
+      },
+      "source": [
+        "https://www.bcn.cl/leychile/navegar?idNorma=1108229&idParte=9836511",
+        "https://www.dt.gob.cl/portal/1627/w3-article-128664.html"
+      ],
+      "checked": "2026-12-08"
+    }
+  ]
+}

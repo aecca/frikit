@@ -15,9 +15,10 @@ import { saveBlob } from "~/lib/download";
 import { calendarFile, calendarFileName } from "~/lib/ics";
 import { useLinkState } from "~/lib/link-state";
 import type { Lang } from "~/lib/paths";
+import { dataFileUrl } from "~/lib/project";
 import { dayOf, isoDate, utcDate, yearOf } from "../business-days/calendar";
 import { digits, linkFields } from "./link";
-import { type Due, dueDates, isOfficial, nextDue, periodYears, sourceOf, type Taxpayer } from "./logic";
+import { type Due, dueDates, isOfficial, nextDue, periodYears, shownYear, sourceOf, type Taxpayer } from "./logic";
 
 export type Texts = {
   digit: string;
@@ -39,6 +40,7 @@ export type Texts = {
   computed: string;
   emergency: string;
   source: string;
+  data: string;
 };
 
 function localDay() {
@@ -75,7 +77,7 @@ export default function SunatDueDates({ lang }: { lang: Lang }) {
   const taxpayer: Taxpayer | null = good ? { good: true } : digit === null ? null : { digit, good: false };
   const years = periodYears();
   const next = taxpayer && today !== null ? nextDue(today, taxpayer) : null;
-  const year = [pickedYear, next?.year, yearOf(today ?? builtDay())].find((option) => option != null && years.includes(option)) ?? years[years.length - 1];
+  const year = shownYear(pickedYear, next, today ?? builtDay());
   const dues = taxpayer ? dueDates(year, taxpayer) : [];
   const link = useLinkState({
     lang,
@@ -231,7 +233,11 @@ export default function SunatDueDates({ lang }: { lang: Lang }) {
               <LinkButton link={link} />
             </div>
             <p className="text-sm text-pretty text-muted-foreground">
-              {isOfficial(year) ? t.official : t.computed} {t.emergency} <ExternalLink href={sourceOf(year)}>{t.source}</ExternalLink>
+              {isOfficial(year) ? t.official : t.computed} {t.emergency}{" "}
+              <span className="whitespace-nowrap">
+                <ExternalLink href={sourceOf(year)}>{t.source}</ExternalLink> ·
+              </span>{" "}
+              <ExternalLink href={dataFileUrl("pe/tax-calendar.json")}>{t.data}</ExternalLink>
             </p>
           </div>
         </>

@@ -14,6 +14,7 @@ import { withVisitorRegion } from "~/lib/country";
 import { useLinkState } from "~/lib/link-state";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import { dataFileUrl } from "~/lib/project";
 import { addMonths, dayOf, isoDate, parseIsoDate, utcDate, yearOf } from "./calendar";
 import { directions, linkFields, linkValues, type Mode, modes, starting } from "./link";
 import {
@@ -93,6 +94,7 @@ export type Texts = {
   verified: (years: string) => string;
   unverified: (years: string) => string;
   source: string;
+  data: string;
 };
 
 function localToday() {
@@ -367,10 +369,9 @@ function Notes({ country, outcome, format }: { country: Country; outcome: Outcom
       <p aria-live="polite" className={verified ? undefined : "text-foreground"}>
         {verified ? t.verified(years) : t.unverified(years)}
       </p>
-      <p>
-        <ExternalLink href={calendars[country].source}>
-          {t.source}
-        </ExternalLink>
+      <p className="flex flex-wrap gap-x-4 gap-y-1">
+        <ExternalLink href={calendars[country].source}>{t.source}</ExternalLink>
+        <ExternalLink href={dataFileUrl(`${country}/holidays.json`)}>{t.data}</ExternalLink>
       </p>
     </div>
   );

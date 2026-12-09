@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { useBrowserValue } from "./browser";
+import { useBrowserValue, useServiceWorkerSettled } from "./browser";
 import { isLowMemoryDevice } from "./memory";
 import { VendorDownloadError } from "./vendor";
 
@@ -41,9 +41,10 @@ export function useModel<Engine extends { close: () => void }>({
   const [bytes, setBytes] = useState<number>();
   const [stopped, setStopped] = useState(false);
   const freely = useBrowserValue(downloadsFreely, false);
+  const settled = useServiceWorkerSettled();
   const engine = useRef<Engine | undefined>(undefined);
   const loading = useRef<AbortController | undefined>(undefined);
-  const wanted = (needed || (freely && !stopped)) && model.state === "idle";
+  const wanted = (needed || (freely && settled && !stopped)) && model.state === "idle";
 
   useEffect(() => {
     let active = true;

@@ -1,0 +1,13 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IGV", "rate": 18, "inPrice": false },
+      "source": [
+        "https://www.sunat.gob.pe/legislacion/igv/ley/capitul5.pdf",
+        "https://busquedas.elperuano.pe/api/visor_html/2410141-1"
+      ],
+      "checked": "2026-12-08",
+      "note": "IGV plus the municipal promotion tax (IPM). Ley 32387 moves half a point a year from IGV to IPM from 2026 to 2029: 15.5% + 2.5% in 2026."
+    }
+  ]
+}

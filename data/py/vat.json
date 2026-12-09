@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 10, "inPrice": false },
+      "source": "https://www.dnit.gov.py/en/web/portal-institucional/w/d-ley-n-6380-19",
+      "checked": "2026-12-08",
+      "note": "Ley 6380/2019 art. 90 g)."
+    }
+  ]
+}

@@ -73,7 +73,7 @@ export function Panel({ className, children, ...props }: ComponentProps<"aside">
       )}
       {...props}
     >
-      <div className="grid content-start gap-6 px-(--gutter) pt-6 pb-(--gutter) @2xl/main:sticky @2xl/main:top-2">{children}</div>
+      <div className="grid content-start gap-6 px-(--gutter) pt-4 pb-(--gutter) @2xl/main:sticky @2xl/main:top-2">{children}</div>
     </aside>
   );
 }

@@ -2,13 +2,14 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
+import { DownloadIcon, ImageOffIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
+import { ModelWorking, modelProgress } from "~/components/model-working";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { isHeif } from "~/lib/codecs/types";
@@ -20,6 +21,8 @@ import { useModel } from "~/lib/model";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
+import { stageCover } from "~/lib/stage";
+import { useSteadyProgress } from "~/lib/steady-progress";
 import { canUpscale, largestOutput, outputName, outputType, plan, type Scale, scalesFor } from "./logic";
 import { downloadSize, openUpscaler } from "./upscaler";
 
@@ -33,6 +36,7 @@ type Result =
   | { state: "failed" };
 type Finished = Extract<Result, { state: "done" }>;
 type Upscale = ReturnType<typeof useUpscale>;
+type Busy = { label: string; value: number | null } | null;
 
 async function fullPreview(file: File, bitmap: ImageBitmap) {
   if (!isHeif(file)) return file;
@@ -197,6 +201,26 @@ function useUpscale() {
   return { file, picture, ready, size, allowed, usable, scale, current, upscaler, choose, cancel, changeScale, stop, retry };
 }
 
+function useBusy(upscale: Upscale): Busy {
+  const messages = useMessages();
+  const t = messages.tools["image-upscale"].ui;
+  const preparing = messages.components.modelStatus.preparing;
+  const { current, scale, file, upscaler, usable, picture } = upscale;
+  const { model } = upscaler;
+  const working = current?.state === "working" ? current : undefined;
+  const progress = useSteadyProgress(working?.done ?? 0, working?.total ?? 0, {
+    key: `${file?.name}:${file?.lastModified}:${scale}`,
+    guess: scale === 4 ? 1200 : 500,
+  });
+  if (!file || !usable) return null;
+  if (model.state !== "ready" && model.state !== "failed") {
+    return { label: model.state === "downloading" ? messages.components.modelStatus.downloading : preparing, value: modelProgress(model) };
+  }
+  if (working) return working.total > 0 ? { label: t.working, value: progress } : { label: preparing, value: null };
+  if (picture.state === "reading") return { label: t.working, value: null };
+  return null;
+}
+
 export default function ImageUpscale({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["image-upscale"];
   const t = texts.ui;
@@ -205,6 +229,7 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
   const { file, size, scale, current, upscaler } = upscale;
   const { model } = upscaler;
   const done = current?.state === "done" ? current : undefined;
+  const busy = useBusy(upscale);
 
   if (!file) {
     return (
@@ -221,16 +246,11 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
     <Workspace>
       <Canvas aria-label={file.name}>
         <UpscaleBar lang={lang} file={file} size={size} done={done} onFiles={upscale.choose} />
-
-        {model.state !== "ready" && upscale.usable && (
-          <ModelStatus lang={lang} model={model} size={upscaler.size} onRetry={upscaler.retry} onCancel={upscale.cancel} />
-        )}
-
-        <UpscaleView lang={lang} file={file} upscale={upscale} />
+        <MemoryWarning neededMb={scale === 4 ? 320 : 140} />
+        <UpscaleView lang={lang} file={file} upscale={upscale} busy={busy} />
       </Canvas>
 
       <Panel aria-label={texts.name}>
-        <MemoryWarning neededMb={scale === 4 ? 320 : 140} />
         {offered.length > 0 && (
           <PanelGroup label={t.scale} labelId={`${id}-scale`}>
             <SegmentedControl
@@ -242,7 +262,7 @@ export default function ImageUpscale({ lang }: { lang: Lang }) {
           </PanelGroup>
         )}
 
-        <UpscaleResult lang={lang} file={file} upscale={upscale} done={done} />
+        <UpscaleResult lang={lang} file={file} upscale={upscale} done={done} busy={busy} />
       </Panel>
       <p aria-live="polite" className="sr-only">
         {done ? t.finished : ""}
@@ -275,10 +295,11 @@ function UpscaleBar({
   );
 }
 
-function UpscaleView({ lang, file, upscale }: { lang: Lang; file: File; upscale: Upscale }) {
+function UpscaleView({ lang, file, upscale, busy }: { lang: Lang; file: File; upscale: Upscale; busy: Busy }) {
   const t = useMessages().tools["image-upscale"].ui;
   const locale = useNumberLocale(lang);
-  const { picture, size, allowed, scale, current } = upscale;
+  const { picture, size, allowed, scale, current, upscaler } = upscale;
+  const { model } = upscaler;
   const before = useObjectUrl(upscale.ready?.preview ?? null);
   const after = useObjectUrl(current?.state === "done" ? current.blob : null);
 
@@ -287,29 +308,34 @@ function UpscaleView({ lang, file, upscale }: { lang: Lang; file: File; upscale:
     return <CanvasProblem icon={<ImageOffIcon />}>{t.tooLarge(formatNumber(largestOutput, locale))}</CanvasProblem>;
   }
 
+  function cover() {
+    if (model.state !== "ready") {
+      return <ModelWorking lang={lang} model={model} className={stageCover} onCancel={upscale.cancel} onRetry={upscaler.retry} />;
+    }
+    if (current?.state !== "working" || !busy) return null;
+    return <Working className={stageCover} title={busy.label} value={busy.value} onCancel={upscale.stop} />;
+  }
+
   return (
-    <div className="relative flex flex-1 flex-col gap-3">
-      {current?.state === "working" && (
-        <JobProgress label={t.working} value={current.total > 0 ? current.done / current.total : 0} onCancel={upscale.stop} />
-      )}
-      <CompareView
-        key={`${file.name}:${scale}`}
-        before={before ?? undefined}
-        after={after ?? undefined}
-        beforeLabel={t.sides.before}
-        afterLabel={t.sides.after}
-        label={t.compare}
-      />
-    </div>
+    <CompareView
+      key={`${file.name}:${scale}`}
+      before={before ?? undefined}
+      after={after ?? undefined}
+      beforeLabel={t.sides.before}
+      afterLabel={t.sides.after}
+      label={t.compare}
+    >
+      {cover()}
+    </CompareView>
   );
 }
 
-function UpscaleResult({ lang, file, upscale, done }: { lang: Lang; file: File; upscale: Upscale; done?: Finished }) {
+function UpscaleResult({ lang, file, upscale, done, busy }: { lang: Lang; file: File; upscale: Upscale; done?: Finished; busy: Busy }) {
   const messages = useMessages();
   const texts = messages.tools["image-upscale"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
-  const { current, picture } = upscale;
+  const { current } = upscale;
   const name = outputName(file.name, file.type, texts.suffix);
   const format = imageFormats[formatOfType(outputType(file.type)) ?? "jpeg"].label;
 
@@ -331,17 +357,16 @@ function UpscaleResult({ lang, file, upscale, done }: { lang: Lang; file: File; 
             </p>
             {done.reduced && <p className="text-xs text-muted-foreground">{t.reduced(formatNumber(largestOutput, locale))}</p>}
           </>
-        ) : current?.state === "working" || picture.state === "reading" ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-            {t.working}
-          </p>
         ) : null}
       </div>
-      <MainButton size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done.blob, name)}>
-        <DownloadIcon />
-        {t.download}
-      </MainButton>
+      {busy ? (
+        <WorkingButton className="w-full" label={busy.label} value={busy.value} />
+      ) : (
+        <MainButton size="lg" className="w-full" disabled={!done} onClick={() => done && saveBlob(done.blob, name)}>
+          <DownloadIcon />
+          {t.download}
+        </MainButton>
+      )}
       {done && (
         <ContinueWith className="w-full justify-center" files={() => [new File([done.blob], name, { type: done.blob.type })]} />
       )}

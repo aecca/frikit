@@ -1,0 +1,83 @@
+{
+  "minimumWage": [
+    {
+      "value": { "general": 315.04, "border": 440.87 },
+      "from": "2026-01-01",
+      "source": "https://dof.gob.mx/nota_detalle.php?codigo=5775534&fecha=09/12/2025",
+      "checked": "2026-12-08",
+      "note": "Pesos a day. border is the northern border free zone."
+    },
+    {
+      "value": { "general": 348.12, "border": 462.91 },
+      "from": "2027-01-01",
+      "source": "https://www.gob.mx/conasami/prensa/salario-minimo-aumenta-10-5-en-2027-y-alcanza-10-588-pesos-mensuales-avanza-la-recuperacion-del-poder-adquisitivo-442558",
+      "checked": "2026-12-08",
+      "note": "Pesos a day, announced by CONASAMI on 7 December 2026; not yet published in the DOF."
+    }
+  ],
+  "vacations": [
+    {
+      "value": { "firstYear": 12, "yearlyIncrease": 2, "upTo": 5, "laterIncrease": 2, "every": 5 },
+      "from": "2023-01-01",
+      "source": [
+        "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5675889&fecha=27/12/2022"
+      ],
+      "checked": "2026-12-08",
+      "note": "LFT art. 76: 12 days in the first year, 2 more each year up to the fifth, then 2 more every 5 years."
+    }
+  ],
+  "vacationBonus": [
+    {
+      "value": 25,
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08",
+      "note": "Minimum percent of the vacation pay (LFT art. 80)."
+    }
+  ],
+  "yearEndBonus": [
+    {
+      "value": 15,
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08",
+      "note": "Minimum days of pay, paid before 20 December (LFT art. 87)."
+    }
+  ],
+  "seniorityPremium": [
+    {
+      "value": { "daysPerYear": 12, "maxMinimumWages": 2, "resignationYears": 15 },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08",
+      "note": "LFT arts. 162 and 486: days of pay per year, with the daily pay capped at twice the minimum wage of the worker's zone. On resignation, only after 15 years."
+    }
+  ],
+  "dismissal": [
+    {
+      "value": { "months": 3, "daysPerYear": 20 },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08",
+      "note": "LFT arts. 48, 50 and 52: 3 months of pay for an unjustified dismissal, plus 20 days per year when the employer refuses reinstatement or the worker rescinds."
+    }
+  ],
+  "imss": [
+    {
+      "value": { "workerRate": 2.375, "aboveThresholdRate": 0.4, "thresholdUma": 3, "capUma": 25 },
+      "source": "https://www.imss.gob.mx/sites/all/statics/pdf/leyes/LSS.pdf",
+      "checked": "2026-12-08",
+      "note": "Worker's share in percent of the contribution base (LSS arts. 25, 106-II, 107-II, 147 and 168-II), plus a rate on the part above 3 UMA. The base stops at 25 UMA (art. 28)."
+    }
+  ],
+  "uma": [
+    {
+      "value": { "daily": 117.31, "monthly": 3566.22 },
+      "from": "2026-02-01",
+      "source": [
+        "https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2026/uma/uma2026.pdf",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5778072&fecha=09/01/2026",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5423663&fecha=27/01/2016"
+      ],
+      "checked": "2026-12-08",
+      "note": "Unidad de Medida y Actualización in pesos. It replaces the minimum wage as the unit of the social security caps."
+    }
+  ]
+}

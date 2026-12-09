@@ -10,6 +10,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Working } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { type Delimiter, delimiters } from "~/lib/csv";
@@ -18,6 +19,7 @@ import { baseName, formatBytes } from "~/lib/files";
 import { takeAllFiles } from "~/lib/handoff";
 import { keyed } from "~/lib/keys";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import {
   csvDelimiter,
@@ -43,6 +45,7 @@ export default function TableViewer({ lang }: { lang: Lang }) {
   const id = useId();
   const [source, setSource] = useState<{ name: string; size: number; data: TableData } | null>(null);
   const [problem, setProblem] = useState<TableProblem | null>(null);
+  const [opening, setOpening] = useState<string | null>(null);
   const [sheetIndex, setSheetIndex] = useState(0);
   const [hasHeader, setHasHeader] = useState(true);
   const [query, setQuery] = useState("");
@@ -55,8 +58,10 @@ export default function TableViewer({ lang }: { lang: Lang }) {
     const file = files[0];
     if (!file) return;
     setProblem(null);
+    setOpening(file.name);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      await afterPaint();
       const data = parseTableBytes(bytes, file.name, { locale, booleans: t.booleans });
       if ("problem" in data) {
         setProblem(data.problem);
@@ -69,6 +74,8 @@ export default function TableViewer({ lang }: { lang: Lang }) {
       setSort(null);
     } catch {
       setProblem("unreadable");
+    } finally {
+      setOpening(null);
     }
   }
 
@@ -108,13 +115,16 @@ export default function TableViewer({ lang }: { lang: Lang }) {
   const showCount = (n: number) => formatNumber(n, locale);
   const separator = delimiter ?? csvDelimiter(locale);
   const message = problem ? t.problems[problem] : null;
+  const openingNotice = opening && <Working className="flex-1 fill-mode-both [animation-delay:300ms]" title={t.opening} detail={opening} />;
 
   if (!source || !typing) {
     return (
       <WorkspaceEmpty className="gap-3">
-        <FileInput className="flex flex-1 flex-col" accept={accept} value={[]} onValueChange={openFile} onReject={() => setProblem("unsupported")}>
-          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" />
-        </FileInput>
+        {openingNotice || (
+          <FileInput className="flex flex-1 flex-col" accept={accept} value={[]} onValueChange={openFile} onReject={() => setProblem("unsupported")}>
+            <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" onSample={openFile} />
+          </FileInput>
+        )}
         {message && (
           <p role="alert" className="self-center text-center text-sm text-pretty text-destructive">
             {message}
@@ -177,16 +187,18 @@ export default function TableViewer({ lang }: { lang: Lang }) {
           </div>
         )}
 
-        <DataTable
-          headers={headers}
-          rows={rows}
-          numeric={typing.numeric}
-          label={source.name}
-          empty={t.noRows}
-          sort={sort}
-          onSort={toggleSort}
-          className="max-h-(--stage-h) min-h-0"
-        />
+        {openingNotice || (
+          <DataTable
+            headers={headers}
+            rows={rows}
+            numeric={typing.numeric}
+            label={source.name}
+            empty={t.noRows}
+            sort={sort}
+            onSort={toggleSort}
+            className="max-h-(--stage-h) min-h-0"
+          />
+        )}
       </Canvas>
       <Panel aria-label={t.filter}>
         <PanelGroup label={t.filter}>

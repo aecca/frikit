@@ -2,16 +2,17 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { type Thumb, ThumbStrip } from "~/components/thumb-strip";
+import { Working, WorkingButton } from "~/components/working";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
-import { CodecError } from "~/lib/codecs/client";
+import { codecProblem } from "~/lib/codecs/client";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { type Encoding, encodings, formatLabel, isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
@@ -20,22 +21,22 @@ import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import { planStep } from "~/lib/plan";
+import { stageCover } from "~/lib/stage";
+import { useSteadyProgress } from "~/lib/steady-progress";
 import { convertImage, convertOnColor, paintsBackground, targets, white } from "./logic";
+import { useLinkedObject } from "~/lib/tool-options";
 
 type Texts = Messages["tools"]["image-convert"]["ui"];
 type Fill = "white" | "black" | "color";
 type Settings = { target: Encoding; quality: number; fill: Fill; color: string };
 type Converted = { blob: Blob; name: string; kept: boolean; flattened: boolean };
-type Output = { key: string; converted?: Converted };
+type Output = { key: string; converted?: Converted; offline?: boolean };
 type Item = { id: string; file: File; preview?: string; unreadable?: boolean; transparent?: boolean; output?: Output };
 type Done = Item & { output: { key: string; converted: Converted } };
 
 const fills: Fill[] = ["white", "black", "color"];
 
-function plannedSettings(): Settings {
-  return { target: planStep("image-convert")?.format ?? "jpeg", quality: 90, fill: "white", color: "#2563eb" };
-}
+const startSettings: Settings = { target: "jpeg", quality: 90, fill: "white", color: "#2563eb" };
 
 function backgroundOf({ fill, color }: Settings) {
   if (fill === "color") return color;
@@ -67,8 +68,9 @@ async function patchFor(item: Item, settings: Settings, signal: AbortSignal): Pr
     return { transparent, output: { key: keyOf(settings, transparent), converted } };
   } catch (error) {
     if (signal.aborted) return undefined;
-    if (error instanceof CodecError && error.problem === "unreadable") return { unreadable: true };
-    return { output: { key: keyOf(settings, item.transparent) } };
+    const problem = codecProblem(error);
+    if (problem === "unreadable") return { unreadable: true };
+    return { output: { key: keyOf(settings, item.transparent), offline: problem === "offline" } };
   }
 }
 
@@ -116,18 +118,20 @@ function useConverting(settings: Settings) {
   }
 
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
-  return { items, selected, select: setSelectedId, add, remove };
+  return { run, items, selected, select: setSelectedId, add, remove };
 }
 
 export default function ImageConvert({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["image-convert"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
-  const [settings, setSettings] = useState(plannedSettings);
+  const [settings, setSettings] = useLinkedObject("image-convert", startSettings, { format: "target", quality: "quality" });
   const job = useConverting(settings);
   const { items, selected } = job;
   const done = items.filter((item): item is Done => currentOf(item, settings)?.converted !== undefined);
-  const busy = items.some((item) => !item.unreadable && !currentOf(item, settings));
+  const pending = (item: Item) => !item.unreadable && !currentOf(item, settings);
+  const busy = items.some(pending);
+  const progress = useSteadyProgress(items.filter((item) => !pending(item)).length, items.length, { key: job.run, guess: 400 });
   const ready = !busy && done.length > 0;
 
   function downloadAll() {
@@ -157,7 +161,7 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
           )}
           <FileDrop lang={lang} kind="image" multiple compact onFiles={job.add} />
         </CanvasBar>
-        <ConvertPreview key={selected.id} item={selected} settings={settings} locale={locale} />
+        <ConvertPreview key={selected.id} item={selected} settings={settings} locale={locale} working={pending(selected)} />
         {items.length > 1 && <ThumbStrip items={items.map((item) => thumb(item, settings, locale))} selectedId={selected.id} onSelect={job.select} />}
       </Canvas>
       <Panel aria-label={texts.name}>
@@ -166,10 +170,14 @@ export default function ImageConvert({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
             <Summary done={done} busy={busy} target={settings.target} locale={locale} />
           </div>
-          <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {busy ? (
+            <WorkingButton className="w-full" label={t.working} value={items.length > 1 ? progress : null} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+              <DownloadIcon />
+              {done.length > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {ready && (
             <ContinueWith
               className="w-full justify-center"
@@ -199,12 +207,15 @@ function thumb(item: Item, settings: Settings, locale: string): Thumb {
   return { id: item.id, name: item.file.name, preview: item.preview, failed, note };
 }
 
-function ConvertPreview({ item, settings, locale }: { item: Item; settings: Settings; locale: string }) {
-  const t = useMessages().tools["image-convert"].ui;
+function ConvertPreview({ item, settings, locale, working }: { item: Item; settings: Settings; locale: string; working: boolean }) {
+  const messages = useMessages();
+  const t = messages.tools["image-convert"].ui;
   const output = currentOf(item, settings);
   const afterUrl = useObjectUrl(output?.converted?.blob ?? null);
   if (item.unreadable || (output && !output.converted)) {
-    return <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : t.failed}</CanvasProblem>;
+    return (
+      <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : output?.offline ? messages.app.offlineFirstUse : t.failed}</CanvasProblem>
+    );
   }
   const after = output?.converted;
   return (
@@ -215,7 +226,9 @@ function ConvertPreview({ item, settings, locale }: { item: Item; settings: Sett
       beforeLabel={`${formatLabel(item.file) || t.original} · ${formatBytes(item.file.size, locale)}`}
       afterLabel={`${encodings[settings.target].label}${after ? ` · ${formatBytes(after.blob.size, locale)}` : ""}`}
       label={t.compare}
-    />
+    >
+      {working && <Working className={stageCover} title={t.working} />}
+    </CompareView>
   );
 }
 
@@ -279,15 +292,7 @@ function BackgroundControl({ settings, onChange }: { settings: Settings; onChang
 
 function Summary({ done, busy, target, locale }: { done: Done[]; busy: boolean; target: Encoding; locale: string }) {
   const t = useMessages().tools["image-convert"].ui;
-  if (busy) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-        {t.working}
-      </p>
-    );
-  }
-  if (done.length === 0) return null;
+  if (busy || done.length === 0) return null;
   const label = encodings[target].label;
   const before = done.reduce((sum, item) => sum + item.file.size, 0);
   const after = done.reduce((sum, item) => sum + item.output.converted.blob.size, 0);

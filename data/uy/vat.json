@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 22, "inPrice": false },
+      "source": "https://www.impo.com.uy/bases/todgi-2023/10-2024",
+      "checked": "2026-12-08",
+      "note": "Texto Ordenado DGI 2023, Título 10 art. 34."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import type { Lang } from "~/lib/paths";
 import type { Code, Country, DocumentType, Receipt } from "./model";
+import type { SatCancellable, SatCancellation, SatListed, SatState } from "./sat";
 
 export type Vocabulary = {
   countries: Record<Country, string>;
@@ -95,10 +96,24 @@ export type Vocabulary = {
   certifier: string;
   fiscalFolio: string;
   accessKey: string;
+  digest: string;
+  issuerSeal: string;
+  satSeal: string;
+  stampChain: string;
+  environment: string;
+  environments: { production: string; testing: string };
+  emission: string;
+  normalEmission: string;
   authorization: (country: Country) => string;
   validated: (country: Country, date?: string) => string;
   rejected: (country: Country, date?: string) => string;
   answer: (receipt: Pick<Receipt, "authority" | "status">, date?: string) => string;
+  sat: {
+    states: Record<SatState, string>;
+    cancellable: Record<SatCancellable, string>;
+    cancellation: Record<SatCancellation, string>;
+    listed: Record<SatListed, string>;
+  };
   testing: string;
   footer: string;
   page: (number: number, total: number) => string;
@@ -125,6 +140,7 @@ export type Vocabulary = {
     inSoles: string;
     related: string;
     status: string;
+    sat: string;
     uniqueId: string;
     accessKey: string;
     code: string;
@@ -247,6 +263,14 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     certifier: "RFC del proveedor de certificación",
     fiscalFolio: "Folio fiscal (UUID)",
     accessKey: "Clave de acceso",
+    digest: "Valor resumen",
+    issuerSeal: "Sello digital del CFDI",
+    satSeal: "Sello digital del SAT",
+    stampChain: "Cadena original del complemento de certificación digital del SAT",
+    environment: "Ambiente",
+    environments: { production: "Producción", testing: "Pruebas" },
+    emission: "Emisión",
+    normalEmission: "Normal",
     authorization: (country) => (country === "BR" ? "Protocolo de autorización" : "Número de autorización"),
     validated: (country, date) => {
       const text = country === "BR" ? "Autorizada por la SEFAZ" : country === "EC" ? "Autorizada por el SRI" : "Validada por la DIAN";
@@ -262,6 +286,22 @@ export const vocabulary: Record<Lang, Vocabulary> = {
           ? { accepted: "Validada por la DIAN", observed: "Validada por la DIAN", rejected: "Rechazada por la DIAN", other: "Sin respuesta clara de la DIAN" }[status]
           : { accepted: "Aceptada por SUNAT", observed: "Aceptada con observaciones por SUNAT", rejected: "Rechazada por SUNAT", other: "Sin respuesta clara de SUNAT" }[status];
       return date ? `${text} el ${date}` : text;
+    },
+    sat: {
+      states: { active: "Vigente", cancelled: "Cancelado", missing: "No encontrado" },
+      cancellable: { direct: "Cancelable sin aceptación", approval: "Cancelable con aceptación", none: "No cancelable" },
+      cancellation: {
+        pending: "Cancelación en proceso",
+        rejected: "Cancelación rechazada por el receptor",
+        approved: "Con aceptación del receptor",
+        expired: "Por plazo vencido",
+        direct: "Sin aceptación del receptor",
+      },
+      listed: {
+        issuer: "El emisor está en la lista del SAT de empresas que facturan operaciones simuladas (artículo 69-B del CFF)",
+        third: "Un RFC a cuenta de terceros está en la lista del SAT de empresas que facturan operaciones simuladas (artículo 69-B del CFF)",
+        both: "El emisor y un RFC a cuenta de terceros están en la lista del SAT de empresas que facturan operaciones simuladas (artículo 69-B del CFF)",
+      },
     },
     testing: "Es un documento de prueba: no tiene efectos tributarios.",
     footer: "Copia legible generada a partir del XML.",
@@ -289,6 +329,7 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       inSoles: "Total en soles",
       related: "Documento relacionado",
       status: "Estado",
+      sat: "Estado en el SAT",
       uniqueId: "UUID, CUFE o CUDE",
       accessKey: "Clave de acceso",
       code: "Código",
@@ -409,6 +450,14 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     certifier: "RFC do certificador",
     fiscalFolio: "Folio fiscal (UUID)",
     accessKey: "Chave de acesso",
+    digest: "Valor resumo (hash)",
+    issuerSeal: "Selo digital do CFDI",
+    satSeal: "Selo digital do SAT",
+    stampChain: "Cadeia original do complemento de certificação digital do SAT",
+    environment: "Ambiente",
+    environments: { production: "Produção", testing: "Testes" },
+    emission: "Emissão",
+    normalEmission: "Normal",
     authorization: (country) => (country === "BR" ? "Protocolo de autorização" : "Número de autorização"),
     validated: (country, date) => {
       const text = country === "BR" ? "Autorizada pela SEFAZ" : country === "EC" ? "Autorizada pelo SRI" : "Validada pela DIAN";
@@ -424,6 +473,26 @@ export const vocabulary: Record<Lang, Vocabulary> = {
           ? { accepted: "Validada pela DIAN", observed: "Validada pela DIAN", rejected: "Rejeitada pela DIAN", other: "Sem resposta clara da DIAN" }[status]
           : { accepted: "Aceita pela SUNAT", observed: "Aceita com observações pela SUNAT", rejected: "Rejeitada pela SUNAT", other: "Sem resposta clara da SUNAT" }[status];
       return date ? `${text} em ${date}` : text;
+    },
+    sat: {
+      states: { active: "Vigente", cancelled: "Cancelado", missing: "Não encontrado" },
+      cancellable: {
+        direct: "Cancelável sem aceite do receptor",
+        approval: "Cancelável com aceite do receptor",
+        none: "Não cancelável",
+      },
+      cancellation: {
+        pending: "Cancelamento em andamento",
+        rejected: "Cancelamento recusado pelo receptor",
+        approved: "Com aceite do receptor",
+        expired: "Por prazo vencido",
+        direct: "Sem aceite do receptor",
+      },
+      listed: {
+        issuer: "O emitente está na lista do SAT de empresas que faturam operações simuladas (artigo 69-B do CFF)",
+        third: "Um RFC por conta de terceiros está na lista do SAT de empresas que faturam operações simuladas (artigo 69-B do CFF)",
+        both: "O emitente e um RFC por conta de terceiros estão na lista do SAT de empresas que faturam operações simuladas (artigo 69-B do CFF)",
+      },
     },
     testing: "É um documento de teste: não tem efeito fiscal.",
     footer: "Cópia legível gerada a partir do XML.",
@@ -451,6 +520,7 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       inSoles: "Total em soles",
       related: "Documento relacionado",
       status: "Situação",
+      sat: "Situação no SAT",
       uniqueId: "UUID, CUFE ou CUDE",
       accessKey: "Chave de acesso",
       code: "Código",
@@ -571,6 +641,14 @@ export const vocabulary: Record<Lang, Vocabulary> = {
     certifier: "Certifier RFC",
     fiscalFolio: "Fiscal folio (UUID)",
     accessKey: "Access key",
+    digest: "Digest value (hash)",
+    issuerSeal: "CFDI digital seal",
+    satSeal: "SAT digital seal",
+    stampChain: "Original string of the SAT digital certification",
+    environment: "Environment",
+    environments: { production: "Production", testing: "Testing" },
+    emission: "Issuance",
+    normalEmission: "Normal",
     authorization: (country) => (country === "BR" ? "Authorization protocol" : "Authorization number"),
     validated: (country, date) => {
       const text = country === "BR" ? "Authorized by SEFAZ" : country === "EC" ? "Authorized by SRI" : "Validated by DIAN";
@@ -586,6 +664,26 @@ export const vocabulary: Record<Lang, Vocabulary> = {
           ? { accepted: "Validated by DIAN", observed: "Validated by DIAN", rejected: "Rejected by DIAN", other: "No clear answer from DIAN" }[status]
           : { accepted: "Accepted by SUNAT", observed: "Accepted with remarks by SUNAT", rejected: "Rejected by SUNAT", other: "No clear answer from SUNAT" }[status];
       return date ? `${text} on ${date}` : text;
+    },
+    sat: {
+      states: { active: "Valid", cancelled: "Cancelled", missing: "Not found" },
+      cancellable: {
+        direct: "Can be cancelled without the receiver's acceptance",
+        approval: "Cancelling needs the receiver's acceptance",
+        none: "Can't be cancelled",
+      },
+      cancellation: {
+        pending: "Cancellation pending",
+        rejected: "Cancellation rejected by the receiver",
+        approved: "With the receiver's acceptance",
+        expired: "The receiver didn't answer in time",
+        direct: "Without the receiver's acceptance",
+      },
+      listed: {
+        issuer: "The issuer is on the SAT's list of companies that invoice simulated transactions (article 69-B of the CFF)",
+        third: "A third-party RFC is on the SAT's list of companies that invoice simulated transactions (article 69-B of the CFF)",
+        both: "The issuer and a third-party RFC are on the SAT's list of companies that invoice simulated transactions (article 69-B of the CFF)",
+      },
     },
     testing: "This is a test document: it has no tax effect.",
     footer: "Readable copy generated from the XML.",
@@ -613,6 +711,7 @@ export const vocabulary: Record<Lang, Vocabulary> = {
       inSoles: "Total in soles",
       related: "Related document",
       status: "Status",
+      sat: "Status at the SAT",
       uniqueId: "UUID, CUFE or CUDE",
       accessKey: "Access key",
       code: "Code",

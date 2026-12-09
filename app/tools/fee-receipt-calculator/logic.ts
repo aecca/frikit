@@ -1,14 +1,22 @@
+import { currentValue, fraction, inForce, readData, today } from "~/lib/country-data";
 import { cents } from "~/lib/peru-labor";
+import incomeTax from "../../../data/pe/income-tax.json";
 
 export type Direction = "gross" | "net";
 
 export type Fee = { gross: number; retention: number; net: number };
 
-export const retentionRate = 0.08;
+const rules = readData("pe/income-tax.json", incomeTax);
 
-export const retentionFrom = 1500;
+const withholding = currentValue(rules.feeWithholding);
 
-export const suspensionLimit = { year: 2026, yearly: 48_125 };
+const limit = inForce(rules.feeSuspensionLimit, today());
+
+export const retentionRate = fraction(withholding.rate);
+
+export const retentionFrom = withholding.above;
+
+export const suspensionLimit = { year: limit.year, yearly: limit.value };
 
 export function feeFromGross(gross: number, suspended: boolean): Fee {
   const amount = cents(gross);

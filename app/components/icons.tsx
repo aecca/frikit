@@ -1,24 +1,31 @@
 import type { ComponentProps, JSX } from "react";
 import { cn } from "cn";
 import * as glyph from "~/lib/glyphs";
+import type { Glyph } from "~/lib/glyphs";
 
 export type IconProps = ComponentProps<"svg">;
 
 export type IconComponent = (props: IconProps) => JSX.Element;
 
-function icon(path: string, turn = 0): IconComponent {
+function icon(paths: Glyph, turn = 0): IconComponent {
   return function Icon(props: IconProps) {
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="24"
         height="24"
-        viewBox="0 0 256 256"
-        fill="currentColor"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
         aria-hidden={props["aria-label"] ? undefined : true}
         {...props}
       >
-        <path d={path} transform={turn ? `rotate(${turn} 128 128)` : undefined} />
+        {paths.map((path, index) => (
+          <path key={index} {...path} transform={turn ? `rotate(${turn} 12 12)` : undefined} />
+        ))}
       </svg>
     );
   };
@@ -171,6 +178,7 @@ export const Undo2Icon = /*#__PURE__*/ icon(glyph.arrowUUpLeft);
 export const UploadIcon = /*#__PURE__*/ icon(glyph.uploadSimple);
 export const Volume2Icon = /*#__PURE__*/ icon(glyph.speakerHigh);
 export const VolumeXIcon = /*#__PURE__*/ icon(glyph.speakerSlash);
+export const WifiOffIcon = /*#__PURE__*/ icon(glyph.wifiSlash);
 export const XBoldIcon = /*#__PURE__*/ icon(glyph.xBold);
 export const XCircleIcon = /*#__PURE__*/ icon(glyph.xCircle);
 export const XIcon = /*#__PURE__*/ icon(glyph.x);

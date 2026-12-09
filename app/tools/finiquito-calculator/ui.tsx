@@ -10,7 +10,7 @@ import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { type Form, formFrom, initial, linkFields, linkValues } from "./link";
-import { type Exit, exits, firstDay, settle } from "./logic";
+import { type Exit, exits, firstDay, settle, vacationBonusPercent, yearEndBonusDays } from "./logic";
 
 export type Texts = {
   start: string;
@@ -93,8 +93,8 @@ export default function FiniquitoCalculator({ lang }: { lang: Lang }) {
           end,
           monthly: monthly.value,
           exit: form.exit,
-          bonusDays: bonusDays.value ?? 15,
-          vacationRate: (vacationRate.value ?? 25) / 100,
+          bonusDays: bonusDays.value ?? yearEndBonusDays,
+          vacationRate: (vacationRate.value ?? vacationBonusPercent) / 100,
           pendingDays: pendingDays.value ?? 0,
           unpaidDays: unpaidDays.value ?? 0,
           border: form.border,
@@ -103,7 +103,7 @@ export default function FiniquitoCalculator({ lang }: { lang: Lang }) {
       : null;
   const problem = invalid ? t.invalid : reversed ? t.order : early ? t.early : null;
   const exitItems = exits.map((value) => ({ value, label: t.exits[value] }));
-  const rate = `${format.number(vacationRate.value ?? 25)} %`;
+  const rate = `${format.number(vacationRate.value ?? vacationBonusPercent)} %`;
   const seniorityShown = form.exit !== "resignation" || (result !== null && result.seniority.amount > 0);
   const link = useLinkState({
     lang,

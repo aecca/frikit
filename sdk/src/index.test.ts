@@ -11,6 +11,38 @@ const sampleFiles = readdirSync(samples)
   .sort()
   .map((name) => resolve(samples, name));
 
+const toolNames = [
+  "check_peru_ruc",
+  "check_mexico_rfc",
+  "check_mexico_curp",
+  "check_mexico_clabe",
+  "check_argentina_cuit",
+  "check_argentina_cbu",
+  "check_chile_rut",
+  "check_colombia_nit",
+  "check_brazil_cpf",
+  "check_brazil_cnpj",
+  "check_ecuador_id",
+  "check_uruguay_id",
+  "read_invoice_xml",
+  "compress_pdf",
+  "count_business_days",
+  "add_business_days",
+  "list_public_holidays",
+  "list_sunat_due_dates",
+  "calculate_vat",
+  "list_vat_rates",
+  "calculate_peru_fee_receipt",
+  "calculate_credit_card_minimum_payment",
+  "calculate_net_salary_latam",
+  "calculate_peru_cts",
+  "calculate_peru_gratification",
+  "calculate_peru_settlement",
+  "calculate_mexico_finiquito",
+  "calculate_brazil_termination",
+  "find_tools",
+];
+
 let frikit: Frikit;
 
 beforeEach(async () => {
@@ -33,7 +65,7 @@ async function failure(promise: Promise<unknown>) {
 describe("createFrikit", () => {
   it("describes every tool with schemas, needs and limits", () => {
     const tools = frikit.tools();
-    expect(tools.map((tool) => tool.name)).toEqual(["check_peru_ruc", "read_invoice_xml", "compress_pdf", "find_tools"]);
+    expect(tools.map((tool) => tool.name)).toEqual(toolNames);
     for (const tool of tools) {
       expect(tool.input.type).toBe("object");
       expect(tool.output.type).toBe("object");
@@ -81,13 +113,16 @@ describe("createFrikit", () => {
     expect((await failure(frikit.run("compress_pdf", { file: "x.pdf", maxBytes: 1.5 }))).code).toBe("invalid_input");
   });
 
-  it("says which tools only run in a browser and which don't exist", async () => {
+  it("says which tools only run in a browser, which page ids run here by another name and which don't exist", async () => {
     const browser = await failure(frikit.run("remove-background"));
     expect(browser.code).toBe("unavailable");
     expect(browser.details).toEqual({ runs: ["browser"], url: "https://frikit.app/quitar-fondo" });
     const missing = await failure(frikit.run("nope"));
     expect(missing.code).toBe("not_found");
-    expect(missing.details.tools).toEqual(["check_peru_ruc", "read_invoice_xml", "compress_pdf", "find_tools"]);
+    expect(missing.details.tools).toEqual(toolNames);
+    const page = await failure(frikit.run("business-days"));
+    expect(page.code).toBe("not_found");
+    expect(page.details.tools).toEqual(["count_business_days", "add_business_days"]);
   });
 
   it("finds frikit tools and marks the ones that run here", async () => {

@@ -1,0 +1,11 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 15, "inPrice": false },
+      "from": "2024-04-01",
+      "source": "https://www.sri.gob.ec/impuesto-al-valor-agregado-iva",
+      "checked": "2026-12-08",
+      "note": "Ley de Régimen Tributario Interno art. 65; 15% since Decreto Ejecutivo 198."
+    }
+  ]
+}

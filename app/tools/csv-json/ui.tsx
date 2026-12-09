@@ -4,13 +4,14 @@ import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { DataTable } from "~/components/data-table";
 import { DropStage } from "~/components/file-drop";
-import { DownloadIcon, FileWarningIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, FileWarningIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
+import { Working } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -95,6 +96,9 @@ function Start({
           title={t.dropTitle}
           hint={t.dropHint}
           choose={t.choose}
+          onSample={(files) => {
+            if (files[0]) onFile(files[0]);
+          }}
           extra={
             <Button variant="outline" size="lg" onClick={() => void readClipboard()}>
               {t.paste}
@@ -114,14 +118,7 @@ function Start({
 function Views({ source, reading }: { source: Source; reading: Reading | undefined }) {
   const { tools, jsonProblems } = useMessages();
   const t = tools["csv-json"].ui;
-  if (!reading) {
-    return (
-      <p className="grid animate-in place-content-center justify-items-center gap-3 py-16 text-sm text-muted-foreground duration-200 fill-mode-both fade-in [animation-delay:300ms]">
-        <LoaderCircleIcon aria-hidden className="size-5 animate-spin" />
-        {t.converting}
-      </p>
-    );
-  }
+  if (!reading) return <Working className="flex-1 fill-mode-both [animation-delay:300ms]" title={t.converting} />;
   if ("problem" in reading) {
     return (
       <>

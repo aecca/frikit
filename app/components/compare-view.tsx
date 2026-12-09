@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ChevronsLeftRightIcon } from "~/components/icons";
 import { fitStage, stage } from "~/lib/stage";
 
@@ -26,6 +26,7 @@ export function CompareView({
   afterLabel,
   label,
   className,
+  children,
 }: {
   before?: string;
   after?: string;
@@ -34,6 +35,7 @@ export function CompareView({
   afterLabel: string;
   label: string;
   className?: string;
+  children?: ReactNode;
 }) {
   const [position, setPosition] = useState(50);
   const [ratio, setRatio] = useState(4 / 3);
@@ -100,6 +102,7 @@ export function CompareView({
             <Tag side="right">{afterLabel}</Tag>
           </>
         )}
+        {children}
       </div>
     </div>
   );

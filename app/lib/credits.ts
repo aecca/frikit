@@ -123,7 +123,7 @@ export const creditGroups: { id: CreditGroup; credits: Credit[] }[] = [
       },
       { name: "Tailwind CSS", url: "https://tailwindcss.com", license: "MIT" },
       { name: "tw-animate-css", url: "https://github.com/Wombosvideo/tw-animate-css", license: "MIT", packages: ["tw-animate-css"] },
-      { name: "Phosphor Icons", url: "https://phosphoricons.com", license: "MIT" },
+      { name: "Hugeicons", url: "https://hugeicons.com", license: "MIT" },
       { name: "KaTeX", url: "https://katex.org", license: "MIT", packages: ["katex"] },
       {
         name: "Figtree",

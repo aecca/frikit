@@ -1,6 +1,6 @@
 import { unzipSync } from "fflate";
 
-export type SourceProblem = "brokenZip" | "emptyZip" | "tooBig";
+export type SourceProblem = "brokenZip" | "emptyZip" | "tooBig" | "pdf" | "page" | "empty";
 
 export type Source = { name: string; container?: string } & ({ text: string } | { problem: SourceProblem });
 
@@ -61,32 +61,60 @@ export function decodeXml(bytes: Uint8Array) {
   return decoder.decode(bytes);
 }
 
-function isXmlEntry(name: string) {
-  const base = name.split("/").pop() ?? "";
-  return /\.xml$/i.test(base) && !base.startsWith("._") && !name.startsWith("__MACOSX/");
+const nestedZips = 2;
+const blank = new Set([0x09, 0x0a, 0x0d, 0x20]);
+
+function sniff(bytes: Uint8Array): SourceProblem | undefined {
+  let start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while (start < bytes.length && blank.has(bytes[start])) start += 1;
+  if (start >= bytes.length) return "empty";
+  const head = windows1252.decode(bytes.subarray(start, start + 512)).toLowerCase();
+  if (head.startsWith("%pdf-")) return "pdf";
+  if (/^(?:<\?xml[^>]*\?>\s*)?(?:<!doctype html|<html[\s>])/.test(head)) return "page";
+  return undefined;
 }
 
-export function readSources(name: string, bytes: Uint8Array): Source[] {
-  if (!isZip(bytes)) {
-    return bytes.length > maxXmlBytes ? [{ name, problem: "tooBig" }] : [{ name, text: decodeXml(bytes) }];
-  }
+function baseOf(path: string) {
+  return path.split("/").pop() ?? path;
+}
+
+function wanted(path: string, extension: RegExp) {
+  const base = baseOf(path);
+  return extension.test(base) && !base.startsWith("._") && !path.startsWith("__MACOSX/");
+}
+
+function readFile(name: string, bytes: Uint8Array, container?: string): Source {
+  const problem = bytes.length > maxXmlBytes ? "tooBig" : sniff(bytes);
+  return problem ? { name, container, problem } : { name, container, text: decodeXml(bytes) };
+}
+
+function readZip(name: string, bytes: Uint8Array, container: string, depth: number): Source[] {
   const tooBig: string[] = [];
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(bytes, {
       filter: (file) => {
-        if (!isXmlEntry(file.name)) return false;
+        if (!wanted(file.name, /\.xml$/i) && !(depth < nestedZips && wanted(file.name, /\.zip$/i))) return false;
         if (file.originalSize <= maxXmlBytes) return true;
         tooBig.push(file.name);
         return false;
       },
     });
   } catch {
-    return [{ name, problem: "brokenZip" }];
+    return [{ name, container: depth > 0 ? container : undefined, problem: "brokenZip" }];
   }
-  const sources: Source[] = [
-    ...Object.entries(entries).map(([path, data]) => ({ name: path.split("/").pop() ?? path, container: name, text: decodeXml(data) })),
-    ...tooBig.map((path) => ({ name: path.split("/").pop() ?? path, container: name, problem: "tooBig" as const })),
+  return [
+    ...Object.entries(entries).flatMap(([path, data]) =>
+      /\.zip$/i.test(path)
+        ? readZip(baseOf(path), data, container, depth + 1).filter((source) => !("problem" in source && source.problem === "emptyZip"))
+        : [readFile(baseOf(path), data, container)],
+    ),
+    ...tooBig.map((path) => ({ name: baseOf(path), container, problem: "tooBig" as const })),
   ];
+}
+
+export function readSources(name: string, bytes: Uint8Array): Source[] {
+  if (!isZip(bytes)) return [readFile(name, bytes)];
+  const sources = readZip(name, bytes, name, 0);
   return sources.length > 0 ? sources : [{ name, problem: "emptyZip" }];
 }

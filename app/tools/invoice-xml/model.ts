@@ -107,6 +107,8 @@ export type Reference =
   | { kind: "despatch"; id: string }
   | { kind: "document"; id?: string; date?: string; type: Code };
 
+export type SatQuery = { uuid: string; issuer: string; receiver: string; total: string; seal: string };
+
 export type Identifiers = {
   uuid?: { label: string; value: string };
   stamped?: { date?: string; time?: string };
@@ -117,6 +119,89 @@ export type Identifiers = {
   authorization?: string;
   validation?: { status: "validated" | "rejected"; date?: string; time?: string };
   testing?: boolean;
+  qr?: string;
+  sat?: SatQuery;
+  seals?: { issuer?: string; authority?: string; chain?: string };
+  digest?: string;
+  emission?: string;
+  ted?: string;
+  resolution?: { number: string; date?: string };
+};
+
+export type DanfeMoment = { date?: string; time?: string };
+
+export type DanfeAddress = { street?: string; district?: string; city?: string; state?: string; postalCode?: string; phone?: string };
+
+export type DanfeParty = {
+  name?: string;
+  taxId?: string;
+  stateRegistration?: string;
+  address: DanfeAddress;
+};
+
+export type DanfeItem = {
+  code?: string;
+  description: string;
+  extra?: string;
+  ncm?: string;
+  cst?: string;
+  cfop?: string;
+  unit?: string;
+  quantity?: number;
+  unitPrice?: number;
+  discount?: number;
+  total?: number;
+  icmsBase?: number;
+  icms?: number;
+  icmsRate?: number;
+  icmsStBase?: number;
+  icmsSt?: number;
+  ipi?: number;
+  ipiRate?: number;
+};
+
+export type DanfeVolume = { quantity?: number; kind?: string; brand?: string; numbering?: string; gross?: number; net?: number };
+
+export type Danfe = {
+  model: string;
+  key: string;
+  operation?: string;
+  emission?: string;
+  issued: DanfeMoment;
+  moved: DanfeMoment;
+  protocol?: { number: string } & DanfeMoment;
+  issuer: DanfeParty & { stStateRegistration?: string };
+  recipient: DanfeParty & { foreign?: boolean };
+  bill?: { number?: string; original?: number; discount?: number; net?: number };
+  installments: { number?: string; due?: string; amount?: number }[];
+  totals: {
+    icmsBase?: number;
+    icms?: number;
+    icmsStBase?: number;
+    icmsSt?: number;
+    products?: number;
+    freight?: number;
+    insurance?: number;
+    discount?: number;
+    other?: number;
+    ipi?: number;
+    total?: number;
+    taxes?: number;
+  };
+  services?: { municipalRegistration?: string; total?: number; base?: number; iss?: number };
+  transport: {
+    mode?: string;
+    carrier?: { name?: string; taxId?: string; stateRegistration?: string; street?: string; city?: string; state?: string };
+    vehicle?: { plate?: string; state?: string; rntc?: string };
+    volumes: DanfeVolume[];
+  };
+  items: DanfeItem[];
+  fiscal?: string;
+  complement?: string;
+  payments: { means?: Code; amount?: number }[];
+  change?: number;
+  qr?: string;
+  consult?: string;
 };
 
 export type Invoice = {
@@ -146,6 +231,7 @@ export type Invoice = {
   reason?: { code?: string; name?: string; text?: string };
   notes: string[];
   ids: Identifiers;
+  danfe?: Danfe;
 };
 
 export type Receipt = {
@@ -160,7 +246,7 @@ export type Receipt = {
   time?: string;
 };
 
-export type ReadProblem = "broken" | "unknown" | "old" | "brokenZip" | "emptyZip" | "tooBig";
+export type ReadProblem = "broken" | "unknown" | "old" | "brokenZip" | "emptyZip" | "tooBig" | "pdf" | "page" | "empty";
 
 export type ReadResult =
   | { kind: "invoice"; invoice: Invoice }

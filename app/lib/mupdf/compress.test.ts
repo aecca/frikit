@@ -37,6 +37,32 @@ function photoPdf({ gray = false, pages = 1 } = {}) {
   return saved;
 }
 
+function scanPdf() {
+  const document = new mupdf.PDFDocument();
+  const width = 620;
+  const height = 877;
+  const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, width, height], false);
+  const pixels = pixmap.getPixels();
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = (y * width + x) * 3;
+      const ink = Math.floor(y / 14) % 2 === 0 && x % 97 < 80 ? 40 : 235;
+      const value = Math.max(0, Math.min(255, ink + ((x * 7919 + y * 104729) % 31) - 15));
+      pixels[at] = value;
+      pixels[at + 1] = value;
+      pixels[at + 2] = value;
+    }
+  }
+  const jpeg = pixmap.asJPEG(92).slice();
+  pixmap.destroy();
+  const image = document.addImage(new mupdf.Image(jpeg));
+  const resources = document.addObject({ XObject: { Photo: image } });
+  document.insertPage(-1, document.addPage([0, 0, 297.6, 421], 0, resources, "q 297.6 0 0 421 0 0 cm /Photo Do Q"));
+  const saved = document.saveToBuffer({ compress: "yes" }).asUint8Array().slice();
+  document.destroy();
+  return saved;
+}
+
 function firstImage(data: Uint8Array) {
   const document = mupdf.Document.openDocument(data, "application/pdf").asPDF();
   if (!document) throw new Error("not a PDF");
@@ -86,6 +112,18 @@ describe("compressPdf", () => {
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
     const strong = await compressPdf(original, "strong");
     expect(strong && firstImage(strong).width).toBe(278);
+  });
+
+  it("shrinks a scan saved at 150 dpi only at the maximum level", async () => {
+    const original = scanPdf();
+    expect(firstImage(original).filter).toBe("DCTDecode");
+    const recommended = await compressPdf(original, "recommended");
+    expect(firstImage(recommended ?? original).width).toBe(620);
+    const strong = await compressPdf(original, "strong");
+    expect(strong).not.toBeNull();
+    if (!strong) return;
+    expect(strong.length).toBeLessThan(original.length * 0.7);
+    expect(firstImage(strong).width).toBe(413);
   });
 
   it("stores gray pictures with one channel", async () => {

@@ -26,6 +26,18 @@ export function takeAllFiles() {
   return files;
 }
 
+let waitingText = "";
+
+export function handOffText(text: string) {
+  waitingText = text;
+}
+
+export function takeText() {
+  const text = waitingText;
+  waitingText = "";
+  return text;
+}
+
 const shareCache = "share";
 
 export async function takeSharedFiles() {

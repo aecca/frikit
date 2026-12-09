@@ -10,11 +10,16 @@ import { batchPdf, invoicePdf, type ReportTexts } from "./pdf";
 const folder = new URL("./samples/", import.meta.url);
 const pageWidth = 595.28;
 const pageHeight = 841.89;
+const cm = 72 / 2.54;
 
-function invoiceOf(name: string): Invoice {
-  const [entry] = readInvoiceFile(name, new Uint8Array(readFileSync(new URL(name, folder))));
+function invoiceIn(name: string, bytes: Uint8Array): Invoice {
+  const [entry] = readInvoiceFile(name, bytes);
   if (entry.result.kind !== "invoice") throw new Error(`${name} did not read as an invoice`);
   return entry.result.invoice;
+}
+
+function invoiceOf(name: string): Invoice {
+  return invoiceIn(name, new Uint8Array(readFileSync(new URL(name, folder))));
 }
 
 type Piece = { text: string; left: number; right: number; y: number };
@@ -46,7 +51,8 @@ async function readPdf(bytes: Uint8Array) {
 describe("invoicePdf", () => {
   const samples = readdirSync(folder)
     .filter((name) => name.endsWith(".xml"))
-    .filter((name) => readInvoiceFile(name, new Uint8Array(readFileSync(new URL(name, folder))))[0].result.kind === "invoice");
+    .filter((name) => readInvoiceFile(name, new Uint8Array(readFileSync(new URL(name, folder))))[0].result.kind === "invoice")
+    .filter((name) => !invoiceOf(name).danfe);
 
   it.each(samples)("makes a readable A4 copy of %s", async (name) => {
     const invoice = invoiceOf(name);
@@ -79,29 +85,13 @@ describe("invoicePdf", () => {
     for (const text of ["Validada por la DIAN el 19 de noviembre de 2026", "Retención IVA 15 %", "$ 48.078,75", "CUFE"]) {
       expect(colombia.text).toContain(text);
     }
-    const [payment] = await readPdf(await invoicePdf(invoiceOf("mx-pago-40.xml"), "es", "es-MX"));
+    const payment = (await readPdf(await invoicePdf(invoiceOf("mx-pago-40.xml"), "es", "es-MX"))).map((page) => page.text).join(" ");
     for (const text of ["Pagos recibidos", "A-1590", "A-1602", "Total pagado", "$8,120.00", "7F49C1E8-3C6D-4373-83A2-602C3D68680A"]) {
-      expect(payment.text).toContain(text);
+      expect(payment).toContain(text);
     }
   });
 
-  it("shows what SEFAZ, the SII and the SRI put in their documents", async () => {
-    const brazil = { text: (await readPdf(await invoicePdf(invoiceOf("br-nfe-proc.xml"), "pt", "pt-BR"))).map((page) => page.text).join(" ") };
-    for (const text of [
-      "NF-e 4821",
-      "Brasil · SEFAZ",
-      "Autorizada pela SEFAZ em 18 de novembro de 2026",
-      "Natureza da operação",
-      "Saída",
-      "Inscrição estadual",
-      "ICMS 12 % incluso",
-      "R$ 6.125,50",
-      "Chave de acesso",
-      "35261141827365000171550010000048211730159485",
-      "Protocolo de autorização",
-    ]) {
-      expect(brazil.text).toContain(text);
-    }
+  it("shows what the SII and the SRI put in their documents", async () => {
     const [chile] = await readPdf(await invoicePdf(invoiceOf("cl-nota-credito.xml"), "es", "es-CL"));
     for (const text of ["Nota de Crédito Electrónica 164", "Chile · SII", "Giro", "ÑUÑOA", "Corrige montos (3)", "Factura Electrónica 1043", "$8.050"]) {
       expect(chile.text).toContain(text);
@@ -118,6 +108,104 @@ describe("invoicePdf", () => {
       "1811202601099187364300120010020000073154821037510",
     ]) {
       expect(ecuador.text).toContain(text);
+    }
+  });
+
+  it("prints the DANFE of an authorized NF-e in Portuguese, whatever the reader's language", async () => {
+    const pages = await readPdf(await invoicePdf(invoiceOf("br-nfe-proc.xml"), "es", "es-419"));
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    expect(page.width).toBeCloseTo(pageWidth, 1);
+    expect(page.height).toBeCloseTo(pageHeight, 1);
+    for (const text of [
+      "RECEBEMOS DE SUPORTES SERRA AZUL INDUSTRIA E COMERCIO LTDA",
+      "DANFE",
+      "DOCUMENTO AUXILIAR DA NOTA FISCAL ELETRÔNICA",
+      "Nº 000.004.821",
+      "SÉRIE 001",
+      "FOLHA 1/1",
+      "CHAVE DE ACESSO",
+      "3526 1141 8273 6500 0171 5500 1000 0048 2117 3015 9485",
+      "PROTOCOLO DE AUTORIZAÇÃO DE USO",
+      "135260001234567 - 18/11/2026 09:42:31",
+      "NATUREZA DA OPERAÇÃO VENDA DE PRODUCAO DO ESTABELECIMENTO",
+      "CNPJ / CPF 41.827.365/0001-71",
+      "DUP. 001 VENC. 18/12/2026 R$ 3.062,75",
+      "VALOR TOTAL DA NOTA 6.125,50",
+      "SA-1020 SUPORTE DE ACO GALVANIZADO 20 CM LOTE 2611-A 73269090",
+      "RESERVADO AO FISCO",
+    ]) {
+      expect(page.text).toContain(text);
+    }
+    expect(page.text).not.toContain("Copia legible");
+    for (const piece of page.pieces) {
+      expect(piece.left).toBeGreaterThanOrEqual(0.25 * cm);
+      expect(piece.right).toBeLessThanOrEqual(20.82 * cm);
+    }
+  });
+
+  it("keeps the readable copy for an NF-e that SEFAZ denied", async () => {
+    const authorized = invoiceOf("br-nfe-proc.xml");
+    const denied = { ...authorized, ids: { ...authorized.ids, validation: { status: "rejected" as const } } };
+    const pages = await readPdf(await invoicePdf(denied, "pt", "pt-BR"));
+    const all = pages.map((page) => page.text).join(" ");
+    expect(all).toContain(vocabulary.pt.footer);
+    expect(all).not.toContain("DANFE");
+  });
+
+  it("continues the products of a long NF-e on more DANFE sheets with the same header", async () => {
+    const xml = readFileSync(new URL("br-nfe-proc.xml", folder), "utf8");
+    const item = xml.match(/<det nItem="1">[\s\S]*?<\/det>/)?.[0] ?? "";
+    const items = Array.from({ length: 90 }, (_, index) =>
+      item.replace('nItem="1"', `nItem="${index + 1}"`).replace(/<cProd>[^<]*<\/cProd>/, `<cProd>ITEM-${index + 1}</cProd>`),
+    );
+    const long = invoiceIn("long.xml", new TextEncoder().encode(xml.replace(/<det nItem="1">[\s\S]*<\/det>/, items.join(""))));
+    expect(long.danfe?.items).toHaveLength(90);
+    const pages = await readPdf(await invoicePdf(long, "pt", "pt-BR"));
+    expect(pages.length).toBeGreaterThan(1);
+    pages.forEach((page, index) => {
+      expect(page.width).toBeCloseTo(pageWidth, 1);
+      expect(page.height).toBeCloseTo(pageHeight, 1);
+      for (const text of ["DANFE", `FOLHA ${index + 1}/${pages.length}`, "3526 1141 8273 6500 0171 5500 1000 0048 2117 3015 9485", "DADOS DOS PRODUTOS / SERVIÇOS"]) {
+        expect(page.text).toContain(text);
+      }
+      expect(page.text.includes("RECEBEMOS DE")).toBe(index === 0);
+      for (const piece of page.pieces) {
+        expect(piece.y).toBeGreaterThan(0);
+        expect(piece.right).toBeLessThanOrEqual(20.82 * cm);
+      }
+    });
+    const codes = pages.flatMap((page) => page.pieces.map((piece) => piece.text)).filter((text) => /^ITEM-\d+$/.test(text));
+    expect(codes).toEqual(Array.from({ length: 90 }, (_, index) => `ITEM-${index + 1}`));
+  });
+
+  it("prints the DANFE NFC-e on an 80 mm roll", async () => {
+    const pages = await readPdf(await invoicePdf(invoiceOf("br-nfce.xml"), "en", "en-US"));
+    expect(pages).toHaveLength(1);
+    const [page] = pages;
+    expect(page.width).toBeCloseTo(8 * cm, 1);
+    for (const text of [
+      "MERCEARIA BOA PRACA LTDA",
+      "CNPJ: 53.719.284/0001-37",
+      "Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica",
+      "CAF-500 CAFE TORRADO E MOIDO 500 G",
+      "Qtde. total de itens 3",
+      "Valor a Pagar R$ 61,88",
+      "Dinheiro 70,00",
+      "Troco R$ 8,12",
+      "Consulte pela Chave de Acesso em http://www.fazenda.pr.gov.br/nfce/consulta",
+      "4126 1153 7192 8400 0137 6500 3000 0152 0412 6473 8105",
+      "CONSUMIDOR CPF: 482.915.736-46",
+      "NFC-e nº 15204 Série 3 21/11/2026 18:07:44",
+      "Protocolo de autorização: 141260000154321",
+      "Data de autorização: 21/11/2026 18:07:46",
+      "SEM VALOR FISCAL",
+    ]) {
+      expect(page.text).toContain(text);
+    }
+    for (const piece of page.pieces) {
+      expect(piece.left).toBeGreaterThanOrEqual(0.4 * cm - 0.01);
+      expect(piece.right).toBeLessThanOrEqual(7.6 * cm + 0.01);
     }
   });
 

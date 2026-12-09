@@ -14,6 +14,7 @@ import { isHeif } from "~/lib/codecs/types";
 import { hasFiles } from "~/lib/handoff";
 import { keyed } from "~/lib/keys";
 import type { Lang } from "~/lib/paths";
+import { stage } from "~/lib/stage";
 import { Camera } from "./camera";
 import { type Code, type Content, readContent, securityLabel } from "./logic";
 import { createReader, ReadError, type Reader, type ReadProblem } from "./reader";
@@ -163,6 +164,7 @@ export default function QrScanner({ lang }: { lang: Lang }) {
   const [reader] = useState(lazyReader);
   const [picked, setPicked] = useState<Picked>();
   const [scanned, setScanned] = useState<Code>();
+  const [shape, setShape] = useState<{ src: string; ratio: number }>();
   const results = useRef<HTMLDivElement>(null);
   const latest = useRef<string>(undefined);
   const source = chosen ?? (touch && !handed ? "camera" : "image");
@@ -226,6 +228,9 @@ export default function QrScanner({ lang }: { lang: Lang }) {
     return <Results codes={picked.codes} />;
   }
 
+  const preview = picked?.preview;
+  const ratio = shape && shape.src === preview ? shape.ratio : undefined;
+
   return (
     <Workspace>
       <Canvas aria-label={tools["qr-scanner"].name}>
@@ -249,12 +254,17 @@ export default function QrScanner({ lang }: { lang: Lang }) {
                 <CanvasBar title={picked.file.name}>
                   <FileDrop lang={lang} kind="image" compact onFiles={pick} />
                 </CanvasBar>
-                <div className="grid place-items-center">
-                  {picked.preview && picked.problem !== "unreadable" ? (
+                <div className={stage}>
+                  {preview && picked.problem !== "unreadable" ? (
                     <img
-                      src={picked.preview}
+                      src={preview}
                       alt=""
-                      className="max-h-[calc(var(--stage-h)-3rem)] max-w-full rounded-md object-contain shadow-[0_1px_3px_oklch(0_0_0/12%)]"
+                      className={cn("rounded-md object-contain shadow-[0_1px_3px_oklch(0_0_0/12%)]", !ratio && "invisible")}
+                      style={{ width: `min(100cqw, (var(--stage-h, 70dvh) - 3rem) * ${ratio ?? 1})`, aspectRatio: ratio ?? 1 }}
+                      onLoad={(event) => {
+                        const { naturalWidth, naturalHeight } = event.currentTarget;
+                        if (naturalWidth && naturalHeight) setShape({ src: preview, ratio: naturalWidth / naturalHeight });
+                      }}
                       onError={(event) => {
                         event.currentTarget.hidden = true;
                       }}
@@ -273,7 +283,7 @@ export default function QrScanner({ lang }: { lang: Lang }) {
         </Tabs>
       </Canvas>
       <Panel aria-label={tools["qr-scanner"].name}>
-        <PanelResult className="border-t-0 pt-0">
+        <PanelResult className="border-t-0 pt-0 @2xl/main:pt-2">
           <div ref={results} aria-live="polite" className="scroll-mt-6">
             {source === "camera" ? (
               scanned ? <Results codes={[scanned]} /> : <p className="text-sm text-pretty text-muted-foreground">{t.hint}</p>

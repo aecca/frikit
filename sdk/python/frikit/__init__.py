@@ -45,12 +45,18 @@ def _default_command() -> List[str]:
     node = os.environ.get("FRIKIT_NODE") or shutil.which("node")
     if not node:
         raise FrikitError("unavailable", "frikit needs Node.js 22 or newer. Install it, or set FRIKIT_NODE to its path.")
-    if not _BUILT_CLI.is_file():
-        raise FrikitError(
-            "unavailable",
-            f"There is no frikit MCP server at {_BUILT_CLI}. Build it with pnpm build:sdk, or set FRIKIT_MCP_COMMAND.",
-        )
-    return [node, str(_BUILT_CLI)]
+    if _BUILT_CLI.is_file():
+        return [node, str(_BUILT_CLI)]
+    installed = shutil.which("frikit-mcp")
+    if installed:
+        return [installed]
+    npx = shutil.which("npx")
+    if npx:
+        return [npx, "--yes", f"frikit@{__version__}"]
+    raise FrikitError(
+        "unavailable",
+        "There is no frikit MCP server here. Install it with npm install -g frikit, or set FRIKIT_MCP_COMMAND.",
+    )
 
 
 def _protocol_error(error: Dict[str, Any]) -> FrikitError:

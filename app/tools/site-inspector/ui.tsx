@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CheckCircle2Icon, ChevronRightIcon, LoaderCircleIcon, SearchIcon, XCircleIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n/context";
+import { takeText } from "~/lib/handoff";
 import type { Lang } from "~/lib/paths";
 import { evaluateAudit, sampleInspection, type SiteInspection } from "./logic";
 
@@ -38,6 +39,13 @@ export default function SiteInspector({ lang: _lang }: { lang: Lang }) {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    const handed = takeText();
+    if (!handed) return;
+    setUrlText(handed);
+    void inspect(handed);
+  }, []);
 
   return (
     <div className="grid gap-8">

@@ -8,4 +8,6 @@ export const tool = {
   layout: "workspace",
   input: "audio",
   output: "audio",
+  internet: "first-use",
+  sample: ["melodia.m4a", "acordes.m4a"],
 } satisfies ToolInfo;

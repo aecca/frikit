@@ -9,4 +9,5 @@ export const tool = {
     pt: "cambio-dolar-hoje",
     en: "usd-exchange-rate",
   },
+  internet: "always",
 } satisfies ToolInfo;

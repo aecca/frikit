@@ -3,10 +3,13 @@ import { fileURLToPath } from "node:url";
 import { asFrikitError, FrikitError, infoOf, type Progress, type ToolInfo, type ToolSpec } from "./contract";
 import { Files, type FilesOptions } from "./files";
 import { PdfEngine } from "./pdf-engine";
+import { calendarTools } from "./tools/calendars";
+import { documentTools } from "./tools/documents";
 import { findToolsTool } from "./tools/find";
 import { readInvoiceXml } from "./tools/invoice";
+import { laborTools } from "./tools/labor";
+import { moneyTools } from "./tools/money";
 import { compressPdfTool } from "./tools/pdf";
-import { checkRuc } from "./tools/ruc";
 
 export type FrikitOptions = FilesOptions & { timeoutMs?: number };
 
@@ -33,7 +36,10 @@ function abortedWith(signal: AbortSignal) {
   });
 }
 
-async function missingTool(name: string, available: string[]) {
+async function missingTool(name: string, available: string[], sameJob: string[]) {
+  if (sameJob.length > 0) {
+    return new FrikitError("not_found", `${name} is a frikit page. Call ${sameJob.join(" or ")} to do its job here.`, { tools: sameJob });
+  }
   const { catalog, pageOf } = await import("./catalog");
   const entry = (await catalog()).find((tool) => tool.id === name);
   if (entry) {
@@ -48,15 +54,16 @@ async function missingTool(name: string, available: string[]) {
 export async function createFrikit(options: FrikitOptions = {}) {
   const files = await Files.open(options);
   const pdf = new PdfEngine(join(here, "pdf-worker.js"));
-  const work: ToolSpec[] = [checkRuc, readInvoiceXml, compressPdfTool(pdf)];
-  const specs = [...work, findToolsTool((id) => work.filter((spec) => spec.tool === id).map((spec) => spec.name))];
+  const work: ToolSpec[] = [...documentTools, readInvoiceXml, compressPdfTool(pdf), ...calendarTools, ...moneyTools, ...laborTools];
+  const runsHere = (id: string) => work.filter((spec) => spec.tool === id).map((spec) => spec.name);
+  const specs = [...work, findToolsTool(runsHere)];
   const byName = new Map(specs.map((spec) => [spec.name, spec]));
   let closed = false;
 
   async function run(name: string, input: Record<string, unknown> = {}, runOptions: RunOptions = {}) {
     if (closed) throw new FrikitError("unavailable", "This frikit instance is closed.");
     const spec = byName.get(name);
-    if (!spec) throw await missingTool(name, [...byName.keys()]);
+    if (!spec) throw await missingTool(name, [...byName.keys()], runsHere(name));
     if (!isRecord(input)) throw new FrikitError("invalid_input", "Send the input as an object.");
     const timeoutMs = Math.min(runOptions.timeoutMs ?? Infinity, options.timeoutMs ?? Infinity, spec.limits.timeoutMs);
     const controller = new AbortController();

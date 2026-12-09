@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "comparar-pdf", pt: "comparar-pdf", en: "compare-pdf" },
   input: "pdf",
   layout: "workspace",
+  internet: "first-use",
+  sample: ["contrato.pdf", "contrato-revisado.pdf"],
 } satisfies ToolInfo;

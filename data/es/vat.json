@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 21, "inPrice": false },
+      "source": "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740#a90",
+      "checked": "2026-12-08",
+      "note": "Ley 37/1992 art. 90."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "br-receita-ecac": [
+    {
+      "value": {
+        "formats": ["pdf"],
+        "perFile": { "value": 15, "unit": "MB" },
+        "total": { "value": 150, "unit": "MB" },
+        "files": 14,
+        "separate": true,
+        "plainNames": true
+      },
+      "source": [
+        "https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/manuais/manual-do-e-processo/manual-do-e-processo-2022-02",
+        "https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/processos-digitais/juntada",
+        "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/116969/visao/vigente"
+      ],
+      "checked": "2026-12-08",
+      "note": "IN RFB 2.022/2021 also accepts ZIP files of up to 150 MB, and its naming rule bans hyphens, spaces and other symbols, not only accents."
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useEffectEvent, useId, useMemo, useRef, useS
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { FileList, FileRow } from "~/components/file-list";
-import { DownloadIcon, FileBracesIcon, TextCursorInputIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, FileBracesIcon, LoaderCircleIcon, TextCursorInputIcon, XIcon } from "~/components/icons";
 import { OpenFile } from "~/components/open-file";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
@@ -10,6 +10,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Textarea } from "~/components/ui/textarea";
+import { Working } from "~/components/working";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
@@ -148,7 +149,12 @@ function Status({
               {formatBytes(sizes[0], locale)} → {formatBytes(sizes[1], locale)}
             </span>
           )}
-          {pending && <span className="text-muted-foreground"> · {t.checking}</span>}
+          {pending && (
+            <span className="text-muted-foreground">
+              {" · "}
+              <LoaderCircleIcon aria-hidden className="inline size-3.5 -translate-y-px animate-spin text-primary" /> {t.checking}
+            </span>
+          )}
         </span>
       ) : (
         <span>
@@ -308,7 +314,7 @@ export default function JsonFormatter({ lang }: { lang: Lang }) {
         invalid={result?.valid === false}
         onChange={change}
       />
-      {pending && !result && <p className="text-sm text-muted-foreground">{t.checking}</p>}
+      {pending && !result && <Working className="min-h-72 rounded-xl border bg-card fill-mode-both [animation-delay:300ms]" title={t.checking} />}
       {shown && result && (
         <Output id={id} locale={locale} shown={shown} current={current} pending={pending} file={file} onShow={showInText} />
       )}

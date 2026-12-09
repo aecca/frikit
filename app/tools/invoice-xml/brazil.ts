@@ -1,5 +1,5 @@
 import { brazilOperations, brazilPaymentMeans, brazilPurposes, brazilRegimes, coded } from "./catalogs";
-import type { Identifiers, Invoice, Line, Party, PaymentTerms, Reference, TotalRow } from "./model";
+import type { Danfe, DanfeAddress, DanfeParty, Identifiers, Invoice, Line, Party, PaymentTerms, Reference, TotalRow } from "./model";
 import { clean, decimal, joinAddress, sum } from "./ubl";
 import { attributeOf, child, childAt, childrenAt, elementsOf, textOf, type XmlElement } from "./xml";
 
@@ -197,6 +197,161 @@ function identifiers(root: XmlElement, info: XmlElement | undefined, ide: XmlEle
   };
 }
 
+function document(element: XmlElement | undefined) {
+  const cnpj = text(element, "CNPJ");
+  const cpf = text(element, "CPF");
+  if (cnpj) return shaped(cnpj, /^([0-9A-Z]{2})([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  return cpf ? shaped(cpf, /^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : undefined;
+}
+
+function phone(value: string | undefined) {
+  return shaped(shaped(value, /^(\d{2})(\d{4})(\d{4})$/, "($1) $2-$3"), /^(\d{2})(\d{5})(\d{4})$/, "($1) $2-$3");
+}
+
+function addressOf(element: XmlElement | undefined): DanfeAddress {
+  return {
+    street: joinAddress([text(element, "xLgr"), text(element, "nro"), text(element, "xCpl")]),
+    district: text(element, "xBairro"),
+    city: text(element, "xMun"),
+    state: text(element, "UF"),
+    postalCode: shaped(text(element, "CEP"), /^(\d{5})(\d{3})$/, "$1-$2"),
+    phone: phone(text(element, "fone")),
+  };
+}
+
+function danfeParty(element: XmlElement | undefined, addressName: string): DanfeParty {
+  return {
+    name: text(element, "xNome"),
+    taxId: document(element) ?? text(element, "idEstrangeiro"),
+    stateRegistration: text(element, "IE"),
+    address: addressOf(at(element, addressName)),
+  };
+}
+
+function danfeItems(info: XmlElement | undefined) {
+  return all(info, "det").map((detail) => {
+    const product = at(detail, "prod");
+    const icms = elementsOf(at(detail, "imposto/ICMS"))[0];
+    const ipi = at(detail, "imposto/IPI/IPITrib");
+    const origin = text(icms, "orig") ?? "";
+    const situation = text(icms, "CST") ?? text(icms, "CSOSN");
+    return {
+      code: text(product, "cProd"),
+      description: text(product, "xProd") ?? "",
+      extra: text(detail, "infAdProd"),
+      ncm: text(product, "NCM"),
+      cst: situation ? `${origin}${situation}` : undefined,
+      cfop: text(product, "CFOP"),
+      unit: text(product, "uCom"),
+      quantity: number(product, "qCom"),
+      unitPrice: number(product, "vUnCom"),
+      discount: number(product, "vDesc"),
+      total: number(product, "vProd"),
+      icmsBase: number(icms, "vBC"),
+      icms: number(icms, "vICMS"),
+      icmsRate: number(icms, "pICMS"),
+      icmsStBase: number(icms, "vBCST"),
+      icmsSt: number(icms, "vICMSST"),
+      ipi: number(ipi, "vIPI"),
+      ipiRate: number(ipi, "pIPI"),
+    };
+  });
+}
+
+function danfeOf(root: XmlElement, info: XmlElement | undefined, ide: XmlElement | undefined, ids: Identifiers): Danfe | undefined {
+  const model = text(ide, "mod");
+  const key = ids.accessKey;
+  if ((model !== "55" && model !== "65") || !key || !/^\d{44}$/.test(key)) return undefined;
+  const protocol = root.local === "nfeProc" ? at(root, "protNFe/infProt") : undefined;
+  const received = moment(text(protocol, "dhRecbto"));
+  const authorization = text(protocol, "nProt");
+  const emitter = at(info, "emit");
+  const recipient = at(info, "dest");
+  const goods = at(info, "total/ICMSTot");
+  const services = at(info, "total/ISSQNtot");
+  const transport = at(info, "transp");
+  const carrier = at(transport, "transporta");
+  const vehicle = at(transport, "veicTransp");
+  const bill = at(info, "cobr/fat");
+  const supplement = at(documentOf(root), "infNFeSupl");
+  return {
+    model,
+    key,
+    operation: text(ide, "tpNF"),
+    emission: text(ide, "tpEmis"),
+    issued: moment(text(ide, "dhEmi")),
+    moved: moment(text(ide, "dhSaiEnt")),
+    protocol: authorization ? { number: authorization, date: received.date, time: received.time } : undefined,
+    issuer: {
+      ...danfeParty(emitter, "enderEmit"),
+      stStateRegistration: text(emitter, "IEST"),
+    },
+    recipient: { ...danfeParty(recipient, "enderDest"), foreign: text(recipient, "idEstrangeiro") !== undefined },
+    bill: bill
+      ? { number: text(bill, "nFat"), original: number(bill, "vOrig"), discount: number(bill, "vDesc"), net: number(bill, "vLiq") }
+      : undefined,
+    installments: all(info, "cobr/dup").map((duplicate) => ({
+      number: text(duplicate, "nDup"),
+      due: text(duplicate, "dVenc"),
+      amount: number(duplicate, "vDup"),
+    })),
+    totals: {
+      icmsBase: number(goods, "vBC"),
+      icms: number(goods, "vICMS"),
+      icmsStBase: number(goods, "vBCST"),
+      icmsSt: number(goods, "vST"),
+      products: number(goods, "vProd"),
+      freight: number(goods, "vFrete"),
+      insurance: number(goods, "vSeg"),
+      discount: number(goods, "vDesc"),
+      other: number(goods, "vOutro"),
+      ipi: number(goods, "vIPI"),
+      total: number(goods, "vNF"),
+      taxes: number(goods, "vTotTrib"),
+    },
+    services: services
+      ? {
+          municipalRegistration: text(emitter, "IM"),
+          total: number(services, "vServ"),
+          base: number(services, "vBC"),
+          iss: number(services, "vISS"),
+        }
+      : undefined,
+    transport: {
+      mode: text(transport, "modFrete"),
+      carrier: carrier
+        ? {
+            name: text(carrier, "xNome"),
+            taxId: document(carrier),
+            stateRegistration: text(carrier, "IE"),
+            street: text(carrier, "xEnder"),
+            city: text(carrier, "xMun"),
+            state: text(carrier, "UF"),
+          }
+        : undefined,
+      vehicle: vehicle ? { plate: text(vehicle, "placa"), state: text(vehicle, "UF"), rntc: text(vehicle, "RNTC") } : undefined,
+      volumes: all(transport, "vol").map((volume) => ({
+        quantity: number(volume, "qVol"),
+        kind: text(volume, "esp"),
+        brand: text(volume, "marca"),
+        numbering: text(volume, "nVol"),
+        gross: number(volume, "pesoB"),
+        net: number(volume, "pesoL"),
+      })),
+    },
+    items: danfeItems(info),
+    fiscal: text(info, "infAdic/infAdFisco"),
+    complement: text(info, "infAdic/infCpl"),
+    payments: all(info, "pag/detPag").map((payment) => ({
+      means: coded(text(payment, "tPag"), brazilPaymentMeans),
+      amount: number(payment, "vPag"),
+    })),
+    change: number(info, "pag/vTroco"),
+    qr: text(supplement, "qrCode"),
+    consult: text(supplement, "urlChave"),
+  };
+}
+
 export function mapBrazil(root: XmlElement): Invoice {
   const info = at(documentOf(root), "infNFe");
   const ide = at(info, "ide");
@@ -206,6 +361,7 @@ export function mapBrazil(root: XmlElement): Invoice {
   const nature = text(ide, "natOp");
   const { items, icmsRate, ipiRate } = lines(info);
   const { rows, summary } = totals(info, icmsRate, ipiRate);
+  const ids = identifiers(root, info, ide);
   return {
     country: "BR",
     type: model === "65" ? "receipt" : purpose.type,
@@ -226,6 +382,7 @@ export function mapBrazil(root: XmlElement): Invoice {
     payments: [],
     references: references(ide),
     notes: [text(info, "infAdic/infAdFisco"), text(info, "infAdic/infCpl")].filter((note): note is string => Boolean(note)),
-    ids: identifiers(root, info, ide),
+    ids,
+    danfe: danfeOf(root, info, ide, ids),
   };
 }

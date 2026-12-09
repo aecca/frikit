@@ -1,4 +1,4 @@
-import type { Box, SourceDocument, SourceFill, SourceLine, SourceLink, SourcePage, SourcePicture, SourceRule, SourceSpan } from "~/lib/mupdf/word";
+import type { Box, SourceDocument, SourceDot, SourceFill, SourceLine, SourceLink, SourcePage, SourcePicture, SourceRule, SourceSpan } from "~/lib/mupdf/word";
 import type { Block, Cell, Line, ListFormat, ListItem, Margins, Paragraph, Picture, Row, Run, Tab, Table, WordDocument } from "./model";
 import { swatch } from "./swatch";
 
@@ -369,6 +369,12 @@ function spaced(spans: SourceSpan[]) {
   return result;
 }
 
+const fewestOcrChars = 40;
+
+export function readsAsText(lines: readonly { text: string }[]) {
+  return lines.reduce((sum, line) => sum + line.text.replace(/\s/g, "").length, 0) >= fewestOcrChars;
+}
+
 export function mergeOcr(page: SourcePage, ocr: OcrLine[]): SourceLine[] {
   const reads = ocr
     .map((read) => withoutBullet(measure(read, page.glyphs), page))
@@ -396,10 +402,18 @@ export function mergeOcr(page: SourcePage, ocr: OcrLine[]): SourceLine[] {
   return joinPieces([...lines, ...rest]);
 }
 
+function dotLine(dot: SourceDot): SourceLine {
+  const size = Math.min(14, Math.max(5, (dot.box[3] - dot.box[1]) / 0.6));
+  const baseline = (dot.box[1] + dot.box[3]) / 2 + size * 0.3;
+  const box: Box = [dot.box[0], baseline - size * ascent, dot.box[2], baseline + size * descent];
+  return { box, spans: [{ text: dot.hollow ? "○" : "●", box, baseline, size, font: "", bold: false, italic: false, mono: false, serif: false, color: dot.color }] };
+}
+
 function bulleted(page: SourcePage, lines: SourceLine[]) {
   if (page.dots.length === 0) return lines;
   const result = [...lines];
   const marked = new Set<SourceLine>();
+  const loose: SourceDot[] = [];
   for (const dot of [...page.dots].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])) {
     const height = dot.box[3] - dot.box[1];
     const middle = (dot.box[1] + dot.box[3]) / 2;
@@ -414,19 +428,26 @@ function bulleted(page: SourcePage, lines: SourceLine[]) {
       if (distance > size * 2.6 || distance < -0.5) continue;
       if (!best || Math.abs(distance) < Math.abs(best.distance)) best = { index, distance };
     }
-    if (!best) continue;
+    if (!best) {
+      loose.push(dot);
+      continue;
+    }
     const line = result[best.index];
     const size = sizeOf(line);
     const baseline = baselineOf(line);
     const crowded = result.some((other) => other !== line && Math.abs(baselineOf(other) - baseline) < size * 0.35 && other.box[0] < dot.box[0] - 0.5 && other.box[2] > dot.box[0] - size * 1.5);
-    if (crowded) continue;
+    if (crowded) {
+      loose.push(dot);
+      continue;
+    }
     const box: Box = [dot.box[0], baseline - size * ascent, dot.box[2], baseline + size * descent];
     const marker: SourceLine = { box, spans: [{ text: dot.hollow ? "◦" : "•", box, baseline, size, font: "", bold: false, italic: false, mono: false, serif: false, color: dot.color }] };
     result.push(marker);
     marked.add(marker);
     marked.add(line);
   }
-  return result;
+  const free = (dot: SourceDot) => !page.pictures.some((picture) => overlap(picture.box, dot.box) > 0) && !result.some((line) => overlap(line.box, dot.box) > area(dot.box) * 0.5);
+  return [...result, ...loose.filter(free).map(dotLine)];
 }
 
 function withoutStrokes(page: SourcePage, ocr: OcrLine[]): SourcePage {
@@ -780,7 +801,6 @@ function arrange(items: Item[], frame: Box, context: Context, depth = 0): Block[
       columns.push(band.filter((item) => (item.box[0] + item.box[2]) / 2 >= edges[index] && (item.box[0] + item.box[2]) / 2 < edges[index + 1]));
     }
     const nonEmpty = columns.filter((column) => column.length > 0);
-    const bandBox = band.map((item) => item.box).reduce(union);
     const flowing =
       nonEmpty.length <= 3 &&
       nonEmpty.every((column) => {
@@ -1513,6 +1533,7 @@ function backdropped(page: SourcePage) {
 
 function findRunning(pages: { page: SourcePage; lines: SourceLine[] }[]) {
   const counts = new Map<string, number>();
+  const variants = new Map<string, Set<string>>();
   const zone = (page: SourcePage, line: SourceLine) =>
     line.box[3] <= page.height * 0.1 ? "top" : line.box[1] >= page.height * 0.9 ? "bottom" : null;
   const open = pages.filter(({ page }) => !backdropped(page));
@@ -1524,6 +1545,7 @@ function findRunning(pages: { page: SourcePage; lines: SourceLine[] }[]) {
       const key = `${where}:${zoneKey(textOf(line))}`;
       if (!seen.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
       seen.add(key);
+      variants.set(key, (variants.get(key) ?? new Set()).add(textOf(line).trim()));
     }
   }
   const needed = Math.max(2, Math.ceil(open.length * 0.5));
@@ -1535,12 +1557,16 @@ function findRunning(pages: { page: SourcePage; lines: SourceLine[] }[]) {
           if (!where) return false;
           const text = textOf(line).trim();
           if (pageNumberPattern.test(text)) return true;
-          return open.length >= 2 && (counts.get(`${where}:${zoneKey(text)}`) ?? 0) >= needed;
+          const key = `${where}:${zoneKey(text)}`;
+          if (open.length < 2 || (counts.get(key) ?? 0) < needed) return false;
+          return (variants.get(key)?.size ?? 0) <= 1 || pagedPattern.test(text);
         }),
   );
 }
 
 const pageWord = /(p[áa]g(ina)?\.?|page)\s*$/i;
+
+const pagedPattern = /(p[áa]g(ina)?\.?|page)\s*\d/i;
 
 function splitZones(page: SourcePage, lines: SourceLine[]) {
   return {

@@ -8,4 +8,6 @@ export const tool = {
   layout: "workspace",
   input: "video",
   output: "image",
+  internet: "first-use",
+  sample: ["atardecer.mp4"],
 } satisfies ToolInfo;

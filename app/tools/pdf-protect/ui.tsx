@@ -6,15 +6,17 @@ import { FileWarningIcon, LockIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { PasswordField } from "~/components/password-field";
 import { usePdfPages } from "~/components/pdf-pages";
-import { CanvasPageGrid, CanvasPages } from "~/components/pdf-workspace";
+import { CanvasPages, PageSkeletons, WorkingOver } from "~/components/pdf-workspace";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { faultOf } from "~/lib/mupdf/client";
-import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
+import { PdfEngineFailure, useEngineProgress, useEngineWorking, usePdfEngine } from "~/lib/mupdf/engine";
 import type { PdfFault } from "~/lib/mupdf/types";
 import { useNumberLocale } from "~/lib/numbers";
+import { useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { checkPasswords } from "./logic";
@@ -75,6 +77,9 @@ function Protector({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
   const locale = useNumberLocale(lang);
   const inspection = useInspection(file, engine);
   const pages = usePdfPages(file);
+  const [working, setWorking] = useState(false);
+  const late = useSlow(working);
+  const loading = useEngineWorking(engine);
   const problem =
     inspection && "problem" in inspection
       ? problemKey(inspection.problem)
@@ -90,34 +95,47 @@ function Protector({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
         <CanvasBar title={file.name} meta={meta}>
           <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
         </CanvasBar>
-        {problem ? <CanvasProblem icon={<FileWarningIcon />}>{t.problems[problem]}</CanvasProblem> : <FirstPages state={pages} />}
+        {problem ? (
+          <CanvasProblem icon={<FileWarningIcon />}>{t.problems[problem]}</CanvasProblem>
+        ) : (
+          <WorkingOver working={late ? <Working title={t.working} /> : loading}>
+            <FirstPages state={pages} />
+          </WorkingOver>
+        )}
       </Canvas>
-      {!problem && <ProtectPanel file={file} engine={engine} inspected={inspection !== null} />}
+      {!problem && (
+        <ProtectPanel file={file} engine={engine} inspected={inspection !== null} working={working} onWorking={setWorking} />
+      )}
     </Workspace>
   );
 }
 
 function FirstPages({ state }: { state: PagesState }) {
-  if (state.status !== "ready") {
-    return (
-      <CanvasPageGrid aria-busy={state.status === "loading"}>
-        {Array.from({ length: 2 }, (_, index) => (
-          <li key={index} className={cn("aspect-[3/4] rounded-sm bg-muted", state.status === "loading" && "animate-pulse")} />
-        ))}
-      </CanvasPageGrid>
-    );
+  const messages = useMessages();
+  if (state.status === "problem" && state.problem === "offline") {
+    return <CanvasProblem icon={<FileWarningIcon />}>{messages.pdfProblems.offline}</CanvasProblem>;
   }
+  if (state.status === "loading") return <PageSkeletons count={2} narrowRow />;
+  if (state.status !== "ready") return null;
   return <CanvasPages pages={state.pages} limit={6} narrowRow />;
 }
 
-function ProtectPanel({ file, engine, inspected }: { file: File; engine: Engine; inspected: boolean }) {
+type ProtectPanelProps = {
+  file: File;
+  engine: Engine;
+  inspected: boolean;
+  working: boolean;
+  onWorking: (working: boolean) => void;
+};
+
+function ProtectPanel({ file, engine, inspected, working, onWorking }: ProtectPanelProps) {
   const texts = useMessages().tools["pdf-protect"];
   const t = texts.ui;
   const id = useId();
+  const loading = useEngineProgress(engine);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [visible, setVisible] = useState(false);
-  const [working, setWorking] = useState(false);
   const [done, setDone] = useState<File | null>(null);
   const [failure, setFailure] = useState<PdfFault | null>(null);
   const check = checkPasswords(password, confirmation);
@@ -136,7 +154,7 @@ function ProtectPanel({ file, engine, inspected }: { file: File; engine: Engine;
     event.preventDefault();
     const pdf = engine.engine.current;
     if (!pdf || !canProtect) return;
-    setWorking(true);
+    onWorking(true);
     try {
       const bytes = await pdf.protect(file, password);
       const output = new File([pdfBlob(bytes)], pdfName(file.name, t.suffix), { type: "application/pdf" });
@@ -145,7 +163,7 @@ function ProtectPanel({ file, engine, inspected }: { file: File; engine: Engine;
     } catch (error) {
       setFailure(faultOf(error));
     } finally {
-      setWorking(false);
+      onWorking(false);
     }
   }
 
@@ -178,7 +196,7 @@ function ProtectPanel({ file, engine, inspected }: { file: File; engine: Engine;
           />
         </PanelGroup>
         <PanelResult>
-          <PdfEngineStatus engine={engine} />
+          <PdfEngineFailure engine={engine} />
           <p
             id={`${id}-note`}
             aria-live="polite"
@@ -186,10 +204,16 @@ function ProtectPanel({ file, engine, inspected }: { file: File; engine: Engine;
           >
             {note}
           </p>
-          <MainButton type="submit" size="lg" className="w-full" disabled={!canProtect}>
-            <LockIcon />
-            {t.apply}
-          </MainButton>
+          {loading ? (
+            <WorkingButton className="w-full" label={loading.title} value={loading.value} />
+          ) : working ? (
+            <WorkingButton className="w-full" label={t.working} />
+          ) : (
+            <MainButton type="submit" size="lg" className="w-full" disabled={!canProtect}>
+              <LockIcon />
+              {t.apply}
+            </MainButton>
+          )}
           {done && <ContinueWith className="w-full justify-center" files={() => [done]} />}
         </PanelResult>
       </form>

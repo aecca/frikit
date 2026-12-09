@@ -1,0 +1,76 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08",
+      "note": "LFT art. 74-IX also gives rest on the days of ordinary elections; they are not listed here."
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "nthWeekday": { "nth": 1, "weekday": "monday", "month": 2 },
+        "name": { "es": "Día de la Constitución", "pt": "Dia da Constituição", "en": "Constitution Day" }
+      },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "nthWeekday": { "nth": 3, "weekday": "monday", "month": 3 },
+        "name": { "es": "Natalicio de Benito Juárez", "pt": "Nascimento de Benito Juárez", "en": "Benito Juárez's Birthday" }
+      },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "05-01", "name": { "es": "Día del Trabajo", "pt": "Dia do Trabalho", "en": "Labor Day" } },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "09-16",
+        "name": { "es": "Día de la Independencia", "pt": "Dia da Independência", "en": "Independence Day" }
+      },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "10-01",
+        "every": 6,
+        "name": {
+          "es": "Transmisión del Poder Ejecutivo Federal",
+          "pt": "Posse do presidente da República",
+          "en": "Presidential inauguration"
+        }
+      },
+      "from": "2024-10-01",
+      "source": [
+        "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5739950&fecha=30/09/2024"
+      ],
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "nthWeekday": { "nth": 3, "weekday": "monday", "month": 11 },
+        "name": { "es": "Día de la Revolución", "pt": "Dia da Revolução", "en": "Revolution Day" }
+      },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LFT.pdf",
+      "checked": "2026-12-08"
+    }
+  ]
+}

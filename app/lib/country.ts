@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { kept, keptScript } from "./place";
 import type { ToolInfo } from "./types";
 
 export const countries = ["PE", "MX", "CO", "AR", "CL", "EC", "BR", "UY"] as const;
@@ -74,7 +75,7 @@ const zoneCountry = Object.fromEntries(
 
 export const chosenKey = "frikit:country";
 
-export const countryScript = `(function(){var s=null,c="";try{s=localStorage.getItem(${JSON.stringify(chosenKey)})}catch(e){}try{var z=Intl.DateTimeFormat().resolvedOptions().timeZone;c=${JSON.stringify(zoneCountry)}[z]||(/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\\//.test(z)?"other":"")}catch(e){}if(${JSON.stringify(views)}.indexOf(s)>-1)c=s==="any"?"":s;if(c)document.documentElement.dataset.country=c})()`;
+export const countryScript = `(function(){var s=null,c="";try{s=${keptScript}.getItem(${JSON.stringify(chosenKey)})}catch(e){}try{var z=Intl.DateTimeFormat().resolvedOptions().timeZone;c=${JSON.stringify(zoneCountry)}[z]||(/^(Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)\\//.test(z)?"other":"")}catch(e){}if(${JSON.stringify(views)}.indexOf(s)>-1)c=s==="any"?"":s;if(c)document.documentElement.dataset.country=c})()`;
 
 export function shownIn(tool: Pick<ToolInfo, "countries">, view: View) {
   if (!tool.countries || view === "any") return true;
@@ -101,7 +102,7 @@ function showView(view: View) {
 
 export function chooseView(view: View) {
   try {
-    localStorage.setItem(chosenKey, view);
+    kept().setItem(chosenKey, view);
   } catch {}
   showView(view);
 }

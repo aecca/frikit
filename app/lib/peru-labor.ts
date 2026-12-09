@@ -1,25 +1,44 @@
+import laborJson from "../../data/pe/labor.json";
+import { currentValue, fraction, inForce, readData } from "./country-data";
+
 export type Regime = "general" | "small" | "micro";
 
 export type Health = "essalud" | "eps";
 
 export const regimes: readonly Regime[] = ["general", "small", "micro"];
 
-export const regimeShare: Record<Regime, number> = { general: 1, small: 0.5, micro: 0 };
+const labor = readData("pe/labor.json", laborJson);
 
-export const healthBonus: Record<Health, number> = { essalud: 0.09, eps: 0.0675 };
+const smallCompany = currentValue(labor.smallCompany);
+const microCompany = currentValue(labor.microCompany);
+const generalVacationDays = currentValue(labor.vacationDays);
+const bonus = currentValue(labor.gratificationBonus);
 
-const minimumWages: readonly (readonly [string, number])[] = [
-  ["2022-05-01", 1025],
-  ["2025-01-01", 1130],
-  ["2026-10-01", 1230],
-];
+export const regimeShare: Record<Regime, number> = { general: 1, small: fraction(smallCompany.benefitsShare), micro: fraction(microCompany.benefitsShare) };
 
-function minimumWageOn(date: string) {
-  return minimumWages.reduce((amount, [from, value]) => (date >= from ? value : amount), minimumWages[0][1]);
-}
+export const vacationShare: Record<Regime, number> = {
+  general: 1,
+  small: smallCompany.vacationDays / generalVacationDays,
+  micro: microCompany.vacationDays / generalVacationDays,
+};
+
+export const healthBonus: Record<Health, number> = { essalud: fraction(bonus.essalud), eps: fraction(bonus.eps) };
+
+export const probationMonths = currentValue(labor.probationMonths);
+
+export const dismissalPay = currentValue(labor.dismissal);
+
+export const smallBusinessDismissal: Record<Exclude<Regime, "general">, { daysPerYear: number; maxDays: number }> = {
+  small: { daysPerYear: smallCompany.dismissalDaysPerYear, maxDays: smallCompany.dismissalMaxDays },
+  micro: { daysPerYear: microCompany.dismissalDaysPerYear, maxDays: microCompany.dismissalMaxDays },
+};
+
+export const gratificationPayBy = currentValue(labor.gratification);
+
+export const ctsDepositBy = currentValue(labor.cts);
 
 export function familyAllowanceOn(date: string) {
-  return minimumWageOn(date) / 10;
+  return (inForce(labor.minimumWage, date).value * currentValue(labor.familyAllowance)) / 100;
 }
 
 export function cents(value: number) {

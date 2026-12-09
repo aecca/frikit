@@ -2,38 +2,41 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { ThumbStrip } from "~/components/thumb-strip";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
-import { CodecError } from "~/lib/codecs/client";
+import { codecProblem } from "~/lib/codecs/client";
 import { usePreviews } from "~/lib/codecs/thumbnail";
-import { type Encoding, isHeif } from "~/lib/codecs/types";
+import { type CodecProblem, type Encoding, isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import { planStep } from "~/lib/plan";
+import { stageCover } from "~/lib/stage";
+import { useSteadyProgress } from "~/lib/steady-progress";
 import { compressedName, compressImage, compressToSize, type Output, savedPercent } from "./logic";
+import { sizeLimit, type ToolOptions, useLinkedOption, useLinkedOptions } from "~/lib/tool-options";
 
-type Problem = "unreadable" | "failed";
 type Target = { fit: "quality" | "size"; quality: number; limit: string; unit: "KB" | "MB" };
 type Result = { key: string; blob: Blob; format: Encoding; kept: boolean; scaled?: boolean; fits?: boolean };
-type Item = { id: string; file: File; preview?: string; result?: Result; problem?: Problem };
+type Item = { id: string; file: File; preview?: string; result?: Result; problem?: CodecProblem };
 type Done = Item & { result: Result };
 
-function plannedTarget(): Target {
-  const size = planStep("image-compress")?.size;
-  return size
-    ? { fit: "size", quality: 75, limit: String(size.value), unit: size.unit }
-    : { fit: "quality", quality: 75, limit: "500", unit: "KB" };
+function startTarget({ size, quality = 75 }: ToolOptions<"image-compress">): Target {
+  return size ? { fit: "size", quality, limit: String(size.value), unit: size.unit } : { fit: "quality", quality, limit: "500", unit: "KB" };
+}
+
+function linkTarget(target: Target): ToolOptions<"image-compress"> {
+  return target.fit === "size" ? { size: sizeLimit(Number(target.limit.replace(",", ".")), target.unit) } : { quality: target.quality };
 }
 
 function limitBytes({ fit, limit, unit }: Target) {
@@ -46,18 +49,14 @@ function shrink(file: File, output: Output, quality: number, bytes: number | nul
   return bytes === null ? compressImage(file, output, quality, signal) : compressToSize(file, output, bytes, signal);
 }
 
-function problemOf(error: unknown): Problem {
-  return error instanceof CodecError && error.problem === "unreadable" ? "unreadable" : "failed";
-}
-
 export default function ImageCompress({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["image-compress"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
-  const [output, setOutput] = useState<Output>("original");
-  const [target, setTarget] = useState(plannedTarget);
+  const [output, setOutput] = useLinkedOption("image-compress", "format", "original");
+  const [target, setTarget] = useLinkedOptions("image-compress", { keys: ["size", "quality"], start: startTarget, link: linkTarget });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const bytes = limitBytes(target);
   const waiting = target.fit === "size" && bytes === null;
@@ -72,7 +71,7 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
         const result = await shrink(item.file, output, target.quality, bytes, signal);
         if (!signal.aborted) update(item.id, { result: { key, ...result }, problem: undefined, preview: item.preview ?? previews.track(result.blob) });
       } catch (error) {
-        if (!signal.aborted) update(item.id, { problem: problemOf(error) });
+        if (!signal.aborted) update(item.id, { problem: codecProblem(error) });
       }
     });
   });
@@ -109,7 +108,9 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
   }
 
   const done = items.filter((item): item is Done => item.result?.key === key && !item.problem);
-  const busy = !waiting && items.some((item) => !item.problem && item.result?.key !== key);
+  const pending = (item: Item) => !waiting && !item.problem && item.result?.key !== key;
+  const busy = items.some(pending);
+  const progress = useSteadyProgress(items.filter((item) => !pending(item)).length, items.length, { key, guess: 600 });
   const ready = !waiting && !busy && done.length > 0;
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
 
@@ -143,13 +144,13 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
   return (
     <Workspace>
       <Canvas aria-label={selected.file.name}>
-        <CanvasBar title={selected.file.name} meta={items.length > 1 ? sizes(selected) : undefined}>
+        <CanvasBar title={selected.file.name} meta={sizes(selected) ?? formatBytes(selected.file.size, locale)}>
           <Button variant="ghost" size="icon-sm" aria-label={`${t.remove}: ${selected.file.name}`} onClick={() => remove(selected)}>
             <XIcon />
           </Button>
           <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
         </CanvasBar>
-        <Preview key={selected.id} item={selected} result={selected.result?.key === key ? selected.result : undefined} />
+        <Preview key={selected.id} item={selected} result={selected.result?.key === key ? selected.result : undefined} working={pending(selected)} />
         {items.length > 1 && (
           <ThumbStrip
             items={items.map((item) => ({ id: item.id, name: item.file.name, preview: item.preview, failed: Boolean(item.problem), note: saving(item) }))}
@@ -176,10 +177,14 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
             <Summary done={done} waiting={waiting} busy={busy} locale={locale} />
           </div>
-          <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {busy ? (
+            <WorkingButton className="w-full" label={t.working} value={items.length > 1 ? progress : null} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+              <DownloadIcon />
+              {done.length > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {ready && (
             <ContinueWith
               className="w-full justify-center"
@@ -192,10 +197,13 @@ export default function ImageCompress({ lang }: { lang: Lang }) {
   );
 }
 
-function Preview({ item, result }: { item: Item; result?: Result }) {
-  const t = useMessages().tools["image-compress"].ui;
+function Preview({ item, result, working }: { item: Item; result?: Result; working: boolean }) {
+  const messages = useMessages();
+  const t = messages.tools["image-compress"].ui;
   const afterUrl = useObjectUrl(item.problem ? null : (result?.blob ?? null));
-  if (item.problem) return <CanvasProblem icon={<ImageOffIcon />}>{t[item.problem]}</CanvasProblem>;
+  if (item.problem) {
+    return <CanvasProblem icon={<ImageOffIcon />}>{item.problem === "offline" ? messages.app.offlineFirstUse : t[item.problem]}</CanvasProblem>;
+  }
   return (
     <CompareView
       before={isHeif(item.file) ? undefined : item.preview}
@@ -203,7 +211,9 @@ function Preview({ item, result }: { item: Item; result?: Result }) {
       beforeLabel={t.original}
       afterLabel={t.compressed}
       label={t.compare}
-    />
+    >
+      {working && <Working className={stageCover} title={t.working} />}
+    </CompareView>
   );
 }
 
@@ -255,14 +265,7 @@ function FitControls({ target, invalid, onChange }: { target: Target; invalid: b
 function Summary({ done, waiting, busy, locale }: { done: Done[]; waiting: boolean; busy: boolean; locale: string }) {
   const t = useMessages().tools["image-compress"].ui;
   if (waiting) return <p className="text-sm text-muted-foreground">{t.typeSize}</p>;
-  if (busy || done.length === 0) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-        {t.working}
-      </p>
-    );
-  }
+  if (busy || done.length === 0) return null;
   const before = done.reduce((sum, item) => sum + item.file.size, 0);
   const after = done.reduce((sum, item) => sum + item.result.blob.size, 0);
   return (

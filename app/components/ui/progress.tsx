@@ -38,7 +38,7 @@ function ProgressTrack({
   return (
     <ProgressTrackPrimitive
       className={cn(
-        "relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
+        "relative flex h-1.5 w-full items-center overflow-x-hidden rounded-full bg-foreground/8",
         className
       )}
       data-slot="progress-track"
@@ -53,7 +53,7 @@ function ProgressIndicator({
 }: React.ComponentProps<typeof ProgressIndicatorPrimitive>) {
   return (
     <ProgressIndicatorPrimitive
-      className={cn("h-full bg-primary transition-all", className)}
+      className={cn("h-full rounded-full bg-primary transition-[width] duration-500 ease-out data-indeterminate:w-2/5 data-indeterminate:animate-[progress-slide_1.3s_ease-in-out_infinite] motion-reduce:transition-none motion-reduce:data-indeterminate:w-full motion-reduce:data-indeterminate:animate-[progress-pulse_1.6s_ease-in-out_infinite]", className)}
       {...props}
     />
   )

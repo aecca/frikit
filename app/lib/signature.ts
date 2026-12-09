@@ -232,6 +232,24 @@ export function readKeptSignature(raw: unknown): KeptSignature | null {
 
 const kept = storedValue<KeptSignature | null>("frikit:pdf-sign", readKeptSignature, null);
 
+export function useKeptSignature() {
+  return kept.use();
+}
+
+export function forgetKeptSignature() {
+  kept.clear();
+}
+
+export function strokesBox(strokes: Stroke[]) {
+  const points = strokes.flat();
+  const margin = lineWidth * 2;
+  const left = Math.min(...points.map((point) => point.x)) - margin;
+  const top = Math.min(...points.map((point) => point.y)) - margin;
+  const width = Math.max(...points.map((point) => point.x)) + margin - left;
+  const height = Math.max(...points.map((point) => point.y)) + margin - top;
+  return { viewBox: `${left} ${top} ${width} ${height}`, line: lineWidth, color: strokeColor };
+}
+
 async function readSignaturePhoto(file: File): Promise<Signature | PhotoProblem> {
   let bitmap: ImageBitmap;
   try {

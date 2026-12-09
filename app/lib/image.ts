@@ -1,4 +1,5 @@
 import type { Size } from "./geometry";
+import { VendorDownloadError } from "./vendor";
 
 export type ImageFormat = "jpeg" | "png" | "webp";
 
@@ -37,7 +38,9 @@ export async function decodeImage(file: Blob) {
     return await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch (error) {
     if (!isHeifHeader(new Uint8Array(await file.slice(0, 64).arrayBuffer()))) throw error;
-    const { heicTo } = await import("heic-to/csp");
+    const { heicTo } = await import("heic-to/csp").catch((cause: unknown) => {
+      throw new VendorDownloadError("heic-to", cause);
+    });
     return heicTo({ blob: file, type: "bitmap" });
   }
 }

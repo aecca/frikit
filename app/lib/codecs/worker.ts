@@ -1,5 +1,6 @@
 import type { Size } from "~/lib/geometry";
 import { decodeImage } from "~/lib/image";
+import { VendorDownloadError } from "~/lib/vendor";
 import { distinctColors, encoderQuality, flatten, keepsPalette, psnr } from "./pixels";
 import { type CodecProblem, type CodecReply, type CodecRequest, encodings, type Settings } from "./types";
 
@@ -23,8 +24,8 @@ class Problem extends Error {
 }
 
 async function readPixels(file: Blob) {
-  const bitmap = await decodeImage(file).catch(() => {
-    throw new Problem("unreadable");
+  const bitmap = await decodeImage(file).catch((error: unknown) => {
+    throw error instanceof VendorDownloadError ? error : new Problem("unreadable");
   });
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -103,6 +104,6 @@ scope.onmessage = (event) => {
     return;
   }
   run(request.id, request.file, request.settings).catch((error: unknown) => {
-    scope.postMessage({ type: "error", id: request.id, problem: error instanceof Problem ? error.problem : "failed" });
+    scope.postMessage({ type: "error", id: request.id, problem: error instanceof Problem ? error.problem : navigator.onLine ? "failed" : "offline" });
   });
 };

@@ -17,6 +17,7 @@ import {
   calculateSalary,
   type CountrySalaryCode,
   countrySalaryDefaults,
+  mexicoAguinaldoDays,
   peruAfpRate,
   salaryToCsv,
   salaryToXlsx,
@@ -33,7 +34,7 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
   const [grossText, setGrossText] = useState(String(countrySalaryDefaults[initialCountry].sampleGross));
   const [pePension, setPePension] = useState<"afp" | "onp">("afp");
   const [peAfpText, setPeAfpText] = useState(String(peruAfpRate));
-  const [mxDaysText, setMxDaysText] = useState("15");
+  const [mxDaysText, setMxDaysText] = useState(String(mexicoAguinaldoDays));
   const link = useLinkState({
     lang,
     fields: linkFields,
@@ -57,7 +58,7 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
         grossMonthly: read(grossText, 0),
         pePension,
         peAfpPct: read(peAfpText, peruAfpRate),
-        mxAguinaldoDays: read(mxDaysText, 15),
+        mxAguinaldoDays: read(mxDaysText, mexicoAguinaldoDays),
       }),
     [country, grossText, pePension, peAfpText, mxDaysText, locale],
   );
@@ -233,14 +234,25 @@ export default function SalaryCalculator({ lang }: { lang: Lang }) {
                 <td className="px-4 py-2.5 text-right">{formatNumber(result.grossMonthly * 12, locale, 2)}</td>
                 <td className="px-4 py-2.5 text-right text-muted-foreground">100 %</td>
               </tr>
-              {result.deductions.map((d) => (
-                <tr key={d.key}>
-                  <td className="px-4 py-2.5 text-muted-foreground">{d.key}</td>
-                  <td className="px-4 py-2.5 text-right text-destructive">−{formatNumber(d.amount, locale, 2)}</td>
-                  <td className="px-4 py-2.5 text-right text-destructive">−{formatNumber(d.amount * 12, locale, 2)}</td>
-                  <td className="px-4 py-2.5 text-right text-muted-foreground">{formatNumber(d.pct, locale, 2)} %</td>
-                </tr>
-              ))}
+              {result.deductions.map((d) => {
+                const owed = Math.round(d.amount * 100) !== 0;
+                const cell = owed ? "px-4 py-2.5 text-right text-destructive" : "px-4 py-2.5 text-right text-muted-foreground";
+                const sign = owed ? "−" : "";
+                return (
+                  <tr key={d.key}>
+                    <td className="px-4 py-2.5 text-muted-foreground">{d.key}</td>
+                    <td className={cell}>
+                      {sign}
+                      {formatNumber(d.amount, locale, 2)}
+                    </td>
+                    <td className={cell}>
+                      {sign}
+                      {formatNumber(d.amount * 12, locale, 2)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-muted-foreground">{formatNumber(d.pct, locale, 2)} %</td>
+                  </tr>
+                );
+              })}
               <tr className="bg-muted/30 font-semibold">
                 <td className="px-4 py-2.5">{t.netMonthly}</td>
                 <td className="px-4 py-2.5 text-right">{formatNumber(result.netMonthly, locale, 2)}</td>

@@ -5,4 +5,5 @@ export const tool = {
   category: "dev",
   icon: "asterisk",
   slug: { es: "probar-regex", pt: "testar-regex", en: "regex-tester" },
+  internet: "first-use",
 } satisfies ToolInfo;

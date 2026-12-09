@@ -1,0 +1,37 @@
+{
+  "declaration": [
+    {
+      "value": { "lastDigit": [11, 12, 13, 13, 14, 14, 15, 15, 16, 16], "goodTaxpayers": 17 },
+      "from": "2022-12-25",
+      "source": [
+        "https://www.sunat.gob.pe/legislacion/superin/2022/281-2022.pdf",
+        "https://www.sunat.gob.pe/legislacion/superin/2022/anexo1-281-2022.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "Business day of the month after the period, by the last digit of the RUC. Good taxpayers and UESP share one day. Public-sector days off count as business days."
+    }
+  ],
+  "registers": [
+    {
+      "value": { "lastDigit": [10, 11, 12, 12, 13, 13, 14, 14, 15, 15], "goodTaxpayers": 16 },
+      "from": "2022-12-25",
+      "source": [
+        "https://www.sunat.gob.pe/legislacion/superin/2022/281-2022.pdf",
+        "https://www.sunat.gob.pe/legislacion/superin/2022/anexo2-281-2022.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "Electronic sales and purchase registers, one business day before the declaration."
+    }
+  ],
+  "published": [
+    {
+      "value": 2026,
+      "source": [
+        "https://www.sunat.gob.pe/orientacion/cronogramas/2026/cObligacionMensual2026.html",
+        "https://www.sunat.gob.pe/orientacion/cronogramas/cronoRegistroC-V-2026.html"
+      ],
+      "checked": "2026-12-08",
+      "note": "Years whose dates SUNAT has published. Other years follow RS 281-2022/SUNAT."
+    }
+  ]
+}

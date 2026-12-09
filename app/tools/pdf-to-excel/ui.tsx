@@ -4,23 +4,25 @@ import { CopyButton } from "~/components/copy-button";
 import { DataTable } from "~/components/data-table";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileScanIcon, FileSpreadsheetIcon, FileWarningIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
+import { WorkingOver } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { baseName, formatBytes } from "~/lib/files";
 import { handOff } from "~/lib/handoff";
 import { faultOf } from "~/lib/mupdf/client";
-import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
+import { PdfEngineFailure, useEngineProgress, useEngineWorking, usePdfEngine } from "~/lib/mupdf/engine";
 import type { LayoutPage } from "~/lib/mupdf/layout";
 import type { PdfFault } from "~/lib/mupdf/types";
 import { useNumberLocale } from "~/lib/numbers";
+import { useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { type Found, findTables, headersOf, type Table } from "~/lib/pdf-tables/find";
 import { toolById, toolHref } from "~/lib/registry";
@@ -30,6 +32,7 @@ type Source = { id: string; file: File };
 type Engine = ReturnType<typeof usePdfEngine>;
 type Reading = { progress: number } | { problem: PdfFault } | { layouts: LayoutPage[] };
 type Finding = { progress: number } | { failed: true } | { found: Found };
+type Step = { label: string; value: number };
 
 const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const skeleton = ["w-full", "w-11/12", "w-full", "w-10/12", "w-full", "w-9/12"];
@@ -146,7 +149,7 @@ function Extractor({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
   const meta = ["PDF → Excel", layouts ? t.pages(layouts.length) : null, found && found.tables.length > 0 ? t.tableCount(found.tables.length) : null, formatBytes(file.size, locale)]
     .filter(Boolean)
     .join(" · ");
-  const progress = !layouts ? ("progress" in reading ? { label: t.reading, value: reading.progress } : null) : "progress" in finding ? { label: t.finding, value: finding.progress } : null;
+  const progress = engine.model.state !== "ready" ? null : !layouts ? ("progress" in reading ? { label: t.reading, value: reading.progress } : null) : "progress" in finding ? { label: t.finding, value: finding.progress } : null;
 
   return (
     <Workspace>
@@ -167,24 +170,42 @@ function Extractor({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
         ) : found ? (
           <Tables lang={lang} found={found} active={shown} onActive={setActive} />
         ) : (
-          <div className="grid content-start gap-5">
-            {engine.model.state === "ready" && progress && <JobProgress label={progress.label} value={progress.value} />}
-            <div aria-busy className="grid gap-3 rounded-xl border p-4">
-              {skeleton.map((width, index) => (
-                <div key={index} className={`h-3 animate-pulse rounded-full bg-muted ${width}`} />
-              ))}
-            </div>
-          </div>
+          <TablesLoading engine={engine} step={progress} />
         )}
       </Canvas>
       {!problem && (
         <Panel aria-label={texts.name}>
           <MemoryWarning neededMb={Math.max(80, Math.round((file.size / 1048576) * 6))} />
-          <PdfEngineStatus engine={engine} />
-          <Downloads lang={lang} file={file} found={found} active={shown} excluded={excluded} onExcluded={setExcluded} mode={mode} onMode={setMode} />
+          <PdfEngineFailure engine={engine} />
+          <Downloads
+            lang={lang}
+            file={file}
+            engine={engine}
+            step={found ? null : progress}
+            found={found}
+            active={shown}
+            excluded={excluded}
+            onExcluded={setExcluded}
+            mode={mode}
+            onMode={setMode}
+          />
         </Panel>
       )}
     </Workspace>
+  );
+}
+
+function TablesLoading({ engine, step }: { engine: Engine; step: Step | null }) {
+  const loading = useEngineWorking(engine);
+  const late = useSlow(step !== null);
+  return (
+    <WorkingOver working={late && step ? <Working title={step.label} value={step.value} /> : loading}>
+      <div aria-busy className="grid gap-3 rounded-xl border p-4">
+        {skeleton.map((width, index) => (
+          <div key={index} className={`h-3 animate-pulse rounded-full bg-muted motion-reduce:animate-none ${width}`} />
+        ))}
+      </div>
+    </WorkingOver>
   );
 }
 
@@ -251,6 +272,8 @@ function Tables({ lang, found, active, onActive }: { lang: Lang; found: Found; a
 function Downloads({
   lang,
   file,
+  engine,
+  step,
   found,
   active,
   excluded,
@@ -260,6 +283,8 @@ function Downloads({
 }: {
   lang: Lang;
   file: File;
+  engine: Engine;
+  step: Step | null;
   found: Found | null;
   active: number;
   excluded: ReadonlySet<number>;
@@ -276,6 +301,8 @@ function Downloads({
   const picked = tables.flatMap((item, index) => (excluded.has(index) ? [] : [{ table: item, number: index + 1 }]));
   const several = tables.length > 1;
   const base = baseName(file.name);
+  const loading = useEngineProgress(engine);
+  const working = loading ?? (step ? { title: step.label, value: step.value } : null);
 
   function downloadXlsx() {
     saveBlob(new Blob([workbook(picked, mode, names) as Uint8Array<ArrayBuffer>], { type: xlsxType }), `${base}.xlsx`);
@@ -328,10 +355,14 @@ function Downloads({
         </div>
       )}
       <PanelResult className={several || (found && found.textless.length > 0) ? undefined : "border-t-0 pt-0"}>
-        <MainButton size="lg" className="w-full" disabled={picked.length === 0} onClick={downloadXlsx}>
-          <FileSpreadsheetIcon />
-          {t.downloadXlsx}
-        </MainButton>
+        {working ? (
+          <WorkingButton className="w-full" label={working.title} value={working.value} />
+        ) : (
+          <MainButton size="lg" className="w-full" disabled={picked.length === 0} onClick={downloadXlsx}>
+            <FileSpreadsheetIcon />
+            {t.downloadXlsx}
+          </MainButton>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" disabled={!table} onClick={downloadCsv}>
             <DownloadIcon />

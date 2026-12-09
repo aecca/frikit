@@ -1,6 +1,8 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { VendorDownloadError } from "./vendor";
 
 const assets = import.meta.env.DEV ? "/node_modules/pdfjs-dist/" : "/pdfjs/";
+const imageDecoders = ["openjpeg.wasm", "jbig2.wasm", "qcms_bg.wasm"];
 
 let library: ReturnType<typeof loadLibrary> | undefined;
 
@@ -10,16 +12,53 @@ async function loadLibrary() {
   return pdfjs;
 }
 
+function pdfLibrary() {
+  library ??= loadLibrary().catch((error: unknown) => {
+    library = undefined;
+    throw new VendorDownloadError("pdfjs-dist", error);
+  });
+  return library;
+}
+
+async function fetchAsset(url: string) {
+  const response = await fetch(url).catch((error: unknown) => {
+    throw new VendorDownloadError(url, error);
+  });
+  if (!response.ok) throw new VendorDownloadError(url);
+  await response.arrayBuffer();
+}
+
+export async function preparePdf() {
+  const { GlobalWorkerOptions } = await pdfLibrary();
+  await Promise.all([GlobalWorkerOptions.workerSrc, ...imageDecoders.map((name) => `${assets}wasm/${name}`)].map(fetchAsset));
+}
+
+async function rebuilt(data: Uint8Array) {
+  const { PDFDocument } = await import("pdf-lib");
+  try {
+    return await (await PDFDocument.load(data, { updateMetadata: false })).save({ useObjectStreams: false });
+  } catch {
+    return undefined;
+  }
+}
+
 export async function openPdf(data: Uint8Array) {
-  library ??= loadLibrary();
-  const { getDocument } = await library;
-  return getDocument({
-    data: data.slice(),
-    wasmUrl: `${assets}wasm/`,
-    standardFontDataUrl: `${assets}standard_fonts/`,
-    cMapUrl: `${assets}cmaps/`,
-    iccUrl: `${assets}iccs/`,
-  }).promise;
+  const { getDocument } = await pdfLibrary();
+  const open = (bytes: Uint8Array) =>
+    getDocument({
+      data: bytes.slice(),
+      wasmUrl: `${assets}wasm/`,
+      standardFontDataUrl: `${assets}standard_fonts/`,
+      cMapUrl: `${assets}cmaps/`,
+      iccUrl: `${assets}iccs/`,
+    }).promise;
+  try {
+    return await open(data);
+  } catch (error) {
+    const repaired = error instanceof Error && error.name === "InvalidPDFException" ? await rebuilt(data) : undefined;
+    if (!repaired) throw error;
+    return open(repaired);
+  }
 }
 
 export async function renderPage(document: PDFDocumentProxy, pageNumber: number, size: { width: number } | { scale: number }) {

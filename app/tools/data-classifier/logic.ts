@@ -21,18 +21,6 @@ export type ClassificationResult = {
   totalSum: number;
 };
 
-export const sampleCsv = `Fecha,Concepto,Monto
-2026-03-01,Uber viaje oficina,28.50
-2026-03-02,Amazon Web Services nube,420.00
-2026-03-03,Supermercado Wong compra,185.40
-2026-03-04,Cabify aeropuerto,62.00
-2026-03-05,Cloudflare Pro mensual,80.00
-2026-03-06,Restaurante almuerzo equipo,142.00
-2026-03-07,SUNAT pago impuestos,510.00
-2026-03-08,Luz del Sur recibo,195.80
-2026-03-09,Figma suscripcion anual,150.00
-2026-03-10,Pago proveedor externo,310.00`;
-
 export const defaultRules: ClassifyRule[] = [
   { id: "r1", category: "Transporte", patterns: "uber, cabify, didi, taxi, peaje, gasolina" },
   { id: "r2", category: "Software y nube", patterns: "aws, amazon web, cloudflare, figma, github, google cloud, openai" },

@@ -58,7 +58,7 @@ export function isHeif({ name, type }: FileLike) {
   return type === "image/heic" || type === "image/heif" || ["heic", "heif"].includes(extensionOf(name));
 }
 
-export type CodecProblem = "unreadable" | "failed";
+export type CodecProblem = "unreadable" | "failed" | "offline";
 
 export type Encoded = { blob: Blob; width: number; height: number; source: Size; flattened: boolean };
 

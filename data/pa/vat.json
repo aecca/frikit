@@ -1,0 +1,13 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "ITBMS", "rate": 7, "inPrice": false },
+      "source": [
+        "https://www.organojudicial.gob.pa/uploads/wp_repo/blogs.dir/cendoj/novedades_normativas/ley_8_2010.pdf",
+        "https://dgi.mef.gob.pa/itbms/Generalidades.php"
+      ],
+      "checked": "2026-12-08",
+      "note": "Código Fiscal art. 1057-V parágrafo 6, as worded by Ley 8 de 2010."
+    }
+  ]
+}

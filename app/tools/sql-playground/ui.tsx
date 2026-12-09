@@ -5,9 +5,10 @@ import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
+import { useServiceWorkerSettled } from "~/lib/browser";
 import { saveBlob } from "~/lib/download";
 import { baseName } from "~/lib/files";
-import { takeAllFiles } from "~/lib/handoff";
+import { hasFiles, takeAllFiles } from "~/lib/handoff";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { useVisibleRows } from "~/lib/visible-rows";
@@ -46,7 +47,7 @@ function useElapsed(since: number | null) {
 function ResultTable({ result, label }: { result: QueryResult; label: string }) {
   const { ref, start, end, before, after } = useVisibleRows<HTMLDivElement>(result.rows.length, rowHeight);
   return (
-    <div ref={ref} tabIndex={0} role="region" aria-label={label} className="max-h-[min(56dvh,36rem)] overflow-auto rounded-xl border bg-card">
+    <div ref={ref} tabIndex={0} role="region" aria-label={label} className="max-h-[max(16rem,calc(var(--stage-h)-16rem))] overflow-auto rounded-xl border bg-card">
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-card text-muted-foreground">
           <tr>
@@ -89,6 +90,9 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const engine = useRef<Engine | null>(null);
   const job = useRef(0);
+  const settled = useServiceWorkerSettled();
+  const [brought] = useState(hasFiles);
+  const starts = settled || brought;
   const [busy, setBusy] = useState<Busy | null>({ kind: "start", since: 0 });
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -96,6 +100,7 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
   const [tables, setTables] = useState<TableSchema[]>([]);
   const [query, setQuery] = useState(sampleQuerySql);
   const [result, setResult] = useState<QueryResult | null>(null);
+  const [runs, setRuns] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const elapsed = useElapsed(busy ? busy.since : null);
@@ -131,6 +136,7 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
     if (reply.type === "result") {
       setTables(reply.tables);
       setResult(reply.result);
+      setRuns((current) => current + 1);
       setFailure(null);
     } else if (reply.type === "failed") {
       if (reply.tables) setTables(reply.tables);
@@ -247,6 +253,7 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
   });
 
   useEffect(() => {
+    if (!starts) return;
     const current = createEngine();
     engine.current = current;
     begin();
@@ -254,9 +261,10 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
       current.close();
       engine.current = null;
     };
-  }, []);
+  }, [starts]);
 
   const working = busy !== null;
+  const slow = busy !== null && busy.kind !== "start" && elapsed >= 300;
   const hasRows = !!result && result.columns.length > 0 && !working;
   const stats = result
     ? result.columns.length === 0
@@ -308,7 +316,7 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">{t.queryLabel}</span>
                 <MainButton size="sm" onClick={() => execute(query)} disabled={working}>
-                  <PlayIcon />
+                  {slow && busy.kind === "run" ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
                   {t.run}
                 </MainButton>
               </div>
@@ -328,7 +336,7 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
               />
             </div>
 
-            {busy && busy.kind !== "start" && elapsed >= 300 && (
+            {slow && (
               <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-3 py-2 text-sm">
                 <span className="inline-flex items-center gap-2">
                   <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
@@ -357,7 +365,7 @@ export default function SqlPlayground({ lang }: { lang: Lang }) {
             )}
 
             {result && !failure && (
-              <div className="grid gap-2">
+              <div key={runs} className="grid animate-in gap-2 duration-300 fade-in motion-reduce:animate-none">
                 <p className="text-xs text-muted-foreground tabular-nums">{stats}</p>
                 {result.columns.length > 0 && <ResultTable result={result} label={dbName} />}
               </div>

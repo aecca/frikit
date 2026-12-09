@@ -193,6 +193,7 @@ function identifiers(info: XmlElement | undefined, authorization: XmlElement | u
     authorization: authorized && authorized !== key ? authorized : undefined,
     validation: outcome ? { status: outcome, date: stamp.date, time: stamp.time } : undefined,
     testing: testing ? true : undefined,
+    emission: text(info, "tipoEmision"),
   };
 }
 

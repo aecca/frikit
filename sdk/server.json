@@ -1,0 +1,11 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "app.frikit/frikit",
+  "title": "frikit",
+  "description": "E-invoices, PDFs, Latin American tax IDs and labor math, on this computer. Nothing is uploaded.",
+  "version": "0.1.0",
+  "websiteUrl": "https://frikit.app",
+  "repository": { "url": "https://github.com/aecca/frikit", "source": "github", "subfolder": "sdk" },
+  "icons": [{ "src": "https://frikit.app/favicon.svg", "mimeType": "image/svg+xml", "sizes": ["any"] }],
+  "packages": [{ "registryType": "npm", "identifier": "frikit", "version": "0.1.0", "transport": { "type": "stdio" } }]
+}

@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">
+  <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+    <infNFe Id="NFe35261141827365000171550010000048211730159485" versao="4.00">
+      <ide>
+        <cUF>35</cUF>
+        <cNF>73015948</cNF>
+        <natOp>VENDA DE PRODUCAO DO ESTABELECIMENTO</natOp>
+        <mod>55</mod>
+        <serie>1</serie>
+        <nNF>4821</nNF>
+        <dhEmi>2026-11-18T09:42:10-03:00</dhEmi>
+        <dhSaiEnt>2026-11-18T10:00:00-03:00</dhSaiEnt>
+        <tpNF>1</tpNF>
+        <idDest>2</idDest>
+        <cMunFG>3550308</cMunFG>
+        <tpImp>1</tpImp>
+        <tpEmis>1</tpEmis>
+        <cDV>5</cDV>
+        <tpAmb>1</tpAmb>
+        <finNFe>1</finNFe>
+        <indFinal>0</indFinal>
+        <indPres>9</indPres>
+        <indIntermed>0</indIntermed>
+        <procEmi>0</procEmi>
+        <verProc>ERP 4.2</verProc>
+      </ide>
+      <emit>
+        <CNPJ>41827365000171</CNPJ>
+        <xNome>SUPORTES SERRA AZUL INDUSTRIA E COMERCIO LTDA</xNome>
+        <xFant>SERRA AZUL SUPORTES</xFant>
+        <enderEmit>
+          <xLgr>AVENIDA DOS ESTADOS</xLgr>
+          <nro>1450</nro>
+          <xBairro>VILA INDUSTRIAL</xBairro>
+          <cMun>3550308</cMun>
+          <xMun>SAO PAULO</xMun>
+          <UF>SP</UF>
+          <CEP>03181000</CEP>
+          <cPais>1058</cPais>
+          <xPais>BRASIL</xPais>
+          <fone>1132654480</fone>
+        </enderEmit>
+        <IE>418273651050</IE>
+        <CRT>3</CRT>
+      </emit>
+      <dest>
+        <CNPJ>29648153000121</CNPJ>
+        <xNome>DISTRIBUIDORA HORIZONTE DE FERRAGENS LTDA</xNome>
+        <enderDest>
+          <xLgr>RUA DOS INCONFIDENTES</xLgr>
+          <nro>820</nro>
+          <xCpl>GALPAO 2</xCpl>
+          <xBairro>FUNCIONARIOS</xBairro>
+          <cMun>3106200</cMun>
+          <xMun>BELO HORIZONTE</xMun>
+          <UF>MG</UF>
+          <CEP>30140120</CEP>
+          <cPais>1058</cPais>
+          <xPais>BRASIL</xPais>
+        </enderDest>
+        <indIEDest>1</indIEDest>
+        <IE>0623178450016</IE>
+      </dest>
+      <det nItem="1">
+        <prod>
+          <cProd>SA-1020</cProd>
+          <cEAN>SEM GTIN</cEAN>
+          <xProd>SUPORTE DE ACO GALVANIZADO 20 CM</xProd>
+          <NCM>73269090</NCM>
+          <CFOP>6101</CFOP>
+          <uCom>UN</uCom>
+          <qCom>200.0000</qCom>
+          <vUnCom>18.5000000000</vUnCom>
+          <vProd>3700.00</vProd>
+          <cEANTrib>SEM GTIN</cEANTrib>
+          <uTrib>UN</uTrib>
+          <qTrib>200.0000</qTrib>
+          <vUnTrib>18.5000000000</vUnTrib>
+          <vFrete>90.00</vFrete>
+          <vDesc>185.00</vDesc>
+          <indTot>1</indTot>
+          <xPed>7781</xPed>
+        </prod>
+        <imposto>
+          <ICMS>
+            <ICMS00>
+              <orig>0</orig>
+              <CST>00</CST>
+              <modBC>3</modBC>
+              <vBC>3605.00</vBC>
+              <pICMS>12.0000</pICMS>
+              <vICMS>432.60</vICMS>
+            </ICMS00>
+          </ICMS>
+          <IPI>
+            <cEnq>999</cEnq>
+            <IPITrib>
+              <CST>50</CST>
+              <vBC>3605.00</vBC>
+              <pIPI>10.0000</pIPI>
+              <vIPI>360.50</vIPI>
+            </IPITrib>
+          </IPI>
+          <PIS>
+            <PISAliq>
+              <CST>01</CST>
+              <vBC>3082.40</vBC>
+              <pPIS>1.6500</pPIS>
+              <vPIS>50.86</vPIS>
+            </PISAliq>
+          </PIS>
+          <COFINS>
+            <COFINSAliq>
+              <CST>01</CST>
+              <vBC>3082.40</vBC>
+              <pCOFINS>7.6000</pCOFINS>
+              <vCOFINS>234.26</vCOFINS>
+            </COFINSAliq>
+          </COFINS>
+        </imposto>
+        <infAdProd>LOTE 2611-A</infAdProd>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>PF-0816</cProd>
+          <cEAN>SEM GTIN</cEAN>
+          <xProd>PARAFUSO SEXTAVADO 8 X 16 MM CAIXA COM 100</xProd>
+          <NCM>73181500</NCM>
+          <CFOP>6101</CFOP>
+          <uCom>CX</uCom>
+          <qCom>50.0000</qCom>
+          <vUnCom>42.0000000000</vUnCom>
+          <vProd>2100.00</vProd>
+          <cEANTrib>SEM GTIN</cEANTrib>
+          <uTrib>CX</uTrib>
+          <qTrib>50.0000</qTrib>
+          <vUnTrib>42.0000000000</vUnTrib>
+          <vFrete>60.00</vFrete>
+          <indTot>1</indTot>
+          <xPed>7781</xPed>
+        </prod>
+        <imposto>
+          <ICMS>
+            <ICMS00>
+              <orig>0</orig>
+              <CST>00</CST>
+              <modBC>3</modBC>
+              <vBC>2160.00</vBC>
+              <pICMS>12.0000</pICMS>
+              <vICMS>259.20</vICMS>
+            </ICMS00>
+          </ICMS>
+          <IPI>
+            <cEnq>999</cEnq>
+            <IPINT>
+              <CST>53</CST>
+            </IPINT>
+          </IPI>
+          <PIS>
+            <PISAliq>
+              <CST>01</CST>
+              <vBC>1840.80</vBC>
+              <pPIS>1.6500</pPIS>
+              <vPIS>30.37</vPIS>
+            </PISAliq>
+          </PIS>
+          <COFINS>
+            <COFINSAliq>
+              <CST>01</CST>
+              <vBC>1840.80</vBC>
+              <pCOFINS>7.6000</pCOFINS>
+              <vCOFINS>139.90</vCOFINS>
+            </COFINSAliq>
+          </COFINS>
+        </imposto>
+      </det>
+      <total>
+        <ICMSTot>
+          <vBC>5765.00</vBC>
+          <vICMS>691.80</vICMS>
+          <vICMSDeson>0.00</vICMSDeson>
+          <vFCP>0.00</vFCP>
+          <vBCST>0.00</vBCST>
+          <vST>0.00</vST>
+          <vFCPST>0.00</vFCPST>
+          <vFCPSTRet>0.00</vFCPSTRet>
+          <vProd>5800.00</vProd>
+          <vFrete>150.00</vFrete>
+          <vSeg>0.00</vSeg>
+          <vDesc>185.00</vDesc>
+          <vII>0.00</vII>
+          <vIPI>360.50</vIPI>
+          <vIPIDevol>0.00</vIPIDevol>
+          <vPIS>81.23</vPIS>
+          <vCOFINS>374.16</vCOFINS>
+          <vOutro>0.00</vOutro>
+          <vNF>6125.50</vNF>
+        </ICMSTot>
+      </total>
+      <transp>
+        <modFrete>0</modFrete>
+        <vol>
+          <qVol>12</qVol>
+          <esp>CAIXA</esp>
+          <pesoL>412.500</pesoL>
+          <pesoB>436.000</pesoB>
+        </vol>
+      </transp>
+      <cobr>
+        <fat>
+          <nFat>4821</nFat>
+          <vOrig>6125.50</vOrig>
+          <vDesc>0.00</vDesc>
+          <vLiq>6125.50</vLiq>
+        </fat>
+        <dup>
+          <nDup>001</nDup>
+          <dVenc>2026-12-18</dVenc>
+          <vDup>3062.75</vDup>
+        </dup>
+        <dup>
+          <nDup>002</nDup>
+          <dVenc>2027-01-17</dVenc>
+          <vDup>3062.75</vDup>
+        </dup>
+      </cobr>
+      <pag>
+        <detPag>
+          <indPag>1</indPag>
+          <tPag>15</tPag>
+          <vPag>6125.50</vPag>
+        </detPag>
+      </pag>
+      <infAdic>
+        <infCpl>PEDIDO DO CLIENTE 7781. ENTREGA NO GALPAO 2, DE SEGUNDA A SEXTA DAS 8H AS 17H.</infCpl>
+      </infAdic>
+    </infNFe>
+    <Signature xmlns="http://www.w3.org/2000/09/xmldsig#">
+      <SignedInfo>
+        <CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+        <SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+        <Reference URI="#NFe35261141827365000171550010000048211730159485">
+          <Transforms>
+            <Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+            <Transform Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+          </Transforms>
+          <DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+          <DigestValue>1RlL6/YVb3P60WAFV2sotU34XkE=</DigestValue>
+        </Reference>
+      </SignedInfo>
+      <SignatureValue>FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==</SignatureValue>
+      <KeyInfo>
+        <X509Data>
+          <X509Certificate>04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqmj9LcaD7aPaJsyC021E8/WOVXJAyRl</X509Certificate>
+        </X509Data>
+      </KeyInfo>
+    </Signature>
+  </NFe>
+  <protNFe versao="4.00">
+    <infProt>
+      <tpAmb>1</tpAmb>
+      <verAplic>SP_NFE_PL009_V4</verAplic>
+      <chNFe>35261141827365000171550010000048211730159485</chNFe>
+      <dhRecbto>2026-11-18T09:42:31-03:00</dhRecbto>
+      <nProt>135260001234567</nProt>
+      <digVal>1RlL6/YVb3P60WAFV2sotU34XkE=</digVal>
+      <cStat>100</cStat>
+      <xMotivo>Autorizado o uso da NF-e</xMotivo>
+    </infProt>
+  </protNFe>
+</nfeProc>

@@ -1,3 +1,8 @@
+import { currentValue, fraction, readData } from "~/lib/country-data";
+import mexicoCards from "../../../data/mx/credit-cards.json";
+import mexicoTax from "../../../data/mx/vat.json";
+import peruCards from "../../../data/pe/credit-cards.json";
+
 export type Country = "MX" | "PE";
 
 export const countries: Country[] = ["MX", "PE"];
@@ -23,6 +28,12 @@ export type Minimum = {
 
 export type Plan = { times: number } | { fixed: number };
 
+export type Pace = "minimum" | "double" | "five";
+
+export const paces: readonly Pace[] = ["minimum", "double", "five"];
+
+const paceTimes: Record<Pace, number> = { minimum: 1, double: 2, five: 5 };
+
 export type Payoff = {
   months: number;
   interest: number;
@@ -31,18 +42,22 @@ export type Payoff = {
   ended: boolean;
 };
 
-const mexicoVat = 0.16;
-const mexicoBalanceShare = 0.015;
-const mexicoLimitShare = 0.0125;
-const peruFloor = 30;
+const mexico = currentValue(readData("mx/credit-cards.json", mexicoCards).minimumPayment);
+const peru = currentValue(readData("pe/credit-cards.json", peruCards).minimumPayment);
+const mexicoVat = fraction(currentValue(readData("mx/vat.json", mexicoTax).vat).rate);
+const mexicoBalanceShare = fraction(mexico.balanceShare);
+const mexicoLimitShare = fraction(mexico.limitShare);
+const peruFloor = peru.floor;
 const longest = 1200;
+
+export const comparisonFactor = peru.comparisonFactor;
 
 function cents(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 export function monthlyRate(card: Card) {
-  return card.country === "MX" ? card.rate / 12 : (1 + card.rate) ** (30 / 360) - 1;
+  return card.country === "MX" ? card.rate / 12 : (1 + card.rate) ** (30 / peru.yearDays) - 1;
 }
 
 export function minimumFor(card: Card, balance: number): Minimum {
@@ -82,4 +97,8 @@ export function payOff(card: Card, plan: Plan): Payoff {
     months += 1;
   }
   return { months, interest, paid, first, ended: balance <= 0 };
+}
+
+export function payOffAt(card: Card, pace: Pace) {
+  return payOff(card, { times: paceTimes[pace] });
 }

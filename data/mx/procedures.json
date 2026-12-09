@@ -1,0 +1,20 @@
+{
+  "mx-sat-devolucion": [
+    {
+      "value": { "formats": ["pdf"], "zip": { "value": 4, "unit": "MB" } },
+      "source": "https://wwwmat.sat.gob.mx/cs/Satellite?blobcol=urldata&blobkey=id&blobtable=MungoBlobs&blobwhere=1461176478731&ssbinary=true",
+      "checked": "2026-12-08",
+      "note": "The guide states a ZIP of at most 4 MB; that the ZIP holds PDF files could not be confirmed."
+    }
+  ],
+  "mx-condusef-queja": [
+    {
+      "value": { "formats": ["pdf"], "perFile": { "value": 7, "unit": "MB" }, "files": 3 },
+      "source": [
+        "https://tramites.condusef.gob.mx/QuejaElectronica/registro.php?ban=true",
+        "https://tramites.condusef.gob.mx/QuejaElectronica/avisos/Guia_QE.pdf"
+      ],
+      "checked": "2026-12-08"
+    }
+  ]
+}

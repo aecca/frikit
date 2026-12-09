@@ -26,7 +26,7 @@ function Column({ children }: { children: ReactNode }) {
   );
 }
 
-function Opening() {
+export function Opening() {
   const t = useMessages().app;
   return (
     <div role="status" className="grid flex-1 place-items-center py-24">

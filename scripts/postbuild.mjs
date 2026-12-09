@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { cp, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { cp, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dataFiles, isDataPath, readData } from "../app/lib/country-data.ts";
 import { homePath, langs, localPath } from "../app/lib/paths.ts";
 import { vendorUrl } from "../app/lib/vendor.ts";
 
@@ -13,6 +14,20 @@ await Promise.all(
     cp(join(pdfjs, folder), join(root, "pdfjs", folder), { recursive: true }),
   ),
 );
+
+const dataFolder = fileURLToPath(new URL("../data/", import.meta.url));
+const dataPaths = Object.keys(dataFiles).sort();
+const strayData = (await walk(dataFolder))
+  .map((file) => relative(dataFolder, file).split(sep).join("/"))
+  .filter((path) => path.endsWith(".json") && !isDataPath(path));
+if (strayData.length > 0) throw new Error(`data/ has files app/lib/country-data.ts does not read: ${strayData.join(", ")}`);
+for (const path of dataPaths) {
+  const text = await readFile(join(dataFolder, path), "utf8");
+  readData(path, JSON.parse(text));
+  await mkdir(dirname(join(root, "data", path)), { recursive: true });
+  await writeFile(join(root, "data", path), text);
+}
+await writeFile(join(root, "data", "index.json"), `${JSON.stringify({ files: dataPaths }, null, 2)}\n`);
 
 async function walk(dir) {
   const entries = await readdir(dir, { withFileTypes: true });

@@ -3,14 +3,17 @@ import { newPdf } from "~/lib/pdf-edit";
 import { canPrint, charsetOf, printableText } from "~/lib/pdf-text";
 import type { Lang } from "~/lib/paths";
 import { batchSummary, groupKey, otherParty } from "./batch";
-import { formatDate, money, vocabulary } from "./labels";
-import type { Invoice, Receipt } from "./model";
+import { code128Bars } from "./code128";
+import { danfePdf } from "./danfe";
+import { formatDate, money, type Vocabulary, vocabulary } from "./labels";
+import { drawBars, drawGrid } from "./marks";
+import type { Identifiers, Invoice, Receipt } from "./model";
+import { type ModuleGrid, qrGrid } from "./qr";
 import { documentName, documentTotal, type Field, invoiceView, type InvoiceView, type LineView } from "./view";
 
 const pageWidth = 595.28;
 const pageHeight = 841.89;
 const margin = 48;
-const bottom = margin + 26;
 const contentWidth = pageWidth - margin * 2;
 const ink = rgb(0.12, 0.12, 0.12);
 const muted = rgb(0.4, 0.4, 0.4);
@@ -19,6 +22,8 @@ const good = rgb(0.09, 0.45, 0.26);
 const bad = rgb(0.72, 0.13, 0.09);
 
 type Style = { font: PDFFont; size: number; color: RGB; lead: number };
+
+type Align = "left" | "right" | "center";
 
 class Layout {
   readonly pages: PDFPage[] = [];
@@ -30,6 +35,7 @@ class Layout {
   private page: PDFPage | undefined;
   private readonly advances = new Map<PDFFont, Map<string, number>>();
   y = 0;
+  floor = margin + 26;
 
   constructor(
     private readonly document: PDFDocument,
@@ -55,7 +61,7 @@ class Layout {
   }
 
   room(height: number) {
-    if (!this.page || this.y - height < bottom) {
+    if (!this.page || this.y - height < this.floor) {
       this.addPage();
       return true;
     }
@@ -125,15 +131,24 @@ class Layout {
     return { text: clean, style: this.style(style, { size }) };
   }
 
-  draw(text: string, x: number, top: number, style: Style, align: "left" | "right" = "left", boxWidth = 0) {
-    if (!this.page || !text) return;
-    const left = align === "right" ? x + boxWidth - this.width(text, style) : x;
-    this.page.drawText(text, { x: left, y: top - style.size, size: style.size, font: style.font, color: style.color });
+  draw(text: string, x: number, top: number, style: Style, align: Align = "left", boxWidth = 0, page = this.page) {
+    if (!page || !text) return;
+    const room = boxWidth - this.width(text, style);
+    const left = align === "right" ? x + room : align === "center" ? x + room / 2 : x;
+    page.drawText(text, { x: left, y: top - style.size, size: style.size, font: style.font, color: style.color });
   }
 
-  lines(lines: string[], x: number, top: number, style: Style, align: "left" | "right" = "left", boxWidth = 0) {
-    lines.forEach((line, index) => this.draw(line, x, top - index * style.lead, style, align, boxWidth));
+  lines(lines: string[], x: number, top: number, style: Style, align: Align = "left", boxWidth = 0, page = this.page) {
+    lines.forEach((line, index) => this.draw(line, x, top - index * style.lead, style, align, boxWidth, page));
     return lines.length * style.lead;
+  }
+
+  grid(grid: ModuleGrid, x: number, top: number, module: number) {
+    if (this.page) drawGrid(this.page, grid, x, top, module);
+  }
+
+  bars(digits: string, x: number, top: number, module: number, height: number) {
+    if (this.page) drawBars(this.page, code128Bars(digits), x, top, module, height);
   }
 
   ruleAt(top: number, x = margin, width = contentWidth) {
@@ -277,7 +292,7 @@ function items(layout: Layout, view: InvoiceView, lang: Lang) {
 
   const labels = columns.map((column) => layout.wrap(column.label, layout.label, column.width - padding));
   const headerHeight = Math.max(...labels.map((lines) => lines.length)) * layout.label.lead + 6;
-  const freshRoom = pageHeight - margin - headerHeight - bottom - 8;
+  const freshRoom = pageHeight - margin - headerHeight - layout.floor - 8;
   let rowsOnPage = 0;
   const header = () => {
     rowsOnPage = 0;
@@ -316,7 +331,7 @@ function items(layout: Layout, view: InvoiceView, lang: Lang) {
     let first = true;
     let moved = false;
     while (index < description.length || first) {
-      const available = layout.y - bottom - 8;
+      const available = layout.y - layout.floor - 8;
       if (first && !moved && rowsOnPage > 0 && rowHeight > available && rowHeight <= freshRoom) {
         moved = true;
         layout.addPage();
@@ -421,7 +436,182 @@ function notes(layout: Layout, view: InvoiceView, lang: Lang) {
   }
 }
 
-export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
+const satLegend = "Este documento es una representación impresa de un CFDI";
+const sunatLegends: Record<string, string> = {
+  "01": "Representación impresa de la factura electrónica",
+  "03": "Representación impresa de la boleta de venta electrónica",
+  "07": "Representación impresa de la nota de crédito electrónica",
+  "08": "Representación impresa de la nota de débito electrónica",
+};
+const siiLegend = "Timbre Electrónico SII";
+const siiCheck = "Verifique documento: www.sii.cl";
+const points = (centimeters: number) => (centimeters / 2.54) * 72;
+const satSide = 80;
+const sunatSide = 72;
+const dianSide = 72;
+const dianBase = margin - 4;
+const rideModule = 0.8;
+const rideHeight = 34;
+const siiLeft = 72;
+const siiQuiet = 18;
+const siiBox = { width: points(9), height: points(3) };
+const siiLeast = { width: points(5), height: points(2) };
+const siiModule = 0.0067 * 72;
+const siiColumns = [8, 10, 12, 14, 16, 18, 20, 24];
+
+type Pdf417 = (bytes: Uint8Array, columns: number) => Promise<ModuleGrid | undefined>;
+
+type PdfOptions = { pdf417?: Pdf417 };
+
+function lowest(layout: Layout, height: number) {
+  if (layout.y - height < layout.floor) layout.addPage();
+  layout.y = layout.floor + height;
+}
+
+function codeBlock(
+  layout: Layout,
+  title: string,
+  code: { grid: ModuleGrid; side: number },
+  legend: string,
+  fields: Field[],
+  atBottom: boolean,
+) {
+  const gap = 14;
+  const x = margin + code.side + gap;
+  const width = contentWidth - code.side - gap;
+  const legendLines = layout.wrap(legend, layout.strong, width);
+  const legendHeight = legendLines.length * layout.strong.lead + 6;
+  const height = Math.max(code.side, legendHeight + stackedHeight(layout, fields, width));
+  if (atBottom) lowest(layout, 14 + layout.heading.lead + 2 + height);
+  section(layout, title, height);
+  const top = layout.y;
+  layout.grid(code.grid, margin, top, code.side / code.grid.columns);
+  layout.lines(legendLines, x, top, layout.strong);
+  stacked(layout, fields, x, top - legendHeight, width);
+  layout.y -= height;
+}
+
+function longTexts(layout: Layout, fields: Field[]) {
+  const style = layout.style(layout.body, { size: 7, lead: 9 });
+  for (const field of fields) {
+    const lines = layout.wrap(field.value, style, contentWidth);
+    layout.y -= 8;
+    layout.room(layout.label.lead + style.lead * Math.min(lines.length, 2));
+    layout.draw(layout.clean(field.label), margin, layout.y, layout.label);
+    layout.y -= layout.label.lead;
+    for (const line of lines) {
+      layout.room(style.lead);
+      layout.draw(line, margin, layout.y, style);
+      layout.y -= style.lead;
+    }
+  }
+}
+
+function sealFields(ids: Identifiers, vocab: Vocabulary): Field[] {
+  return [
+    { label: vocab.issuerSeal, value: ids.seals?.issuer },
+    { label: vocab.satSeal, value: ids.seals?.authority },
+    { label: vocab.stampChain, value: ids.seals?.chain },
+  ].filter((field): field is Field => Boolean(field.value));
+}
+
+function accessKeyBlock(layout: Layout, invoice: Invoice, vocab: Vocabulary) {
+  const key = invoice.ids.accessKey;
+  if (invoice.country !== "EC" || !key || !/^\d+$/.test(key)) return false;
+  const width = code128Bars(key).modules * rideModule;
+  const right = margin + width + 24;
+  const rightWidth = pageWidth - margin - right;
+  const emission = invoice.ids.emission === "1" ? vocab.normalEmission : invoice.ids.emission;
+  const fields: Field[] = [
+    { label: vocab.environment, value: invoice.ids.testing ? vocab.environments.testing : vocab.environments.production },
+    ...(emission ? [{ label: vocab.emission, value: emission }] : []),
+  ];
+  const barTop = layout.label.lead + 2;
+  const height = Math.max(barTop + rideHeight + 4 + layout.small.lead, stackedHeight(layout, fields, rightWidth));
+  layout.y -= 14;
+  layout.room(height);
+  const top = layout.y;
+  layout.draw(layout.clean(vocab.accessKey), margin, top, layout.label);
+  layout.bars(key, margin, top - barTop, rideModule, rideHeight);
+  layout.draw(key, margin, top - barTop - rideHeight - 4, layout.small, "center", width);
+  stacked(layout, fields, right, top, rightWidth);
+  layout.y -= height;
+  return true;
+}
+
+function latin1(text: string) {
+  const bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code > 255) return undefined;
+    bytes[index] = code;
+  }
+  return bytes;
+}
+
+type Timbre = { grid: ModuleGrid; least: number; most: number };
+
+async function siiSymbols(ted: string, pdf417: Pdf417) {
+  const bytes = latin1(ted);
+  const found: Timbre[] = [];
+  if (!bytes) return found;
+  for (const columns of siiColumns) {
+    const grid = await pdf417(bytes, columns);
+    if (!grid) continue;
+    const most = Math.min(siiBox.width / grid.columns, siiBox.height / grid.rows);
+    const least = Math.max(siiModule, siiLeast.width / grid.columns, siiLeast.height / grid.rows);
+    if (least <= most) found.push({ grid, least, most });
+  }
+  return found;
+}
+
+function timbre(layout: Layout, symbols: Timbre[], resolution: Identifiers["resolution"]) {
+  const caption = layout.style(layout.body, { size: 8, lead: 11 });
+  const year = resolution?.date?.slice(0, 4);
+  const lines = [
+    { text: siiLegend, style: layout.style(caption, { font: layout.strong.font }) },
+    { text: resolution ? `Res. ${resolution.number}${year ? ` de ${year}` : ""} - ${siiCheck}` : siiCheck, style: caption },
+  ];
+  const legend = lines.length * caption.lead;
+  const bottom = margin + 8;
+  const largest = () => {
+    const room = layout.y - bottom - siiQuiet * 2 - legend;
+    return symbols
+      .map((symbol) => ({ grid: symbol.grid, module: Math.min(symbol.most, room / symbol.grid.rows), least: symbol.least }))
+      .filter((symbol) => symbol.module >= symbol.least)
+      .sort((first, second) => second.module - first.module)[0];
+  };
+  let chosen = largest();
+  if (!chosen) {
+    layout.addPage();
+    chosen = largest();
+  }
+  if (!chosen) return;
+  const width = chosen.grid.columns * chosen.module;
+  const height = chosen.grid.rows * chosen.module;
+  const top = bottom + legend + siiQuiet + height;
+  layout.grid(chosen.grid, siiLeft, top, chosen.module);
+  lines.forEach((line, index) =>
+    layout.draw(layout.clean(line.text), siiLeft, top - height - siiQuiet - index * caption.lead, line.style, "center", width),
+  );
+  layout.y = bottom;
+}
+
+function dianBand(layout: Layout, qr: string, key: Identifiers["uuid"]) {
+  const grid = qrGrid(qr, "M");
+  const top = dianBase + dianSide;
+  const width = contentWidth - dianSide - 14;
+  const value = key ? layout.wrap(key.value, layout.small, width) : [];
+  for (const page of layout.pages) {
+    drawGrid(page, grid, pageWidth - margin - dianSide, top, dianSide / grid.columns);
+    if (!key) continue;
+    layout.draw(layout.clean(key.label), margin, top, layout.label, "left", 0, page);
+    layout.lines(value, margin, top - layout.label.lead, layout.small, "left", 0, page);
+  }
+}
+
+export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string, options: PdfOptions = {}) {
+  if (invoice.danfe && invoice.ids.validation?.status !== "rejected") return danfePdf(invoice, invoice.danfe);
   const document = await newPdf();
   const [regular, bold] = await Promise.all([
     document.embedFont(StandardFonts.Helvetica),
@@ -431,7 +621,10 @@ export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
   const printable = (text: string) => canPrint(text, charset);
   const view = invoiceView(invoice, lang, locale, { printable });
   const vocab = vocabulary[lang];
+  const ids = invoice.ids;
   const layout = new Layout(document, regular, bold, charset);
+  const dian = invoice.country === "CO" ? ids.qr : undefined;
+  if (dian) layout.floor = dianBase + dianSide + 14;
   document.setTitle(layout.clean(view.title));
   document.setLanguage(locale);
 
@@ -450,6 +643,7 @@ export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
     layout.y -= 4;
     layout.y -= layout.lines(layout.wrap(view.warning, style, contentWidth), margin, layout.y, style);
   }
+  const shown = accessKeyBlock(layout, invoice, vocab) ? ids.accessKey : dian ? ids.uuid?.value : undefined;
   layout.y -= 14;
   facts(layout, view.facts);
   parties(layout, view);
@@ -459,7 +653,19 @@ export async function invoicePdf(invoice: Invoice, lang: Lang, locale: string) {
   payments(layout, view, lang);
   fieldsSection(layout, vocab.sections.references, view.references);
   notes(layout, view, lang);
-  fieldsSection(layout, vocab.sections.ids, view.ids);
+  const idFields = view.ids.filter((item) => item.value !== shown);
+  const sunatLegend = invoice.country === "PE" ? sunatLegends[invoice.typeCode ?? ""] : undefined;
+  if (invoice.country === "MX" && ids.qr) {
+    codeBlock(layout, vocab.sections.ids, { grid: qrGrid(ids.qr, "M"), side: satSide }, satLegend, idFields, false);
+  } else if (sunatLegend && ids.qr) {
+    codeBlock(layout, vocab.sections.ids, { grid: qrGrid(ids.qr, "Q"), side: sunatSide }, sunatLegend, idFields, true);
+  } else {
+    fieldsSection(layout, vocab.sections.ids, idFields);
+  }
+  longTexts(layout, sealFields(ids, vocab));
+  const symbols = invoice.country === "CL" && ids.ted && options.pdf417 ? await siiSymbols(ids.ted, options.pdf417) : [];
+  if (symbols.length > 0) timbre(layout, symbols, ids.resolution);
+  if (dian) dianBand(layout, dian, ids.uuid);
   layout.footer(vocab.footer, vocab.page);
   return document.save();
 }
@@ -514,7 +720,7 @@ function reportTable(layout: Layout, columns: ReportColumn[], rows: ReportCell[]
   layout.room(layout.label.lead + 4 + height * 2);
   header();
   for (const row of rows) {
-    if (layout.y - height < bottom) {
+    if (layout.y - height < layout.floor) {
       layout.addPage();
       header();
     }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { ExternalLink } from "~/components/external-link";
 import { GitHubMark } from "~/components/github-mark";
 import { ArrowRightIcon, CoffeeIcon } from "~/components/icons";
 import { buttonVariants } from "~/components/ui/button-variants";
@@ -51,6 +52,8 @@ export default function Privacy() {
       <Stored />
 
       <Offline />
+
+      <Check />
 
       <Part title={t.limits.title}>
         {t.limits.body.map((paragraph) => (
@@ -110,8 +113,9 @@ function Network() {
     <Part title={t.title}>
       <ul className="grid list-disc gap-2 pl-5 marker:text-muted-foreground">
         <li>{t.code}</li>
-        <li>{t.rates(tools["currency-converter"].name)}</li>
+        <li>{t.rates(tools["currency-converter"].name, tools["invoice-xml"].name)}</li>
         <li>{t.sites(tools["site-inspector"].name, tools["seo-preview"].name)}</li>
+        <li>{t.authority(tools["invoice-xml"].name)}</li>
         <li>{t.counts}</li>
       </ul>
       <p className="text-muted-foreground">{t.host}</p>
@@ -190,6 +194,22 @@ function Offline() {
       <p role="status" className="min-h-6">
         {state ? t[state] : null}
       </p>
+    </Part>
+  );
+}
+
+function Check() {
+  const t = useMessages().privacy;
+  return (
+    <Part title={t.check.title}>
+      <ol className="grid list-decimal gap-2 pl-5 marker:text-muted-foreground">
+        <li>{t.check.offline}</li>
+        <li>{t.check.requests(t.network.title)}</li>
+        <li>{t.check.policy}</li>
+        <li>
+          {t.check.code} <ExternalLink href={repoUrl}>{t.check.source}</ExternalLink>
+        </li>
+      </ol>
     </Part>
   );
 }

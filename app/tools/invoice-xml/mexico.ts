@@ -8,7 +8,8 @@ import {
   mexicoTaxes,
   mexicoUses,
 } from "./catalogs";
-import type { Invoice, Line, PaymentRecord, Reference, TotalRow } from "./model";
+import type { Identifiers, Invoice, Line, PaymentRecord, Reference, TotalRow } from "./model";
+import { satQrText, satQuery, satTotal } from "./qr";
 import { clean, decimal, sum } from "./ubl";
 import { attributeOf, child, childrenOf, type XmlElement } from "./xml";
 
@@ -18,6 +19,7 @@ export const cfdi = {
   stamp: "http://www.sat.gob.mx/TimbreFiscalDigital",
   payments20: "http://www.sat.gob.mx/Pagos20",
   payments10: "http://www.sat.gob.mx/Pagos",
+  local: "http://www.sat.gob.mx/implocal",
 };
 
 export function isMexico(root: XmlElement) {
@@ -63,8 +65,29 @@ function lines(root: XmlElement): Line[] {
   }));
 }
 
+function localTaxes(root: XmlElement) {
+  const transfers: TotalRow[] = [];
+  const withholdings: TotalRow[] = [];
+  for (const local of complements(root).flatMap((complement) => childrenOf(complement, cfdi.local, "ImpuestosLocales"))) {
+    for (const transfer of childrenOf(local, cfdi.local, "TrasladosLocales")) {
+      const amount = number(transfer, "Importe");
+      if (amount !== undefined) {
+        transfers.push({ kind: "tax", name: value(transfer, "ImpLocTrasladado"), rate: number(transfer, "TasadeTraslado"), amount });
+      }
+    }
+    for (const withholding of childrenOf(local, cfdi.local, "RetencionesLocales")) {
+      const amount = number(withholding, "Importe");
+      if (amount !== undefined) {
+        withholdings.push({ kind: "withholding", name: value(withholding, "ImpLocRetenido"), rate: number(withholding, "TasadeRetencion"), amount });
+      }
+    }
+  }
+  return { transfers, withholdings };
+}
+
 function totals(root: XmlElement) {
   const taxes = child(root, root.ns, "Impuestos");
+  const local = localTaxes(root);
   const rows: TotalRow[] = [];
   const subtotal = number(root, "SubTotal");
   const discount = number(root, "Descuento");
@@ -83,11 +106,13 @@ function totals(root: XmlElement) {
     if (amount === undefined) continue;
     rows.push({ kind: "tax", name, rate: factor === "Tasa" ? percent(attributeOf(transfer, "TasaOCuota")) : undefined, amount });
   }
+  rows.push(...local.transfers);
   for (const withholding of childrenOf(child(taxes, root.ns, "Retenciones"), root.ns, "Retencion")) {
     const tax = attributeOf(withholding, "Impuesto") ?? "";
     const amount = number(withholding, "Importe");
     if (amount !== undefined) rows.push({ kind: "withholding", name: mexicoTaxes[tax] ?? tax, amount });
   }
+  rows.push(...local.withholdings);
   const total = number(root, "Total");
   if (total !== undefined) rows.push({ kind: "total", amount: total });
   return {
@@ -151,6 +176,48 @@ function references(root: XmlElement, version4: boolean): Reference[] {
   });
 }
 
+function spaced(text: string) {
+  return text.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+}
+
+export function stampChain(stamp: XmlElement | undefined) {
+  if (!stamp) return undefined;
+  const required = (name: string) => spaced(attributeOf(stamp, name) ?? "");
+  if (attributeOf(stamp, "version") === "1.0") {
+    return `||${["version", "UUID", "FechaTimbrado", "selloCFD", "noCertificadoSAT"].map(required).join("|")}||`;
+  }
+  const legend = attributeOf(stamp, "Leyenda");
+  const parts = [
+    required("Version"),
+    required("UUID"),
+    required("FechaTimbrado"),
+    required("RfcProvCertif"),
+    ...(legend === undefined ? [] : [spaced(legend)]),
+    required("SelloCFD"),
+    required("NoCertificadoSAT"),
+  ];
+  return `||${parts.join("|")}||`;
+}
+
+function stampIds(root: XmlElement, stamp: XmlElement | undefined, issuer: string | undefined, receiver: string | undefined): Identifiers {
+  const stamped = splitDate(attributeOf(stamp, "FechaTimbrado"));
+  const uuid = value(stamp, "UUID");
+  const seal = attributeOf(root, "Sello")?.trim();
+  const sat = satQuery({ uuid, issuer, receiver, total: satTotal(attributeOf(root, "Total")), seal: seal?.slice(-8) });
+  return {
+    uuid: uuid ? { label: "UUID", value: uuid } : undefined,
+    stamped: stamped.date ? { date: stamped.date, time: stamped.time } : undefined,
+    issuerCertificate: value(root, "NoCertificado"),
+    authorityCertificate: value(stamp, "NoCertificadoSAT") ?? value(stamp, "noCertificadoSAT"),
+    certifier: value(stamp, "RfcProvCertif"),
+    qr: sat ? satQrText(sat) : undefined,
+    sat,
+    seals: stamp
+      ? { issuer: seal || undefined, authority: value(stamp, "SelloSAT") ?? value(stamp, "selloSAT"), chain: stampChain(stamp) }
+      : undefined,
+  };
+}
+
 export function mapMexico(root: XmlElement): Invoice {
   const version4 = root.ns === cfdi.v4;
   const typeCode = value(root, "TipoDeComprobante");
@@ -161,8 +228,6 @@ export function mapMexico(root: XmlElement): Invoice {
   const stamp = complements(root)
     .map((complement) => child(complement, cfdi.stamp, "TimbreFiscalDigital"))
     .find((node) => node !== undefined);
-  const stamped = splitDate(attributeOf(stamp, "FechaTimbrado"));
-  const uuid = value(stamp, "UUID");
   const paid = type === "payment" ? payments(root) : undefined;
   const { rows, summary } = totals(root);
   const currency = value(root, "Moneda") ?? "MXN";
@@ -208,12 +273,6 @@ export function mapMexico(root: XmlElement): Invoice {
     paidTotal: paid?.total,
     references: references(root, version4),
     notes: [],
-    ids: {
-      uuid: uuid ? { label: "UUID", value: uuid } : undefined,
-      stamped: stamped.date ? { date: stamped.date, time: stamped.time } : undefined,
-      issuerCertificate: value(root, "NoCertificado"),
-      authorityCertificate: value(stamp, "NoCertificadoSAT"),
-      certifier: value(stamp, "RfcProvCertif"),
-    },
+    ids: stampIds(root, stamp, value(issuer, "Rfc"), value(receiver, "Rfc")),
   };
 }

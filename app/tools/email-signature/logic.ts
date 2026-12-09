@@ -13,6 +13,17 @@ export type SignatureInput = {
 };
 
 const defaultAccent = "#ea580c";
+
+export const sampleNames = ["Diego Morales", "Diego Moraes"];
+
+export const sampleContact = {
+  company: "frikit",
+  email: "hola@frikit.app",
+  phone: "+51 999 000 111",
+  website: "frikit.app",
+  linkedin: "linkedin.com/in/tu-perfil",
+  accentHex: defaultAccent,
+};
 const layouts: readonly SignatureInput["layout"][] = ["bar", "compact", "card"];
 
 export function readSignature(raw: unknown): SignatureInput | null {

@@ -32,6 +32,7 @@ import { PasswordField } from "~/components/password-field";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { WorkingButton } from "~/components/working";
 import { WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
@@ -41,6 +42,7 @@ import { takeAllFiles } from "~/lib/handoff";
 import { mapLimit } from "~/lib/limit";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
+import { afterPaint, paced } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { isZipBytes } from "~/lib/xlsx";
 import { EntryError, extractRecord, packArchive, readArchive, type ArchiveProblem, type EntryProblem, type PackFile } from "./archive";
@@ -85,7 +87,7 @@ type OpenProblem = ArchiveProblem | "empty" | "unreadable";
 type Problem = EntryProblem | "unreadable";
 type Loaded = { entry: ZipEntry; data: Uint8Array<ArrayBuffer> } | { entry: ZipEntry; problem: Problem };
 type Notice = { text: string; tone: "info" | "error" };
-type Progress = { kind: "extract" | "pack"; done: number; total: number };
+type Progress = { kind: "extract" | "pack"; done: number; total: number; value: number };
 
 const cacheLimit = 32 * 1024 * 1024;
 const iconClass = "size-3.5 shrink-0 text-muted-foreground";
@@ -329,7 +331,6 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
   const [problem, setProblem] = useState<OpenProblem | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [progressShown, setProgressShown] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [textViewMode, setTextViewMode] = useState<"code" | "rendered">("code");
@@ -337,15 +338,6 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
   const cache = useRef(new Map<string, Uint8Array<ArrayBuffer>>());
   const working = progress !== null;
   const fromArchive = folders.length > 0 || entries.some((entry) => entry.source.type === "archive");
-
-  useEffect(() => {
-    if (!working) return;
-    const timer = setTimeout(() => setProgressShown(true), 300);
-    return () => {
-      clearTimeout(timer);
-      setProgressShown(false);
-    };
-  }, [working]);
 
   function isLocked(entry: ZipEntry) {
     return password === null && isEncrypted(entry) && knownProblem(entry) === null;
@@ -508,12 +500,12 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
 
   function tracker(kind: Progress["kind"], total: number) {
     let last = 0;
-    setProgress({ kind, done: 0, total });
-    return (done: number) => {
+    setProgress({ kind, done: 0, total, value: 0 });
+    return (done: number, value = done / total) => {
       const now = performance.now();
       if (done < total && now - last < 120) return;
       last = now;
-      setProgress({ kind, done, total });
+      setProgress({ kind, done, total, value });
     };
   }
 
@@ -534,22 +526,25 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
     setNotice(null);
     const name = `${archiveName.trim().replace(/\.zip$/i, "") || t.defaultName}.zip`;
     const paths = uniquePaths(entries.map((entry) => entry.path));
-    const track = tracker("pack", entries.length);
-    const files: PackFile[] = [];
-    const failed: string[] = [];
-    for (let index = 0; index < entries.length; index += 1) {
-      const entry = entries[index];
-      try {
-        files.push({ path: paths[index], data: await readEntry(entry, false), modified: entry.modified, store: shouldStore(entry) });
-      } catch {
-        failed.push(paths[index]);
-      }
-      track(index + 1);
-    }
+    const taken = new Set(paths.map((path) => path.toLowerCase()));
+    const files = entries.map(
+      (entry, index): PackFile => ({
+        path: paths[index],
+        size: entry.size,
+        modified: entry.modified,
+        store: shouldStore(entry),
+        read: () => readEntry(entry, false),
+      }),
+    );
+    const track = tracker("pack", files.length);
     try {
-      const taken = new Set(paths.map((path) => path.toLowerCase()));
-      const bytes = packArchive(files, folders.filter((folder) => !taken.has(folder.path.toLowerCase())));
-      saveBlob(new Blob([bytes], { type: "application/zip" }), name);
+      await afterPaint();
+      const { blob, failed } = await packArchive(
+        files,
+        folders.filter((folder) => !taken.has(folder.path.toLowerCase())),
+        { pause: paced(), onProgress: ({ done, total, file }) => track(file, total > 0 ? done / total : 1) },
+      );
+      saveBlob(blob, name);
       if (failed.length > 0) setNotice({ tone: "error", text: t.leftOut(failed.length, listNames(failed)) });
     } catch {
       setNotice({ tone: "error", text: t.packFailed });
@@ -583,6 +578,7 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
     const failed: string[] = [];
     let saved = 0;
     try {
+      await afterPaint();
       const target = await freeFolderName(root, plan.folder);
       const writer = folderWriter(await root.getDirectoryHandle(target, { create: true }));
       for (const folder of folders) {
@@ -649,7 +645,7 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
     return (
       <WorkspaceEmpty className="gap-3">
         <FileInput className="flex flex-1 flex-col" multiple value={[]} onValueChange={addFiles}>
-          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" />
+          <DropStage title={t.dropTitle} hint={t.dropHint} choose={t.choose} pasteTarget="document" onSample={addFiles} />
         </FileInput>
         {problem && (
           <p role="alert" className="max-w-md self-center text-center text-sm text-pretty text-destructive">
@@ -663,6 +659,8 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
   const progressText = progress
     ? (progress.kind === "extract" ? t.extracting : t.packing)(formatNumber(progress.done, locale), formatNumber(progress.total, locale))
     : null;
+  const progressButton = (kind: Progress["kind"]) =>
+    progress?.kind === kind ? <WorkingButton className="h-8 w-60 px-3.5 text-[13px]" label={progressText ?? ""} value={progress.value} /> : null;
   const activeMeta = activeEntry
     ? [
         formatBytes(activeEntry.size, locale),
@@ -710,20 +708,26 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
           </FileInput>
           {fromArchive ? (
             <>
-              <MainButton size="sm" disabled={working} onClick={() => void extractAll()}>
-                <FolderOpenIcon />
-                {t.extractAll}
-              </MainButton>
-              <Button variant="outline" size="sm" disabled={working} onClick={() => void downloadArchive()}>
-                <DownloadIcon />
-                {t.downloadZip}
-              </Button>
+              {progressButton("extract") ?? (
+                <MainButton size="sm" disabled={working} onClick={() => void extractAll()}>
+                  <FolderOpenIcon />
+                  {t.extractAll}
+                </MainButton>
+              )}
+              {progressButton("pack") ?? (
+                <Button variant="outline" size="sm" disabled={working} onClick={() => void downloadArchive()}>
+                  <DownloadIcon />
+                  {t.downloadZip}
+                </Button>
+              )}
             </>
           ) : (
-            <MainButton size="sm" disabled={working} onClick={() => void downloadArchive()}>
-              <DownloadIcon />
-              {t.downloadZip}
-            </MainButton>
+            (progressButton("pack") ?? (
+              <MainButton size="sm" disabled={working} onClick={() => void downloadArchive()}>
+                <DownloadIcon />
+                {t.downloadZip}
+              </MainButton>
+            ))
           )}
           <Button variant="ghost" size="sm" disabled={working} onClick={reset}>
             {t.clear}
@@ -731,26 +735,20 @@ export default function ZipFiles({ lang }: { lang: Lang }) {
         </div>
       </div>
 
-      {((progress && progressShown) || (!progress && notice)) && (
+      <p role="status" className="sr-only">
+        {progressText}
+      </p>
+      {!progress && notice && (
         <div className="flex items-start gap-2 border-b bg-muted/35 px-4 py-1.5 text-[13px]">
-          {progress ? (
-            <p role="status" className="flex items-center gap-2 py-0.5 text-muted-foreground tabular-nums">
-              <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
-              {progressText}
-            </p>
-          ) : notice ? (
-            <>
-              <p
-                role={notice.tone === "error" ? "alert" : "status"}
-                className={cn("min-w-0 flex-1 py-0.5 text-pretty", notice.tone === "error" ? "text-destructive" : "text-muted-foreground")}
-              >
-                {notice.text}
-              </p>
-              <Button variant="ghost" size="icon-xs" aria-label={t.dismiss} onClick={() => setNotice(null)}>
-                <XIcon className="size-3.5" />
-              </Button>
-            </>
-          ) : null}
+          <p
+            role={notice.tone === "error" ? "alert" : "status"}
+            className={cn("min-w-0 flex-1 py-0.5 text-pretty", notice.tone === "error" ? "text-destructive" : "text-muted-foreground")}
+          >
+            {notice.text}
+          </p>
+          <Button variant="ghost" size="icon-xs" aria-label={t.dismiss} onClick={() => setNotice(null)}>
+            <XIcon className="size-3.5" />
+          </Button>
         </div>
       )}
 

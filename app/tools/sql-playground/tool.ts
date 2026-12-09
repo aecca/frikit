@@ -6,4 +6,5 @@ export const tool = {
   icon: "terminal-window",
   slug: { es: "explorador-sqlite-sql", pt: "explorador-sqlite-sql", en: "sqlite-sql-playground" },
   layout: "workspace",
+  internet: "first-use",
 } satisfies ToolInfo;

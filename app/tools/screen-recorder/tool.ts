@@ -6,4 +6,5 @@ export const tool = {
   icon: "record",
   slug: { es: "grabar-pantalla", pt: "gravar-tela", en: "screen-recorder" },
   output: "video",
+  internet: "first-use",
 } satisfies ToolInfo;

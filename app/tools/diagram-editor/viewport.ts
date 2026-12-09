@@ -9,11 +9,12 @@ export const zoomStep = 1.25;
 
 const margin = 24;
 const largest = 8;
+const grown = 2;
 const nudge = 48;
 
 export function fitOf({ box, content }: Geometry) {
   if (content.width <= 0 || content.height <= 0 || box.width <= 0 || box.height <= 0) return 1;
-  return Math.max(0.02, Math.min(1, (box.width - margin * 2) / content.width, (box.height - margin * 2) / content.height));
+  return Math.max(0.02, Math.min(grown, (box.width - margin * 2) / content.width, (box.height - margin * 2) / content.height));
 }
 
 export function scaleOf(view: View, geometry: Geometry) {

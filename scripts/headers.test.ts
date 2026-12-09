@@ -31,6 +31,8 @@ const paths = [
   "/vendor/index.json",
   "/og/es-pdf.png",
   "/.well-known/agent-skills/index.json",
+  "/data/index.json",
+  "/data/pe/holidays.json",
 ];
 
 describe("_headers", () => {
@@ -86,6 +88,22 @@ describe("_headers", () => {
     for (const unused of ["geolocation", "payment", "usb", "serial", "hid", "bluetooth", "browsing-topics"]) {
       expect(features.get(unused)).toBe("()");
     }
+  });
+
+  test("turns on WebMCP for frikit.app with its origin trial token", () => {
+    const token = Buffer.from(headersAt("/editor-pdf").get("Origin-Trial") ?? "", "base64");
+    const payload = JSON.parse(token.subarray(69, 69 + token.readUInt32BE(65)).toString("utf8"));
+    expect(payload).toMatchObject({ origin: "https://frikit.app:443", feature: "WebMCP", isSubdomain: true });
+  });
+
+  test("lets any site read the country data as JSON, kept for an hour", () => {
+    for (const path of ["/data/index.json", "/data/pe/holidays.json"]) {
+      const headers = headersAt(path);
+      expect(headers.get("Access-Control-Allow-Origin")).toBe("*");
+      expect(headers.get("Cache-Control")).toBe("public, max-age=3600");
+      expect(headers.get("Content-Type")).toBe("application/json; charset=utf-8");
+    }
+    expect(headersAt("/feriados").has("Access-Control-Allow-Origin")).toBe(false);
   });
 
   test("caches built files and vendor packages for a year, and the vendor index never", () => {

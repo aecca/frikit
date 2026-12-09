@@ -10,6 +10,7 @@ import { useLang, useMessages } from "~/i18n/context";
 import { install, useInstall } from "~/lib/install";
 import { useMac } from "~/lib/keyboard";
 import { categoryPath, homePath, sitePageAt, sitePagePath, type Localized } from "~/lib/paths";
+import { kept } from "~/lib/place";
 import { coffeeUrl, repoUrl } from "~/lib/project";
 import { groups, toolById, toolHref } from "~/lib/registry";
 import { useShelf } from "~/lib/shelf";
@@ -18,16 +19,16 @@ import { preloadToolUi } from "~/lib/tool-ui";
 import type { Category, ToolId, ToolInfo } from "~/lib/types";
 
 const row =
-  "group/row flex h-8 items-center gap-2.5 rounded-lg px-2 text-[14px] text-foreground/70 outline-none transition-colors duration-150 hover:bg-foreground/[0.045] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 aria-[current=page]:bg-foreground/[0.065] aria-[current=page]:font-medium aria-[current=page]:text-foreground md:rail:mx-auto md:rail:size-9 md:rail:justify-center md:rail:px-0";
+  "group/row flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[14.5px] text-foreground/70 outline-none transition-colors duration-150 hover:bg-foreground/[0.045] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 aria-[current=page]:bg-card aria-[current=page]:shadow-raise aria-[current=page]:font-medium aria-[current=page]:text-foreground md:rail:mx-auto md:rail:size-9 md:rail:justify-center md:rail:px-0";
 
 const rowIcon =
   "size-[18px] shrink-0 text-foreground/50 transition-colors duration-150 group-hover/row:text-foreground/85 group-aria-[current=page]/row:text-foreground";
 
 const quiet =
-  "grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground";
+  "grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground";
 
 const pill =
-  "inline-flex h-8 items-center gap-2 rounded-full border border-foreground/[0.09] bg-background px-3 text-[13px] text-foreground/80 transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
+  "inline-flex h-8 items-center gap-2 rounded-md border border-foreground/[0.09] bg-background px-3 text-[13px] text-foreground/80 transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
 
 const footerLink =
   "rounded-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 aria-[current=page]:text-foreground";
@@ -49,8 +50,8 @@ function setRail(rail: boolean) {
   if (rail) root.dataset.sidebar = "rail";
   else delete root.dataset.sidebar;
   try {
-    if (rail) localStorage.setItem(railKey, "rail");
-    else localStorage.removeItem(railKey);
+    if (rail) kept().setItem(railKey, "rail");
+    else kept().removeItem(railKey);
   } catch {
     return;
   }
@@ -185,7 +186,7 @@ export function Sidebar({
           onFocus={() => void import("~/components/tool-palette")}
           onClick={onSearch}
           title={rail ? `${t.search} (${mac ? "⌘K" : "Ctrl K"})` : undefined}
-          className="mb-3 flex h-9 shrink-0 items-center gap-2 rounded-full border border-foreground/[0.09] bg-background pr-3 pl-3 text-[13.5px] text-muted-foreground transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 md:rail:mx-auto md:rail:w-9 md:rail:justify-center md:rail:px-0"
+          className="mb-3 flex h-9 shrink-0 items-center gap-2 rounded-md border border-foreground/[0.09] bg-background pr-3 pl-3 text-[13.5px] text-muted-foreground transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 md:rail:mx-auto md:rail:w-9 md:rail:justify-center md:rail:px-0"
         >
           <SearchIcon className="size-4 shrink-0" />
           <span className="flex-1 truncate text-left md:rail:sr-only">{t.search}</span>

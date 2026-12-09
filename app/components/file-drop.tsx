@@ -4,6 +4,7 @@ import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useState
 import { useNavigate } from "react-router";
 import { Art, type ArtId } from "~/components/art";
 import { FileUpIcon, LockKeyholeIcon, PlusIcon } from "~/components/icons";
+import { SampleButton } from "~/components/sample-button";
 import { useToolPage } from "~/components/tool-host";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { useMessages } from "~/i18n/context";
@@ -40,6 +41,8 @@ export function DropStage({
   art,
   pasteTarget,
   extra,
+  onSample,
+  sampleKinds,
 }: {
   title: string;
   hint?: string;
@@ -47,6 +50,8 @@ export function DropStage({
   art?: ArtId;
   pasteTarget?: "document";
   extra?: ReactNode;
+  onSample?: (files: File[]) => void;
+  sampleKinds?: readonly FileKind[];
 }) {
   const trust = useMessages().app.trust.body;
   const page = useToolPage();
@@ -78,6 +83,7 @@ export function DropStage({
       <div style={step(120)} className={cn(enters && "rise", "mt-6 flex flex-wrap justify-center gap-2")}>
         <FileInputTrigger className={buttonVariants({ size: "lg" })}>{choose}</FileInputTrigger>
         {extra}
+        {onSample && <SampleButton kinds={sampleKinds} onFiles={onSample} />}
       </div>
       <p style={step(170)} className={cn(enters && "rise", "mt-8 flex items-center gap-1.5 text-[12.5px] text-muted-foreground")}>
         <LockKeyholeIcon aria-hidden className="size-3.5" />
@@ -92,12 +98,14 @@ export function FileDrop({
   kind,
   multiple = false,
   compact = false,
+  sample = true,
   onFiles,
 }: {
   lang: Lang;
   kind: DropKind;
   multiple?: boolean;
   compact?: boolean;
+  sample?: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const t = useMessages().components.fileDrop;
@@ -128,6 +136,12 @@ export function FileDrop({
 
   if (receiving) return null;
 
+  function take(files: File[]) {
+    setRejected([]);
+    cheer();
+    onFiles(files);
+  }
+
   return (
     <FileInput
       className={cn(compact ? "grid justify-items-end" : "flex flex-1 flex-col")}
@@ -135,10 +149,7 @@ export function FileDrop({
       multiple={multiple}
       value={[]}
       onValueChange={(files) => {
-        if (files.length === 0) return;
-        setRejected([]);
-        cheer();
-        onFiles([...files]);
+        if (files.length > 0) take([...files]);
       }}
       onReject={(files) => setRejected(files.map((rejection) => rejection.file))}
       announcement={(change) => (change.added.length > 0 ? t.added(change.added.length) : null)}
@@ -163,6 +174,8 @@ export function FileDrop({
           choose={t.choose[count]}
           art={arts[kind]}
           pasteTarget={pasteTarget}
+          onSample={sample ? take : undefined}
+          sampleKinds={kindsFor(kind)}
         />
       )}
       {rejected.length > 0 && kind !== "any" && (

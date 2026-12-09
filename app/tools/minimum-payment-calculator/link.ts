@@ -1,12 +1,12 @@
 import { amountField } from "~/components/pay-result";
 import { choice, type Fields } from "~/lib/link-state";
-import { countries, type Country } from "./logic";
+import { comparisonFactor, countries, type Country } from "./logic";
 
 export type Form = { balance: string; rate: string; limit: string; factor: string; fixed: string };
 
 export const samples: Record<Country, Form> = {
-  MX: { balance: "20000", rate: "45", limit: "50000", factor: "24", fixed: "" },
-  PE: { balance: "5000", rate: "75", limit: "", factor: "24", fixed: "" },
+  MX: { balance: "20000", rate: "45", limit: "50000", factor: String(comparisonFactor), fixed: "" },
+  PE: { balance: "5000", rate: "75", limit: "", factor: String(comparisonFactor), fixed: "" },
 };
 
 export type LinkValues = { country: Country } & Form;

@@ -5,4 +5,6 @@ export const tool = {
   category: "dev",
   icon: "fingerprint",
   slug: { es: "generador-de-hash", pt: "gerador-de-hash", en: "hash-generator" },
+  internet: "first-use",
+  sample: ["contrato.pdf"],
 } satisfies ToolInfo;

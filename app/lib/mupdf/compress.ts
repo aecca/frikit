@@ -1,28 +1,31 @@
 import encodeJpeg from "@jsquash/jpeg/encode";
-import resize from "@jsquash/resize";
+import resize, { initResize } from "@jsquash/resize";
 import * as mupdf from "mupdf";
 import { mapLimit } from "~/lib/limit";
 import { pageCount, saveDocument, withDocument } from "./document";
 import type { CompressLevel } from "./types";
 
-const compressSettings: Record<CompressLevel, { dpi: number; quality: number }> = {
-  recommended: { dpi: 150, quality: 75 },
-  strong: { dpi: 100, quality: 60 },
+type Settings = { dpi: number; quality: number; resampleAbove: number; reencodeJpeg: boolean };
+
+const compressSettings: Record<CompressLevel, Settings> = {
+  recommended: { dpi: 150, quality: 75, resampleAbove: 1.5, reencodeJpeg: false },
+  strong: { dpi: 100, quality: 60, resampleAbove: 1.2, reencodeJpeg: true },
 };
 
 type Size = { width: number; height: number };
 
 const resampleAbove = 1.5;
 const losslessGain = 0.5;
+const reencodeGain = 0.85;
 const smallestStream = 8192;
 const grayTolerance = 16;
 const grayOutliers = 0.0005;
 const smallestGain = 0.99;
 
-export function resampledSize(pixels: Size, shown: Size, dpi: number): Size | null {
+export function resampledSize(pixels: Size, shown: Size, dpi: number, above = resampleAbove): Size | null {
   if (shown.width < 1 || shown.height < 1) return null;
   const effective = Math.min(pixels.width / (shown.width / 72), pixels.height / (shown.height / 72));
-  if (effective <= dpi * resampleAbove) return null;
+  if (effective <= dpi * above) return null;
   const scale = dpi / effective;
   return { width: Math.max(1, Math.round(pixels.width * scale)), height: Math.max(1, Math.round(pixels.height * scale)) };
 }
@@ -122,10 +125,10 @@ function rawLength(ref: mupdf.PDFObject) {
   }
 }
 
-async function recompress(ref: mupdf.PDFObject, image: mupdf.Image, shown: Size, dpi: number, quality: number) {
-  const size = resampledSize({ width: image.getWidth(), height: image.getHeight() }, shown, dpi);
+async function recompress(ref: mupdf.PDFObject, image: mupdf.Image, shown: Size, { dpi, quality, resampleAbove: above, reencodeJpeg }: Settings) {
+  const size = resampledSize({ width: image.getWidth(), height: image.getHeight() }, shown, dpi, above);
   const lossless = !filters(ref).some((name) => name === "DCTDecode" || name === "JPXDecode");
-  if (!size && !lossless) return;
+  if (!size && !lossless && !reencodeJpeg) return;
   const before = rawLength(ref);
   if (before < smallestStream) return;
   const pixmap = image.toPixmap();
@@ -139,7 +142,7 @@ async function recompress(ref: mupdf.PDFObject, image: mupdf.Image, shown: Size,
   }
   const resized = size ? await resize(pixels.image, { ...size, method: "lanczos3" }) : pixels.image;
   const jpeg = new Uint8Array(await encodeJpeg(resized, { quality, color_space: pixels.gray ? 1 : 3 }));
-  if (jpeg.length >= before * (lossless ? losslessGain : 1)) return;
+  if (jpeg.length >= before * (lossless ? losslessGain : size ? 1 : reencodeGain)) return;
   const space = ref.get("ColorSpace");
   const indexed = image.getColorSpace()?.isIndexed() ?? false;
   ref.writeRawStream(jpeg);
@@ -158,8 +161,7 @@ async function recompressObject(
   document: mupdf.PDFDocument,
   ref: mupdf.PDFObject,
   shown: Map<number, Size>,
-  dpi: number,
-  quality: number,
+  settings: Settings,
 ) {
   let image: mupdf.Image;
   try {
@@ -169,7 +171,7 @@ async function recompressObject(
   }
   try {
     const display = shown.get(image.pointer);
-    if (display && rewritable(ref, image)) await recompress(ref, image, display, dpi, quality);
+    if (display && rewritable(ref, image)) await recompress(ref, image, display, settings);
   } catch {
     return;
   } finally {
@@ -190,14 +192,19 @@ function subsetFonts(document: mupdf.PDFDocument) {
   }
 }
 
+export async function loadCodecs() {
+  await Promise.all([encodeJpeg(new ImageData(1, 1)), initResize()]);
+  return null;
+}
+
 export function compressPdf(data: Uint8Array, level: CompressLevel, onProgress: (value: number) => void = () => {}) {
-  const { dpi, quality } = compressSettings[level];
+  const settings = compressSettings[level];
   return withDocument(data, undefined, async (document) => {
     const shown = measureImages(document, (done, total) => onProgress((0.1 * done) / total));
     try {
       const refs = imageObjects(document);
       await mapLimit(refs, 1, async (ref, index) => {
-        await recompressObject(document, ref, shown, dpi, quality);
+        await recompressObject(document, ref, shown, settings);
         onProgress(0.1 + (0.85 * (index + 1)) / refs.length);
       });
     } finally {

@@ -153,7 +153,7 @@ export function Waveform({
         }}
         className={cn(
           "relative cursor-text touch-pan-y! rounded-lg bg-muted/70 px-3 select-none dark:bg-muted/50",
-          bare ? "h-16" : "h-24 sm:h-28",
+          bare ? "h-16" : "h-24 sm:h-28 @2xl/main:h-[min(calc(var(--stage-h)-5.5rem),40rem)]",
         )}
       >
         <SliderTrack ref={track} className="h-full w-full">

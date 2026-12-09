@@ -8,6 +8,7 @@ import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { useNumberLocale } from "~/lib/numbers";
 import { backupName, backupOf, forgetSaved, largestBackup, restoreBackup, type SavedId, type SavedUse, savedUses, writtenIds } from "~/lib/saved";
+import { shareDevice, useSharedDevice } from "~/lib/place";
 import { onStorageChange } from "~/lib/storage";
 import { setRemembering, useRemembering } from "~/lib/stored";
 
@@ -16,6 +17,8 @@ export function SavedCard() {
   const locale = useNumberLocale(lang);
   const messages = useMessages();
   const t = messages.settings.saved;
+  const device = messages.settings.device;
+  const shared = useSharedDevice();
   const remember = useRemembering();
   const list = useMemo(() => new Intl.ListFormat(lang, { type: "conjunction" }), [lang]);
   const [uses, setUses] = useState<SavedUse[] | null>(null);
@@ -39,7 +42,7 @@ export function SavedCard() {
     };
   }, []);
 
-  const nameOf = (id: SavedId) => (id === "shelf" ? t.shelf : messages.tools[id].name);
+  const nameOf = (id: SavedId) => (id === "shelf" ? t.shelf : id === "profile" ? t.profile : messages.tools[id].name);
   const written = (uses ?? []).some((use) => writtenIds.includes(use.id));
   const backed = (uses ?? []).some((use) => use.id !== "pdf-editor");
 
@@ -94,6 +97,14 @@ export function SavedCard() {
           {t.remember}
         </Label>
         <p className="pl-6 text-[13px] text-pretty text-muted-foreground">{remember ? t.rememberOn : t.rememberOff}</p>
+      </div>
+
+      <div className="mt-3 grid gap-1">
+        <Label className="flex w-fit items-start gap-2 leading-snug font-normal">
+          <Checkbox className="mt-0.5" checked={shared} onCheckedChange={(checked) => shareDevice(checked === true)} />
+          {device.title}
+        </Label>
+        <p className="pl-6 text-[13px] text-pretty text-muted-foreground">{shared ? device.on : device.hint}</p>
       </div>
 
       {asking && (

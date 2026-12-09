@@ -153,7 +153,7 @@ const CueRow = memo(function CueRow({
   }
 
   return (
-    <div className={cn("grid gap-2 rounded-xl border bg-card p-3 transition-colors", active && "border-brand/60 bg-brand/5")}>
+    <div className={cn("grid gap-2 p-3 transition-colors", active && "bg-brand/8")}>
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2">
           {hasMedia ? (
@@ -400,66 +400,70 @@ export default function SubtitleEditor({ lang }: { lang: Lang }) {
             if (f) openMedia(f);
           }}
         />
-        {media && mediaUrl ? (
-          <div className="grid gap-2 rounded-xl border bg-card p-2">
-            {mediaFailed ? (
-              <p role="alert" className="px-2 py-6 text-center text-sm text-pretty text-destructive">
-                {t.mediaFailed}
-              </p>
-            ) : audioOnly ? (
-              <audio
-                key={mediaUrl}
-                ref={(element) => {
-                  mediaRef.current = element;
-                }}
-                src={mediaUrl}
-                controls
-                preload="metadata"
-                className="w-full"
-                {...mediaEvents}
-              />
-            ) : (
-              <video
-                key={mediaUrl}
-                ref={(element) => {
-                  mediaRef.current = element;
-                }}
-                src={mediaUrl}
-                controls
-                playsInline
-                preload="metadata"
-                className="max-h-[min(42dvh,24rem)] w-full rounded-lg bg-black"
-                {...mediaEvents}
-              />
-            )}
-            {audioOnly && !mediaFailed && (
-              <p aria-live="off" className="min-h-[3.25rem] rounded-lg bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
-                {shown.map((cue) => cue.text.replace(/<[^>]*>/g, "")).join("\n")}
-              </p>
-            )}
-            <div className="flex items-center gap-2 px-1 text-xs">
-              <FileVideoCameraIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{media.name}</span>
-              <span className="font-mono tabular-nums">{formatTimestampMs(playhead, ",")}</span>
-              <Button variant="ghost" size="icon-xs" aria-label={t.closeMedia} onClick={closeMedia}>
-                <XIcon />
+        <div className="flex flex-col gap-3 @2xl/main:h-[calc(var(--stage-h)-2rem)]">
+          {media && mediaUrl ? (
+            <div className="grid gap-2 rounded-xl border bg-card p-2">
+              {mediaFailed ? (
+                <p role="alert" className="px-2 py-6 text-center text-sm text-pretty text-destructive">
+                  {t.mediaFailed}
+                </p>
+              ) : audioOnly ? (
+                <audio
+                  key={mediaUrl}
+                  ref={(element) => {
+                    mediaRef.current = element;
+                  }}
+                  src={mediaUrl}
+                  controls
+                  preload="metadata"
+                  className="w-full"
+                  {...mediaEvents}
+                />
+              ) : (
+                <video
+                  key={mediaUrl}
+                  ref={(element) => {
+                    mediaRef.current = element;
+                  }}
+                  src={mediaUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="max-h-[min(42dvh,24rem)] w-full rounded-lg bg-black"
+                  {...mediaEvents}
+                />
+              )}
+              {audioOnly && !mediaFailed && (
+                <p aria-live="off" className="min-h-[3.25rem] rounded-lg bg-muted px-3 py-2 text-center text-sm whitespace-pre-line">
+                  {shown.map((cue) => cue.text.replace(/<[^>]*>/g, "")).join("\n")}
+                </p>
+              )}
+              <div className="flex items-center gap-2 px-1 text-xs">
+                <FileVideoCameraIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{media.name}</span>
+                <span className="font-mono tabular-nums">{formatTimestampMs(playhead, ",")}</span>
+                <Button variant="ghost" size="icon-xs" aria-label={t.closeMedia} onClick={closeMedia}>
+                  <XIcon />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3">
+              <p className="min-w-0 flex-1 basis-56 text-sm text-pretty text-muted-foreground">{t.mediaHint}</p>
+              <Button variant="outline" size="sm" onClick={() => mediaInput.current?.click()}>
+                <FileVideoCameraIcon />
+                {t.openMedia}
               </Button>
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-3">
-            <p className="min-w-0 flex-1 basis-56 text-sm text-pretty text-muted-foreground">{t.mediaHint}</p>
-            <Button variant="outline" size="sm" onClick={() => mediaInput.current?.click()}>
-              <FileVideoCameraIcon />
-              {t.openMedia}
-            </Button>
-          </div>
-        )}
+          )}
 
-        <div className="grid max-h-[min(68dvh,38rem)] gap-2.5 overflow-y-auto pr-1">
-          {cues.map((cue, index) => (
-            <CueRow key={cue.id} t={t} cue={cue} index={index} active={shownIds.has(cue.id)} hasMedia={media !== null && !mediaFailed} actions={actions} />
-          ))}
+          <div className="max-h-[min(68dvh,38rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-xl bg-card shadow-raise ring-1 ring-border @2xl/main:max-h-none">
+            <div className="divide-y">
+              {cues.map((cue, index) => (
+                <CueRow key={cue.id} t={t} cue={cue} index={index} active={shownIds.has(cue.id)} hasMedia={media !== null && !mediaFailed} actions={actions} />
+              ))}
+            </div>
+          </div>
         </div>
       </Canvas>
 

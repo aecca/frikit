@@ -77,6 +77,10 @@ export function enabledButton(area: RefObject<HTMLElement | null>) {
   return area.current?.querySelector<HTMLElement>("button:enabled");
 }
 
+export function mainButton(area: RefObject<HTMLElement | null>) {
+  return [...(area.current?.querySelectorAll<HTMLElement>("[data-main-action]:enabled") ?? [])].find((button) => button.offsetParent !== null);
+}
+
 export function useRefocus(step: unknown, target: () => HTMLElement | null | undefined) {
   const last = useRef(step);
   const focus = useEffectEvent(() => target()?.focus());

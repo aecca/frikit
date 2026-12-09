@@ -575,3 +575,15 @@ export function convertData(input: string, from: DataFormat, to: DataFormat): Co
     return { ok: false, error: error instanceof Error ? error.message : "Invalid input" };
   }
 }
+
+export type Converted = { from: DataFormat; to: DataFormat; result: ConvertResult };
+
+export function otherFormat(format: DataFormat): DataFormat {
+  return format === "json" ? "yaml" : "json";
+}
+
+export function convertText(input: string, chosen: DataFormat | null, to: DataFormat): Converted {
+  const from = chosen ?? detectFormat(input);
+  const target = to === from ? otherFormat(from) : to;
+  return { from, to: target, result: convertData(input, from, target) };
+}

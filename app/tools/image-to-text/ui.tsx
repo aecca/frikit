@@ -1,19 +1,25 @@
 import { cn } from "cn";
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, RotateCwIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
+import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
+import { ModelWorking, modelProgress } from "~/components/model-working";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
-import { Canvas, CanvasBar, CanvasProblem, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Working, WorkingButton } from "~/components/working";
+import { Canvas, CanvasBar, CanvasProblem, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { previewOf, usePreviews } from "~/lib/codecs/thumbnail";
 import { isHeif } from "~/lib/codecs/types";
 import { saveBlob } from "~/lib/download";
+import { formatBytes } from "~/lib/files";
 import { decodeImage } from "~/lib/image";
+import { estimateModelRamMb } from "~/lib/memory";
 import { useModel } from "~/lib/model";
+import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { fitStage, stage } from "~/lib/stage";
 import { nextTurn, textName } from "./logic";
@@ -21,11 +27,33 @@ import { downloadSize, openReader } from "./reader";
 
 type Picture = { file: File; url?: string; turns: number };
 type Size = { width: number; height: number };
+type Reading =
+  | { state: "waiting" }
+  | { state: "reading"; done: number; total: number }
+  | { state: "done"; found: boolean }
+  | { state: "unreadable" }
+  | { state: "failed" };
 
-function TurnedPicture({ url, turns, alt }: { url: string; turns: number; alt: string }) {
-  const [natural, setNatural] = useState<Size>();
+function turnedRatio(natural: Size | undefined, turns: number) {
+  if (!natural) return 4 / 3;
+  return turns % 2 === 1 ? natural.height / natural.width : natural.width / natural.height;
+}
+
+function TurnedPicture({
+  url,
+  turns,
+  alt,
+  natural,
+  onNatural,
+}: {
+  url: string;
+  turns: number;
+  alt: string;
+  natural?: Size;
+  onNatural: (size: Size) => void;
+}) {
   const sideways = turns % 2 === 1;
-  const ratio = natural ? (sideways ? natural.height / natural.width : natural.width / natural.height) : 4 / 3;
+  const ratio = turnedRatio(natural, turns);
   return (
     <div className={stage}>
       <div className={cn("relative overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]", !natural && "invisible")} style={fitStage(ratio)}>
@@ -35,7 +63,7 @@ function TurnedPicture({ url, turns, alt }: { url: string; turns: number; alt: s
           draggable={false}
           onLoad={(event) => {
             const { naturalWidth, naturalHeight } = event.currentTarget;
-            if (naturalWidth && naturalHeight) setNatural({ width: naturalWidth, height: naturalHeight });
+            if (naturalWidth && naturalHeight) onNatural({ width: naturalWidth, height: naturalHeight });
           }}
           className="absolute top-1/2 left-1/2 max-w-none"
           style={{
@@ -48,17 +76,15 @@ function TurnedPicture({ url, turns, alt }: { url: string; turns: number; alt: s
     </div>
   );
 }
-type Reading =
-  | { state: "waiting" }
-  | { state: "reading"; done: number; total: number }
-  | { state: "done"; found: boolean }
-  | { state: "unreadable" }
-  | { state: "failed" };
 
 export default function ImageToText({ lang }: { lang: Lang }) {
-  const t = useMessages().tools["image-to-text"].ui;
+  const messages = useMessages();
+  const t = messages.tools["image-to-text"].ui;
+  const modelText = messages.components.modelStatus;
+  const locale = useNumberLocale(lang);
   const id = useId();
   const [picture, setPicture] = useState<Picture>();
+  const [natural, setNatural] = useState<{ url: string; size: Size }>();
   const [reading, setReading] = useState<Reading>({ state: "waiting" });
   const [text, setText] = useState("");
   const reader = useModel({ open: openReader, size: downloadSize, needed: picture?.url !== undefined });
@@ -139,56 +165,70 @@ export default function ImageToText({ lang }: { lang: Lang }) {
   }
 
   const name = textName(picture.file.name);
+  const size = natural && natural.url === picture.url ? natural.size : undefined;
+  const loading = model.state !== "ready" && model.state !== "failed" && reading.state !== "unreadable";
+  const progress = reading.state === "reading" && reading.total > 0 ? reading.done / reading.total : null;
 
-  function status() {
-    if (reading.state === "unreadable") {
+  function busy() {
+    if (model.state === "failed") return null;
+    if (loading) return { label: model.state === "downloading" ? modelText.downloading : modelText.preparing, value: modelProgress(model) };
+    if (reading.state === "waiting" || reading.state === "reading") return { label: t.reading, value: progress };
+    return null;
+  }
+
+  function downloadText() {
+    saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), name);
+  }
+
+  function actions(wide: boolean) {
+    const working = busy();
+    if (working) {
+      return <WorkingButton className={wide ? "h-9 w-64" : "h-10 min-w-0 flex-1"} label={working.label} value={working.value} />;
+    }
+    return (
+      <>
+        <CopyButton value={text} size={wide ? "default" : "sm"} compact={!wide} />
+        <MainButton size={wide ? "default" : "lg"} className={wide ? undefined : "min-w-0 flex-1"} disabled={!text} onClick={downloadText}>
+          <DownloadIcon />
+          {t.download}
+        </MainButton>
+      </>
+    );
+  }
+
+  function body() {
+    if (model.state === "failed") {
       return (
-        <p role="alert" className="text-sm text-destructive">
-          {t.unreadable}
-        </p>
+        <div className="m-auto p-6">
+          <ModelStatus lang={lang} model={model} size={reader.size} onRetry={reader.retry} />
+        </div>
       );
     }
-    if (model.state !== "ready") {
-      return <ModelStatus lang={lang} model={model} size={reader.size} onRetry={reader.retry} onCancel={cancel} />;
-    }
+    if (loading) return <ModelWorking lang={lang} model={model} className="flex-1" onCancel={cancel} />;
     if (reading.state === "failed") {
       return (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="m-auto p-6 text-center text-sm text-pretty text-destructive">
           {t.failed}
         </p>
       );
     }
     if (reading.state === "done") {
-      if (!reading.found) return <p className="text-sm text-muted-foreground">{t.empty}</p>;
+      if (!reading.found) return <p className="m-auto max-w-xs p-6 text-center text-sm text-pretty text-muted-foreground">{t.empty}</p>;
       return (
-        <>
-          <label htmlFor={id} className="sr-only">
-            {t.text}
-          </label>
-          <Textarea
-            id={id}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            className="min-h-72 p-4 sm:min-h-96 md:text-base"
-          />
-          <div className="flex flex-wrap gap-2">
-            <CopyButton value={text} />
-            <Button
-              variant="outline"
-              disabled={!text}
-              onClick={() => saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), name)}
-            >
-              <DownloadIcon />
-              {t.download}
-            </Button>
-          </div>
-        </>
+        <Textarea
+          aria-labelledby={`${id}-title`}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="min-h-56 flex-1 resize-none rounded-none border-0 bg-transparent px-4 py-3.5 text-sm leading-relaxed focus-visible:ring-0 lg:min-h-0 lg:field-sizing-fixed md:text-[15px]"
+        />
       );
     }
     return (
-      <JobProgress
-        label={t.reading}
-        value={reading.state === "reading" && reading.total > 0 ? reading.done / reading.total : null}
+      <Working
+        className="flex-1"
+        title={t.reading}
+        detail={reading.state === "reading" && reading.total > 0 ? t.lines(reading.done, reading.total) : undefined}
+        value={progress}
         onCancel={cancel}
       />
     );
@@ -196,34 +236,55 @@ export default function ImageToText({ lang }: { lang: Lang }) {
 
   return (
     <Workspace>
-      <Canvas aria-label={picture.file.name}>
-        <CanvasBar title={picture.file.name}>
-          <Button variant="outline" size="sm" onClick={rotate} disabled={reading.state === "unreadable"}>
+      <Canvas aria-label={picture.file.name} className="@2xl/main:col-span-2">
+        <CanvasBar title={picture.file.name} meta={formatBytes(picture.file.size, locale)}>
+          <Button variant="outline" onClick={rotate} disabled={reading.state === "unreadable"}>
             <RotateCwIcon />
             {t.rotate}
           </Button>
           <FileDrop lang={lang} kind="image" compact onFiles={choose} />
+          <span aria-hidden className="mx-1.5 hidden h-5 w-px bg-border @2xl/main:block" />
+          <div className="hidden items-center gap-2 @2xl/main:flex">{actions(true)}</div>
         </CanvasBar>
-        {reading.state === "unreadable" ? (
+
+        {loading && <MemoryWarning neededMb={estimateModelRamMb(reader.size)} />}
+
+        {reading.state === "unreadable" || !picture.url ? (
           <CanvasProblem icon={<ImageOffIcon />}>{t.unreadable}</CanvasProblem>
         ) : (
-          picture.url ? (
-            <TurnedPicture key={picture.url} url={picture.url} turns={picture.turns} alt={t.preview} />
-          ) : (
-            <ImageOffIcon className="mx-auto my-16 size-8 text-muted-foreground" />
-          )
-        )}
-      </Canvas>
-      <Panel aria-label={t.text} className="@5xl/main:w-auto">
-        <PanelResult className="flex-1 border-t-0 pt-0">
-          <div className="grid content-start gap-4">
-            {status()}
-            <p aria-live="polite" className="sr-only">
-              {reading.state === "done" ? (reading.found ? t.ready : t.empty) : ""}
-            </p>
+          <div
+            style={{ "--page-ratio": turnedRatio(size, picture.turns) } as CSSProperties}
+            className="grid flex-1 gap-4 lg:min-h-(--stage-h) lg:grid-cols-[minmax(0,min(50%,calc(var(--stage-h)*var(--page-ratio))))_minmax(0,1fr)]"
+          >
+            <TurnedPicture
+              key={picture.url}
+              url={picture.url}
+              turns={picture.turns}
+              alt={t.preview}
+              natural={size}
+              onNatural={(next) => picture.url && setNatural({ url: picture.url, size: next })}
+            />
+            <section
+              aria-labelledby={`${id}-title`}
+              className="flex min-h-72 flex-col overflow-hidden rounded-xl bg-card shadow-raise ring-1 ring-border transition-shadow focus-within:ring-ring/60 max-lg:order-first"
+            >
+              <div className="flex h-11 shrink-0 items-center border-b px-4">
+                <h2 id={`${id}-title`} className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {t.text}
+                </h2>
+              </div>
+              {body()}
+            </section>
           </div>
-        </PanelResult>
-      </Panel>
+        )}
+        <p aria-live="polite" className="sr-only">
+          {reading.state === "done" ? (reading.found ? t.ready : t.empty) : ""}
+        </p>
+
+        <div className="sticky bottom-0 z-20 -mx-(--gutter) -mb-4 flex items-center gap-2 border-t bg-background px-(--gutter) py-3 @2xl/main:hidden">
+          {actions(false)}
+        </div>
+      </Canvas>
     </Workspace>
   );
 }

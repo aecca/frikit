@@ -5,6 +5,7 @@ import { DownloadIcon, FileScanIcon, FileSpreadsheetIcon, FileWarningIcon, PlusI
 import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
+import { SampleButton } from "~/components/sample-button";
 import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { buttonVariants } from "~/components/ui/button-variants";
@@ -33,7 +34,6 @@ import {
   exportClassifiedXlsx,
   parseClassifierFile,
   readRules,
-  sampleCsv,
 } from "./logic";
 import type { Statement, Statements } from "./statement";
 
@@ -112,12 +112,6 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
     if (handed.length > 0) void openFiles(handed);
   }, []);
 
-  function loadSample() {
-    setPdf(null);
-    setPicking(null);
-    loadTable("gastos-ejemplo.csv", parseClassifierFile(new TextEncoder().encode(sampleCsv), "gastos-ejemplo.csv"));
-  }
-
   function readPdf(found: Statements) {
     if (!pdf) return;
     setPicking({ tables: found.tables, active: found.main, textless: found.textless });
@@ -162,9 +156,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               <FileInputTrigger className={buttonVariants({ size: "lg" })}>{t.choose}</FileInputTrigger>
-              <Button variant="outline" size="lg" onClick={loadSample}>
-                {t.loadSample}
-              </Button>
+              <SampleButton onFiles={(files) => void openFiles(files)} />
             </div>
           </FileInputDropzone>
         </FileInput>

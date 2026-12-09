@@ -2,29 +2,30 @@ import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } fr
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileWarningIcon, XIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { NumberField } from "~/components/number-field";
 import { usePdfPages } from "~/components/pdf-pages";
-import { CanvasPageGrid, CanvasPages } from "~/components/pdf-workspace";
+import { CanvasPages, PageSkeletons, WorkingOver } from "~/components/pdf-workspace";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import { faultOf } from "~/lib/mupdf/client";
-import { PdfEngineStatus, usePdfEngine } from "~/lib/mupdf/engine";
+import { PdfEngineFailure, useCompressionEngine, useEngineProgress, useEngineWorking } from "~/lib/mupdf/engine";
 import type { CompressLevel, PdfFault } from "~/lib/mupdf/types";
 import { formatNumber, parseNumber, useNumberLocale } from "~/lib/numbers";
+import { useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob, pdfName } from "~/lib/pdf-edit";
-import { planStep } from "~/lib/plan";
 import { zipBlobs } from "~/lib/zip";
 import { useCovers } from "./covers";
 import { fitLevel, limitBytes, overLimit, savedPercent, sizeAt, totals } from "./logic";
+import { sizeLimit, useLinkedOption, useLinkedOptions } from "~/lib/tool-options";
 
 type Item = {
   id: string;
@@ -39,12 +40,7 @@ type Item = {
 type Done = Item & { result: Uint8Array | null };
 type Target = { limit: string; unit: "KB" | "MB" };
 type Update = (itemId: string, patch: (item: Item) => Partial<Item>) => void;
-type Engine = ReturnType<typeof usePdfEngine>;
-
-function plannedTarget(locale: string): Target | null {
-  const size = planStep("pdf-compress")?.size;
-  return size ? { limit: formatNumber(size.value, locale), unit: size.unit } : null;
-}
+type Engine = ReturnType<typeof useCompressionEngine>;
 
 function compressedOf(item: Item) {
   return { before: item.file.size, results: item.results };
@@ -58,7 +54,7 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
   const [items, setItems] = useState<Item[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const covers = useCovers();
-  const engine = usePdfEngine(items.length > 0);
+  const engine = useCompressionEngine(items.length > 0);
 
   function update(itemId: string, patch: (item: Item) => Partial<Item>) {
     setItems((current) => current.map((item) => (item.id === itemId ? { ...item, ...patch(item) } : item)));
@@ -105,7 +101,10 @@ export default function PdfCompress({ lang }: { lang: Lang }) {
 function useCompression(items: Item[], level: CompressLevel, engine: Engine, update: Update) {
   const running = useRef(false);
   const ready = engine.model.state === "ready";
-  const pending = items.filter((item) => !item.problem && !(level in item.results)).length;
+  const pending = items
+    .filter((item) => !item.problem && !(level in item.results))
+    .map((item) => `${item.id}:${level}`)
+    .join(" ");
 
   const nextJob = useEffectEvent((started: ReadonlySet<string>) => {
     const next = items.find((item) => !item.problem && !(level in item.results) && !started.has(`${item.id}:${level}`));
@@ -141,13 +140,17 @@ function useCompression(items: Item[], level: CompressLevel, engine: Engine, upd
   });
 
   useEffect(() => {
-    if (ready && pending > 0) void work();
+    if (ready && pending) void work();
   }, [ready, pending]);
 }
 
 function useTarget(lang: Lang) {
   const locale = useNumberLocale(lang);
-  const [target, setTarget] = useState(() => plannedTarget(locale));
+  const [target, setTarget] = useLinkedOptions("pdf-compress", {
+    keys: ["size"],
+    start: ({ size }): Target | null => (size ? { limit: formatNumber(size.value, locale), unit: size.unit } : null),
+    link: (target) => ({ size: target ? sizeLimit(parseNumber(target.limit, locale), target.unit) : undefined }),
+  });
   const value = target ? parseNumber(target.limit, locale) : null;
   const limit = target ? limitBytes(value, target.unit) : null;
   const limitText = target && value !== null ? `${formatNumber(value, locale)} ${target.unit}` : "";
@@ -167,11 +170,23 @@ type CompressorProps = {
 
 function Compressor({ lang, items, selected, engine, onSelect, onAdd, onRemove, onUpdate }: CompressorProps) {
   const texts = useMessages().tools["pdf-compress"];
-  const [chosen, setChosen] = useState<CompressLevel | null>(null);
+  const [chosen, setChosen] = useLinkedOption("pdf-compress", "level", null);
   const { target, setTarget, limit, limitText } = useTarget(lang);
   const usable = items.filter((item) => !item.problem);
   const level = chosen ?? (limit === null ? "recommended" : fitLevel(usable.map(compressedOf), limit));
   useCompression(items, level, engine, onUpdate);
+  const loading = useEngineWorking(engine);
+  const compressing = engine.model.state === "ready" && !selected.problem && !(level in selected.results);
+  const late = useSlow(compressing);
+  const notice = late ? (
+    <Working
+      title={texts.ui.working}
+      detail={limit === null ? undefined : texts.ui.targetHint(limitText)}
+      value={selected.progress ?? null}
+    />
+  ) : (
+    loading
+  );
 
   return (
     <Workspace>
@@ -181,6 +196,7 @@ function Compressor({ lang, items, selected, engine, onSelect, onAdd, onRemove, 
         selected={selected}
         level={level}
         limit={limit}
+        notice={notice}
         onSelect={onSelect}
         onAdd={onAdd}
         onRemove={onRemove}
@@ -210,12 +226,13 @@ type CompressCanvasProps = {
   selected: Item;
   level: CompressLevel;
   limit: number | null;
+  notice: ReactNode;
   onSelect: (id: string) => void;
   onAdd: (files: File[]) => void;
   onRemove: (item: Item) => void;
 };
 
-function CompressCanvas({ lang, items, selected, level, limit, onSelect, onAdd, onRemove }: CompressCanvasProps) {
+function CompressCanvas({ lang, items, selected, level, limit, notice, onSelect, onAdd, onRemove }: CompressCanvasProps) {
   const t = useMessages().tools["pdf-compress"].ui;
   const locale = useNumberLocale(lang);
 
@@ -227,7 +244,7 @@ function CompressCanvas({ lang, items, selected, level, limit, onSelect, onAdd, 
   }
 
   const selectedAfter = sizeAt(compressedOf(selected), level);
-  const sizes = [formatBytes(selected.file.size, locale), items.length > 1 && !selected.problem && selectedAfter !== undefined ? formatBytes(selectedAfter, locale) : null]
+  const sizes = [formatBytes(selected.file.size, locale), !selected.problem && selectedAfter !== undefined ? formatBytes(selectedAfter, locale) : null]
     .filter(Boolean)
     .join(" → ");
   const meta = [selected.pages ? t.pages(selected.pages) : null, sizes].filter(Boolean).join(" · ");
@@ -249,31 +266,27 @@ function CompressCanvas({ lang, items, selected, level, limit, onSelect, onAdd, 
           onSelect={onSelect}
         />
       )}
-      <SelectedPages key={selected.id} item={selected} />
+      <WorkingOver working={selected.problem ? null : notice}>
+        <SelectedPages key={selected.id} item={selected} />
+      </WorkingOver>
     </Canvas>
   );
 }
 
 function SelectedPages({ item }: { item: Item }) {
-  const t = useMessages().tools["pdf-compress"].ui;
+  const messages = useMessages();
+  const t = messages.tools["pdf-compress"].ui;
   const state = usePdfPages(item.file);
   const problem = item.problem
     ? problemKey(item.problem)
     : state.status === "problem"
       ? state.problem === "protected"
         ? "password"
-        : "broken"
+        : state.problem
       : null;
+  if (problem === "offline") return <CanvasProblem icon={<FileWarningIcon />}>{messages.pdfProblems.offline}</CanvasProblem>;
   if (problem) return <CanvasProblem icon={<FileWarningIcon />}>{t.problems[problem]}</CanvasProblem>;
-  if (state.status !== "ready") {
-    return (
-      <CanvasPageGrid aria-busy>
-        {Array.from({ length: 6 }, (_, index) => (
-          <li key={index} className={index < 2 ? "aspect-[3/4] animate-pulse rounded-sm bg-muted" : "hidden aspect-[3/4] animate-pulse rounded-sm bg-muted @2xl/main:block"} />
-        ))}
-      </CanvasPageGrid>
-    );
-  }
+  if (state.status !== "ready") return <PageSkeletons count={6} narrowRow />;
   return <CanvasPages pages={state.pages} narrowRow />;
 }
 
@@ -327,7 +340,6 @@ function CompressResult({ lang, engine, items, level, limit, limitText }: Compre
   const busy = waiting.length > 0;
   const progress = (items.length - waiting.length + (waiting.find((item) => item.progress !== undefined)?.progress ?? 0)) / Math.max(1, items.length);
   const done: Done[] = items.flatMap((item) => (level in item.results ? [{ ...item, result: item.results[level] ?? null }] : []));
-  const compressed = done.filter((item): item is Done & { result: Uint8Array } => item.result !== null);
   const over = limit === null || busy ? 0 : overLimit(items.map(compressedOf), level, limit);
   const warning = over === 0 ? null : level === "strong" ? t.overAtMost(over, limitText) : t.over(over, limitText);
 
@@ -336,46 +348,45 @@ function CompressResult({ lang, engine, items, level, limit, limitText }: Compre
   }
 
   async function download() {
-    if (compressed.length === 1) {
-      saveBlob(pdfBlob(compressed[0].result), pdfName(compressed[0].file.name, t.suffix));
+    const files = done.map(outputFile);
+    if (files.length === 1) {
+      saveBlob(files[0], files[0].name);
       return;
     }
-    const files = compressed.map((item) => ({ name: pdfName(item.file.name, t.suffix), blob: pdfBlob(item.result) }));
-    saveBlob(await zipBlobs(files), t.zipName);
+    saveBlob(await zipBlobs(files.map((file) => ({ name: file.name, blob: file }))), t.zipName);
+  }
+
+  const loading = useEngineProgress(engine);
+  let action: ReactNode;
+  if (loading) action = <WorkingButton className="w-full" label={loading.title} value={loading.value} />;
+  else if (busy && engine.model.state === "ready") action = <WorkingButton className="w-full" label={t.working} value={progress} />;
+  else {
+    action = (
+      <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={download}>
+        <DownloadIcon />
+        {done.length > 1 ? t.downloadAll : t.download}
+      </MainButton>
+    );
   }
 
   return (
     <PanelResult>
-      <Outcome
-        lang={lang}
-        engine={engine}
-        busy={busy}
-        label={limit === null ? t.working : t.targetHint(limitText)}
-        progress={progress}
-        done={done}
-        warning={warning}
-      />
-      <MainButton size="lg" className="w-full" disabled={busy || compressed.length === 0} onClick={download}>
-        <DownloadIcon />
-        {compressed.length > 1 ? t.downloadAll : t.download}
-      </MainButton>
+      <Outcome lang={lang} engine={engine} busy={busy} done={done} warning={warning} />
+      {action}
       {!busy && done.length > 0 && <ContinueWith className="w-full justify-center" files={() => done.map(outputFile)} />}
     </PanelResult>
   );
 }
 
-type OutcomeProps = { lang: Lang; engine: Engine; busy: boolean; label: string; progress: number; done: Done[]; warning: string | null };
+type OutcomeProps = { lang: Lang; engine: Engine; busy: boolean; done: Done[]; warning: string | null };
 
-function Outcome({ lang, engine, busy, label, progress, done, warning }: OutcomeProps) {
+function Outcome({ lang, engine, busy, done, warning }: OutcomeProps) {
   const t = useMessages().tools["pdf-compress"].ui;
   const locale = useNumberLocale(lang);
   const sum = totals(done.map((item) => ({ before: item.file.size, after: item.result?.length ?? null })));
-  let status: ReactNode = null;
-  if (engine.model.state !== "ready") status = <PdfEngineStatus engine={engine} />;
-  else if (busy) status = <JobProgress label={label} value={progress} />;
   return (
     <div className="grid min-h-11 content-center gap-2">
-      {status}
+      <PdfEngineFailure engine={engine} />
       <div aria-live="polite" className="grid gap-0.5">
         {!busy && done.length > 0 && (
           <>

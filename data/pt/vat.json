@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 23, "inPrice": false },
+      "source": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/iva18.aspx",
+      "checked": "2026-12-08",
+      "note": "Código do IVA art. 18 n.º 1 c), mainland rate. The Azores and Madeira set their own."
+    }
+  ]
+}

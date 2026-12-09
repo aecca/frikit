@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 19, "inPrice": false },
+      "source": "https://www.bcn.cl/leychile/navegar?idNorma=6369&idParte=8675278",
+      "checked": "2026-12-08",
+      "note": "DL 825 art. 14."
+    }
+  ]
+}

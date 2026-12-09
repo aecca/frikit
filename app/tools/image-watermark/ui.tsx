@@ -1,7 +1,8 @@
+import { cn } from "cn";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
@@ -11,6 +12,7 @@ import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { usePreviews } from "~/lib/codecs/thumbnail";
@@ -214,10 +216,14 @@ export default function ImageWatermark({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center">
             <Outcome marked={Boolean(mark)} busy={busy} done={done} locale={locale} />
           </div>
-          <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={() => saveFiles(done.map((item) => item.result), t.zipName)}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {busy ? (
+            <WorkingButton className="w-full" label={t.working} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={done.length === 0} onClick={() => saveFiles(done.map((item) => item.result), t.zipName)}>
+              <DownloadIcon />
+              {done.length > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {!busy && done.length > 0 && (
             <ContinueWith
               className="w-full justify-center"
@@ -265,8 +271,7 @@ function Preview({ item, mark, look, onRead }: { item: Item; mark?: Mark; look: 
 
   const ratio = sample ? sample.size.width / sample.size.height : 4 / 3;
   return (
-    <div
-      className={stage}>
+    <div className={cn(stage, "flex-1 content-center")}>
       {sample ? (
         <canvas
           ref={canvas}
@@ -452,15 +457,7 @@ function SliderGroup({
 function Outcome({ marked, busy, done, locale }: { marked: boolean; busy: boolean; done: Done[]; locale: string }) {
   const t = useMessages().tools["image-watermark"].ui;
   if (!marked) return <p className="text-sm text-pretty text-muted-foreground">{t.empty}</p>;
-  if (busy) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-        {t.working}
-      </p>
-    );
-  }
-  if (done.length === 0) return null;
+  if (busy || done.length === 0) return null;
   const bytes = formatBytes(
     done.reduce((sum, item) => sum + item.result.blob.size, 0),
     locale,

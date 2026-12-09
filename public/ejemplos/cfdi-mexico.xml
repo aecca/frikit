@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sat.gob.mx/cfd/4 http://www.sat.gob.mx/sitio_internet/cfd/4/cfdv40.xsd" Version="4.0" Serie="A" Folio="1587" Fecha="2026-11-20T12:34:56" Sello="FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==" FormaPago="03" NoCertificado="00001000000712345678" Certificado="04omRqFiC7lorTyzB6D2QUtywMhEWTT0jV2klQ9Zd8HzFiB0fen5UP5MCAmxyo0wwXMTfFApIegbroCJKhk8MZ8L9A64Uht/vBUSYHhrGJByMADPhTloWsoPFRuCMAT9BrDJAQPNy7ibFoVLZ4xOBWd8lD0LG2XRSlnvN6XIEqmj9LcaD7aPaJsyC021E8/WOVXJAyRl" CondicionesDePago="Contado" SubTotal="12500.00" Descuento="625.00" Moneda="MXN" Total="13775.00" TipoDeComprobante="I" Exportacion="01" MetodoPago="PUE" LugarExpedicion="64000">
+  <cfdi:Emisor Rfc="CVM210315KA7" Nombre="COMERCIALIZADORA VALLE MEXICANO" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="SOAJ850412ABA" Nombre="JUAN SOTO ARELLANO" DomicilioFiscalReceptor="06700" RegimenFiscalReceptor="612" UsoCFDI="G03"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="43211503" NoIdentificacion="LAP-14-512" Cantidad="1" ClaveUnidad="H87" Unidad="Pieza" Descripcion="Computadora portátil de 14 pulgadas, 16 GB de RAM y 512 GB de almacenamiento" ValorUnitario="11000.00" Importe="11000.00" Descuento="550.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="10450.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1672.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+    <cfdi:Concepto ClaveProdServ="43211708" NoIdentificacion="MOU-INL" Cantidad="2" ClaveUnidad="H87" Unidad="Pieza" Descripcion="Mouse inalámbrico &amp; receptor USB" ValorUnitario="750.00" Importe="1500.00" Descuento="75.00" ObjetoImp="02">
+      <cfdi:Impuestos>
+        <cfdi:Traslados>
+          <cfdi:Traslado Base="1425.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="228.00"/>
+        </cfdi:Traslados>
+      </cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="1900.00">
+    <cfdi:Traslados>
+      <cfdi:Traslado Base="11875.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1900.00"/>
+    </cfdi:Traslados>
+  </cfdi:Impuestos>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" xsi:schemaLocation="http://www.sat.gob.mx/TimbreFiscalDigital http://www.sat.gob.mx/sitio_internet/cfd/TimbreFiscalDigital/TimbreFiscalDigitalv11.xsd" Version="1.1" UUID="1701AF73-E4B7-424C-B62A-78E761A8BDD1" FechaTimbrado="2026-11-20T12:35:10" RfcProvCertif="FCE200101ABA" SelloCFD="FwBfP5G2fINx/mJlHx2tplDBQ6dXGE6LyHm7qoNxt4hnVZxETE8EYEM03GSTxz10qk6RETkZFm0oMp6cNn0BTvlTkWyXoNq0kkVSLxdSVCN/3rQZ9DV6cwhOHkq5sThocvnG59y7EfEv7E6w9O8CJLjnRkFkguWF5/ax37kXHgY71nhG4oINhUybIJWN7W538ZHJLUYw1fx5viGHnm4tLkRe1gbiPAiyW/iWOrpQolHpF3dop1lG3629Uk3K6QlRYfl16dL8cX+PtWKmtRlbdBb4npCVqipKZL5mr0Dcmig5dojNMVQqzTLHN+ge8ybUG7KNhpEJBz9cxots63OYYA==" NoCertificadoSAT="00001000000709876543" SelloSAT="ZmFrZSBzZWxsbyBkZWwgU0FUIHBhcmEgdW4gZWplbXBsbyBkZSBwcnVlYmEu"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>

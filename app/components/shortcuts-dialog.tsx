@@ -127,7 +127,7 @@ export default function ShortcutsDialog({
           <DialogTitle className="text-[15px] font-medium">{t.title}</DialogTitle>
           <DialogClose
             aria-label={t.close}
-            className="-mr-1.5 grid size-8 place-items-center rounded-full text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20"
+            className="-mr-1.5 grid size-8 place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20"
           >
             <XIcon className="size-4" />
           </DialogClose>

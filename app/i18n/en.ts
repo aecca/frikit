@@ -63,6 +63,7 @@ const en = {
     offline: "You're offline",
     offlineHint: "Each tool is saved the first time you open it with a connection.",
     toolFailed: "This tool couldn't open. Check your connection and try again.",
+    offlineFirstUse: "You're offline: the first time, it needs internet to download what it uses.",
     retry: "Try again",
     working: "Working",
     opening: "Opening the tool…",
@@ -120,6 +121,8 @@ const en = {
     },
     frame: {
       local: "On your device",
+      tryOffline: "Check it: it works offline.",
+      stillWorks: "Still works: everything runs on your device.",
       star: "Add to favorites",
       unstar: "Remove from favorites",
       embed: "Embed",
@@ -129,6 +132,7 @@ const en = {
     },
   },
   components: {
+    profile: { use: "Use my profile", save: "Save to my profile", saved: "Saved to your profile" },
     gallery: {
       open: "Open gallery",
       preview: "Preview image",
@@ -153,6 +157,7 @@ const en = {
       onlyWav: "Your browser can only convert WAV files. For the others, use an up-to-date Chrome, Edge or Safari.",
       download: "Download",
       downloadAll: "Download all",
+      zipping: "Preparing the ZIP…",
       remove: "Remove",
       weight: (count: number, sizes: string) => `${count === 1 ? "File size" : "Total file size"}: ${sizes}.`,
       suffix: "-converted",
@@ -227,6 +232,8 @@ const en = {
         media: "That file is not an audio or video file.",
       },
       elsewhere: "Open it in another tool",
+      sample: "Try an example",
+      sampleFailed: "Couldn't open the example. Try again.",
       added: (count) => (count === 1 ? "1 file added." : `${count} files added.`),
     },
     jobProgress: { cancel: "Cancel" },
@@ -307,10 +314,12 @@ const en = {
     network: {
       title: "What the internet is used for",
       code: "To load frikit, like any web page. Some tools also download what they need the first time you use them, such as the model that removes backgrounds or the one that transcribes audio. Everything comes from frikit.app and is kept for offline use.",
-      rates: (converter: string) =>
-        `For exchange rates: “${converter}” and the search box, when you type a conversion, ask frikit's server for rates, which it gets from public sources. Only the currency and the period are requested; what you type is not sent.`,
+      rates: (converter: string, viewer: string) =>
+        `For exchange rates: “${converter}” and the search box, when you type a conversion, ask frikit's server for rates, which it gets from public sources. Only the currency and the period are requested; what you type is not sent. “${viewer}” asks for the whole SBS table when you open Peruvian invoices in dollars, without sending anything from them.`,
       sites: (inspector: string, preview: string) =>
         `For site checks: the address you type in “${inspector}” or “${preview}” goes to frikit's server, which visits that page and looks up its DNS records. The result is kept for 30 minutes to answer faster.`,
+      authority: (viewer: string) =>
+        `To verify a CFDI with the SAT: only if you ask for it in “${viewer}”, frikit's server passes the SAT the fiscal folio, the issuer's and receiver's RFC, the total and the last 8 characters of the seal, and returns the answer. It keeps nothing.`,
       counts: "For the usage count, explained below.",
       host: "Like any website, the service that hosts frikit (Cloudflare) receives your IP address in order to respond. frikit doesn't keep it.",
     },
@@ -324,6 +333,8 @@ const en = {
         "A PDF you were editing, to pick up later.",
         "Video and audio files while you process them, and the ones you share to frikit from another app.",
         "The last 30 searches that found no tool.",
+        "Your profile: name, company, tax ID, contact details, logo and color, to fill in invoices, résumés and signatures.",
+        "With “Shared computer” on, none of this stays in the browser: it lives in the tab and is erased when you close it.",
         "Pages and models you have already used, to open them offline.",
       ],
       links: "Calculators put your numbers in the page address, after the “#”, so you can copy the link. That part never reaches a server, but anyone who opens the link sees those numbers.",
@@ -333,9 +344,18 @@ const en = {
     },
     offline: {
       title: "Offline",
-      ready: "Ready: frikit opens without internet in this browser. Each tool is kept the first time you open it online.",
+      ready: "Ready: frikit opens without internet in this browser. Each tool is kept the first time you open it online. Tools that download a model or an engine need internet the first time they're used.",
       pending: "Saving frikit for offline use. This finishes after the first visit.",
       unsupported: "This browser can't keep frikit for offline use.",
+    },
+    check: {
+      title: "Check it yourself",
+      offline: "Without internet: open a tool, go offline (airplane mode or Wi-Fi off) and use it with a file. Tools that show “Check it” under their name work this way as soon as they open.",
+      requests: (section: string) =>
+        `In the Network tab of your browser's developer tools: while you use a tool, no request carries your file. You'll only see the ones in “${section}”; those starting with blob: or data: never leave your device.`,
+      policy: "In the page's security policy (Content-Security-Policy): the browser only lets it make requests to frikit.app and Cloudflare's visit counter, and send forms to frikit.app. It doesn't cover links you open or WebRTC connections.",
+      code: "In the code, which is open: you can read what each tool does with your files.",
+      source: "See the code",
     },
     limits: {
       title: "Limits",
@@ -407,13 +427,14 @@ const en = {
       title: "Your data in this browser",
       subtitle: "It stays here: frikit never receives it.",
       remember: "Remember what you type",
-      rememberOn: "What you type in tools like the CV, quotes or diagrams is still here next time. Turn it off on a shared computer.",
+      rememberOn: "What you type in tools like the CV, quotes or diagrams is still here next time. On a shared computer, use “Shared computer”.",
       rememberOff: "What you type isn't saved: it's gone when you close or reload the page.",
       stopNote: "This deletes everything saved here except your favorites and recent tools.",
       stop: "Yes, delete and stop",
       cancel: "Cancel",
       stopped: "Done: what was saved is gone, and what you type is no longer saved.",
       shelf: "Favorites and recent",
+      profile: "My profile",
       details: {
         "cv-builder": "Your résumé",
         "invoice-generator": "Your details, logo and numbering",
@@ -423,6 +444,7 @@ const en = {
         "pdf-sign": "Your signature",
         "pdf-editor": "A half-edited PDF",
         shelf: "The tools you starred and the last ones you opened",
+        profile: "Name, company, contact and logo",
       },
       forget: "Forget",
       forgetLabel: (name) => `Forget ${name}`,
@@ -435,6 +457,40 @@ const en = {
       invalid: "That file isn't a frikit backup.",
       full: "There's no room in this browser to restore it.",
       fileName: "frikit-backup",
+    },
+    profile: {
+      title: "My profile",
+      subtitle: "Your details for invoices, quotes, résumés and signatures. They fill in by themselves in those tools.",
+      name: "Name",
+      company: "Company",
+      taxId: "Tax ID",
+      address: "Address",
+      email: "Email",
+      phone: "Phone",
+      website: "Website",
+      logo: "Logo",
+      addLogo: "Add logo",
+      changeLogo: "Change",
+      removeLogo: "Remove logo",
+      logoFailed: "That image couldn't be read.",
+      color: "Color",
+      signature: "Signature",
+      noSignature: "You haven't saved a signature yet.",
+      drawSignature: (tool) => `Draw it in ${tool}`,
+      removeSignature: "Delete signature",
+      forgetting: "With “Remember what you type” off, the profile lasts until you close the page.",
+      clear: "Delete profile",
+    },
+    device: {
+      title: "Shared computer",
+      hint: "For a computer other people use: nothing is saved in this browser. What's in this tab is erased when you close it.",
+      on: "On. Nothing of yours stays here once you close the tab.",
+      eraseTitle: "Erase everything",
+      eraseHint: "Your data, profile, favorites, preferences, drafts and downloaded models.",
+      erase: "Erase everything",
+      eraseNote: "Erases everything frikit keeps in this browser. It can't be undone.",
+      confirm: "Yes, erase everything",
+      cancel: "Cancel",
     },
   },
   home: {
@@ -476,6 +532,10 @@ const en = {
     more: (count: number) => ` and ${count} more`,
     added: (count: number) => (count === 1 ? "1 file added." : `${count} files added.`),
     unknown: "We don't have tools for this kind of file yet.",
+    extension: {
+      download: "We couldn't get the file from that page. Download it and drop it here.",
+      tooBig: (limit: string) => `The file is larger than ${limit}. Download it and drop it here.`,
+    },
     change: "Change file",
     remove: "Remove",
     suggestion: "Suggestion",
@@ -537,6 +597,18 @@ const en = {
       audio: "A voice note? Turn it into text.",
     },
   },
+  recipes: {
+    title: "Recipes",
+    lead: "Several tools in a row, step by step.",
+    names: {
+      "photos-to-pdf": "Photos to a PDF under 1 MB",
+      "iphone-photos": "iPhone photos to JPG and PDF",
+      "scanned-pdf": "Scanned PDF, searchable and smaller",
+      "xml-invoices": "XML invoices in one PDF",
+      "voice-notes": "WhatsApp voice notes to text",
+      "video-audio": "Audio from a video, trimmed",
+    },
+  },
   jsonProblems: {
     where: (line, column) => `Line ${line}, column ${column}.`,
     problems: {
@@ -584,8 +656,17 @@ const en = {
     failed: "The file could not be processed.",
     audioDropped: "The audio was removed: your browser cannot read it.",
   },
-  pdfEngine: { preparing: "Getting ready…" },
-  pdfProblems: { protected: "It has a password or is protected.", broken: "It could not be opened: the file is damaged." },
+  pdfEngine: {
+    downloading: "Downloading the PDF engine…",
+    starting: "Starting the PDF engine…",
+    downloaded: (loaded: string, total: string) => `${loaded} of ${total} · first time only`,
+    firstTime: "First time only",
+  },
+  pdfProblems: {
+    protected: "It has a password. Remove it first with “Unlock PDF”.",
+    broken: "It could not be opened: the file is damaged.",
+    offline: "You're offline: the first time, it needs internet to download what it uses.",
+  },
   tools: {
     "audio-convert": {
       name: "Audio converter",
@@ -815,6 +896,7 @@ const en = {
         unverified: (years) =>
           `We only checked ${years} against official sources. Other years follow the rules in the law and may miss holidays set by decree.`,
         source: "See the official source",
+        data: "See the data on GitHub",
       },
       countries: { ar: "Argentina", br: "Brazil", cl: "Chile", co: "Colombia", ec: "Ecuador", mx: "Mexico", pe: "Peru" },
     },
@@ -1140,6 +1222,7 @@ const en = {
         copies: (count: number, shown: string) => (count === 1 ? "1 photo" : `${shown} photos`),
         noRoom: "Doesn't fit on this sheet",
         download: "Download",
+        making: "Creating the file…",
         printSheet: "Print the sheet on 10 × 15 cm (4 × 6 in) paper, without fitting to the page.",
         printA4: (percent: string) => `Print the sheet at ${percent} (actual size), without fitting to the page.`,
         done: (name: string, bytes: string) => `Done: ${name}, ${bytes}.`,
@@ -1236,6 +1319,7 @@ const en = {
         cropper: "Image to crop",
         selection: "Crop area",
         crop: "Crop and download",
+        cropping: "Cropping…",
         done: (size: string, bytes: string) => `Done: ${size}, ${bytes}.`,
         failed: "It could not be cropped. Try a smaller crop.",
       },
@@ -1489,6 +1573,7 @@ const en = {
         rotate: "Rotate",
         preview: "Chosen image",
         reading: "Reading the text…",
+        lines: (done: number, total: number) => `Line ${done} of ${total}`,
         unreadable: "This image could not be opened.",
         failed: "The text in this image could not be read.",
         empty: "No text found in this image. If it's sideways, rotate it.",
@@ -1568,6 +1653,7 @@ const en = {
         orientations: { auto: "Auto", portrait: "Portrait", landscape: "Landscape" },
         margin: "With margin",
         list: "Pages",
+        images: (count: number) => (count === 1 ? "1 image" : `${count} images`),
         pages: (pages: number) => (pages === 1 ? "1 page" : `${pages} pages`),
         reading: "Reading…",
         unreadable: (count: number) =>
@@ -1593,11 +1679,13 @@ const en = {
       ui: {
         summary: (count, total) => (total === 0 ? "No documents to show." : `${count} ${total === 1 ? "document" : "documents"}`),
         reading: "Reading…",
+        readingCount: (done, total) => `Reading ${done} of ${total}…`,
         view: "View",
         remove: "Remove",
         duplicate: "Repeated",
         pdf: "Download PDF",
         allPdf: "Download all as PDF",
+        building: (done, total) => `Making ${done} of ${total}…`,
         excel: "Download as Excel",
         share: "Share",
         shareAgain: "Ready. Tap Share again to send it.",
@@ -1630,6 +1718,9 @@ const en = {
           brokenZip: "We couldn't open this ZIP: it's damaged. Ask for it to be sent again.",
           emptyZip: "This ZIP has no XML files. Check that it includes the invoice's XML.",
           tooBig: "It's too big to be an invoice. Check that it's the right file.",
+          pdf: "It's a PDF, not XML. Upload the invoice's XML.",
+          page: "It's a web page, not XML. Download the invoice's XML again.",
+          empty: "The file is empty. Download it again.",
         },
         receipt: (receipt) => {
           const status =
@@ -1650,6 +1741,34 @@ const en = {
         excelName: "invoices.xlsx",
         summaryName: "documents-summary.pdf",
         reportFooter: "Summary generated from the XML files.",
+        sat: {
+          check: "Verify with the SAT",
+          title: (count, total) => (total === 1 ? "Verify this CFDI with the SAT" : `Verify ${count} CFDI with the SAT`),
+          sends: (total) =>
+            total === 1
+              ? "Only this goes to the SAT, through frikit's server, which doesn't keep it:"
+              : "For each one, only the fiscal folio, the issuer's RFC, the receiver's RFC, the total and the last 8 characters of the seal go to the SAT. They pass through frikit's server, which doesn't keep them.",
+          fields: {
+            uuid: "Fiscal folio",
+            issuer: "Issuer's RFC",
+            receiver: "Receiver's RFC",
+            total: "Total",
+            seal: "Last 8 characters of the seal",
+          },
+          send: "Send to the SAT",
+          cancel: "Cancel",
+          checking: "Checking with the SAT…",
+          progress: (done, total) => `Checking with the SAT: ${done} of ${total}…`,
+          status: (state) => `SAT status: ${state}`,
+          checkedAt: (when) => `Checked ${when}`,
+          checked: (count, total) => (total === 1 ? "1 CFDI checked with the SAT." : `${count} CFDI checked with the SAT.`),
+          unanswered: (count, total) => (total === 1 ? "1 got no answer: try again." : `${count} got no answer: try again.`),
+          failures: {
+            offline: "Couldn't reach the SAT: you're offline.",
+            unavailable: "The SAT didn't answer. Try again in a while.",
+          },
+          noAnswer: "No answer",
+        },
       },
     },
     "json-formatter": {
@@ -1920,6 +2039,7 @@ const en = {
         remove: "Remove",
         moved: (name: string, position: number, total: number) => `${name}: position ${position} of ${total}.`,
         merge: "Merge and download",
+        merging: "Merging…",
         needTwo: "Add at least two PDFs.",
         skipped: (count: number) => (count === 1 ? "1 file will be left out." : `${count} files will be left out.`),
         failed: "The PDFs could not be merged. Try again.",
@@ -2021,6 +2141,7 @@ const en = {
         hint: "Keep it safe: if you forget it, there is no way to recover it.",
         mismatch: "The passwords don’t match.",
         apply: "Protect and download",
+        working: "Protecting…",
         done: "Done: it now asks for the password to open.",
         problems: {
           password: "This PDF already has a password.",
@@ -2173,6 +2294,7 @@ const en = {
         open: "This PDF has no password or restrictions: there is nothing to remove.",
         password: "PDF password",
         apply: "Unlock and download",
+        working: "Unlocking…",
         wrong: "That password is not right. Check it and try again.",
         local: "The password never leaves your browser.",
         download: "Download",
@@ -3065,6 +3187,7 @@ const en = {
         kept: (codec: string) => `Still ${codec}: your browser cannot convert it.`,
         download: "Download",
         downloadAll: "Download all",
+        zipping: "Preparing the ZIP…",
         remove: "Remove",
         done: (count: number, size: string) => (count === 1 ? `Done: 1 video, ${size}.` : `Done: ${count} videos, ${size}.`),
         suffix: "-converted",
@@ -3336,6 +3459,7 @@ const en = {
         strip: "Pages",
         progress: (current: number, total: number) => `Reading page ${current} of ${total}…`,
         readingPage: (page: number) => `Recognizing text on page ${page}…`,
+        lines: (done: number, total: number) => `Line ${done} of ${total}`,
         waiting: "Waiting…",
         emptyPage: "No text detected on this page.",
         ownPage: "This page already had text, so we didn't read it. It stays as it was.",
@@ -3346,8 +3470,6 @@ const en = {
             : `${count} changes aren't on any line of the scan, so they won't be in the searchable PDF. They're still in the copied text and the .txt.`,
         paused: (done: number, total: number) => `Reading stopped: ${done} of ${total} ${total === 1 ? "page ready" : "pages ready"}.`,
         resume: "Keep reading",
-        summaryTitle: "Local recognition",
-        doneSummary: (done: number, total: number) => `${done} of ${total} ${total === 1 ? "page processed" : "pages processed"}.`,
         skipped: (count: number) =>
           count === 1 ? "1 page already had text: we left it as it was." : `${count} pages already had text: we left them as they were.`,
         allOwn: "Every page already has text: no OCR needed.",
@@ -3356,7 +3478,6 @@ const en = {
           count === 1
             ? "1 change won't be in the searchable PDF: it isn't on any line of the scan."
             : `${count} changes won't be in the searchable PDF: they aren't on any line of the scan.`,
-        searchableHint: "The searchable PDF adds an invisible text layer, with your corrections, over your scan so you can search and copy text.",
         buildingPdf: "Building searchable PDF…",
         downloadPdf: "Download searchable PDF",
         exportFailed: "Couldn't build the searchable PDF.",
@@ -3395,7 +3516,7 @@ const en = {
         skipping: "Preparing pages as images…",
         readWithOcr: (count: number) => `We read the text of ${count === 1 ? "1 page" : `${count} pages`} with OCR. Check it for mistakes.`,
         asImages: (count: number) =>
-          count === 1 ? "1 page goes in as an image because its text could not be read." : `${count} pages go in as images because their text could not be read.`,
+          count === 1 ? "1 page goes in as an image: it has almost no text, or it could not be read." : `${count} pages go in as images: they have almost no text, or it could not be read.`,
         converting: "Creating the PDF…",
         toPdfFailed: "This Word file could not be converted.",
         fontsSwapped: (fonts: string, count: number) => (count === 1 ? `${fonts} is replaced with a similar font.` : `${fonts} are replaced with similar fonts.`),
@@ -3468,6 +3589,7 @@ const en = {
         summary: (rows: number, cols: number, show: (n: number) => string) => `${show(rows)} rows · ${show(cols)} columns`,
         dupesRemoved: (count: number, show: (n: number) => string) => `${show(count)} duplicates removed`,
         noRows: "No rows match your filter.",
+        opening: "Opening…",
       },
     },
     "zip-files": {
@@ -3891,6 +4013,8 @@ $$
         emptyOutput: "Converted output will appear here.",
         invalid: (fmt: string) => `Input is not valid ${fmt}.`,
         line: (n: number) => `Line ${n}`,
+        remove: "Remove",
+        converting: "Converting…",
       },
     },
     "seo-preview": {
@@ -4005,7 +4129,6 @@ $$
         dropTitle: "Drop a CSV, Excel or PDF file to categorize",
         dropHint: "Works for PDF bank statements, expenses, surveys, or product catalogs.",
         choose: "Choose file",
-        loadSample: "Load sample",
         categoryCol: "Category",
         dataSheet: "Data",
         summarySheet: "Summary",
@@ -4606,6 +4729,7 @@ $$
         calendarName: (country, year) => `Holidays ${year} · ${country}`,
         nationalOnly: "National holidays only, not regional or local ones.",
         source: "See the official source",
+        data: "See the data on GitHub",
       },
     },
     "gratification-calculator": {
@@ -4895,6 +5019,7 @@ $$
         computed: "We worked them out with SUNAT's rule (RS 281-2022) and Peru's public holidays.",
         emergency: "If your tax address is in an area declared under emergency, SUNAT may give you more time.",
         source: "See the official source",
+        data: "See the data on GitHub",
       },
     },
     "ready-to-submit": {
@@ -5342,7 +5467,7 @@ Everything runs locally without uploading files.`,
         {
           question: "Which columns does the Excel file have?",
           answer:
-            "Date, type and number, issuer and customer with their tax ID, currency and exchange rate, subtotal, one column per tax (IGV, IVA, ICMS, IPI, ISC, ICBPER, withholdings and perception), total, payment terms and method, CFDI use, related document and UUID, CUFE or access key. For Peruvian invoices in US dollars, also the SBS exchange rate, its date and the total in soles.",
+            "Date, type and number, issuer and customer with their tax ID, currency and exchange rate, subtotal, one column per tax (IGV, IVA, ICMS, IPI, ISC, ICBPER, withholdings and perception), total, payment terms and method, CFDI use, related document and UUID, CUFE or access key. For Peruvian invoices in US dollars, also the SBS exchange rate, its date and the total in soles. If you verify the CFDI with the SAT, also their status.",
         },
         {
           question: "Does it work with SUNAT's CDR receipts?",
@@ -5356,7 +5481,289 @@ Everything runs locally without uploading files.`,
         {
           question: "Are my invoices uploaded?",
           answer:
-            "No. The XML files are read in your browser and never leave your device. For Peruvian invoices in US dollars, the SBS exchange rate table is downloaded without sending anything from them.",
+            "No. The XML files are read in your browser and never leave your device. For Peruvian invoices in US dollars, the SBS exchange rate table is downloaded without sending anything from them. If you verify CFDI with the SAT, only the five fields the SAT asks for leave your device for each one.",
+        },
+      ],
+    },
+    "pdf-2mb": {
+      name: "Compress PDF to 2 MB",
+      description:
+        "Get your PDF under 2 MB to upload it to a job portal, a university or any form with that limit.",
+      keywords: [
+        "compress pdf to 2mb",
+        "reduce pdf to 2 mb",
+        "pdf under 2mb",
+        "make pdf smaller than 2mb",
+      ],
+      faqs: [
+        {
+          question: "How do I get a PDF under 2 MB?",
+          answer:
+            "Drop the PDF: the limit is already set to 2 MB. If “Recommended” isn't enough, pick “Maximum”. You see the final size before downloading.",
+        },
+        {
+          question: "What if it still won't go under 2 MB?",
+          answer:
+            "That happens with heavy scans or lots of photos. Split it with “Split PDF”, or scan it again at a lower resolution.",
+        },
+        {
+          question: "Will it still be readable?",
+          answer:
+            "Yes. The recommended level keeps text sharp and mostly shrinks the images. Maximum saves more, but photos lose some detail.",
+        },
+      ],
+    },
+    "pdf-1mb": {
+      name: "Compress PDF to 1 MB",
+      description:
+        "Shrink your PDF below 1 MB to email it or upload it to sites that only take small files.",
+      keywords: [
+        "compress pdf to 1mb",
+        "reduce pdf to 1 mb",
+        "pdf under 1mb",
+        "pdf less than 1mb",
+      ],
+      faqs: [
+        {
+          question: "Can I compress several PDFs to 1 MB at once?",
+          answer:
+            "Yes. Drop them together: each one is compressed on its own to stay under 1 MB, and you download them in a ZIP.",
+        },
+        {
+          question: "What if a scanned PDF won't go under 1 MB?",
+          answer:
+            "Try “Maximum” compression. If it's still too big, split it or remove the pages you don't need before compressing.",
+        },
+        {
+          question: "Is my PDF uploaded to a server?",
+          answer:
+            "No. It's compressed in your browser and never leaves your device, so it's fine for documents with personal data.",
+        },
+      ],
+    },
+    "pdf-500kb": {
+      name: "Compress PDF to 500 KB",
+      description:
+        "Reduce a PDF below 500 KB for forms and portals that only accept very small files.",
+      keywords: [
+        "compress pdf to 500kb",
+        "reduce pdf to 500 kb",
+        "pdf under 500kb",
+        "pdf less than 500kb",
+      ],
+      faqs: [
+        {
+          question: "Can any PDF get down to 500 KB?",
+          answer:
+            "Text PDFs and short ones, almost always. A scan or a PDF full of photos may not: the warning tells you, and you can try “Maximum” or split it.",
+        },
+        {
+          question: "Can I set another limit, like 300 KB?",
+          answer:
+            "Yes. Type the number in “Max size” and pick KB or MB. If you copy the page link, it keeps the limit you set.",
+        },
+        {
+          question: "Does the text lose quality?",
+          answer:
+            "No. Compression shrinks the images inside the PDF; the text stays just as sharp.",
+        },
+      ],
+    },
+    "image-100kb": {
+      name: "Compress image to 100 KB",
+      description:
+        "Shrink a photo or image below 100 KB for online forms, applications and government sites.",
+      keywords: [
+        "compress image to 100kb",
+        "reduce photo size to 100kb",
+        "compress jpg to 100kb",
+        "image under 100kb",
+        "resize image to 100kb",
+      ],
+      faqs: [
+        {
+          question: "How do I get a photo under 100 KB?",
+          answer:
+            "Drop it: the limit is already 100 KB. Quality goes down first and, if that's not enough, the dimensions too, until it fits.",
+        },
+        {
+          question: "What format does it come out in?",
+          answer:
+            "The same as the original, unless you pick JPG or WebP in “Format”. WebP usually looks better at the same size, but not every site accepts it.",
+        },
+        {
+          question: "Can I compress several images at once?",
+          answer:
+            "Yes. Drop them together: each one ends up under 100 KB, and you download them in a ZIP.",
+        },
+      ],
+    },
+    "image-50kb": {
+      name: "Compress image to 50 KB",
+      description:
+        "Reduce a photo below 50 KB for sites that ask for a tiny ID photo or a scanned signature.",
+      keywords: [
+        "compress image to 50kb",
+        "reduce photo size to 50kb",
+        "compress jpg to 50kb",
+        "image under 50kb",
+        "signature under 50kb",
+      ],
+      faqs: [
+        {
+          question: "Why does my photo get smaller?",
+          answer:
+            "To reach 50 KB, if lowering quality isn't enough, the dimensions shrink too. For ID photos that's usually fine, since those sites show them small.",
+        },
+        {
+          question: "Can I change the limit?",
+          answer:
+            "Yes. Type another number in “Max size” and pick KB or MB. If you copy the page link, it keeps the limit you set.",
+        },
+        {
+          question: "Are my photos uploaded?",
+          answer:
+            "No. They're compressed in your browser and never leave your device.",
+        },
+      ],
+    },
+    "webp-jpg": {
+      name: "WebP to JPG",
+      description:
+        "Convert WebP images to JPG to open them in any app or upload them where WebP isn't accepted.",
+      keywords: [
+        "webp to jpg",
+        "convert webp to jpg",
+        "webp to jpeg",
+        "open webp file",
+      ],
+      faqs: [
+        {
+          question: "Why convert WebP to JPG?",
+          answer:
+            "Many sites save their images as WebP, but some apps, forms and programs only accept JPG. As a JPG you can open and upload it anywhere.",
+        },
+        {
+          question: "Can I convert several at once?",
+          answer:
+            "Yes. Drop them together: they all come out as JPG, and you download them in a ZIP.",
+        },
+        {
+          question: "What happens to transparent areas?",
+          answer:
+            "JPG has no transparency, so those areas turn white. In “Background” you can pick black or another color.",
+        },
+      ],
+    },
+    "png-jpg": {
+      name: "PNG to JPG",
+      description:
+        "Convert PNG images to JPG so they weigh less or can go where only JPG is accepted.",
+      keywords: [
+        "png to jpg",
+        "convert png to jpg",
+        "png to jpeg",
+        "change png to jpg",
+      ],
+      faqs: [
+        {
+          question: "Why is the JPG smaller?",
+          answer:
+            "JPG compresses photos with a loss you barely notice. For screenshots with lots of text, PNG can look sharper.",
+        },
+        {
+          question: "What happens to a transparent background?",
+          answer:
+            "JPG has no transparency: those areas turn white, or black or another color if you pick it in “Background”.",
+        },
+        {
+          question: "Can I adjust the quality?",
+          answer:
+            "Yes. “Quality” trades file size for detail. If you copy the page link, it keeps what you chose.",
+        },
+      ],
+    },
+    "jpg-png": {
+      name: "JPG to PNG",
+      description:
+        "Convert JPG photos to PNG to edit them without losing more quality or use them where PNG is required.",
+      keywords: [
+        "jpg to png",
+        "convert jpg to png",
+        "jpeg to png",
+        "change jpg to png",
+      ],
+      faqs: [
+        {
+          question: "Does converting to PNG improve quality?",
+          answer:
+            "It can't bring back detail the JPG already lost, but from then on it won't lose more each time you edit and save it.",
+        },
+        {
+          question: "Why is the PNG bigger?",
+          answer:
+            "PNG stores every pixel without loss, so a photo takes more space than as a JPG. For photos you'll only upload, JPG is usually enough.",
+        },
+        {
+          question: "Does it get a transparent background?",
+          answer:
+            "No: the PNG keeps the background the photo had. To remove it, use “Remove image background”.",
+        },
+      ],
+    },
+    "pdf-png": {
+      name: "PDF to PNG",
+      description:
+        "Turn each page of a PDF into a sharp PNG image, ideal for text, charts and screenshots.",
+      keywords: [
+        "pdf to png",
+        "convert pdf to png",
+        "pdf to png image",
+        "save pdf as png",
+      ],
+      faqs: [
+        {
+          question: "Should I pick PNG or JPG?",
+          answer:
+            "PNG keeps text and charts sharp but weighs more. For pages with photos, JPG is smaller and looks almost the same.",
+        },
+        {
+          question: "What resolution are the images?",
+          answer:
+            "“Normal” is 150 DPI, good for screens. “High” is 300 DPI, for printing or zooming in.",
+        },
+        {
+          question: "How do I download every page?",
+          answer:
+            "If the PDF has several pages, they all come in a ZIP, one image per page.",
+        },
+      ],
+    },
+    "pdf-pages": {
+      name: "Extract pages from a PDF",
+      description:
+        "Pull out just the pages you need from a PDF and save them as a new file, without touching the original.",
+      keywords: [
+        "extract pages from pdf",
+        "extract pdf pages",
+        "save some pages of a pdf",
+        "pull pages out of a pdf",
+      ],
+      faqs: [
+        {
+          question: "How do I choose the pages?",
+          answer:
+            "Tap them in the thumbnails or type them separated by commas, with dashes for ranges: for example “1-3, 5, 8-10”.",
+        },
+        {
+          question: "Do they come out in one PDF?",
+          answer:
+            "Yes, all in one new PDF. If you check “One PDF per range”, each range comes out separately and you download them in a ZIP.",
+        },
+        {
+          question: "Is my original PDF changed?",
+          answer:
+            "No. A new file is created with the pages you chose, and the original stays as it was, on your device.",
         },
       ],
     },

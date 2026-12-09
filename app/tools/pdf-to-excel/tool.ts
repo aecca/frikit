@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "pdf-a-excel", pt: "pdf-para-excel", en: "pdf-to-excel" },
   layout: "workspace",
   input: "pdf",
+  internet: "first-use",
+  sample: ["estado-de-cuenta.pdf"],
 } satisfies ToolInfo;

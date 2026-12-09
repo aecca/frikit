@@ -83,7 +83,7 @@ describe("serveMcp, 2025 clients", () => {
     expect((await client.request("ping")).result).toEqual({});
     const list = await client.request("tools/list");
     expect(list.result).not.toHaveProperty("resultType");
-    expect(list.result.tools.map((tool: Message) => tool.name)).toEqual(["check_peru_ruc", "read_invoice_xml", "compress_pdf", "find_tools"]);
+    expect(list.result.tools.map((tool: Message) => tool.name)).toEqual(frikit.tools().map((tool) => tool.name));
     const compress = list.result.tools.find((tool: Message) => tool.name === "compress_pdf");
     expect(compress.annotations).toEqual({ title: "Compress a PDF", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false });
     expect(compress._meta["app.frikit/needs"]).toEqual(["mupdf", "@jsquash/jpeg", "@jsquash/resize"]);
@@ -120,7 +120,7 @@ describe("serveMcp, 2026-07-28 clients", () => {
     });
     const other = await client.request("tools/list", { _meta: { ...modern, "io.modelcontextprotocol/protocolVersion": "2030-01-01" } });
     expect(other.error).toMatchObject({ code: -32022, data: { supported: [modernVersion], requested: "2030-01-01" } });
-    expect((await client.request("tools/list", { _meta: modern })).result.tools).toHaveLength(4);
+    expect((await client.request("tools/list", { _meta: modern })).result.tools).toHaveLength(frikit.tools().length);
     expect((await client.request("tools/list")).error.code).toBe(-32602);
     expect((await client.request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "x", version: "1" } })).error.code).toBe(-32022);
   });

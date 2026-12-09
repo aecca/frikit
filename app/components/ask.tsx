@@ -165,7 +165,7 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
         />
         <div className="flex items-center gap-3 pr-2.5 pb-2.5 pl-2.5">
           {!files && (
-            <FileInputTrigger className="inline-flex h-8 items-center gap-1.5 rounded-full border border-foreground/[0.12] pr-3 pl-2.5 text-[13px] text-foreground/75 transition-colors hover:border-foreground/25 hover:text-foreground">
+            <FileInputTrigger className="inline-flex h-8 items-center gap-1.5 rounded-md border border-foreground/[0.12] pr-3 pl-2.5 text-[13px] text-foreground/75 transition-colors hover:border-foreground/25 hover:text-foreground">
               <PaperclipIcon className="size-3.5" />
               {t.attach}
             </FileInputTrigger>
@@ -180,7 +180,7 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
             title={t.go}
             disabled={!reading?.first}
             onClick={() => reading?.first && run(reading.first)}
-            className="ml-auto grid size-8 place-items-center rounded-full bg-brand text-white transition-colors hover:bg-brand/90 disabled:bg-foreground/[0.07] disabled:text-foreground/30"
+            className="ml-auto grid size-8 place-items-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary),var(--background)_12%)] disabled:bg-foreground/[0.07] disabled:text-foreground/30"
           >
             <ArrowUpIcon className="size-4" />
           </button>
@@ -337,7 +337,7 @@ function Examples({ onPick }: { onPick: (example: string) => void }) {
           <button
             type="button"
             onClick={() => onPick(example)}
-            className="flex h-8 items-center gap-2 rounded-full border border-foreground/[0.11] pr-3.5 pl-3 text-[13px] text-foreground/75 transition-colors duration-150 hover:border-foreground/25 hover:text-foreground"
+            className="flex h-8 items-center gap-2 rounded-md border border-foreground/[0.11] pr-3.5 pl-3 text-[13px] text-foreground/75 transition-colors duration-150 hover:border-foreground/25 hover:text-foreground"
           >
             <ToolIcon tool={toolById(exampleTools[index])} className="size-3.5 text-(--tone)" />
             {example}

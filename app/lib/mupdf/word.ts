@@ -65,6 +65,11 @@ function toRgb(colorspace: mupdf.ColorSpace, color: number[]) {
   return rgb.reduce((value, channel) => (value << 8) | Math.round(Math.min(1, Math.max(0, channel)) * 255), 0);
 }
 
+function overWhite(color: number, opacity: number) {
+  if (opacity >= 1) return color;
+  return [16, 8, 0].reduce((value, shift) => (value << 8) | Math.round(255 - (255 - ((color >> shift) & 255)) * opacity), 0);
+}
+
 function luminance(color: number) {
   return (0.2126 * ((color >> 16) & 255) + 0.7152 * ((color >> 8) & 255) + 0.0722 * (color & 255)) / 255;
 }
@@ -272,8 +277,10 @@ class PageReader {
     return true;
   }
 
-  path(path: mupdf.Path, ctm: mupdf.Matrix, color: number, alpha: number, stroke: number | null) {
-    if (alpha < 0.05) return;
+  path(path: mupdf.Path, ctm: mupdf.Matrix, paint: number, alpha: number, stroke: number | null) {
+    const shown = this.opacity(alpha);
+    if (shown < 0.05) return;
+    const color = overWhite(paint, shown);
     const parts = subpaths(path, ctm);
     let shape: Box | null = null;
     let freeform = false;
@@ -323,6 +330,43 @@ class PageReader {
       return;
     }
     this.shapes.push({ box: shape, area: area(shape) });
+  }
+}
+
+const largestMask = 24_000_000;
+
+function maskBounds(mask: mupdf.Image, ctm: mupdf.Matrix): Box {
+  const square = (x0: number, y0: number, x1: number, y1: number) => boundsOf([transform(ctm, x0, y0), transform(ctm, x1, y0), transform(ctm, x0, y1), transform(ctm, x1, y1)]);
+  if (mask.getWidth() * mask.getHeight() > largestMask) return square(0, 0, 1, 1);
+  const pixmap = mask.toPixmap();
+  try {
+    const width = pixmap.getWidth();
+    const height = pixmap.getHeight();
+    const stride = pixmap.getStride();
+    const step = Math.max(1, Math.round(stride / Math.max(1, width)));
+    const channel = pixmap.getAlpha() ? step - 1 : 0;
+    const pixels = pixmap.getPixels();
+    const shown = (row: number, x: number) => pixels[row + x * step + channel] > 24;
+    let top = -1;
+    let bottom = -1;
+    let left = width;
+    let right = -1;
+    for (let y = 0; y < height; y += 1) {
+      const row = y * stride;
+      let first = 0;
+      while (first < width && !shown(row, first)) first += 1;
+      if (first === width) continue;
+      let last = width - 1;
+      while (last > first && !shown(row, last)) last -= 1;
+      if (top < 0) top = y;
+      bottom = y;
+      left = Math.min(left, first);
+      right = Math.max(right, last);
+    }
+    if (top < 0) return square(0, 0, 0, 0);
+    return square(left / width, top / height, (right + 1) / width, (bottom + 1) / height);
+  } finally {
+    pixmap.destroy();
   }
 }
 
@@ -405,7 +449,7 @@ function forward(target: mupdf.Device, reader: PageReader) {
       colorspace.destroy();
     },
     clipImageMask(image, ctm) {
-      reader.pushClip(boundsOf([transform(ctm, 0, 0), transform(ctm, 1, 0), transform(ctm, 0, 1), transform(ctm, 1, 1)]));
+      reader.pushClip(maskBounds(image, ctm));
       target.clipImageMask(image, ctm);
     },
     popClip() {
@@ -450,7 +494,8 @@ function cleanFontName(name: string) {
 }
 
 function readText(page: mupdf.PDFPage, faint: Set<string>, bounds: Box) {
-  const structured = page.toStructuredText("preserve-images");
+  const shown = page.toDisplayList(true);
+  const structured = shown.toStructuredText("preserve-images");
   const lines: SourceLine[] = [];
   let spans: SourceSpan[] = [];
   let span: SourceSpan | undefined;
@@ -543,6 +588,7 @@ function readText(page: mupdf.PDFPage, faint: Set<string>, bounds: Box) {
     });
   } finally {
     structured.destroy();
+    shown.destroy();
   }
   return { lines, chars };
 }

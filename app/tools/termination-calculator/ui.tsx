@@ -11,7 +11,7 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import type { Span } from "../settlement-calculator/logic";
 import { type Form, formFrom, initial, linkFields, linkValues, noticeReasons, paysFine } from "./link";
-import { type Notice, notices, type Reason, reasons, settle } from "./logic";
+import { defaultNotice, type Notice, notices, type Reason, reasons, settle } from "./logic";
 
 export type Texts = {
   start: string;
@@ -183,7 +183,7 @@ export default function TerminationCalculator({ lang }: { lang: Lang }) {
         </div>
         <div className="grid gap-2">
           <Label htmlFor={`${id}-reason`}>{t.reason}</Label>
-          <Select items={reasonItems} value={form.reason} onValueChange={(reason) => reason && set({ reason, notice: reason === "resignation" ? "worked" : "paid" })}>
+          <Select items={reasonItems} value={form.reason} onValueChange={(reason) => reason && set({ reason, notice: defaultNotice(reason) })}>
             <SelectTrigger id={`${id}-reason`} className="w-full [contain:inline-size]">
               <SelectValue />
             </SelectTrigger>

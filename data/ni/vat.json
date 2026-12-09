@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 15, "inPrice": false },
+      "source": "https://www.dgi.gob.ni/",
+      "checked": null,
+      "note": "Not confirmed: the tax authority's site blocks automated access. Ley 822 art. 109."
+    }
+  ]
+}

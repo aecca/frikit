@@ -7,9 +7,9 @@ import {
   chileTaxes,
   coded,
 } from "./catalogs";
-import type { Invoice, Line, Party, PaymentTerms, Reference, TotalRow } from "./model";
+import type { Identifiers, Invoice, Line, Party, PaymentTerms, Reference, TotalRow } from "./model";
 import { clean, decimal, joinAddress, sum } from "./ubl";
-import { child, childAt, childrenAt, elementsOf, textOf, type XmlElement } from "./xml";
+import { child, childAt, childrenAt, elementsOf, textOf, type XmlElement, type XmlNode } from "./xml";
 
 export const siiDte = "http://www.sii.cl/SiiDte";
 
@@ -150,7 +150,25 @@ function reasonOf(document: XmlElement) {
   return { ...coded(text(reference, "CodRef"), chileReferenceReasons), text: text(reference, "RazonRef") };
 }
 
-function mapDocument(document: XmlElement, testing: boolean): Invoice {
+const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
+
+function escaped(value: string) {
+  return value.replace(/[&<>"']/g, (character) => entities[character]);
+}
+
+export function flatTed(element: XmlElement): string {
+  const attributes = element.attributes.map((attribute) => ` ${attribute.local}="${escaped(attribute.value)}"`).join("");
+  const children = elementsOf(element);
+  const inside =
+    children.length > 0
+      ? children.map(flatTed).join("")
+      : escaped(element.children.filter((node: XmlNode): node is string => typeof node === "string").join(""));
+  return `<${element.local}${attributes}>${inside}</${element.local}>`;
+}
+
+type Resolution = Identifiers["resolution"];
+
+function mapDocument(document: XmlElement, testing: boolean, resolution: Resolution): Invoice {
   const header = at(document, "Encabezado");
   const idDoc = at(header, "IdDoc");
   const amounts = at(header, "Totales");
@@ -159,6 +177,7 @@ function mapDocument(document: XmlElement, testing: boolean): Invoice {
   const currency = text(amounts, "TpoMoneda");
   const { rows, summary } = totals(amounts, typeCode);
   const { found, testing: setReference } = references(document, note);
+  const ted = at(document, "TED");
   return {
     country: "CL",
     type: chileDocumentTypes[typeCode ?? ""] ?? "other",
@@ -178,15 +197,22 @@ function mapDocument(document: XmlElement, testing: boolean): Invoice {
     references: found,
     reason: note ? reasonOf(document) : undefined,
     notes: [],
-    ids: testing || setReference ? { testing: true } : {},
+    ids: {
+      testing: testing || setReference ? true : undefined,
+      ted: ted ? flatTed(ted) : undefined,
+      resolution: ted ? resolution : undefined,
+    },
   };
 }
 
 export function mapChile(root: XmlElement): Invoice[] {
-  const testing = text(root, "SetDTE/Caratula/NroResol") === "0";
+  const cover = at(root, "SetDTE/Caratula");
+  const number = text(cover, "NroResol");
+  const testing = number === "0";
+  const resolution = number ? { number, date: text(cover, "FchResol") } : undefined;
   const dtes = root.local === "DTE" ? [root] : all(root, "SetDTE/DTE");
   return dtes.flatMap((dte) => {
     const document = documentOf(dte);
-    return document ? [mapDocument(document, testing)] : [];
+    return document ? [mapDocument(document, testing, resolution)] : [];
   });
 }

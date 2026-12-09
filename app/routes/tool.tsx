@@ -1,12 +1,13 @@
 import { cn } from "cn";
-import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { data, Link } from "react-router";
+import { type FormEvent, Fragment, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { data, Link, useLocation } from "react-router";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CountryCount } from "~/components/country-count";
 import { FaqSection } from "~/components/faq-section";
-import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, XIcon } from "~/components/icons";
+import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, WifiOffIcon, XIcon } from "~/components/icons";
 import { PageBar } from "~/components/page-bar";
+import { PlanLink } from "~/components/plan-link";
 import { ToolFeedback } from "~/components/tool-feedback";
 import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
@@ -21,7 +22,7 @@ import { settleGrow } from "~/lib/grow";
 import { keyed } from "~/lib/keys";
 import { findLanding, landingAlternates, landingHref } from "~/lib/landings";
 import { categoryPath, homePath, langFromRequest } from "~/lib/paths";
-import { clearPlan, useActivePlan } from "~/lib/plan";
+import { adoptPlan, clearPlan, useActivePlan } from "~/lib/plan";
 import { findTool, groups, nextTools, relatedTools, toolAlternates, toolById, toolHref } from "~/lib/registry";
 import { metaDescription, pageMeta, toolJsonLd, toolTitle } from "~/lib/seo.server";
 import { rememberVisit, toggleStar, useShelf } from "~/lib/shelf";
@@ -86,6 +87,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const embedSnippet = `<iframe src="https://frikit.app${toolHref(tool, lang)}?embed=1" title="${texts.name.replace(/"/g, "&quot;")} · frikit" width="100%" height="640" style="border:1px solid #e5e5e5;border-radius:12px" loading="lazy"></iframe>`;
 
   const usedTool = useRef<ToolId | null>(null);
+  const sampledTool = useRef<ToolId | null>(null);
 
   useEffect(() => {
     rememberVisit(tool.id);
@@ -93,13 +95,33 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   }, [tool.id, lang]);
 
   function noteUse() {
-    if (usedTool.current === tool.id) return;
+    if (usedTool.current === tool.id || sampledTool.current === tool.id) return;
     usedTool.current = tool.id;
     recordToolUse(tool.id, lang);
   }
 
+  function noteInput(event: FormEvent) {
+    if (event.target instanceof HTMLInputElement && event.target.files?.length) sampledTool.current = null;
+    noteUse();
+  }
+
+  useEffect(() => {
+    function bring(event: DragEvent | ClipboardEvent) {
+      const files = "dataTransfer" in event ? event.dataTransfer?.files : event.clipboardData?.files;
+      if (files?.length) sampledTool.current = null;
+    }
+    window.addEventListener("drop", bring, true);
+    window.addEventListener("paste", bring, true);
+    return () => {
+      window.removeEventListener("drop", bring, true);
+      window.removeEventListener("paste", bring, true);
+    };
+  }, []);
+
   function noteClick(event: MouseEvent) {
-    if (event.target instanceof Element && event.target.closest("button, a[href], label, [role='button'], [role='tab'], [role='option']")) noteUse();
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("[data-sample]")) sampledTool.current = tool.id;
+    else if (event.target.closest("button, a[href], label, [role='button'], [role='tab'], [role='option']")) noteUse();
   }
 
   useEffect(() => {
@@ -113,6 +135,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
         back={embedded ? undefined : categoryPath(lang, tool.category)}
         backLabel={messages.app.categories[tool.category]}
         backIcon={(className) => <ToolIcon category={tool.category} className={`${className} text-(--tone)`} />}
+        onDevice={tool.internet !== "always"}
         actions={
           !embedded && (
             <button
@@ -120,7 +143,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
               aria-expanded={showEmbed}
               onClick={() => setShowEmbed((open) => !open)}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20",
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 max-sm:offline:hidden",
                 showEmbed && "bg-foreground/[0.05] text-foreground",
               )}
             >
@@ -149,10 +172,11 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
         </div>
       )}
       {!embedded && <PlanBar id={tool.id} />}
+      {!embedded && !tool.internet && <OfflineCheck />}
       <div
         className="flex flex-col [view-transition-name:tool]"
-        onInputCapture={noteUse}
-        onChangeCapture={noteUse}
+        onInputCapture={noteInput}
+        onChangeCapture={noteInput}
         onDropCapture={noteUse}
         onPasteCapture={noteUse}
         onClickCapture={noteClick}
@@ -169,6 +193,8 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
 function PlanBar({ id }: { id: ToolId }) {
   const plan = useActivePlan(id);
   const messages = useMessages();
+  const { hash } = useLocation();
+  useEffect(() => adoptPlan(id, hash), [id, hash]);
   if (!plan) return null;
 
   return (
@@ -203,6 +229,7 @@ function PlanBar({ id }: { id: ToolId }) {
           );
         })}
       </ol>
+      <PlanLink plan={plan} />
       <button
         type="button"
         aria-label={messages.app.dismissPlan}
@@ -215,13 +242,25 @@ function PlanBar({ id }: { id: ToolId }) {
   );
 }
 
+function OfflineCheck() {
+  const t = useMessages().app.frame;
+  return (
+    <p className="flex items-center gap-1.5 px-(--gutter) pt-3 text-[12.5px] text-pretty text-muted-foreground">
+      <WifiOffIcon aria-hidden className="size-3.5 shrink-0 offline:hidden" />
+      <CheckIcon aria-hidden className="hidden size-3.5 shrink-0 text-success offline:block" />
+      <span className="offline:hidden">{t.tryOffline}</span>
+      <span className="hidden offline:inline">{t.stillWorks}</span>
+    </p>
+  );
+}
+
 function RelatedTools({ tool, related, inCategory }: { tool: ToolInfo; related: ToolInfo[]; inCategory: ToolInfo[] }) {
   const lang = useLang();
   const messages = useMessages();
   const categoryName = messages.app.categories[tool.category];
   return (
     <section aria-labelledby="related-tools-heading" className="border-t px-(--gutter) pt-12 pb-10">
-      <div className="max-w-5xl">
+      <div>
         <div className="reveal flex items-baseline justify-between gap-4">
           <h2 id="related-tools-heading" className="text-[1.375rem] leading-tight font-normal tracking-[-0.02em] text-balance">
             {messages.app.nav.moreIn(categoryName)}
@@ -235,7 +274,7 @@ function RelatedTools({ tool, related, inCategory }: { tool: ToolInfo; related: 
             <ArrowRightIcon aria-hidden className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" />
           </Link>
         </div>
-        <ToolList tools={related} limit={6} className="reveal mt-5" />
+        <ToolList tools={related} limit={6} className="reveal mt-5 @6xl/main:grid-cols-3" />
       </div>
     </section>
   );

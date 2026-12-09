@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { kept } from "./place";
 import type { ToolId } from "./types";
 
 export type Vote = "yes" | "no";
@@ -12,7 +13,7 @@ export function readVote(tool: ToolId): Vote | null {
   const known = remembered.get(tool);
   if (known) return known;
   try {
-    const stored = localStorage.getItem(storageKey(tool));
+    const stored = kept().getItem(storageKey(tool));
     return stored === "yes" || stored === "no" ? stored : null;
   } catch {
     return null;
@@ -23,7 +24,7 @@ export function saveVote(tool: ToolId, vote: Vote) {
   remembered.set(tool, vote);
   for (const listener of listeners) listener();
   try {
-    localStorage.setItem(storageKey(tool), vote);
+    kept().setItem(storageKey(tool), vote);
   } catch {
     return;
   }

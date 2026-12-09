@@ -6,4 +6,5 @@ export const tool = {
   icon: "microphone",
   slug: { es: "grabadora-de-voz", pt: "gravador-de-voz", en: "voice-recorder" },
   output: "audio",
+  internet: "first-use",
 } satisfies ToolInfo;

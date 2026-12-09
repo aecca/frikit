@@ -1,0 +1,11 @@
+{
+  "minimumPayment": [
+    {
+      "value": { "balanceShare": 1.5, "limitShare": 1.25 },
+      "from": "2013-01-04",
+      "source": "https://www.banxico.org.mx/marco-normativo/normativa-emitida-por-el-banco-de-mexico/circular-34-2010/%7B0C55B906-6DB4-6B88-FED0-67987E9FB3CC%7D.pdf",
+      "checked": "2026-12-08",
+      "note": "Banxico Circular 34/2010 rule 4.1: the larger of 1.5% of the revolving balance plus the period's interest and VAT, and 1.25% of the credit limit."
+    }
+  ]
+}

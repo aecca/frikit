@@ -241,6 +241,7 @@ function idsView(invoice: Invoice, format: Format): Field[] {
     ...field(vocab.certifier, ids.certifier),
     ...field(vocab.accessKey, ids.accessKey),
     ...field(vocab.authorization(invoice.country), ids.authorization),
+    ...field(vocab.digest, ids.digest),
   ];
 }
 

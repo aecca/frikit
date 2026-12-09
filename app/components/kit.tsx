@@ -2,7 +2,8 @@ import { cn } from "cn";
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { CountryCount } from "~/components/country-count";
-import { PetMark } from "~/components/logo";
+import { DeskCat } from "~/components/pet-cat";
+import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
 import { useHubLabels } from "~/i18n/hub";
 import { categoryPath } from "~/lib/paths";
@@ -12,28 +13,38 @@ import type { Category } from "~/lib/types";
 
 const rows: { depth: string; drawers: [Category, number][] }[] = [
   { depth: "min-h-[4.25rem] @xl/main:min-h-[4.75rem]", drawers: [["pdf", 1.3], ["images", 1], ["media", 1.15]] },
-  { depth: "min-h-[4.75rem] @xl/main:min-h-[5.5rem]", drawers: [["text", 0.9], ["data", 1.3], ["calculators", 1.05]] },
-  { depth: "min-h-[5.25rem] @xl/main:min-h-[6.25rem]", drawers: [["documents", 1.1], ["generators", 1], ["dev", 1.2]] },
+  { depth: "min-h-[4.75rem] @xl/main:min-h-[5.25rem]", drawers: [["text", 0.9], ["data", 1.3], ["calculators", 1.05]] },
+  { depth: "min-h-[5rem] @xl/main:min-h-[5.75rem]", drawers: [["documents", 1.1], ["generators", 1], ["dev", 1.2]] },
 ];
-
-const line = { fill: "none", stroke: "currentColor", strokeWidth: 1.25, vectorEffect: "non-scaling-stroke" } as const;
 
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
-function Binders() {
+function Plant() {
   return (
     <svg
       aria-hidden
-      viewBox="0 0 64 64"
+      data-prop
+      viewBox="0 0 64 72"
       style={delay(700)}
-      className="rise absolute bottom-[calc(100%-1.25rem)] left-[9%] w-12 overflow-visible @xl/main:bottom-[calc(100%-1.5rem)] @xl/main:w-14"
+      className="rise absolute bottom-[calc(100%-0.3rem)] left-[7%] w-12 overflow-visible @xl/main:w-14"
     >
-      <rect x="2.5" y="16.5" width="14" height="47" className="fill-background" {...line} />
-      <rect x="16.5" y="8.5" width="13" height="55" className="fill-background" {...line} />
-      <rect x="35" y="14" width="13" height="50" transform="rotate(16 48 64)" className="fill-muted" {...line} />
-      <path d="M6 26h7M6 30h7M20 18h6M20 22h6" {...line} />
-      <circle cx="9.5" cy="54" r="2" {...line} />
-      <circle cx="23" cy="54" r="2" {...line} />
+      <path d="M31 46C25 34 13 30 6 33C9 43 20 49 31 46Z" fill="oklch(0.66 0.14 150)" />
+      <path d="M33 46C38 33 50 27 58 29C56 40 45 48 33 46Z" fill="oklch(0.6 0.14 152)" />
+      <path d="M32 47C27 31 30 16 36 8C42 19 40 35 32 47Z" fill="oklch(0.72 0.15 146)" />
+      <path d="M32 46V30" stroke="oklch(0.5 0.12 150)" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M16 46H48L44.5 70H19.5Z" fill="oklch(0.7 0.12 42)" />
+      <rect x="14" y="44" width="36" height="7" rx="3.5" fill="oklch(0.64 0.13 40)" />
+    </svg>
+  );
+}
+
+function Books() {
+  return (
+    <svg aria-hidden data-prop viewBox="0 0 56 56" style={delay(740)} className="rise absolute bottom-[calc(100%-0.3rem)] left-[20%] w-10 overflow-visible @xl/main:w-12">
+      <rect x="4" y="14" width="11" height="42" rx="2.5" className="fill-(--tone-text)" />
+      <rect x="17" y="6" width="12" height="50" rx="2.5" className="fill-(--tone-images)" />
+      <rect x="36" y="12" width="11" height="44" rx="2.5" transform="rotate(14 41.5 56)" className="fill-(--tone-dev)" />
+      <path d="M7.5 22H11.5M20.5 14H25.5M20.5 18H25.5" stroke="white" strokeOpacity=".7" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -44,54 +55,48 @@ export function Kit({ className }: { className?: string }) {
   const labels = useHubLabels();
   const listed = new Map(groups.map((group) => [group.category, group.tools]));
   return (
-    <div style={delay(280)} className={cn("rise relative w-full max-w-[46rem] text-foreground/85", className)}>
-      <Binders />
-      <span
-        data-eyes
-        style={{ ...delay(760), "--land": "1.1s" } as CSSProperties}
-        className="rise pet-land absolute right-[11%] bottom-[calc(100%-1.5rem)] z-10 block @xl/main:bottom-[calc(100%-1.875rem)]"
-      >
-        <PetMark watching className="size-14 @xl/main:size-16" />
-      </span>
-      <div className="-mx-[1.5%]">
-        <svg aria-hidden viewBox="0 0 736 40" preserveAspectRatio="none" className="block h-8 w-full overflow-visible @xl/main:h-10">
-          <path d="M0.5 39.5L26 0.5H710L735.5 39.5Z" className="fill-muted" {...line} />
-        </svg>
-        <div aria-hidden className="h-2 border-x border-b border-current bg-background" />
-      </div>
-      <div className="border-x border-b border-current">
+    <div style={delay(280)} className={cn("rise relative w-full max-w-[46rem] [container-type:inline-size]", className)}>
+      <Plant />
+      <Books />
+      <DeskCat style={{ "--d": "760ms", "--land": "1.1s" } as CSSProperties} />
+      <div
+        aria-hidden
+        className="relative z-[1] -mx-[2.5%] h-4 rounded-[7px] bg-desk shadow-[0_3px_4px_-2px_oklch(0.2_0.01_50/20%)] @xl/main:h-[1.125rem]"
+      />
+      <div className="mx-[1.5%] grid gap-1.5 rounded-b-[20px] bg-cabinet p-1.5 @sm/main:gap-2 @sm/main:p-2">
         {rows.map((row, rowIndex) => (
           <div
             key={row.drawers[0][0]}
-            className={cn("grid border-current not-last:border-b", row.depth)}
+            className={cn("grid gap-1.5 @sm/main:gap-2", row.depth)}
             style={{ gridTemplateColumns: row.drawers.map(([, width]) => `minmax(0,${width}fr)`).join(" ") }}
           >
             {row.drawers.map(([category], column) => {
               const tools = listed.get(category) ?? [];
               const order = delay(380 + (rowIndex * 3 + column) * 40);
               return (
-                <Link viewTransition
+                <Link
+                  viewTransition
                   key={category}
                   to={categoryPath(lang, category)}
                   prefetch="intent"
                   style={tone(category)}
-                  className="group relative grid min-w-0 place-content-center justify-items-center gap-2.5 border-current px-1.5 py-3 outline-none transition-colors duration-200 not-last:border-r hover:bg-muted focus-visible:bg-muted @lg/main:px-2"
+                  className="drawer min-w-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
-                  <span style={order} className="rise grid min-w-0 justify-items-center gap-2.5">
-                    <span className="max-w-full truncate rounded-[3px] border border-current bg-background px-1.5 py-1 text-[11.5px] leading-none font-medium text-foreground transition duration-200 ease-out group-hover:-translate-y-px group-hover:bg-foreground group-hover:text-background group-focus-visible:bg-foreground group-focus-visible:text-background @lg/main:px-2 @lg/main:text-[12px] motion-reduce:transition-none">
-                      {t.categories[category]}
+                  <span className="drawer-front grid min-w-0 place-content-center justify-items-center px-1 py-3 motion-reduce:transition-none @sm/main:px-1.5 @lg/main:px-2">
+                    <span style={order} className="rise grid min-w-0 justify-items-center gap-2">
+                      <span aria-hidden className="drawer-pull w-6 @sm/main:w-7" />
+                      <ToolIcon category={category} className="drawer-icon size-4 @lg/main:size-5" />
+                      <span className="max-w-full text-center text-[11px] leading-[1.15] font-medium text-balance text-foreground @sm/main:text-[12px] @lg/main:text-[13px] @xl/main:text-[14px]">
+                        {t.categories[category]}
+                      </span>
                     </span>
                     <span
                       aria-hidden
-                      className="h-1.5 w-10 rounded-full border border-(--tone) bg-(--tone)/20 transition-[width,background-color] duration-200 ease-out group-hover:w-12 group-hover:bg-(--tone) group-focus-visible:bg-(--tone) @xl/main:w-12 @xl/main:group-hover:w-14 motion-reduce:transition-none"
-                    />
-                  </span>
-                  <span
-                    aria-hidden
-                    style={order}
-                    className="rise absolute top-1.5 right-2 hidden text-[10.5px] text-muted-foreground tabular-nums @xl/main:block"
-                  >
-                    <CountryCount tools={tools}>{(count) => count}</CountryCount>
+                      style={order}
+                      className="rise absolute top-1.5 right-2.5 hidden text-[11px] font-medium text-foreground/45 tabular-nums @xl/main:block"
+                    >
+                      <CountryCount tools={tools}>{(count) => count}</CountryCount>
+                    </span>
                   </span>
                   <span className="sr-only">
                     <CountryCount tools={tools}>{labels.tools}</CountryCount>
@@ -102,11 +107,11 @@ export function Kit({ className }: { className?: string }) {
           </div>
         ))}
       </div>
-      <div aria-hidden className="mx-[2%] flex h-3 justify-between">
-        <span className="w-6 border-x border-b border-current" />
-        <span className="w-6 border-x border-b border-current" />
+      <div aria-hidden className="mx-[6%] flex h-4 justify-between">
+        <span className="w-[7px] rounded-b-[4px] bg-cabinet-leg" />
+        <span className="w-[7px] rounded-b-[4px] bg-cabinet-leg" />
       </div>
-      <div aria-hidden className="-mx-[5%] border-t border-dashed border-current opacity-45" />
+      <div aria-hidden className="mx-auto mt-0.5 h-2.5 w-[90%] rounded-[50%] bg-foreground/[0.06]" />
     </div>
   );
 }

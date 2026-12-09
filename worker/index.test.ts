@@ -17,8 +17,9 @@ describe("worker responses", () => {
       await call("/api/fx?mode=history&currency=XXX"),
       await call("/api/inspect"),
       await call("/api/uso"),
+      await call("/api/cfdi"),
     ];
-    expect(answers.map((response) => response.status)).toEqual([405, 204, 400, 400, 404]);
+    expect(answers.map((response) => response.status)).toEqual([405, 204, 400, 400, 404, 405]);
     for (const response of answers) {
       expect(response.headers.get("Content-Security-Policy")).toBe("default-src 'none'; frame-ancestors 'none'");
       expect(response.headers.get("Strict-Transport-Security")).toBe("max-age=31536000; includeSubDomains");
@@ -27,6 +28,7 @@ describe("worker responses", () => {
       expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
     }
     expect(answers[0].headers.get("Allow")).toBe("GET, POST");
+    expect(answers[5].headers.get("Allow")).toBe("POST");
     expect(answers[2].headers.get("Content-Type")).toBe("application/json; charset=utf-8");
     expect(await answers[2].json()).toEqual({ error: "Unsupported currency" });
   });

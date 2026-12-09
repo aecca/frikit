@@ -1,27 +1,28 @@
+import { readData } from "~/lib/country-data";
 import { parseNumber } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
+import argentina from "../../../data/ar/holidays.json";
+import brazil from "../../../data/br/holidays.json";
+import chile from "../../../data/cl/holidays.json";
+import colombia from "../../../data/co/holidays.json";
+import ecuador from "../../../data/ec/holidays.json";
+import mexico from "../../../data/mx/holidays.json";
+import peru from "../../../data/pe/holidays.json";
 import { parseIsoDate, weekdayOf, weekdays, yearOf } from "./calendar";
-import { argentina } from "./countries/argentina";
-import { brazil } from "./countries/brazil";
-import { chile } from "./countries/chile";
-import { colombia } from "./countries/colombia";
-import { ecuador } from "./countries/ecuador";
-import { mexico } from "./countries/mexico";
-import { peru } from "./countries/peru";
-import type { CountryCalendar, Holiday } from "./holidays";
+import { calendarOf, type CountryCalendar, type Holiday } from "./holidays";
 
 export const countries = ["ar", "br", "cl", "co", "ec", "mx", "pe"] as const;
 
 export type Country = (typeof countries)[number];
 
 export const calendars: Record<Country, CountryCalendar> = {
-  ar: argentina,
-  br: brazil,
-  cl: chile,
-  co: colombia,
-  ec: ecuador,
-  mx: mexico,
-  pe: peru,
+  ar: calendarOf(readData("ar/holidays.json", argentina)),
+  br: calendarOf(readData("br/holidays.json", brazil)),
+  cl: calendarOf(readData("cl/holidays.json", chile)),
+  co: calendarOf(readData("co/holidays.json", colombia)),
+  ec: calendarOf(readData("ec/holidays.json", ecuador)),
+  mx: calendarOf(readData("mx/holidays.json", mexico)),
+  pe: calendarOf(readData("pe/holidays.json", peru)),
 };
 
 export const yearRange = { min: 1900, max: 2199 };

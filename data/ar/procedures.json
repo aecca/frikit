@@ -1,0 +1,17 @@
+{
+  "ar-arca-presentaciones": [
+    {
+      "value": {
+        "formats": ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png", "bmp", "gif", "tiff", "tif", "dwf"],
+        "total": { "value": 30, "unit": "MB" }
+      },
+      "source": [
+        "https://servicioscf.afip.gob.ar/publico/abc/ABCpaso2.aspx?id=26145693",
+        "https://www.afip.gob.ar/guias/paso-a-paso/Como-utilizar-Presentaciones-digitales.pdf",
+        "https://biblioteca.afip.gob.ar/pdfp/RG_4503_19_A2.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "The 30 MB total is current. The list of formats comes from RG 4503/2019, now repealed; no current ARCA page lists them."
+    }
+  ]
+}

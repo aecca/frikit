@@ -4,12 +4,12 @@ import { flushSync } from "react-dom";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FilmIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
@@ -22,8 +22,10 @@ import { type SourceState, useVideoSource } from "~/lib/media/source";
 import type { MediaProblem, VideoMedia } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
+import { useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
+import { useLinkedOptions } from "~/lib/tool-options";
 import {
   compressPlan,
   initialChoice,
@@ -98,7 +100,6 @@ function Actions({
   worthIt,
   status,
   onStart,
-  onCancel,
   onReset,
 }: {
   ref: Ref<HTMLDivElement>;
@@ -107,11 +108,9 @@ function Actions({
   worthIt: boolean;
   status: string;
   onStart: () => void;
-  onCancel: () => void;
   onReset: () => void;
 }) {
   const t = useMessages().tools["video-compress"].ui;
-  const left = job.status === "working" ? secondsLeft((job.now - job.started) / 1000, job.progress) : null;
   return (
     <div ref={ref} className="grid gap-2.5">
       <p
@@ -124,11 +123,7 @@ function Actions({
         {status}
       </p>
       {job.status === "working" ? (
-        <JobProgress
-          label={left === null ? t.working : `${t.working} ${t.left(roundedLeft(left))}`}
-          value={job.progress}
-          onCancel={onCancel}
-        />
+        <WorkingButton label={t.working} value={job.progress || null} />
       ) : job.status === "done" ? (
         <>
           <MainButton size="lg" className="w-full" onClick={() => saveBlob(job.file, outputName(file.name, "mp4", t.suffix))}>
@@ -169,17 +164,26 @@ function Compressor({
   const locale = useNumberLocale(lang);
   const id = useId();
   const source = compressible(useVideoSource(file));
-  const [picked, setPicked] = useState<Partial<Choice>>({});
+  const slow = useSlow(source.status === "loading");
+  const [picked, setPicked] = useLinkedOptions("video-compress", {
+    keys: ["level"],
+    start: ({ level }): Partial<Choice> => (level ? { preset: level } : {}),
+    link: (choice) => ({ level: choice.preset }),
+  });
   const [job, setJob] = useState<Job>({ status: "idle" });
   const media = useMediaJob();
   const actions = useRef<HTMLDivElement>(null);
   const settings = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const sourceUrl = useObjectUrl(file);
   const outputUrl = useObjectUrl(job.status === "done" ? job.file : null);
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }), [locale]);
   useRefocus(
     `${source.status}:${job.status}`,
-    () => actions.current?.querySelector<HTMLElement>("button:enabled") ?? settings.current?.querySelector<HTMLElement>("[data-checked]"),
+    () =>
+      actions.current?.querySelector<HTMLElement>("button:enabled") ??
+      stage.current?.querySelector<HTMLElement>("button:enabled") ??
+      settings.current?.querySelector<HTMLElement>("[data-checked]"),
   );
 
   if (source.status !== "ready") {
@@ -192,7 +196,9 @@ function Compressor({
           {source.status === "problem" ? (
             <CanvasProblem icon={<FilmIcon />}>{mediaProblem(messages.mediaProblems, source.problem, "video")}</CanvasProblem>
           ) : (
-            <div className="grid min-h-56 flex-1 place-items-center text-sm text-muted-foreground">{t.reading}</div>
+            <div className="flex min-h-56 flex-1 flex-col @2xl/main:min-h-(--stage-h)">
+              {slow && <Working className="flex-1" title={t.reading} />}
+            </div>
           )}
         </Canvas>
       </Workspace>
@@ -206,6 +212,7 @@ function Compressor({
   const plan = compressPlan(info, preset, resolution);
   const lighter = presetIds.some((other) => options.some((size) => compressPlan(info, other, size).worthIt));
   const working = job.status === "working";
+  const left = job.status === "working" ? secondsLeft((job.now - job.started) / 1000, job.progress) : null;
   const bytes = (value: number) => formatBytes(value, locale);
   const share = (after: number) => percent.format(savedShare(file.size, after));
   const shortName = (value: Resolution) => (value === "original" ? t.original : `${value}p`);
@@ -280,16 +287,28 @@ function Compressor({
         >
           <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
         </CanvasBar>
-        <div className="grid min-h-60 flex-1 place-items-center overflow-hidden rounded-xl bg-black/90 p-2">
-          <video
-            key={outputUrl ?? sourceUrl}
-            src={(outputUrl ?? sourceUrl) ?? undefined}
-            controls
-            playsInline
-            preload="metadata"
-            className="max-h-[min(58dvh,30rem)] max-w-full rounded-lg"
-          />
-        </div>
+        {working ? (
+          <div ref={stage} className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-raise ring-1 ring-border @2xl/main:min-h-(--stage-h)">
+            <Working
+              className="flex-1"
+              title={t.working}
+              detail={left === null ? undefined : t.left(roundedLeft(left))}
+              value={job.progress || null}
+              onCancel={cancel}
+            />
+          </div>
+        ) : (
+          <div className="grid min-h-60 flex-1 place-items-center overflow-hidden rounded-xl bg-black/90 p-2 @2xl/main:min-h-(--stage-h)">
+            <video
+              key={outputUrl ?? sourceUrl}
+              src={(outputUrl ?? sourceUrl) ?? undefined}
+              controls
+              playsInline
+              preload="metadata"
+              className="max-h-[min(58dvh,30rem)] max-w-full rounded-lg @2xl/main:max-h-[calc(var(--stage-h)-1rem)]"
+            />
+          </div>
+        )}
       </Canvas>
       <Panel aria-label={texts.name}>
         <MemoryWarning neededMb={Math.max(120, Math.round((file.size / 1048576) * 3))} />
@@ -333,7 +352,6 @@ function Compressor({
             worthIt={plan.worthIt}
             status={statusText()}
             onStart={start}
-            onCancel={cancel}
             onReset={onReset}
           />
           {job.status === "done" && (

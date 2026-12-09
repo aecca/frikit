@@ -7,6 +7,7 @@ import { DownloadIcon, FileCodeIcon, FileImageIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
+import { WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
@@ -114,7 +115,7 @@ function Preview({ src, size, label }: { src?: string; size: number; label: stri
           className={cn(size < 64 ? "[image-rendering:pixelated]" : "rounded-[22.5%]")}
         />
       ) : (
-        <span style={{ width: size, height: size }} className={cn("bg-background/60", size < 64 ? "rounded-sm" : "rounded-[22.5%]")} />
+        <span style={{ width: size, height: size }} className={cn("animate-pulse bg-muted motion-reduce:animate-none", size < 64 ? "rounded-sm" : "rounded-[22.5%]")} />
       )}
       <figcaption className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">{label}</figcaption>
     </figure>
@@ -281,6 +282,7 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
   }
 
   const notes = notesOf(t, loaded);
+  const creating = icons?.id !== loaded.id || apple?.id !== loaded.id;
   const metaText = loaded.problem
     ? t[loaded.problem]
     : !loaded.size || outputs.length === 0
@@ -360,15 +362,19 @@ export default function FaviconGenerator({ lang }: { lang: Lang }) {
             />
           </PanelGroup>
           <PanelResult>
-            <MainButton
-              size="lg"
-              className="w-full"
-              disabled={outputs.length === 0}
-              onClick={() => saveBlob(zipFiles(outputs.map(({ name, data }) => ({ name, data }))), "favicon.zip")}
-            >
-              <DownloadIcon />
-              {t.download}
-            </MainButton>
+            {creating ? (
+              <WorkingButton className="w-full" label={t.working} />
+            ) : (
+              <MainButton
+                size="lg"
+                className="w-full"
+                disabled={outputs.length === 0}
+                onClick={() => saveBlob(zipFiles(outputs.map(({ name, data }) => ({ name, data }))), "favicon.zip")}
+              >
+                <DownloadIcon />
+                {t.download}
+              </MainButton>
+            )}
           </PanelResult>
         </Panel>
       )}

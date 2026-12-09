@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 13, "inPrice": true },
+      "source": "https://www.impuestos.gob.bo/wp-content/uploads/2026/11/1.-LEY-N%C2%B0-843-10-26.pdf",
+      "checked": "2026-12-08",
+      "note": "Ley 843 arts. 5 and 15: the tax is part of the price shown. Ley 1733 of 2026 puts it on top of the net price once its regulatory decree is published."
+    }
+  ]
+}

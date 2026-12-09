@@ -15,6 +15,7 @@ import { saveBlob } from "~/lib/download";
 import { calendarFileName } from "~/lib/ics";
 import { useLinkState } from "~/lib/link-state";
 import type { Lang } from "~/lib/paths";
+import { dataFileUrl } from "~/lib/project";
 import { dayOf, utcDate, yearOf } from "../business-days/calendar";
 import { countryFromLanguages, fallbackCountry } from "../business-days/logic";
 import { linkFields, shownYear } from "./link";
@@ -34,6 +35,7 @@ export type Texts = {
   calendarName: (country: string, year: number) => string;
   nationalOnly: string;
   source: string;
+  data: string;
 };
 
 function localDay() {
@@ -201,7 +203,11 @@ export default function PublicHolidays({ lang }: { lang: Lang }) {
           <LinkButton link={link} />
         </div>
         <p className="text-sm text-pretty text-muted-foreground">
-          {t.nationalOnly} <ExternalLink href={sourceOf(country)}>{t.source}</ExternalLink>
+          {t.nationalOnly}{" "}
+          <span className="whitespace-nowrap">
+            <ExternalLink href={sourceOf(country)}>{t.source}</ExternalLink> ·
+          </span>{" "}
+          <ExternalLink href={dataFileUrl(`${country}/holidays.json`)}>{t.data}</ExternalLink>
         </p>
       </div>
     </div>

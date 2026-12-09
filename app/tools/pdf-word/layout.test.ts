@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readDocx } from "~/lib/docx/read";
 import type { Box, SourceDocument, SourceLine, SourcePage, SourceSpan } from "~/lib/mupdf/word";
 import { writeDocx } from "./docx";
-import { buildWordDocument, type OcrLine } from "./layout";
+import { buildWordDocument, type OcrLine, readsAsText } from "./layout";
 import type { Block, Paragraph, Table } from "./model";
 
 function span(text: string, x: number, baseline: number, options: Partial<SourceSpan> & { right?: number } = {}): SourceSpan {
@@ -121,6 +121,17 @@ describe("pdf to word layout", () => {
     ]);
   });
 
+  it("keeps the dots that mark each feature in a column, but not the ones inside a picture", () => {
+    const features = ["Freno de estacionamiento electrónico", "Auto Hold", "Frenado autónomo de emergencia", "Control crucero adaptativo"];
+    const dots = features.map((_, row) => ({ box: [300, 115 + row * 16, 304, 119 + row * 16] as Box, hollow: false, color: 0 }));
+    const lines = features.map((text, row) => line(span(text, 72, 120 + row * 16, { size: 8 })));
+    const shown = buildWordDocument(source(page(lines, { dots })));
+    expect(shown.pages[0].blocks.map(textOf).join("\n").match(/●/g)).toHaveLength(features.length);
+
+    const pictured = buildWordDocument(source(page(lines, { dots, pictures: [{ box: [280, 100, 330, 190], data: new Uint8Array(), type: "png", figure: true }] })));
+    expect(pictured.pages[0].blocks.map(textOf).join("\n")).not.toContain("●");
+  });
+
   it("drops the bullet that OCR reads as a letter or symbol next to a drawn dot", () => {
     const drawn = page([], {
       needsOcr: true,
@@ -177,6 +188,22 @@ describe("pdf to word layout", () => {
       ["Contenido de la página 2."],
       ["Contenido de la página 3."],
     ]);
+  });
+
+  it("keeps a top line that changes on each page in the page instead of repeating the first one", () => {
+    const pages = [1, 2, 3].map((number) =>
+      page([
+        line(span(`Memoria - Sección ${number}`, 72, 40)),
+        line(span(`Contenido de la sección ${number}.`, 72, 120)),
+        line(span(`Página ${number} de 3`, 72, 810)),
+      ]),
+    );
+    const doc = buildWordDocument(source(...pages));
+
+    expect(doc.header.map(textOf).join(" ")).not.toContain("Sección");
+    expect(doc.pages.map((item) => paragraphs(item.blocks).map(textOf)[0])).toEqual(["Memoria - Sección 1", "Memoria - Sección 2", "Memoria - Sección 3"]);
+    const fields = paragraphs(doc.footer).flatMap((block) => block.runs.flatMap((run) => (run.field ? [run.field] : [])));
+    expect(fields).toEqual(["page", "pages"]);
   });
 
   it("uses the text read with OCR on pages whose text is drawn", () => {
@@ -236,5 +263,12 @@ describe("pdf to word layout", () => {
     const doc = buildWordDocument(source(drawn), new Map(), new Map([[0, scan]]));
 
     expect(doc.pages[0].blocks).toEqual([{ kind: "picture", data: scan.data, type: "png", width: 595, height: 842, anchor: { x: 0, y: 0, behind: true } }]);
+  });
+});
+
+describe("readsAsText", () => {
+  it("keeps a page as an image when the OCR finds only a few words on it", () => {
+    expect(readsAsText([{ text: "NUEVO" }, { text: "MODELO 2027" }])).toBe(false);
+    expect(readsAsText([{ text: "CONTRATO DE PRESTACIÓN DE SERVICIOS" }, { text: "Conste por el presente documento el contrato" }])).toBe(true);
   });
 });

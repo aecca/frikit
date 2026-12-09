@@ -17,6 +17,7 @@ import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
+import { WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { type Crop, openImage, shownSize } from "~/lib/crop";
@@ -25,6 +26,7 @@ import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { Cropper } from "./cropper";
 import {
@@ -176,6 +178,7 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
     setFailed(false);
     setWorking(true);
     try {
+      await afterPaint();
       const cropped = await cutImage(file, crop, preview, angle, ratio);
       const named = new File([cropped.blob], croppedName(file.name, cropped.format, texts), { type: cropped.blob.type });
       saveBlob(named, named.name);
@@ -227,10 +230,14 @@ function Editor({ lang, file, opened, onFiles }: { lang: Lang; file: File; opene
           <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
             {failed ? t.failed : result ? t.done(dimensions(result), formatBytes(result.size, locale)) : null}
           </p>
-          <MainButton size="lg" className="w-full" disabled={!area || working} onClick={cut}>
-            <DownloadIcon />
-            {t.crop}
-          </MainButton>
+          {working ? (
+            <WorkingButton className="w-full" label={t.cropping} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={!area} onClick={cut}>
+              <DownloadIcon />
+              {t.crop}
+            </MainButton>
+          )}
           {result && <ContinueWith className="w-full justify-center" files={() => [result.file]} />}
         </PanelResult>
       </Panel>
@@ -276,7 +283,7 @@ function RatioPicker({
       label={t.ratio}
       labelId={`${id}-ratio`}
       value={
-        <span className="flex gap-0.5">
+        <span className="-my-0.5 flex gap-0.5">
           <Button
             variant="ghost"
             size="icon-xs"

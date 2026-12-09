@@ -2,9 +2,10 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { type Thumb, ThumbStrip } from "~/components/thumb-strip";
+import { Working, WorkingButton } from "~/components/working";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -13,7 +14,7 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
-import { CodecError } from "~/lib/codecs/client";
+import { codecProblem } from "~/lib/codecs/client";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
@@ -24,7 +25,9 @@ import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
-import { planStep } from "~/lib/plan";
+import { stageCover } from "~/lib/stage";
+import { useSteadyProgress } from "~/lib/steady-progress";
+import { type ToolOptions, useLinkedOptions } from "~/lib/tool-options";
 import {
   enlarges,
   maxSide,
@@ -42,17 +45,30 @@ import {
 type Mode = "percent" | "size";
 type Settings = { mode: Mode; percent: number; sizing: Sizing };
 type Resized = { blob: Blob; name: string; from: Size; to: Size; capped: boolean };
-type Output = { key: string; resized?: Resized };
+type Output = { key: string; resized?: Resized; offline?: boolean };
 type Item = { id: string; file: File; preview?: string; source?: Size; unreadable?: boolean; output?: Output };
 type Done = Item & { output: { key: string; resized: Resized } };
 
-function plannedSettings(): Settings {
-  const width = planStep("image-resize")?.width;
+function startSettings({ width, height, percent = 50 }: ToolOptions<"image-resize">): Settings {
+  const sized = width !== undefined || height !== undefined;
   return {
-    mode: width ? "size" : "percent",
-    percent: 50,
-    sizing: { width: width ? String(width) : "", height: "", side: "width", lock: true },
+    mode: sized ? "size" : "percent",
+    percent,
+    sizing: {
+      width: width === undefined ? "" : String(width),
+      height: height === undefined ? "" : String(height),
+      side: width === undefined && height !== undefined ? "height" : "width",
+      lock: width === undefined || height === undefined,
+    },
   };
+}
+
+function linkSettings({ mode, percent, sizing }: Settings, locale: string): ToolOptions<"image-resize"> {
+  if (mode === "percent") return { percent };
+  const width = parsePixels(sizing.width, locale).value ?? undefined;
+  const height = parsePixels(sizing.height, locale).value ?? undefined;
+  if (!sizing.lock) return { width, height };
+  return sizing.side === "width" ? { width } : { height };
 }
 
 function targetOf({ mode, percent, sizing }: Settings, locale: string): Target | null {
@@ -69,17 +85,22 @@ function planned(item: Item, target: Target | null) {
 
 async function patchFor(item: Item, target: Target | null, signal: AbortSignal): Promise<Partial<Item> | undefined> {
   if (!target) {
-    const bitmap = await decodeImage(item.file).catch(() => null);
-    const source = bitmap && { width: bitmap.width, height: bitmap.height };
-    bitmap?.close();
-    return source ? { source } : { unreadable: true };
+    try {
+      const bitmap = await decodeImage(item.file);
+      const source = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      return { source };
+    } catch (error) {
+      return codecProblem(error) === "offline" ? undefined : { unreadable: true };
+    }
   }
   try {
     const resized = await resizeImage(item.file, target, signal);
     return { source: resized.from, output: { key: targetKey(target), resized } };
   } catch (error) {
     if (signal.aborted) return undefined;
-    return error instanceof CodecError && error.problem === "unreadable" ? { unreadable: true } : { output: { key: targetKey(target) } };
+    const problem = codecProblem(error);
+    return problem === "unreadable" ? { unreadable: true } : { output: { key: targetKey(target), offline: problem === "offline" } };
   }
 }
 
@@ -134,12 +155,19 @@ export default function ImageResize({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["image-resize"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
-  const [settings, setSettings] = useState(plannedSettings);
+  const [settings, setSettings] = useLinkedOptions("image-resize", {
+    keys: ["width", "height", "percent"],
+    start: startSettings,
+    link: (settings) => linkSettings(settings, locale),
+  });
   const target = targetOf(settings, locale);
   const job = useResizing(target, settings.mode === "size" ? 400 : 150);
   const { key, items, selected } = job;
   const done = items.filter((item): item is Done => item.output?.key === key && item.output.resized !== undefined);
-  const busy = items.some((item) => !item.unreadable && (key === null ? !item.source : item.output?.key !== key));
+  const pending = (item: Item) => !item.unreadable && (key === null ? !item.source : item.output?.key !== key);
+  const busy = items.some(pending);
+  const working = key !== null && busy;
+  const progress = useSteadyProgress(items.filter((item) => !pending(item)).length, items.length, { key: key ?? "", guess: 800 });
   const ready = key !== null && !busy && done.length > 0;
 
   function downloadAll() {
@@ -169,7 +197,7 @@ export default function ImageResize({ lang }: { lang: Lang }) {
           )}
           <FileDrop lang={lang} kind="image" multiple compact onFiles={job.add} />
         </CanvasBar>
-        <ResizePreview key={selected.id} item={selected} resultKey={key} />
+        <ResizePreview key={selected.id} item={selected} resultKey={key} working={key !== null && pending(selected)} />
         {items.length > 1 && <ThumbStrip items={items.map((item) => thumb(item, target, key))} selectedId={selected.id} onSelect={job.select} />}
       </Canvas>
       <Panel aria-label={texts.name}>
@@ -178,10 +206,14 @@ export default function ImageResize({ lang }: { lang: Lang }) {
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
             <Summary items={items} selected={selected} target={target} done={done} busy={busy} locale={locale} />
           </div>
-          <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {working ? (
+            <WorkingButton className="w-full" label={t.working} value={items.length > 1 ? progress : null} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+              <DownloadIcon />
+              {done.length > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {ready && (
             <ContinueWith
               className="w-full justify-center"
@@ -209,12 +241,15 @@ function thumb(item: Item, target: Target | null, key: string | null): Thumb {
   return { id: item.id, name: item.file.name, preview: item.preview, failed, note };
 }
 
-function ResizePreview({ item, resultKey }: { item: Item; resultKey: string | null }) {
-  const t = useMessages().tools["image-resize"].ui;
+function ResizePreview({ item, resultKey, working }: { item: Item; resultKey: string | null; working: boolean }) {
+  const messages = useMessages();
+  const t = messages.tools["image-resize"].ui;
   const output = item.output?.key === resultKey ? item.output : undefined;
   const afterUrl = useObjectUrl(output?.resized?.blob ?? null);
   if (item.unreadable || (output && !output.resized)) {
-    return <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : t.failed}</CanvasProblem>;
+    return (
+      <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : output?.offline ? messages.app.offlineFirstUse : t.failed}</CanvasProblem>
+    );
   }
   const resized = output?.resized;
   return (
@@ -224,7 +259,9 @@ function ResizePreview({ item, resultKey }: { item: Item; resultKey: string | nu
       beforeLabel={resized ? dimensions(resized.from) : ""}
       afterLabel={resized ? dimensions(resized.to) : ""}
       label={t.compare}
-    />
+    >
+      {working && <Working className={stageCover} title={t.working} />}
+    </CompareView>
   );
 }
 
@@ -395,15 +432,8 @@ function Summary({
   return (
     <>
       {headline && <p className="text-[15px] font-medium tabular-nums">{headline}</p>}
-      {busy ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-          {t.working}
-        </p>
-      ) : (
-        done.length > 0 && (
-          <p className="text-sm text-muted-foreground tabular-nums">{t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}</p>
-        )
+      {!busy && done.length > 0 && (
+        <p className="text-sm text-muted-foreground tabular-nums">{t.weight(done.length, formatBytes(before, locale), formatBytes(after, locale))}</p>
       )}
       {capped && <p className="mt-1 text-sm text-pretty text-muted-foreground">{t.capped(maxSide)}</p>}
       {larger > 0 && <p className="mt-1 text-sm text-pretty">{t.enlarged(larger)}</p>}

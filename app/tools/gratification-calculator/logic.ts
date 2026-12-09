@@ -1,4 +1,4 @@
-import { cents, familyAllowanceOn, type Health, healthBonus, type Regime, regimeShare } from "~/lib/peru-labor";
+import { cents, familyAllowanceOn, gratificationPayBy, type Health, healthBonus, type Regime, regimeShare } from "~/lib/peru-labor";
 
 export type Half = "july" | "december";
 
@@ -6,15 +6,13 @@ export type Semester = { half: Half; year: number; from: string; to: string; pay
 
 export function semesterOf(half: Half, year: number): Semester {
   return half === "july"
-    ? { half, year, from: `${year}-01-01`, to: `${year}-06-30`, payBy: `${year}-07-15` }
-    : { half, year, from: `${year}-07-01`, to: `${year}-12-31`, payBy: `${year}-12-15` };
+    ? { half, year, from: `${year}-01-01`, to: `${year}-06-30`, payBy: `${year}-${gratificationPayBy.julyPayBy}` }
+    : { half, year, from: `${year}-07-01`, to: `${year}-12-31`, payBy: `${year}-${gratificationPayBy.decemberPayBy}` };
 }
 
 export function upcomingSemester(today: string): Semester {
   const year = Number(today.slice(0, 4));
-  if (today <= `${year}-07-15`) return semesterOf("july", year);
-  if (today <= `${year}-12-15`) return semesterOf("december", year);
-  return semesterOf("july", year + 1);
+  return [semesterOf("july", year), semesterOf("december", year)].find((semester) => today <= semester.payBy) ?? semesterOf("july", year + 1);
 }
 
 export function previousSemester(semester: Semester) {

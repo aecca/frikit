@@ -47,7 +47,7 @@ export function Hero() {
         <button
           type="button"
           onClick={backToAsk}
-          className="fixed bottom-5 left-1/2 z-30 inline-flex h-10 -translate-x-1/2 animate-in items-center gap-2 rounded-full bg-foreground pr-4 pl-3.5 text-[14px] text-background shadow-[0_10px_30px_-10px_oklch(0_0_0/45%)] duration-200 fade-in-0 slide-in-from-bottom-2 md:left-[calc(50%+7.5rem)] md:rail:left-[calc(50%+1.875rem)] motion-reduce:animate-none"
+          className="fixed bottom-5 left-1/2 z-30 inline-flex h-10 w-max -translate-x-1/2 animate-in items-center gap-2 rounded-md bg-foreground pr-4 pl-3.5 text-[14px] text-background shadow-[0_10px_30px_-10px_oklch(0_0_0/45%)] duration-200 fade-in-0 slide-in-from-bottom-2 md:left-[calc(50%+7.5rem)] md:rail:left-[calc(50%+1.875rem)] motion-reduce:animate-none"
         >
           <ArrowUpIcon className="size-4" />
           {t.title}

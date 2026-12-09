@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { kept } from "./place";
 import { isToolId } from "./registry";
 import type { ToolId } from "./types";
 
@@ -25,14 +26,14 @@ function parse(raw: string | null): Shelf {
 }
 
 function read() {
-  current ??= parse(localStorage.getItem(key));
+  current ??= parse(kept().getItem(key));
   return current;
 }
 
 function write(change: (shelf: Shelf) => Shelf) {
   current = change(read());
   try {
-    localStorage.setItem(key, JSON.stringify(current));
+    kept().setItem(key, JSON.stringify(current));
   } catch {}
   for (const listener of listeners) listener();
 }

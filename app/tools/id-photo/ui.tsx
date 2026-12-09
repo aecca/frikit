@@ -1,15 +1,17 @@
+import { cn } from "cn";
 import { type CSSProperties, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageIcon, ImageOffIcon, LoaderCircleIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
+import { DownloadIcon, ImageIcon, ImageOffIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
-import { ModelStatus } from "~/components/model-status";
+import { MemoryWarning } from "~/components/memory-warning";
+import { ModelWorking } from "~/components/model-working";
 import { NumberField } from "~/components/number-field";
 import { PhotoCropper } from "~/components/photo-cropper";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { downloadSize, openRemover } from "~/lib/background/remover";
@@ -17,10 +19,13 @@ import { type Crop, openImage } from "~/lib/crop";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
 import type { Box, Size } from "~/lib/geometry";
+import { estimateModelRamMb } from "~/lib/memory";
 import { useModel } from "~/lib/model";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
+import { stageCover } from "~/lib/stage";
 import {
   a4Grid,
   type Backdrop,
@@ -104,6 +109,24 @@ function planPrint(photo: Photo, sizing: Sizing, options: Options, locale: strin
   };
 }
 
+function useRemoverBytes(wanted: boolean) {
+  const [bytes, setBytes] = useState<number>();
+  useEffect(() => {
+    if (!wanted || bytes !== undefined) return;
+    let active = true;
+    downloadSize().then(
+      (value) => {
+        if (active) setBytes(value);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [wanted, bytes]);
+  return bytes;
+}
+
 function usePhoto() {
   const [picture, setPicture] = useState<Picture>();
   const [crop, setCrop] = useState<Crop>();
@@ -158,6 +181,8 @@ export default function IdPhoto({ lang }: { lang: Lang }) {
   const [status, setStatus] = useState<Status>();
   const plan = planPrint(photo, sizing, options, locale);
   const { picture } = photo;
+  const cutting = Boolean(plan.fill && picture?.preview && !photo.done);
+  const removerBytes = useRemoverBytes(cutting);
 
   function choose(files: File[]) {
     setStatus(undefined);
@@ -180,6 +205,7 @@ export default function IdPhoto({ lang }: { lang: Lang }) {
     const pictureId = photo.picture.id;
     setStatus("working");
     try {
+      await afterPaint();
       const blob = await makeFile(options.output, plan.source, photo.crop, preview, plan.size, plan.fill ?? undefined);
       const file = new File([blob], outputName(options.output, plan.size, texts.fileWords), { type: blob.type });
       saveBlob(file, file.name);
@@ -203,6 +229,7 @@ export default function IdPhoto({ lang }: { lang: Lang }) {
         <CanvasBar title={picture.file.name} meta={pictureMeta(picture, locale)}>
           <FileDrop lang={lang} kind="image" compact onFiles={choose} />
         </CanvasBar>
+        {cutting && <MemoryWarning neededMb={estimateModelRamMb(removerBytes)} />}
         {picture.unreadable ? (
           <CanvasProblem icon={<ImageOffIcon />}>{texts.ui.unreadable}</CanvasProblem>
         ) : (
@@ -230,7 +257,15 @@ export default function IdPhoto({ lang }: { lang: Lang }) {
         />
         <BackdropGroup value={options.backdrop} onChange={chooseBackdrop} />
         <FormatGroup output={options.output} size={plan.size} counts={plan.counts} locale={locale} onChange={(output) => changeOptions({ output })} />
-        <PhotoResult status={status} blurry={plan.blurry} output={options.output} ready={plan.ready && status !== "working"} locale={locale} onDownload={download} />
+        <PhotoResult
+          status={status}
+          cutting={cutting}
+          blurry={plan.blurry}
+          output={options.output}
+          ready={plan.ready && status !== "working"}
+          locale={locale}
+          onDownload={download}
+        />
       </Panel>
     </Workspace>
   );
@@ -254,7 +289,13 @@ function PhotoStage({
   const t = useMessages().tools["id-photo"].ui;
   return (
     <>
-      <div className="contents [&_img]:bg-(color:--backdrop)" style={{ "--backdrop": plan.fill ?? "transparent" } as CSSProperties}>
+      <div
+        className={cn(
+          "contents [&_img]:bg-(color:--backdrop)",
+          plan.oval && "[--stage-h:calc(100dvh-15.25rem)] md:[--stage-h:calc(100dvh-11.75rem)]",
+        )}
+        style={{ "--backdrop": plan.fill ?? "transparent" } as CSSProperties}
+      >
         <PhotoCropper
           picture={{ id: picture.id, name: picture.file.name, url: plan.url, preview: picture.preview }}
           label={t.cropper}
@@ -263,10 +304,10 @@ function PhotoStage({
           crop={photo.crop}
           onCropChange={onCrop}
           overlay={plan.oval && <Oval area={plan.oval} />}
+          cover={<BackdropProgress lang={lang} picture={picture} photo={photo} fill={plan.fill} onCancel={onCancelBackdrop} />}
         />
       </div>
       {plan.oval && <p className="text-sm text-pretty text-muted-foreground">{t.guide}</p>}
-      <BackdropProgress lang={lang} picture={picture} photo={photo} fill={plan.fill} onCancel={onCancelBackdrop} />
     </>
   );
 }
@@ -299,7 +340,10 @@ function BackdropProgress({
   if (!fill || !picture.preview || done?.cutout) return null;
   if (done) {
     return (
-      <p role="alert" className="text-sm text-destructive">
+      <p
+        role="alert"
+        className="absolute inset-x-3 top-3 z-10 rounded-lg bg-background/90 px-3 py-2 text-sm text-pretty text-destructive shadow-sm backdrop-blur-sm"
+      >
         {t.backgroundFailed}
       </p>
     );
@@ -355,8 +399,8 @@ function Cutter({
     if (ready) void run();
   }, [ready]);
 
-  if (!ready) return <ModelStatus lang={lang} model={remover.model} size={remover.size} onRetry={remover.retry} onCancel={onCancel} />;
-  return <JobProgress label={t.cutting} value={null} onCancel={onCancel} />;
+  if (!ready) return <ModelWorking lang={lang} model={remover.model} className={stageCover} onCancel={onCancel} onRetry={remover.retry} />;
+  return <Working className={stageCover} title={t.cutting} onCancel={onCancel} />;
 }
 
 function SizeGroup({ sizing, locale, onChange }: { sizing: Sizing; locale: string; onChange: (next: Sizing) => void }) {
@@ -554,6 +598,7 @@ function FormatGroup({
 
 function PhotoResult({
   status,
+  cutting,
   blurry,
   output,
   ready,
@@ -561,6 +606,7 @@ function PhotoResult({
   onDownload,
 }: {
   status?: Status;
+  cutting: boolean;
   blurry: boolean;
   output: Output;
   ready: boolean;
@@ -574,32 +620,29 @@ function PhotoResult({
       <div aria-live="polite" className="grid gap-1 text-sm text-pretty tabular-nums">
         <Outcome status={status} blurry={blurry} output={output} locale={locale} />
       </div>
-      <MainButton size="lg" className="w-full" disabled={!ready} onClick={onDownload}>
-        <DownloadIcon />
-        {t.download}
-      </MainButton>
+      {status === "working" ? (
+        <WorkingButton className="w-full" label={t.making} />
+      ) : cutting ? (
+        <WorkingButton className="w-full" label={t.cutting} />
+      ) : (
+        <MainButton size="lg" className="w-full" disabled={!ready} onClick={onDownload}>
+          <DownloadIcon />
+          {t.download}
+        </MainButton>
+      )}
       {image && <ContinueWith className="w-full justify-center" files={() => [image]} />}
     </PanelResult>
   );
 }
 
 function Outcome({ status, blurry, output, locale }: { status?: Status; blurry: boolean; output: Output; locale: string }) {
-  const messages = useMessages();
-  const t = messages.tools["id-photo"].ui;
+  const t = useMessages().tools["id-photo"].ui;
   const percent = useMemo(() => new Intl.NumberFormat(locale, { style: "percent" }).format(1), [locale]);
   if (status === "failed") return <p className="text-destructive">{t.failed}</p>;
-  if (status === "working") {
-    return (
-      <p className="flex items-center gap-2 text-muted-foreground">
-        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-        {messages.app.working}
-      </p>
-    );
-  }
   const note = output === "sheet" ? t.printSheet : output === "a4" ? t.printA4(percent) : null;
   return (
     <>
-      {status ? <p className="font-medium">{t.done(status.file.name, formatBytes(status.file.size, locale))}</p> : blurry && <p>{t.blurry}</p>}
+      {typeof status === "object" ? <p className="font-medium">{t.done(status.file.name, formatBytes(status.file.size, locale))}</p> : blurry && <p>{t.blurry}</p>}
       {note && <p className="text-muted-foreground">{note}</p>}
     </>
   );

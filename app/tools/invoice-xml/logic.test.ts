@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { flatTed } from "./chile";
 import { invoiceKey, readInvoiceFile, readInvoiceXml, repeatedInvoices } from "./logic";
+import { stampChain } from "./mexico";
 import type { Invoice, ReadResult } from "./model";
+import { parseXml } from "./xml";
 
 const folder = new URL("./samples/", import.meta.url);
 
@@ -119,7 +122,10 @@ describe("Peru (SUNAT)", () => {
     });
     expect(invoice.references).toEqual([{ kind: "order", id: "OC-2026-0157" }]);
     expect(invoice.notes).toEqual(["SON DOS MIL SETECIENTOS TREINTA Y SIETE CON 60/100 SOLES", "Operación sujeta a detracción"]);
-    expect(invoice.ids).toEqual({});
+    expect(invoice.ids).toEqual({
+      qr: "20987654326|01|F001|00000482|417.60|2737.60|2026-11-18|6|20991234561|1RlL6/YVb3P60WAFV2sotU34XkE=",
+      digest: "1RlL6/YVb3P60WAFV2sotU34XkE=",
+    });
   });
 
   it("reads a boleta with exonerated goods, the plastic bag tax and a DNI", () => {
@@ -405,6 +411,27 @@ describe("Mexico (SAT, CFDI)", () => {
     });
   });
 
+  it("adds the local taxes of the implocal complement so the total adds up", () => {
+    const xml = textOf("mx-ingreso-40.xml")
+      .replace('xmlns:cfdi="http://www.sat.gob.mx/cfd/4"', 'xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:implocal="http://www.sat.gob.mx/implocal"')
+      .replace('Total="13775.00"', 'Total="14071.87"')
+      .replace(
+        "</cfdi:Complemento>",
+        '<implocal:ImpuestosLocales version="1.0" TotaldeRetenciones="59.38" TotaldeTraslados="356.25"><implocal:RetencionesLocales ImpLocRetenido="5 al millar" TasadeRetencion="0.50" Importe="59.38"/><implocal:TrasladosLocales ImpLocTrasladado="ISH" TasadeTraslado="3.00" Importe="356.25"/></implocal:ImpuestosLocales></cfdi:Complemento>',
+      );
+    const invoice = invoiceIn(readOne(xml));
+    expect(invoice.totals).toEqual([
+      { kind: "subtotal", amount: 12500 },
+      { kind: "discount", amount: 625 },
+      { kind: "tax", name: "IVA", rate: 16, amount: 1900 },
+      { kind: "tax", name: "ISH", rate: 3, amount: 356.25 },
+      { kind: "withholding", name: "5 al millar", rate: 0.5, amount: 59.38 },
+      { kind: "total", amount: 14071.87 },
+    ]);
+    const { subtotal = 0, discount = 0, taxes = 0, withheld = 0, total } = invoice.summary;
+    expect(subtotal - discount + taxes - withheld).toBeCloseTo(total ?? 0, 2);
+  });
+
   it("says when a CFDI uses a version older than 3.3", () => {
     const old = `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/3" version="3.2" serie="A" folio="17" fecha="2016-05-10T10:00:00" subTotal="100.00" total="116.00" tipoDeComprobante="ingreso" formaDePago="Pago en una sola exhibición" metodoDePago="03" LugarExpedicion="Monterrey" Moneda="MXN">
@@ -414,6 +441,53 @@ describe("Mexico (SAT, CFDI)", () => {
   <cfdi:Impuestos totalImpuestosTrasladados="16.00"/>
 </cfdi:Comprobante>`;
     expect(readOne(old)).toEqual({ kind: "problem", problem: "old" });
+  });
+
+  it("keeps what the printed CFDI needs: the SAT's QR, the query and the seals", () => {
+    const { ids } = invoiceOf("mx-ingreso-40.xml");
+    expect(ids.qr).toBe(
+      "https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=1701AF73-E4B7-424C-B62A-78E761A8BDD1&re=CVM210315KA7&rr=SOAJ850412ABA&tt=13775.0&fe=63OYYA==",
+    );
+    expect(ids.sat).toEqual({ uuid: "1701AF73-E4B7-424C-B62A-78E761A8BDD1", issuer: "CVM210315KA7", receiver: "SOAJ850412ABA", total: "13775.0", seal: "63OYYA==" });
+    expect(ids.seals?.issuer).toMatch(/^FwBfP5G2.*63OYYA==$/);
+    expect(ids.seals?.authority).toBe("ZmFrZSBzZWxsbyBkZWwgU0FUIHBhcmEgdW4gZWplbXBsbyBkZSBwcnVlYmEu");
+    expect(ids.seals?.chain).toMatch(/^\|\|1\.1\|1701AF73-E4B7-424C-B62A-78E761A8BDD1\|2026-11-20T12:35:10\|FCE200101ABA\|FwBfP5G2.*63OYYA==\|00001000000709876543\|\|$/);
+    expect(invoiceOf("mx-pago-40.xml").ids.sat?.total).toBe("0.0");
+  });
+
+  it("leaves out the SAT query when a value would not pass the SAT's format", () => {
+    const income = textOf("mx-ingreso-40.xml");
+    expect(invoiceIn(readOne(income.replace('Rfc="SOAJ850412ABA"', 'Rfc="SOAJ8504"'))).ids.sat).toBeUndefined();
+    expect(invoiceIn(readOne(income.replace(/ Sello="[^"]*"/, ""))).ids.qr).toBeUndefined();
+  });
+});
+
+describe("stampChain", () => {
+  const stamp = (attributes: string) =>
+    parseXml(`<tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" ${attributes} SelloSAT="SELLOSAT"/>`);
+  const ids = 'UUID="ad662d33-6934-459c-a128-bdf0393e0f44" FechaTimbrado="2001-12-17T09:30:47" RfcProvCertif="AAA010101AAA"';
+
+  it("writes the original chain of the stamp as the SAT's XSLT does", () => {
+    expect(stampChain(stamp(`Version="1.1" ${ids} SelloCFD="SELLO+CFD/FAKE==" NoCertificadoSAT="12345678901234567890"`))).toBe(
+      "||1.1|ad662d33-6934-459c-a128-bdf0393e0f44|2001-12-17T09:30:47|AAA010101AAA|SELLO+CFD/FAKE==|12345678901234567890||",
+    );
+    expect(
+      stampChain(stamp(`Version="1.1" ${ids} Leyenda="  Texto   de&#9;prueba&#10;SAT &amp; Ñ  " SelloCFD="  SELLO+CFD/FAKE==  " NoCertificadoSAT="12345678901234567890"`)),
+    ).toBe("||1.1|ad662d33-6934-459c-a128-bdf0393e0f44|2001-12-17T09:30:47|AAA010101AAA|Texto de prueba SAT & Ñ|SELLO+CFD/FAKE==|12345678901234567890||");
+    expect(stampChain(stamp(`Version="1.1" ${ids} Leyenda="" SelloCFD="SELLO+CFD/FAKE==" NoCertificadoSAT="12345678901234567890"`))).toBe(
+      "||1.1|ad662d33-6934-459c-a128-bdf0393e0f44|2001-12-17T09:30:47|AAA010101AAA||SELLO+CFD/FAKE==|12345678901234567890||",
+    );
+    expect(stampChain(stamp(`Version="1.1" ${ids} Leyenda="&#160;Texto&#160;&#160;con NBSP " SelloCFD="SELLO+CFD/FAKE==" NoCertificadoSAT="12345678901234567890"`))).toBe(
+      "||1.1|ad662d33-6934-459c-a128-bdf0393e0f44|2001-12-17T09:30:47|AAA010101AAA|\u00a0Texto\u00a0\u00a0con NBSP|SELLO+CFD/FAKE==|12345678901234567890||",
+    );
+  });
+
+  it("follows the 1.0 stamp and its lowercase names", () => {
+    expect(
+      stampChain(
+        stamp('version="1.0" UUID="ad662d33-6934-459c-a128-bdf0393e0f44" FechaTimbrado="2013-12-17T09:30:47" selloCFD="SELLO+CFD/FAKE==" noCertificadoSAT="12345678901234567890"'),
+      ),
+    ).toBe("||1.0|ad662d33-6934-459c-a128-bdf0393e0f44|2013-12-17T09:30:47|SELLO+CFD/FAKE==|12345678901234567890||");
   });
 });
 
@@ -851,6 +925,29 @@ describe("Chile (SII, DTE)", () => {
         { kind: "total", amount: 520 },
       ],
     });
+  });
+});
+
+describe("flatTed", () => {
+  it("writes the TED without the blanks between tags, the namespace or a prefix, and escapes text as the SII asks", () => {
+    const ted = parseXml(`<sii:TED xmlns:sii="http://www.sii.cl/SiiDte" version="1.0">
+  <sii:DD>
+    <sii:RE>76482915-8</sii:RE>
+    <sii:RSR>Empresas A&amp;B "Uno" Limitada</sii:RSR>
+    <sii:IT1>CAFÉ  CON  LECHE &lt;1 L&gt;</sii:IT1>
+  </sii:DD>
+  <sii:FRMT algoritmo="SHA1withRSA">GbmD/+==</sii:FRMT>
+</sii:TED>`);
+    expect(flatTed(ted)).toBe(
+      '<TED version="1.0"><DD><RE>76482915-8</RE><RSR>Empresas A&amp;B &quot;Uno&quot; Limitada</RSR><IT1>CAFÉ  CON  LECHE &lt;1 L&gt;</IT1></DD><FRMT algoritmo="SHA1withRSA">GbmD/+==</FRMT></TED>',
+    );
+  });
+
+  it("keeps the TED of a sample as it is in the file", () => {
+    const { ted } = invoiceOf("cl-nota-credito.xml").ids;
+    expect(ted).toMatch(/^<TED version="1\.0"><DD><RE>76482915-8<\/RE><TD>61<\/TD><F>164<\/F>.*<\/FRMT><\/TED>$/);
+    expect(ted).not.toMatch(/>\s+</);
+    expect(latin1Of("cl-nota-credito.xml").replace(/>\s+</g, "><")).toContain(ted);
   });
 });
 

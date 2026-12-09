@@ -9,6 +9,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
+import { WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { usePreviews } from "~/lib/codecs/thumbnail";
@@ -18,6 +19,7 @@ import { formatBytes } from "~/lib/files";
 import { decodeImage, encodeCanvas, fitWithin, type ImageFormat, imageFormats, paint, UnsupportedFormatError } from "~/lib/image";
 import { mapLimit } from "~/lib/limit";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { checkers } from "~/lib/stage";
 import {
@@ -237,6 +239,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
     setExporting(true);
     setFailed(false);
     try {
+      await afterPaint();
       const result = await renderMerged(ready, plan, fill, format);
       const fileName = `${t.fileName}.${imageFormats[result.format].extension}`;
       const file = new File([result.blob], fileName, { type: result.blob.type });
@@ -266,7 +269,7 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
           <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
         </CanvasBar>
 
-        <div className="grid place-items-center">
+        <div className="grid flex-1 place-items-center">
           {ready.length > 0 ? (
             <div className={cn("overflow-hidden rounded-md shadow-[0_1px_3px_oklch(0_0_0/12%)]", checkers)}>
               <canvas ref={canvasRef} className="block max-h-(--stage-h) max-w-full" />
@@ -417,10 +420,14 @@ export default function ImageMerge({ lang }: { lang: Lang }) {
             {failed && <p className="text-xs text-destructive">{t.failed}</p>}
             {exported && <p className="text-xs">{t.saved(formatBytes(exported.size, locale))}</p>}
           </div>
-          <MainButton size="lg" className="w-full" disabled={exporting || loading || ready.length === 0} onClick={handleDownload}>
-            <DownloadIcon />
-            {exporting ? t.exporting : t.download}
-          </MainButton>
+          {exporting ? (
+            <WorkingButton className="w-full" label={t.exporting} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={loading || ready.length === 0} onClick={handleDownload}>
+              <DownloadIcon />
+              {t.download}
+            </MainButton>
+          )}
           {exported && <ContinueWith className="w-full justify-center" files={() => [exported.file]} />}
         </PanelResult>
       </Panel>

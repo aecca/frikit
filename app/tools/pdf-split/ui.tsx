@@ -19,8 +19,8 @@ import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob } from "~/lib/pdf-edit";
 import { pagesIn, parseRanges, type Quick, quickPages, type RangeProblem, rangesOf, rangeText } from "~/lib/page-ranges";
-import { planStep } from "~/lib/plan";
-import { partName, splitPdf, splitPlan, type SplitMode } from "./logic";
+import { partName, splitPdf, splitPlan } from "./logic";
+import { useLinkedOption } from "~/lib/tool-options";
 
 type Source = { id: string; file: File };
 type Done = { count: number; pages: number; size: number; files: File[] };
@@ -59,8 +59,8 @@ function Pages({ lang, file, onFiles, data, pages }: SplitterProps & { data: Uin
   const id = useId();
   const count = pages.sizes.length;
   const pageNumbers = Array.from({ length: count }, (_, index) => index + 1);
-  const [mode, setMode] = useState<SplitMode>("ranges");
-  const [text, setText] = useState(() => planStep("pdf-split")?.pages ?? "");
+  const [mode, setMode] = useLinkedOption("pdf-split", "mode", "ranges");
+  const [text, setText] = useLinkedOption("pdf-split", "pages", "");
   const [separate, setSeparate] = useState(false);
   const anchor = useRef<number | null>(null);
   const [working, setWorking] = useState(false);

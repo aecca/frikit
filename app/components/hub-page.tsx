@@ -30,7 +30,7 @@ export type HubContent = {
 
 type Chip = { key: string; name: string; to: string; active: boolean };
 
-const chip = "inline-flex h-8 items-center rounded-full border bg-background px-3 text-sm transition-colors hover:border-input hover:bg-foreground/[0.03]";
+const chip = "inline-flex h-8 items-center rounded-md border bg-background px-3 text-sm transition-colors hover:border-input hover:bg-foreground/[0.03]";
 
 function HubChips({ label, links }: { label: string; links: Chip[] }) {
   return (

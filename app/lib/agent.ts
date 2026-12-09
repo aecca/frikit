@@ -31,8 +31,8 @@ type WithModelContext = { modelContext?: ModelContext };
 
 function modelContext() {
   const candidates = [
-    (globalThis.navigator as (Navigator & WithModelContext) | undefined)?.modelContext,
     (globalThis.document as (Document & WithModelContext) | undefined)?.modelContext,
+    (globalThis.navigator as (Navigator & WithModelContext) | undefined)?.modelContext,
   ];
   return candidates.find((context) => typeof context?.registerTool === "function");
 }

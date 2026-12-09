@@ -2,14 +2,15 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, LoaderCircleIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
 import { Slider } from "~/components/ui/slider";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
-import { CodecError } from "~/lib/codecs/client";
+import { codecProblem } from "~/lib/codecs/client";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { formatLabel, isHeif } from "~/lib/codecs/types";
 import { saveBlob, saveFiles } from "~/lib/download";
@@ -18,12 +19,15 @@ import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
+import { stageCover } from "~/lib/stage";
+import { useSteadyProgress } from "~/lib/steady-progress";
 import { defaultQuality, toJpg } from "./logic";
 import { ProgressStrip, type Tile } from "./progress-strip";
+import { useLinkedOption } from "~/lib/tool-options";
 
 type Texts = Messages["tools"]["heic-to-jpg"]["ui"];
 type Converted = { blob: Blob; name: string; kept: boolean };
-type Output = { quality: number; converted?: Converted };
+type Output = { quality: number; converted?: Converted; offline?: boolean };
 type Item = { id: string; file: File; preview?: string; unreadable?: boolean; output?: Output };
 type Done = Item & { output: { quality: number; converted: Converted } };
 
@@ -36,7 +40,8 @@ async function patchFor(item: Item, quality: number, signal: AbortSignal): Promi
     return { output: { quality, converted: await toJpg(item.file, quality, signal) } };
   } catch (error) {
     if (signal.aborted) return undefined;
-    return error instanceof CodecError && error.problem === "unreadable" ? { unreadable: true } : { output: { quality } };
+    const problem = codecProblem(error);
+    return problem === "unreadable" ? { unreadable: true } : { output: { quality, offline: problem === "offline" } };
   }
 }
 
@@ -91,7 +96,7 @@ export default function HeicToJpg({ lang }: { lang: Lang }) {
   const t = texts.ui;
   const locale = useNumberLocale(lang);
   const id = useId();
-  const [quality, setQuality] = useState(defaultQuality);
+  const [quality, setQuality] = useLinkedOption("heic-to-jpg", "quality", defaultQuality);
   const job = useConverting(quality);
   const { items, selected } = job;
   const done = items.filter((item): item is Done => currentOf(item, quality)?.converted !== undefined);
@@ -99,6 +104,7 @@ export default function HeicToJpg({ lang }: { lang: Lang }) {
   const readable = items.filter((item) => !item.unreadable).length;
   const ready = pending.length === 0 && done.length > 0;
   const workingId = pending[0]?.id;
+  const progress = useSteadyProgress(items.length - pending.length, items.length, { key: String(quality), guess: 900 });
 
   function downloadAll() {
     if (done.length === 1) return saveBlob(done[0].output.converted.blob, done[0].output.converted.name);
@@ -146,12 +152,20 @@ export default function HeicToJpg({ lang }: { lang: Lang }) {
         </PanelGroup>
         <PanelResult>
           <div aria-live="polite" className="grid min-h-11 content-center gap-0.5">
-            <Summary done={done} pending={pending.length} total={readable} locale={locale} />
+            <Summary done={done} pending={pending.length} locale={locale} />
           </div>
-          <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
-            <DownloadIcon />
-            {done.length > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {pending.length > 0 ? (
+            <WorkingButton
+              className="w-full"
+              label={readable > 1 ? t.progress(readable - pending.length + 1, readable) : t.working}
+              value={items.length > 1 ? progress : null}
+            />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={!ready} onClick={downloadAll}>
+              <DownloadIcon />
+              {done.length > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {ready && (
             <ContinueWith
               className="w-full justify-center"
@@ -181,44 +195,36 @@ function tile(item: Item, quality: number, workingId: string | undefined, t: Tex
 }
 
 function PhotoPreview({ item, quality, working, locale }: { item: Item; quality: number; working: boolean; locale: string }) {
-  const t = useMessages().tools["heic-to-jpg"].ui;
+  const messages = useMessages();
+  const t = messages.tools["heic-to-jpg"].ui;
   const output = currentOf(item, quality);
-  const afterUrl = useObjectUrl(output?.converted?.blob ?? null);
+  const afterUrl = useObjectUrl((output?.converted ?? item.output?.converted)?.blob ?? null);
   if (item.unreadable || (output && !output.converted)) {
-    return <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : t.failed}</CanvasProblem>;
-  }
-  const before = isHeif(item.file) ? undefined : item.preview;
-  if (!before && !afterUrl) {
     return (
-      <div className="grid place-content-center justify-items-center gap-3 py-16 text-sm text-muted-foreground">
-        <LoaderCircleIcon aria-hidden className="size-6 animate-spin" />
-        <p>{working ? t.working : t.queued}</p>
-      </div>
+      <CanvasProblem icon={<ImageOffIcon />}>{item.unreadable ? t.unreadable : output?.offline ? messages.app.offlineFirstUse : t.failed}</CanvasProblem>
     );
   }
+  const before = isHeif(item.file) ? undefined : item.preview;
+  const status = output ? null : working ? t.working : t.queued;
+  if (!before && !afterUrl) return <Working className="flex-1 @2xl/main:min-h-(--stage-h)" title={status ?? t.working} />;
   const converted = output?.converted;
   return (
     <CompareView
+      className="content-center @2xl/main:min-h-(--stage-h)"
       before={before}
       after={afterUrl ?? undefined}
       beforeLabel={formatLabel(item.file)}
       afterLabel={converted ? `JPG · ${formatBytes(converted.blob.size, locale)}` : "JPG"}
       label={t.compare}
-    />
+    >
+      {status && <Working className={stageCover} title={status} />}
+    </CompareView>
   );
 }
 
-function Summary({ done, pending, total, locale }: { done: Done[]; pending: number; total: number; locale: string }) {
+function Summary({ done, pending, locale }: { done: Done[]; pending: number; locale: string }) {
   const t = useMessages().tools["heic-to-jpg"].ui;
-  if (pending > 0) {
-    return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
-        <LoaderCircleIcon aria-hidden className="size-4 animate-spin" />
-        {total > 1 ? t.progress(total - pending + 1, total) : t.working}
-      </p>
-    );
-  }
-  if (done.length === 0) return null;
+  if (pending > 0 || done.length === 0) return null;
   const before = done.reduce((sum, item) => sum + item.file.size, 0);
   const after = done.reduce((sum, item) => sum + item.output.converted.blob.size, 0);
   return (

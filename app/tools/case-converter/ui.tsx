@@ -1,9 +1,10 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Undo2Icon } from "~/components/icons";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
+import { takeText } from "~/lib/handoff";
 import type { Lang } from "~/lib/paths";
 import { type CaseMode, caseModes, convertCase } from "./logic";
 
@@ -12,6 +13,11 @@ export default function CaseConverter({ lang }: { lang: Lang }) {
   const id = useId();
   const [text, setText] = useState("");
   const [previous, setPrevious] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handed = takeText();
+    if (handed) setText(handed);
+  }, []);
 
   function apply(mode: CaseMode) {
     const next = convertCase(text, mode, lang);

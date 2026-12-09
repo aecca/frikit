@@ -51,3 +51,35 @@ export function isKind(file: FileLike, kind: FileKind) {
 export function kindsOf(files: FileLike[]) {
   return fileKinds.filter((kind) => files.some((file) => isKind(file, kind)));
 }
+
+export const openableTypes: Record<string, string[]> = {
+  "application/pdf": [".pdf"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+  "image/avif": [".avif"],
+  "image/heic": [".heic", ".heif"],
+  "image/svg+xml": [".svg"],
+  "video/mp4": [".mp4", ".m4v"],
+  "video/quicktime": [".mov"],
+  "video/webm": [".webm"],
+  "audio/mpeg": [".mp3"],
+  "audio/mp4": [".m4a"],
+  "audio/wav": [".wav"],
+  "audio/ogg": [".ogg", ".opus"],
+  "application/xml": [".xml"],
+  "application/zip": [".zip"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "text/csv": [".csv", ".tsv"],
+  "application/json": [".json", ".geojson"],
+  "text/yaml": [".yaml", ".yml"],
+  "application/toml": [".toml"],
+  "application/sql": [".sql"],
+  "application/x-sqlite3": [".sqlite", ".sqlite3", ".db"],
+  "application/geo+json": [".geojson"],
+  "application/gpx+xml": [".gpx"],
+  "application/vnd.google-earth.kml+xml": [".kml"],
+  "text/vtt": [".vtt", ".srt"],
+  "text/markdown": [".md", ".markdown"],
+};

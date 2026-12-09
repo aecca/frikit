@@ -6,8 +6,10 @@ import { DownloadIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
+import { Progress } from "~/components/ui/progress";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { VideoIcon } from "~/components/video-icon";
+import { WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -19,9 +21,11 @@ import { videoThumbnail } from "~/lib/media/thumbnail";
 import { codecLabel, extensionLabel, type MediaInfo, type MediaProblem } from "~/lib/media/types";
 import { useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { fitsInZip, zipBlobs } from "~/lib/zip";
 import { convertPlan, type Target, targets, type VideoStep } from "./logic";
+import { useLinkedOption } from "~/lib/tool-options";
 
 type Result = { target: Target; file: Blob; step: VideoStep; audioDropped: boolean };
 type Item = {
@@ -51,7 +55,8 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
-  const [target, setTarget] = useState<Target>("mp4");
+  const [target, setTarget] = useLinkedOption("video-convert", "format", "mp4");
+  const [zipping, setZipping] = useState(false);
   const store = useRef<Item[]>([]);
   const chosen = useRef(target);
   const job = useRef<{ id: string; abort: AbortController } | null>(null);
@@ -166,7 +171,13 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
       done.forEach((item) => saveBlob(item.result.file, nameOf(item)));
       return;
     }
-    saveBlob(await zipBlobs(done.map((item) => ({ name: nameOf(item), blob: item.result.file }))), t.zipName);
+    setZipping(true);
+    try {
+      await afterPaint();
+      saveBlob(await zipBlobs(done.map((item) => ({ name: nameOf(item), blob: item.result.file }))), t.zipName);
+    } finally {
+      setZipping(false);
+    }
   }
 
   function meta(item: Item) {
@@ -176,7 +187,16 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
     }
     if (item.state === "waiting") return `${size} · ${t.waiting}`;
     if (item.state === "working" || !item.result) {
-      return `${size} · ${t.working}${item.progress === null ? "" : ` ${percent.format(item.progress)}`}`;
+      return (
+        <span className="flex h-5 items-center gap-2.5">
+          <Progress
+            value={item.progress === null ? null : Math.round(item.progress * 100)}
+            aria-label={`${t.working} ${item.file.name}`}
+            className="w-full max-w-36 gap-0"
+          />
+          {item.progress !== null && <span>{percent.format(item.progress)}</span>}
+        </span>
+      );
     }
     const { result } = item;
     const codec = codecLabel(item.info?.video?.codec ?? null) ?? "";
@@ -209,6 +229,9 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
   const total = done.reduce((sum, item) => sum + item.result.file.size, 0);
   const totalInput = items.reduce((sum, item) => sum + item.file.size, 0);
   const outputs = items.filter((item) => item.state !== "failed").length;
+  const finished = done.length;
+  const working = items.find((item) => item.state === "working");
+  const overall = outputs > 0 ? (finished + (working?.progress ?? 0)) / outputs : 0;
 
   return (
     <Workspace>
@@ -221,7 +244,7 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
             <FileDrop lang={lang} kind="video" multiple compact onFiles={add} />
           </div>
         </CanvasBar>
-        <div ref={list}>
+        <div ref={list} className="rounded-xl bg-card px-4 shadow-raise ring-1 ring-border @2xl/main:min-h-(--stage-h)">
           <FileList>
             {items.map((item) => {
               const result = item.state === "done" ? item.result : undefined;
@@ -260,10 +283,16 @@ export default function VideoConvert({ lang }: { lang: Lang }) {
           <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
             {!busy && done.length > 0 ? t.done(done.length, bytes(total)) : ""}
           </p>
-          <MainButton size="lg" className="w-full" disabled={busy || done.length === 0} onClick={downloadAll}>
-            <DownloadIcon />
-            {outputs > 1 ? t.downloadAll : t.download}
-          </MainButton>
+          {busy ? (
+            <WorkingButton label={t.working} value={overall > 0 ? overall : null} />
+          ) : zipping ? (
+            <WorkingButton label={t.zipping} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={done.length === 0} onClick={() => void downloadAll()}>
+              <DownloadIcon />
+              {outputs > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {!busy && done.length > 0 && (
             <ContinueWith
               className="w-full justify-center"

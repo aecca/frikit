@@ -4,10 +4,10 @@ import { ClipList } from "~/components/clip-list";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileMusicIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
@@ -35,7 +35,6 @@ function Actions({
   count,
   copy,
   onMerge,
-  onCancel,
 }: {
   job: Join["job"];
   result: Join["result"];
@@ -45,11 +44,10 @@ function Actions({
   count: number;
   copy: boolean;
   onMerge: () => void;
-  onCancel: () => void;
 }) {
   const messages = useMessages();
   const t = messages.tools["audio-merge"].ui;
-  if (job.status === "working") return <JobProgress label={t.working} value={job.progress} onCancel={onCancel} />;
+  if (job.status === "working") return <WorkingButton label={t.working} value={job.progress || null} />;
   if (result) {
     return (
       <>
@@ -97,7 +95,8 @@ export default function AudioMerge({ lang }: { lang: Lang }) {
   const queue = useRef<Promise<void> | null>(null);
   const lifetime = useRef<AbortController | null>(null);
   const actions = useRef<HTMLDivElement>(null);
-  useRefocus(result ?? job.status, () => enabledButton(actions));
+  const stage = useRef<HTMLDivElement>(null);
+  useRefocus(result ?? job.status, () => enabledButton(actions) ?? enabledButton(stage));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -183,12 +182,21 @@ export default function AudioMerge({ lang }: { lang: Lang }) {
         <CanvasBar title={t.summary(items.length, formatTime(mergedLength(tracks, pause), locale))} meta={formatBytes(totalBytes, locale)}>
           <FileDrop lang={lang} kind="audio" multiple compact onFiles={add} />
         </CanvasBar>
-        <div inert={working} className={cn(working && "opacity-50")}>
-          <ClipList
-            clips={items.map((item) => ({ id: item.id, name: item.file.name, icon: <FileMusicIcon />, meta: meta(item) }))}
-            onMove={move}
-            onRemove={remove}
-          />
+        <div
+          ref={stage}
+          className="flex flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-raise ring-1 ring-border @2xl/main:min-h-(--stage-h)"
+        >
+          {working ? (
+            <Working className="min-h-80 flex-1" title={t.working} value={job.progress || null} onCancel={discard} />
+          ) : (
+            <div className="px-4">
+              <ClipList
+                clips={items.map((item) => ({ id: item.id, name: item.file.name, icon: <FileMusicIcon />, meta: meta(item) }))}
+                onMove={move}
+                onRemove={remove}
+              />
+            </div>
+          )}
         </div>
       </Canvas>
       <Panel aria-label={messages.tools["audio-merge"].name}>
@@ -231,7 +239,6 @@ export default function AudioMerge({ lang }: { lang: Lang }) {
               count={tracks.length}
               copy={plan.copy}
               onMerge={merge}
-              onCancel={discard}
             />
           </div>
         </PanelResult>

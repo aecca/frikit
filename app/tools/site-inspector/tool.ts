@@ -9,4 +9,5 @@ export const tool = {
     pt: "inspetor-seo-dns",
     en: "seo-dns-header-inspector",
   },
+  internet: "always",
 } satisfies ToolInfo;

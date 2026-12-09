@@ -16,12 +16,12 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Verifica la factura ante SUNAT, SAT, DIAN u otra autoridad?",
       answer:
-        "No consulta a SUNAT, SAT, DIAN ni otra autoridad tributaria: muestra lo que dice el XML. Si viene con la respuesta de la autoridad, como el CDR de SUNAT, la respuesta de la DIAN, el protocolo de la NF-e o la autorización del SRI, ves si fue aceptada o rechazada. El PDF es una copia legible, no un documento oficial.",
+        "Solo con el SAT de México, y si lo pides: «Verificar en el SAT» te dice si el CFDI está vigente o cancelado. No consulta a SUNAT, la DIAN ni otras autoridades: si el XML trae su respuesta, como el CDR o el protocolo de la NF-e, ves si fue aceptado. El PDF es una representación impresa: lo que vale es el XML.",
     },
     {
       question: "¿Mis facturas se suben a internet?",
       answer:
-        "No. Los XML y los ZIP se leen en tu navegador, y el PDF y el Excel se arman en tu equipo. Tampoco se guardan: al cerrar la página, desaparecen. Si una factura peruana está en dólares, se descarga la tabla del tipo de cambio SBS sin enviar nada de la factura.",
+        "No. Los XML y los ZIP se leen en tu navegador, y el PDF y el Excel se arman en tu equipo; al cerrar la página, desaparecen. Con facturas peruanas en dólares se baja la tabla SBS, sin enviar nada. Si verificas un CFDI en el SAT, solo salen el folio fiscal, los RFC, el total y 8 caracteres del sello, y no se guardan.",
     },
   ],
   pt: [
@@ -38,12 +38,12 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Ele confere o documento na SEFAZ, na SUNAT ou em outro fisco?",
       answer:
-        "Ele não consulta a SEFAZ, a SUNAT nem outro fisco: mostra o que está no XML. Se vier com a resposta da autoridade, como o protocolo da NF-e, o CDR da SUNAT, a resposta da DIAN ou a autorização do SRI, você vê se foi aceita ou rejeitada. O PDF é uma cópia legível, não um documento oficial.",
+        "Só no SAT do México, e se você pedir: “Verificar no SAT” mostra se o CFDI está vigente ou cancelado. A SEFAZ, a SUNAT e os outros fiscos não são consultados: se o XML trouxer a resposta da autoridade, como o protocolo da NF-e ou o CDR, você vê se foi aceito. O PDF é uma representação impressa: o válido é o XML.",
     },
     {
       question: "Minhas faturas são enviadas para a internet?",
       answer:
-        "Não. Os XML e os ZIP são lidos no seu navegador, e o PDF e o Excel são montados no seu aparelho. Eles também não ficam salvos: ao fechar a página, somem. Se uma fatura peruana estiver em dólares, a tabela de câmbio da SBS é baixada sem enviar nada da fatura.",
+        "Não. Os XML e os ZIP são lidos no seu navegador, e o PDF e o Excel são montados no seu aparelho; ao fechar a página, somem. Com faturas peruanas em dólares, baixa-se a tabela da SBS sem enviar nada. Se você verificar um CFDI no SAT, só saem o folio fiscal, os RFC, o total e 8 caracteres do selo, e nada fica guardado.",
     },
   ],
   en: [
@@ -60,12 +60,12 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Does it check the invoice with SUNAT, SAT, DIAN or another authority?",
       answer:
-        "It doesn't query SUNAT, SAT, DIAN or any other tax authority: it shows what the XML says. If it comes with the authority's answer, such as SUNAT's CDR, DIAN's response, the NF-e protocol or the SRI authorization, you'll see whether it was accepted or rejected. The PDF is a readable copy, not an official document.",
+        "Only with Mexico's SAT, if you ask: “Verify with the SAT” tells you if the CFDI is valid or cancelled. SUNAT, DIAN and the others aren't queried: if the XML has the authority's answer, such as SUNAT's CDR or the NF-e protocol, you see if it was accepted. The PDF is a printed representation; the XML is what counts.",
     },
     {
       question: "Are my invoices uploaded anywhere?",
       answer:
-        "No. The XML and ZIP files are read in your browser, and the PDF and Excel files are made on your device. They aren't saved either: close the page and they're gone. For a Peruvian invoice in dollars, the SBS exchange rate table is downloaded without sending anything from the invoice.",
+        "No. XML and ZIP files are read in your browser, and the PDF and Excel are made on your device; close the page and they're gone. For Peruvian invoices in dollars, the SBS rate table downloads, sending nothing. A SAT check sends only the fiscal folio, the RFCs, the total and 8 seal characters, and nothing is kept.",
     },
   ],
 };

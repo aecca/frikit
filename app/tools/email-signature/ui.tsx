@@ -3,6 +3,7 @@ import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CheckIcon, CopyIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { ProfileSync } from "~/components/profile-sync";
 import { SavedNote } from "~/components/saved-note";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -11,11 +12,36 @@ import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Canvas, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Lang } from "~/lib/paths";
+import { getProfile, type Profile, useProfile } from "~/lib/profile";
 import { storedValue } from "~/lib/stored";
-import { buildSignatureHtml, buildUtmUrl, readSignature, type SignatureInput, type UtmInput } from "./logic";
+import { buildSignatureHtml, buildUtmUrl, readSignature, sampleContact, type SignatureInput, type UtmInput } from "./logic";
 
 const COLORS = ["#ea580c", "#1d4ed8", "#0f766e", "#18181b", "#7c3aed"];
 const savedSignature = storedValue<SignatureInput | null>("frikit:email-signature", readSignature, null);
+
+function withProfile(sig: SignatureInput, profile: Profile): SignatureInput {
+  return {
+    ...sig,
+    fullName: profile.name || sig.fullName,
+    company: profile.company || sig.company,
+    email: profile.email || sig.email,
+    phone: profile.phone || sig.phone,
+    website: profile.website || sig.website,
+    accentHex: profile.color || sig.accentHex,
+  };
+}
+
+function ownPart(sig: SignatureInput, sample: SignatureInput): Partial<Profile> {
+  const own = (value: string, example: string) => (value === example ? "" : value);
+  return {
+    name: own(sig.fullName, sample.fullName),
+    company: own(sig.company, sample.company),
+    email: own(sig.email, sample.email),
+    phone: own(sig.phone, sample.phone),
+    website: own(sig.website, sample.website),
+    color: own(sig.accentHex, sample.accentHex),
+  };
+}
 
 export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
   const texts = useMessages().tools["email-signature"];
@@ -27,20 +53,19 @@ export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
     () => ({
       fullName: t.sampleName,
       role: t.sampleRole,
-      company: "frikit",
-      email: "hola@frikit.app",
-      phone: "+51 999 000 111",
-      website: "frikit.app",
-      linkedin: "linkedin.com/in/tu-perfil",
-      accentHex: "#ea580c",
+      ...sampleContact,
       layout: "bar",
     }),
     [t],
   );
-  const sig = savedSignature.use() ?? sample;
+  const profile = useProfile();
+  const kept = savedSignature.use();
+  const sig = kept ?? withProfile(sample, profile);
+  const fromProfile = withProfile(sig, profile);
+  const usable = (["fullName", "company", "email", "phone", "website", "accentHex"] as const).some((field) => fromProfile[field] !== sig[field]);
 
   function setSig(change: (current: SignatureInput) => SignatureInput) {
-    savedSignature.set(change(savedSignature.get() ?? sample));
+    savedSignature.set(change(savedSignature.get() ?? withProfile(sample, getProfile())));
   }
 
   const [utm, setUtm] = useState<UtmInput>({
@@ -162,7 +187,10 @@ export default function EmailSignatureTool({ lang: _lang }: { lang: Lang }) {
                 ))}
               </div>
             </PanelGroup>
-            <PanelGroup label={t.fieldsLabel}>
+            <PanelGroup
+              label={t.fieldsLabel}
+              value={<ProfileSync found={ownPart(sig, sample)} usable={usable} onUse={(chosen) => setSig((current) => withProfile(current, chosen))} />}
+            >
               <div className="grid gap-2">
                 <Input placeholder={t.nameLabel} value={sig.fullName} onChange={(e) => setSig((p) => ({ ...p, fullName: e.target.value }))} />
                 <Input placeholder={t.roleLabel} value={sig.role} onChange={(e) => setSig((p) => ({ ...p, role: e.target.value }))} />

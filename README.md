@@ -98,7 +98,7 @@ node scripts/usage.mjs 30
 
 ## For AI agents
 
-[`/llms.txt`](https://frikit.app/llms.txt) and [`/tools.json`](https://frikit.app/tools.json) list every tool. In browsers with WebMCP, every page registers `plan_task`, `find_tools` and `open_tool`, and each tool adds its own.
+[`/llms.txt`](https://frikit.app/llms.txt) and [`/tools.json`](https://frikit.app/tools.json) list every tool. In browsers with WebMCP, every page registers `plan_task`, `find_tools` and `open_tool`, and each tool adds its own. To try it in Chrome 149 or newer, turn on `chrome://flags/#enable-webmcp-testing`.
 
 The [frikit skill](skills/frikit/SKILL.md) tells an agent when to send someone to frikit and how to use those tools. Install it with:
 
@@ -107,6 +107,10 @@ npx skills add aecca/frikit
 ```
 
 The site also publishes it at [`/.well-known/agent-skills/index.json`](https://frikit.app/.well-known/agent-skills/index.json).
+
+## Country data
+
+The holidays, VAT rates, tax tables, labor rules and file limits behind the country tools are plain JSON in [`data/`](data/README.md). Each value links to the law or official page that sets it and says when it was checked. The site serves the same files at [`/data/index.json`](https://frikit.app/data/index.json), open to any app. To fix a value, see [CONTRIBUTING.md](CONTRIBUTING.md#country-data).
 
 ## Contributing
 

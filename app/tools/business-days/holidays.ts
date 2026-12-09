@@ -1,5 +1,6 @@
+import { type Entry, type HolidayFile, type HolidayRule, sourcesOf } from "~/lib/country-data";
 import type { Localized } from "~/lib/paths";
-import { dayOf, easterSunday, parseIsoDate } from "./calendar";
+import { dayOf, easterSunday, isoDate, juneSolstice, localDay, nthWeekday, parseIsoDate, weekdayOf, weekdays } from "./calendar";
 
 export type Name = Localized<string>;
 
@@ -12,52 +13,56 @@ export type CountryCalendar = {
   source: string;
 };
 
-export type Rule = {
-  name: Name;
-  date: (year: number) => number | null;
-  move?: (day: number) => number;
-  since?: number;
-};
+const weekdayNames = Object.keys(weekdays) as (keyof typeof weekdays)[];
 
-export function fixed(month: number, day: number) {
-  return (year: number) => dayOf(year, month, day);
+function originalDay(rule: HolidayRule, year: number) {
+  if (rule.date !== undefined) {
+    if (rule.date.length === 5) return dayOf(year, Number(rule.date.slice(0, 2)), Number(rule.date.slice(3)));
+    return rule.date.startsWith(`${year}-`) ? parseIsoDate(rule.date) : null;
+  }
+  if (rule.easter !== undefined) return easterSunday(year) + rule.easter;
+  if (rule.nthWeekday) return nthWeekday(year, rule.nthWeekday.month, weekdays[rule.nthWeekday.weekday], rule.nthWeekday.nth);
+  if (rule.juneSolstice) return localDay(juneSolstice(year), rule.juneSolstice.utcOffset);
+  return null;
 }
 
-export function fromEaster(offset: number) {
-  return (year: number) => easterSunday(year) + offset;
+function applies(entry: Entry<HolidayRule>, day: number, year: number) {
+  const date = isoDate(day);
+  if (entry.year !== undefined && entry.year !== year) return false;
+  if (entry.from !== undefined && date < entry.from) return false;
+  if (entry.until !== undefined && date > entry.until) return false;
+  if (entry.value.every !== undefined && (year - Number(entry.from?.slice(0, 4))) % entry.value.every !== 0) return false;
+  return entry.value.onlyOn === undefined || entry.value.onlyOn.includes(weekdayNames[weekdayOf(day)]);
 }
 
-export function holiday(day: number, name: Name, original = day): Holiday {
-  return original === day ? { day, name } : { day, name, movedFrom: original };
+function shifted(rule: HolidayRule, day: number, taken: Set<number>) {
+  if (!rule.move) return day;
+  const target = day + (rule.move[weekdayNames[weekdayOf(day)]] ?? 0);
+  return rule.keepIfTaken && taken.has(target) ? day : target;
 }
 
-export function applyRules(rules: Rule[], year: number) {
-  return rules.flatMap((rule) => {
-    if (rule.since !== undefined && year < rule.since) return [];
-    const original = rule.date(year);
-    if (original === null) return [];
-    return [holiday(rule.move ? rule.move(original) : original, rule.name, original)];
-  });
+function holidaysIn(rules: readonly Entry<HolidayRule>[], year: number, moves: ReadonlyMap<string, string>) {
+  const holidays: Holiday[] = [];
+  const taken = new Set<number>();
+  for (const entry of rules) {
+    const original = originalDay(entry.value, year);
+    if (original === null || !applies(entry, original, year)) continue;
+    const decreed = moves.get(isoDate(original));
+    const day = decreed === undefined ? shifted(entry.value, original, taken) : (parseIsoDate(decreed) ?? original);
+    holidays.push(day === original ? { day, name: entry.value.name } : { day, name: entry.value.name, movedFrom: original });
+    taken.add(day);
+  }
+  return holidays;
 }
 
-export function listed(dates: Record<number, string[]>, name: Name, year: number) {
-  return (dates[year] ?? []).flatMap((date) => {
-    const day = parseIsoDate(date);
-    return day === null ? [] : [holiday(day, name)];
-  });
+export function calendarOf(file: HolidayFile): CountryCalendar {
+  const [calendar] = file.calendar;
+  const moves = new Map((file.moved ?? []).map((move) => [move.value.date, move.value.to]));
+  const optional = file.optional;
+  return {
+    holidays: (year) => holidaysIn(file.holidays, year, moves),
+    ...(optional ? { optional: (year: number) => holidaysIn(optional, year, moves) } : {}),
+    verified: [calendar.value.firstYear, calendar.value.lastYear],
+    source: sourcesOf(calendar)[0],
+  };
 }
-
-export const shared = {
-  newYear: { es: "Año Nuevo", pt: "Ano-Novo", en: "New Year's Day" },
-  holyThursday: { es: "Jueves Santo", pt: "Quinta-feira Santa", en: "Holy Thursday" },
-  goodFriday: { es: "Viernes Santo", pt: "Sexta-feira Santa", en: "Good Friday" },
-  labour: { es: "Día del Trabajo", pt: "Dia do Trabalho", en: "Labor Day" },
-  independence: { es: "Día de la Independencia", pt: "Dia da Independência", en: "Independence Day" },
-  peterAndPaul: { es: "San Pedro y San Pablo", pt: "São Pedro e São Paulo", en: "Saints Peter and Paul" },
-  assumption: { es: "Asunción de la Virgen", pt: "Assunção de Nossa Senhora", en: "Assumption Day" },
-  allSaints: { es: "Todos los Santos", pt: "Todos os Santos", en: "All Saints' Day" },
-  immaculateConception: { es: "Inmaculada Concepción", pt: "Imaculada Conceição", en: "Immaculate Conception" },
-  christmas: { es: "Navidad", pt: "Natal", en: "Christmas Day" },
-  carnival: { es: "Carnaval", pt: "Carnaval", en: "Carnival" },
-  corpusChristi: { es: "Corpus Christi", pt: "Corpus Christi", en: "Corpus Christi" },
-} satisfies Record<string, Name>;

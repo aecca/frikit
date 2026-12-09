@@ -7,14 +7,16 @@ import { MemoryWarning } from "~/components/memory-warning";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { PdfLoading } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
+import { Working } from "~/components/working";
 import { Canvas, Panel, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import type { Point } from "~/lib/geometry";
 import { handOff } from "~/lib/handoff";
-import { usePdfEngine } from "~/lib/mupdf/engine";
+import { useEngineProgress, usePdfEngine } from "~/lib/mupdf/engine";
 import type { PageLines } from "~/lib/mupdf/lines";
 import { useNumberLocale } from "~/lib/numbers";
+import { afterPaint, useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { editProblem, pdfBlob, pdfName } from "~/lib/pdf-edit";
 import { loadPdfPages } from "~/lib/pdf-pages";
@@ -446,6 +448,7 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
   const [flattenForm, setFlattenForm] = useState(false);
   const redacting = needsRedaction(doc.pages, doc.annotations);
   const engine = usePdfEngine(redacting || view.tool === "edit");
+  const engineProgress = useEngineProgress(engine);
   const saved = useAutosave({ name: file.name, data, extras, doc, original, touched: history.touched }, Boolean(draft));
   const [style, setStyle] = useState(defaultStyle);
   const [outcome, setOutcome] = useState<Outcome>({ status: "idle" });
@@ -591,6 +594,7 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
     typing.finish();
     const snapshot = doc;
     setOutcome({ status: "working" });
+    await afterPaint();
     try {
       const meta = snapshot.meta ?? original ?? (await readPdfMeta(data).catch(() => emptyMeta));
       const bytes = await exportEditedPdf({
@@ -675,6 +679,7 @@ function useEditor({ lang, file, data, pages, draft }: EditorProps) {
     } satisfies PageText,
     ready: ready && (!redacting || engine.model.state === "ready"),
     engine: redacting ? engine : null,
+    loading: redacting || view.tool === "edit" ? engineProgress : null,
     adding,
     failed,
     outcome: currentOutcome(outcome, doc),
@@ -748,7 +753,13 @@ function DraftOffer({ draft, onRestore, onDiscard }: { draft: SavedDraft; onRest
 }
 
 function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File; editor: EditorModel; onFiles: (files: File[]) => void }) {
-  const { doc, history, view, typing, signature } = editor;
+  const t = useMessages().tools["pdf-editor"].ui;
+  const { doc, history, view, typing, signature, loading } = editor;
+  const exporting = useSlow(editor.outcome.status === "working");
+  const waiting = useSlow(loading !== null);
+  let notice = null;
+  if (exporting) notice = <Working title={t.exporting} />;
+  else if (waiting && loading) notice = <Working title={loading.title} detail={loading.detail} value={loading.value} />;
   return (
     <Canvas aria-label={file.name} className="@container/canvas gap-3">
       <div className="@2xl/main:hidden">
@@ -779,7 +790,12 @@ function EditorCanvas({ lang, file, editor, onFiles }: { lang: Lang; file: File;
         }}
         onZoom={view.setZoom}
       />
-      <div className="flex min-h-0 flex-col-reverse gap-3 @max-2xl/main:max-h-[calc(100dvh-7rem)] @xl/canvas:flex-row @2xl/main:h-(--stage-h) @2xl/main:[contain:size]">
+      <div className="relative flex min-h-0 flex-col-reverse gap-3 @max-2xl/main:max-h-[calc(100dvh-7rem)] @xl/canvas:flex-row @2xl/main:h-(--stage-h) @2xl/main:[contain:size]">
+        {notice && (
+          <div className="absolute inset-0 z-10 grid animate-in place-items-center rounded-lg bg-muted/80 duration-200 fade-in motion-reduce:animate-none">
+            {notice}
+          </div>
+        )}
         {doc.pages.length > 1 && (
           <PageRail
             pages={doc.pages}
@@ -871,6 +887,7 @@ function EditorPanel({ lang, file, editor, onFiles }: { lang: Lang; file: File; 
         notes={doc.annotations.length}
         redacted={doc.annotations.some((annotation) => annotation.kind === "redact")}
         engine={editor.engine}
+        loading={editor.engine ? editor.loading : null}
         saved={editor.saved}
         ready={editor.ready}
         onExport={editor.exportPdf}

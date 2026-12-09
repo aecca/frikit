@@ -30,12 +30,13 @@ import { Slider } from "~/components/ui/slider";
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { WorkingButton } from "~/components/working";
 import { PanelGroup, PanelResult } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { formatBytes } from "~/lib/files";
 import type { Size } from "~/lib/geometry";
-import { PdfEngineStatus, type usePdfEngine } from "~/lib/mupdf/engine";
+import { PdfEngineFailure, type useEngineProgress, type usePdfEngine } from "~/lib/mupdf/engine";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { useLostCharacters } from "~/lib/printable";
@@ -742,6 +743,7 @@ export function ExportResult({
   notes,
   redacted,
   engine,
+  loading,
   saved,
   ready,
   onExport,
@@ -752,6 +754,7 @@ export function ExportResult({
   notes: number;
   redacted: boolean;
   engine: Engine | null;
+  loading: ReturnType<typeof useEngineProgress>;
   saved: boolean;
   ready: boolean;
   onExport: () => void;
@@ -768,11 +771,17 @@ export function ExportResult({
         {resultNote(t, outcome, pages, notes, locale)}
       </p>
       {redacted && <p className="text-sm text-pretty text-muted-foreground">{t.redacted}</p>}
-      {engine && <PdfEngineStatus engine={engine} />}
-      <MainButton size="lg" className="w-full" disabled={!ready || working} onClick={onExport}>
-        <DownloadIcon />
-        {working ? t.exporting : t.export}
-      </MainButton>
+      {engine && <PdfEngineFailure engine={engine} />}
+      {working ? (
+        <WorkingButton className="w-full" label={t.exporting} />
+      ) : loading ? (
+        <WorkingButton className="w-full" label={loading.title} value={loading.value} />
+      ) : (
+        <MainButton size="lg" className="w-full" disabled={!ready} onClick={onExport}>
+          <DownloadIcon />
+          {t.export}
+        </MainButton>
+      )}
       {outcome.status === "done" && <ContinueWith className="w-full justify-center" files={() => [outcome.file]} />}
       {saved && <p className="text-xs text-muted-foreground">{t.draftSaved}</p>}
     </PanelResult>

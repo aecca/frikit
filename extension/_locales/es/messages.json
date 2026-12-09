@@ -1,0 +1,65 @@
+{
+  "description": {
+    "message": "Clic derecho en una imagen, un PDF, un video o un texto para abrirlo en frikit. Nada sale de tu equipo."
+  },
+  "lang": {
+    "message": "es"
+  },
+  "file": {
+    "message": "archivo"
+  },
+  "removeBackground": {
+    "message": "Quitar el fondo"
+  },
+  "convertFormat": {
+    "message": "Cambiar el formato"
+  },
+  "compress": {
+    "message": "Comprimir"
+  },
+  "extractText": {
+    "message": "Sacar el texto"
+  },
+  "otherTool": {
+    "message": "Otra herramienta…"
+  },
+  "compressPdf": {
+    "message": "Comprimir PDF"
+  },
+  "mergePdf": {
+    "message": "Unir con otros PDF"
+  },
+  "pdfToWord": {
+    "message": "Pasar a Word"
+  },
+  "editPdf": {
+    "message": "Editar PDF"
+  },
+  "openInFrikit": {
+    "message": "Abrir en frikit"
+  },
+  "convert": {
+    "message": "Convertir"
+  },
+  "toMp3": {
+    "message": "Pasar a MP3"
+  },
+  "toText": {
+    "message": "Pasar a texto"
+  },
+  "countWords": {
+    "message": "Contar palabras"
+  },
+  "changeCase": {
+    "message": "Cambiar mayúsculas"
+  },
+  "cleanText": {
+    "message": "Limpiar texto"
+  },
+  "inspectSite": {
+    "message": "Revisar el sitio"
+  },
+  "seoPreview": {
+    "message": "Vista previa SEO"
+  }
+}

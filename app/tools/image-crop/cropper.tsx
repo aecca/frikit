@@ -77,7 +77,7 @@ export function Cropper({
       maxZoom={100}
       minWidth={8}
       minHeight={8}
-      className={stage}
+      className={cn(stage, "flex-1 content-center")}
     >
       <ImageCropperViewport
         className="[container-type:size] data-loading:animate-pulse data-loading:rounded-md data-loading:bg-muted"

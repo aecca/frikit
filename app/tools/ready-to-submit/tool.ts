@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "listo-para-tramite", pt: "pronto-para-enviar", en: "ready-to-submit" },
   input: ["pdf", "image"],
   layout: "workspace",
+  internet: "first-use",
+  sample: ["solicitud.pdf", "recibo.jpg"],
 } satisfies ToolInfo;

@@ -21,6 +21,7 @@ export type EngineJobs = {
   layout: { input: { file: Blob }; output: LayoutPage[] };
   lines: { input: { file: Blob; page: number }; output: PageLines };
   redact: { input: { file: Blob; boxes: RedactBox[] }; output: Uint8Array };
+  codecs: { input: object; output: null };
 };
 
 export type JobType = keyof EngineJobs;
@@ -28,6 +29,8 @@ export type JobType = keyof EngineJobs;
 export type EngineRequest = { [K in JobType]: { id: number; type: K } & EngineJobs[K]["input"] }[JobType];
 
 export type EngineReply =
+  | { type: "loading"; loaded: number; total: number }
+  | { type: "starting" }
   | { type: "ready" }
   | { type: "failed" }
   | { type: "progress"; id: number; value: number }

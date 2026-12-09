@@ -1,0 +1,156 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": "https://www.gob.pe/feriados",
+      "checked": "2026-12-08"
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -3, "name": { "es": "Jueves Santo", "pt": "Quinta-feira Santa", "en": "Holy Thursday" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Viernes Santo", "pt": "Sexta-feira Santa", "en": "Good Friday" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "05-01", "name": { "es": "Día del Trabajo", "pt": "Dia do Trabalho", "en": "Labor Day" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "06-07",
+        "name": {
+          "es": "Batalla de Arica y Día de la Bandera",
+          "pt": "Batalha de Arica e Dia da Bandeira",
+          "en": "Battle of Arica and Flag Day"
+        }
+      },
+      "from": "2023-06-16",
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2187453-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "06-29",
+        "name": { "es": "San Pedro y San Pablo", "pt": "São Pedro e São Paulo", "en": "Saints Peter and Paul" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "07-23",
+        "name": { "es": "Día de la Fuerza Aérea del Perú", "pt": "Dia da Força Aérea do Peru", "en": "Peruvian Air Force Day" }
+      },
+      "from": "2023-07-09",
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08",
+      "note": "Added by Ley 31822."
+    },
+    {
+      "value": { "date": "07-28", "name": { "es": "Fiestas Patrias", "pt": "Festas Pátrias", "en": "Independence Day" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "07-29", "name": { "es": "Fiestas Patrias", "pt": "Festas Pátrias", "en": "Independence Day holiday" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "08-06", "name": { "es": "Batalla de Junín", "pt": "Batalha de Junín", "en": "Battle of Junín" } },
+      "from": "2022-07-27",
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2089960-2",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "08-30",
+        "name": { "es": "Santa Rosa de Lima", "pt": "Santa Rosa de Lima", "en": "Saint Rose of Lima" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "10-08", "name": { "es": "Combate de Angamos", "pt": "Combate de Angamos", "en": "Battle of Angamos" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "11-01", "name": { "es": "Todos los Santos", "pt": "Todos os Santos", "en": "All Saints' Day" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "12-08",
+        "name": { "es": "Inmaculada Concepción", "pt": "Imaculada Conceição", "en": "Immaculate Conception" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "12-09",
+        "name": { "es": "Batalla de Ayacucho", "pt": "Batalha de Ayacucho", "en": "Battle of Ayacucho" }
+      },
+      "from": "2022-01-01",
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2026913-1",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2194316-1",
+      "checked": "2026-12-08"
+    }
+  ],
+  "optional": [
+    {
+      "value": {
+        "date": "2025-05-02",
+        "name": { "es": "Día no laborable del sector público", "pt": "Folga do setor público", "en": "Public-sector day off" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2387094-1",
+      "checked": "2026-12-08",
+      "note": "Private employers may join by agreement. It counts as a business day for tax purposes."
+    },
+    {
+      "value": {
+        "date": "2025-12-26",
+        "name": { "es": "Día no laborable del sector público", "pt": "Folga do setor público", "en": "Public-sector day off" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2387094-1",
+      "checked": "2026-12-08",
+      "note": "Private employers may join by agreement. It counts as a business day for tax purposes."
+    },
+    {
+      "value": {
+        "date": "2026-01-02",
+        "name": { "es": "Día no laborable del sector público", "pt": "Folga do setor público", "en": "Public-sector day off" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2387094-1",
+      "checked": "2026-12-08",
+      "note": "Private employers may join by agreement. It counts as a business day for tax purposes."
+    },
+    {
+      "value": {
+        "date": "2026-07-27",
+        "name": { "es": "Día no laborable del sector público", "pt": "Folga do setor público", "en": "Public-sector day off" }
+      },
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2516156-2",
+      "checked": "2026-12-08",
+      "note": "Private employers may join by agreement. It counts as a business day for tax purposes."
+    }
+  ]
+}

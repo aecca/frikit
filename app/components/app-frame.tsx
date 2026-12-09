@@ -4,16 +4,18 @@ import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router"
 import { MenuIcon, SearchIcon } from "~/components/icons";
 import { Logo } from "~/components/logo";
 import { Sidebar } from "~/components/sidebar";
+import { Opening } from "~/components/tool-host";
 import { MessagesProvider, useLang, useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { useEmbedMode } from "~/lib/embed";
-import { receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
+import { awaitExtension, withoutExtension } from "~/lib/extension";
+import { handOff, handOffText, receiveLaunchedFiles, takeSharedFiles } from "~/lib/handoff";
 import { mainActionLabel } from "~/lib/keyboard";
 import { findKeywordPage, keywordLinks } from "~/lib/keywords";
 import { findLanding, landingAlternates } from "~/lib/landings";
 import { cheer, watchDrags } from "~/lib/pet";
 import { byLang, categoryAlternates, categoryFromPath, homePath, sitePageAt, sitePagePath, type Lang } from "~/lib/paths";
-import { findTool, toolAlternates, toolById } from "~/lib/registry";
+import { findTool, toolAlternates, toolById, toolHref } from "~/lib/registry";
 
 const ToolPalette = lazy(() => import("~/components/tool-palette"));
 const ShortcutsDialog = lazy(() => import("~/components/shortcuts-dialog"));
@@ -59,6 +61,7 @@ function Frame({ children }: { children: ReactNode }) {
             ? byLang((other) => sitePagePath(sitePage, other))
             : byLang(homePath);
   const [files, setFiles] = useState<File[]>([]);
+  const [receiving, setReceiving] = useState(false);
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
   const [paletteWanted, setPaletteWanted] = useState(false);
@@ -109,6 +112,31 @@ function Frame({ children }: { children: ReactNode }) {
     });
   }, [lang, navigate]);
 
+  useEffect(
+    () =>
+      awaitExtension({
+        waiting: () => setReceiving(true),
+        absent: () => navigate(withoutExtension(window.location.href), { replace: true }),
+        arrived: (arrival) => {
+          setReceiving(false);
+          if ("problem" in arrival) {
+            navigate(homePath(lang), { replace: true, state: { extension: arrival.problem } });
+          } else if ("text" in arrival) {
+            handOffText(arrival.text);
+            navigate(toolHref(arrival.tool, lang), { replace: true });
+          } else if (arrival.tool) {
+            handOff(arrival.files);
+            navigate(toolHref(arrival.tool, lang), { replace: true });
+          } else {
+            cheer();
+            setFiles(arrival.files);
+            navigate(homePath(lang), { replace: true });
+          }
+        },
+      }),
+    [lang, navigate],
+  );
+
   const openFilesValue = useMemo(() => ({ files, setFiles }), [files]);
 
   if (embedded) {
@@ -128,7 +156,7 @@ function Frame({ children }: { children: ReactNode }) {
               </span>
               <span>{t.frame.poweredBy}</span>
             </a>
-            <span>{t.frame.local}</span>
+            {current?.internet !== "always" && <span>{t.frame.local}</span>}
           </footer>
         </div>
       </OpenFilesContext>
@@ -161,7 +189,7 @@ function Frame({ children }: { children: ReactNode }) {
         />
         <div className="min-w-0 md:py-2 md:pr-2">
           <div className="@container/main flex min-h-[calc(100dvh-3.5rem)] min-w-0 flex-col overflow-clip bg-background [view-transition-name:page] md:min-h-[calc(100dvh-1rem)] md:rounded-xl md:border md:border-foreground/[0.07] md:shadow-[0_1px_2px_oklch(0_0_0/4%)] dark:md:border-foreground/[0.06]">
-            <main className="flex flex-1 flex-col">{children}</main>
+            <main className="flex flex-1 flex-col">{receiving ? <Opening /> : children}</main>
           </div>
         </div>
       </div>

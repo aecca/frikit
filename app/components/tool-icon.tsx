@@ -31,8 +31,20 @@ function categoryOf(props: Props) {
 export function ToolIcon(props: Props) {
   const category = categoryOf(props);
   return (
-    <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden className={props.className} style={category ? tone(category) : undefined}>
-      <path d={toolGlyphs[glyphOf(props)]} />
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={props.className}
+      style={category ? tone(category) : undefined}
+    >
+      {toolGlyphs[glyphOf(props)].map((path, index) => (
+        <path key={index} {...path} />
+      ))}
     </svg>
   );
 }

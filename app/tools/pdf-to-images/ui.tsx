@@ -5,18 +5,20 @@ import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, CheckBoldIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { PageThumbnail, type PdfPages, usePdfPages } from "~/components/pdf-pages";
-import { CanvasPageGrid, PdfLoading } from "~/components/pdf-workspace";
+import { CanvasPageGrid, PdfLoading, WorkingOver } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
-import { Progress, ProgressLabel } from "~/components/ui/progress";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, zipFiles } from "~/lib/files";
 import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
+import { afterPaint, useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
-import { imageName, imageSize, type PageFormat, pageImage, type PageQuality, zipName } from "./logic";
+import { imageName, imageSize, type PageFormat, pageImage, zipName } from "./logic";
+import { useLinkedOption } from "~/lib/tool-options";
 
 type Source = { id: string; file: File };
 type ConverterProps = { lang: Lang; file: File; onFiles: (files: File[]) => void };
@@ -94,8 +96,8 @@ function Pages({ lang, file, onFiles, pages }: ConverterProps & { pages: PdfPage
   const id = useId();
   const count = pages.sizes.length;
   const numbers = pageNumbers(count);
-  const [format, setFormat] = useState<PageFormat>("jpeg");
-  const [quality, setQuality] = useState<PageQuality>("normal");
+  const [format, setFormat] = useLinkedOption("pdf-to-images", "format", "jpeg");
+  const [quality, setQuality] = useLinkedOption("pdf-to-images", "resolution", "normal");
   const [progress, setProgress] = useState<Step | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [failed, setFailed] = useState(false);
@@ -103,6 +105,8 @@ function Pages({ lang, file, onFiles, pages }: ConverterProps & { pages: PdfPage
   const { selected, toggle, chooseAll } = useSelection(numbers, restart);
   const first = selected.size > 0 ? Math.min(...selected) : 1;
   const pixels = imageSize(pages.sizes[first - 1], quality);
+  const value = progress && progress.total > 1 ? (progress.page - 1) / progress.total : null;
+  const late = useSlow(progress !== null);
 
   useEffect(() => {
     const current = job;
@@ -124,6 +128,8 @@ function Pages({ lang, file, onFiles, pages }: ConverterProps & { pages: PdfPage
     const chosen = [...selected].sort((a, b) => a - b);
     setDone(null);
     setFailed(false);
+    setProgress({ page: 1, total: chosen.length });
+    await afterPaint();
     try {
       const images = await mapLimit(chosen, 1, async (page, position) => {
         signal.throwIfAborted();
@@ -157,11 +163,13 @@ function Pages({ lang, file, onFiles, pages }: ConverterProps & { pages: PdfPage
         <CanvasBar title={file.name} meta={`${t.pages(count)} · ${formatBytes(file.size, locale)}`}>
           <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
         </CanvasBar>
-        <CanvasPageGrid aria-label={t.list}>
-          {numbers.map((page) => (
-            <PageChoice key={page} pages={pages} page={page} label={t.page(page)} picked={selected.has(page)} onToggle={toggle} />
-          ))}
-        </CanvasPageGrid>
+        <WorkingOver working={late && progress && <Working title={t.progress(progress.page, progress.total)} value={value} />}>
+          <CanvasPageGrid aria-label={t.list} aspect={pages.aspect}>
+            {numbers.map((page) => (
+              <PageChoice key={page} pages={pages} page={page} label={t.page(page)} picked={selected.has(page)} onToggle={toggle} />
+            ))}
+          </CanvasPageGrid>
+        </WorkingOver>
       </Canvas>
       <Panel aria-label={texts.name}>
         {count > 1 && (
@@ -205,19 +213,17 @@ function Pages({ lang, file, onFiles, pages }: ConverterProps & { pages: PdfPage
           />
         </PanelGroup>
         <PanelResult>
-          <div aria-live="polite" className="grid min-h-5">
-            {progress ? (
-              <Progress value={progress.page} max={progress.total} className="gap-2">
-                <ProgressLabel className="font-normal text-muted-foreground tabular-nums">{t.progress(progress.page, progress.total)}</ProgressLabel>
-              </Progress>
-            ) : (
-              <p className={cn("text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>{note()}</p>
-            )}
-          </div>
-          <MainButton size="lg" className="w-full" disabled={selected.size === 0} onClick={convert}>
-            <DownloadIcon />
-            {selected.size === 1 ? t.downloadOne : t.downloadMany}
-          </MainButton>
+          <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
+            {note()}
+          </p>
+          {progress ? (
+            <WorkingButton className="w-full" label={t.progress(progress.page, progress.total)} value={value} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={selected.size === 0} onClick={convert}>
+              <DownloadIcon />
+              {selected.size === 1 ? t.downloadOne : t.downloadMany}
+            </MainButton>
+          )}
           {done && <ContinueWith className="w-full justify-center" files={() => done.files} />}
         </PanelResult>
       </Panel>

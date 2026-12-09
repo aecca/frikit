@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { kept } from "./place";
 
 export type Stored<Value> = {
   use: () => Value;
@@ -14,7 +15,7 @@ const reloads = new Map<string, () => void>();
 
 export function remembering() {
   try {
-    return localStorage.getItem(rememberKey) !== "off";
+    return kept().getItem(rememberKey) !== "off";
   } catch {
     return true;
   }
@@ -22,8 +23,8 @@ export function remembering() {
 
 export function setRemembering(next: boolean) {
   try {
-    if (next) localStorage.removeItem(rememberKey);
-    else localStorage.setItem(rememberKey, "off");
+    if (next) kept().removeItem(rememberKey);
+    else kept().setItem(rememberKey, "off");
   } catch {}
   for (const listener of rememberListeners) listener();
 }
@@ -66,7 +67,7 @@ export function storedValue<Value>(key: string, read: (raw: unknown) => Value, e
     if (!loaded) {
       loaded = true;
       try {
-        value = parse(localStorage.getItem(key));
+        value = parse(kept().getItem(key));
       } catch {
         value = empty;
       }
@@ -83,7 +84,7 @@ export function storedValue<Value>(key: string, read: (raw: unknown) => Value, e
     loaded = true;
     if (remembering()) {
       try {
-        localStorage.setItem(key, JSON.stringify(next));
+        kept().setItem(key, JSON.stringify(next));
       } catch {}
     }
     emit();
@@ -93,7 +94,7 @@ export function storedValue<Value>(key: string, read: (raw: unknown) => Value, e
     value = empty;
     loaded = true;
     try {
-      localStorage.removeItem(key);
+      kept().removeItem(key);
     } catch {}
     emit();
   }

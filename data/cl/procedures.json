@@ -1,0 +1,9 @@
+{
+  "cl-migraciones-residencia": [
+    {
+      "value": { "formats": ["pdf"], "perFile": { "value": 2, "unit": "MB" } },
+      "source": "https://tramites.extranjeria.gob.cl/tramites/ver_ficha/244",
+      "checked": "2026-12-08"
+    }
+  ]
+}

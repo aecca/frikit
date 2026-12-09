@@ -1,0 +1,43 @@
+{
+  "pension": [
+    {
+      "value": { "afp": 10, "commission": 1.44 },
+      "source": ["https://www.bcn.cl/leychile/navegar?idNorma=7147&idParte=8674802", "https://www.spensiones.cl/infoafp"],
+      "checked": "2026-12-08",
+      "note": "Percent of taxable pay: the AFP contribution (DL 3.500 art. 17) and the commission of AFP Capital and Cuprum in December 2026. Other AFPs charge 0.46 to 1.45."
+    }
+  ],
+  "health": [
+    {
+      "value": 7,
+      "source": "https://www.bcn.cl/leychile/navegar?idNorma=7147&idParte=8674679",
+      "checked": "2026-12-08",
+      "note": "Minimum percent of taxable pay (DL 3.500 art. 84). An Isapre may charge more."
+    }
+  ],
+  "unemploymentInsurance": [
+    {
+      "value": 0.6,
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=19728",
+      "checked": "2026-12-08",
+      "note": "Worker's percent on open-ended contracts (Ley 19.728 art. 5)."
+    }
+  ],
+  "minimumWage": [
+    {
+      "value": 553553,
+      "from": "2026-05-01",
+      "source": "https://www.bcn.cl/leychile/navegar?idLey=21830",
+      "checked": "2026-12-08",
+      "note": "Ingreso mínimo mensual in pesos (Ley 21.830 art. 1)."
+    }
+  ],
+  "gratification": [
+    {
+      "value": { "share": 25, "maxMinimumWages": 4.75 },
+      "source": "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8511888",
+      "checked": "2026-12-08",
+      "note": "Código del Trabajo art. 50: 25% of pay, at most 4.75 minimum wages a year."
+    }
+  ]
+}

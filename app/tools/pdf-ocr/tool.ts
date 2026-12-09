@@ -8,4 +8,6 @@ export const tool = {
   layout: "workspace",
   input: "pdf",
   output: "pdf",
+  internet: "first-use",
+  sample: ["contrato-escaneado.pdf"],
 } satisfies ToolInfo;

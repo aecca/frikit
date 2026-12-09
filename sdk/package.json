@@ -1,19 +1,35 @@
 {
-  "name": "frikit-tools",
+  "name": "frikit",
   "version": "0.1.0",
   "private": true,
-  "description": "frikit's tools for apps and agents: a TypeScript library and a local MCP server.",
+  "description": "frikit's tools for apps and agents: a TypeScript library and a local MCP server. They run on this computer and upload nothing.",
+  "keywords": ["mcp", "mcp-server", "pdf", "e-invoice", "cfdi", "nfe", "ruc", "latin-america"],
+  "homepage": "https://frikit.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aecca/frikit.git",
+    "directory": "sdk"
+  },
+  "bugs": "https://github.com/aecca/frikit/issues",
+  "author": "Andy Ecca (https://github.com/aecca)",
   "license": "AGPL-3.0-only",
+  "mcpName": "app.frikit/frikit",
   "type": "module",
+  "types": "./types.d.ts",
   "exports": {
-    ".": "./dist/index.js"
+    ".": {
+      "types": "./types.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "bin": {
     "frikit-mcp": "./dist/cli.js"
   },
   "files": [
     "dist",
-    "README.md"
+    "types.d.ts",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
@@ -24,6 +40,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "fflate": "^0.8.3",
     "mupdf": "1.28.6",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "qrcode": "^1.5.4"
   }
 }

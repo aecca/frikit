@@ -4,11 +4,12 @@ import { ClipEditor } from "~/components/clip-editor";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImagePlayIcon } from "~/components/icons";
-import { JobProgress } from "~/components/job-progress";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { OpeningVideo } from "~/components/opening-video";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -21,6 +22,7 @@ import type { Span } from "~/lib/media/timeline";
 import type { MediaProblem, VideoMedia } from "~/lib/media/types";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
+import { useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import {
@@ -42,6 +44,14 @@ type Result = { key: string; blob: Blob; name: string; width: number; height: nu
 type Job = { state: "idle" } | { state: "working"; progress: number | null } | { state: "failed"; problem: MediaProblem };
 
 const readingShare = 0.7;
+
+function stepOf(job: Job, t: { reading: string; encoding: string }) {
+  return job.state === "working" && job.progress === null ? t.encoding : t.reading;
+}
+
+function shareOf(job: Job) {
+  return job.state === "working" && job.progress ? Math.min(1, job.progress / readingShare) : null;
+}
 
 export default function VideoToGif({ lang }: { lang: Lang }) {
   const [source, setSource] = useState<Source | null>(null);
@@ -101,6 +111,7 @@ function GifEditor({ lang, file, info, onFiles }: { lang: Lang; file: File; info
   const media = useMediaJob();
   const key = `${span[0]}:${span[1]}:${width}:${fps}`;
   const fresh = result?.key === key;
+  const slow = useSlow(job.state === "working");
 
   function choose(nextWidth: number, nextFps: number) {
     setWidth(nextWidth);
@@ -155,37 +166,44 @@ function GifEditor({ lang, file, info, onFiles }: { lang: Lang; file: File; info
         >
           <FileDrop lang={lang} kind="video" compact onFiles={onFiles} />
         </CanvasBar>
-        <div className="grid gap-4">
-          <ClipEditor
-            lang={lang}
-            file={file}
-            info={info}
-            span={span}
-            onSpanChange={changeSpan}
-            minLength={0.2}
-            maxLength={longest}
-            loop
-            muted
-          />
-          {longest < info.duration && (
-            <p aria-live="polite" className={cn("text-sm tabular-nums", shortened ? "text-foreground" : "text-muted-foreground")}>
-              {t.longest(formatNumber(longest, locale, 1))}
-            </p>
-          )}
-          {result && (
-            <div
-              className={cn(
-                "grid place-items-center rounded-xl border bg-card p-4 transition-opacity",
-                !fresh && "opacity-45",
-              )}
-            >
-              <img
-                src={url ?? undefined}
-                alt={t.result}
-                width={result.width}
-                height={result.height}
-                className="h-auto max-h-72 w-auto max-w-full rounded-md"
-              />
+        <div className="relative">
+          <div inert={slow} className="isolate grid gap-4">
+            <ClipEditor
+              lang={lang}
+              file={file}
+              info={info}
+              span={span}
+              onSpanChange={changeSpan}
+              minLength={0.2}
+              maxLength={longest}
+              loop
+              muted
+            />
+            {longest < info.duration && (
+              <p aria-live="polite" className={cn("text-sm tabular-nums", shortened ? "text-foreground" : "text-muted-foreground")}>
+                {t.longest(formatNumber(longest, locale, 1))}
+              </p>
+            )}
+            {result && (
+              <div
+                className={cn(
+                  "grid place-items-center rounded-xl border bg-card p-4 transition-opacity",
+                  !fresh && "opacity-45",
+                )}
+              >
+                <img
+                  src={url ?? undefined}
+                  alt={t.result}
+                  width={result.width}
+                  height={result.height}
+                  className="h-auto max-h-72 w-auto max-w-full rounded-md"
+                />
+              </div>
+            )}
+          </div>
+          {slow && (
+            <div className="absolute inset-0 z-10 flex flex-col rounded-xl bg-card shadow-raise ring-1 ring-border">
+              <Working className="flex-1" title={stepOf(job, t)} value={shareOf(job)} onCancel={cancel} />
             </div>
           )}
         </div>
@@ -212,7 +230,7 @@ function GifEditor({ lang, file, info, onFiles }: { lang: Lang; file: File; info
             />
           </PanelGroup>
         )}
-        <GifResult lang={lang} job={job} result={result} fresh={fresh} onCreate={create} onCancel={cancel} />
+        <GifResult lang={lang} job={job} result={result} fresh={fresh} onCreate={create} />
       </Panel>
     </Workspace>
   );
@@ -224,14 +242,12 @@ function GifResult({
   result,
   fresh,
   onCreate,
-  onCancel,
 }: {
   lang: Lang;
   job: Job;
   result?: Result;
   fresh: boolean;
   onCreate: () => void;
-  onCancel: () => void;
 }) {
   const messages = useMessages();
   const t = messages.tools["video-to-gif"].ui;
@@ -240,16 +256,17 @@ function GifResult({
   return (
     <PanelResult>
       {job.state === "working" ? (
-        <JobProgress
-          label={job.progress === null ? t.encoding : t.reading}
-          value={job.progress === null ? null : Math.min(1, job.progress / readingShare)}
-          onCancel={onCancel}
-        />
-      ) : (
-        <Button size="lg" className="w-full" variant={fresh ? "outline" : "default"} disabled={fresh} onClick={onCreate}>
+        <WorkingButton label={stepOf(job, t)} value={shareOf(job)} />
+      ) : fresh ? (
+        <Button size="lg" className="w-full" variant="outline" disabled>
           <ImagePlayIcon />
           {result ? t.update : t.create}
         </Button>
+      ) : (
+        <MainButton size="lg" className="w-full" onClick={onCreate}>
+          <ImagePlayIcon />
+          {result ? t.update : t.create}
+        </MainButton>
       )}
       {job.state === "failed" && (
         <p role="alert" className="text-sm text-destructive">
@@ -262,10 +279,17 @@ function GifResult({
           <p className="text-sm text-muted-foreground tabular-nums">
             {formatNumber(result.width, locale)} × {formatNumber(result.height, locale)} px · {formatBytes(result.blob.size, locale)}
           </p>
-          <Button size="lg" className="w-full" variant={fresh ? "default" : "outline"} onClick={() => saveBlob(result.blob, result.name)}>
-            <DownloadIcon />
-            {t.download}
-          </Button>
+          {fresh ? (
+            <MainButton size="lg" className="w-full" onClick={() => saveBlob(result.blob, result.name)}>
+              <DownloadIcon />
+              {t.download}
+            </MainButton>
+          ) : (
+            <Button size="lg" className="w-full" variant="outline" onClick={() => saveBlob(result.blob, result.name)}>
+              <DownloadIcon />
+              {t.download}
+            </Button>
+          )}
           <ContinueWith className="w-full justify-center" files={() => [keepMedia(result.blob, result.name)]} />
         </>
       )}

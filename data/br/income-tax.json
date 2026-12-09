@@ -1,0 +1,44 @@
+{
+  "monthlyWithholding": [
+    {
+      "value": [
+        { "upTo": 2428.8, "rate": 0, "deduction": 0 },
+        { "upTo": 2826.65, "rate": 7.5, "deduction": 182.16 },
+        { "upTo": 3751.05, "rate": 15, "deduction": 394.16 },
+        { "upTo": 4664.68, "rate": 22.5, "deduction": 675.49 },
+        { "upTo": null, "rate": 27.5, "deduction": 908.73 }
+      ],
+      "from": "2025-05-01",
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2007/lei/l11482.htm",
+        "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026"
+      ],
+      "checked": "2026-12-08",
+      "note": "Lei 11.482 art. 1 XII, in reais a month: the tax is the base times the rate of its row, in percent, minus that row's deduction (parcela a deduzir)."
+    }
+  ],
+  "simplifiedDiscount": [
+    {
+      "value": 607.2,
+      "from": "2025-05-01",
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l9250.htm",
+        "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026"
+      ],
+      "checked": "2026-12-08",
+      "note": "Reais a month, used instead of the legal deductions when larger: 25% of the top of the zero-rate band (Lei 9.250 art. 4 §2º)."
+    }
+  ],
+  "reduction": [
+    {
+      "value": { "fullUpTo": 5000, "fullMax": 312.89, "partialUpTo": 7350, "partialAmount": 978.62, "partialRate": 0.133145 },
+      "from": "2026-01-01",
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2025/lei/l15270.htm",
+        "https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/exemplos-de-aplicacao-da-lei-15-270-2025"
+      ],
+      "checked": "2026-12-08",
+      "note": "Lei 15.270 (Lei 9.250 art. 3º-A), on gross monthly taxable income R: up to 5,000 the tax is cut by up to 312.89, to zero; up to 7,350 by 978.62 − 0.133145 × R; never by more than the tax."
+    }
+  ]
+}

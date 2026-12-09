@@ -8,4 +8,5 @@ export const tool = {
   layout: "workspace",
   input: "audio",
   output: "audio",
+  internet: "first-use",
 } satisfies ToolInfo;

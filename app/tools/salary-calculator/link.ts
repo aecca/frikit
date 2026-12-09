@@ -1,5 +1,5 @@
 import { choice, type Fields, numberText } from "~/lib/link-state";
-import { type CountrySalaryCode, countrySalaryDefaults, peruAfpRate } from "./logic";
+import { type CountrySalaryCode, countrySalaryDefaults, mexicoAguinaldoDays, peruAfpRate } from "./logic";
 
 export const countries: CountrySalaryCode[] = ["PE", "MX", "CO", "BR", "CL"];
 
@@ -14,7 +14,7 @@ export const linkFields: Fields<Salary> = {
 };
 
 export function startingSalary(country: CountrySalaryCode): Salary {
-  return { country, gross: String(countrySalaryDefaults[country].sampleGross), pension: "afp", afp: String(peruAfpRate), days: "15" };
+  return { country, gross: String(countrySalaryDefaults[country].sampleGross), pension: "afp", afp: String(peruAfpRate), days: String(mexicoAguinaldoDays) };
 }
 
 export function linkValues(salary: Salary): Partial<Salary> {

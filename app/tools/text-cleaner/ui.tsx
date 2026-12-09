@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { Undo2Icon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
@@ -7,6 +7,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
+import { takeText } from "~/lib/handoff";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { type CleanCounts, type CleanOption, cleanOptions, cleanText, defaultCleanOptions } from "./logic";
@@ -28,6 +29,11 @@ export default function TextCleaner({ lang }: { lang: Lang }) {
   const [options, setOptions] = useState(defaultCleanOptions);
   const [counts, setCounts] = useState<CleanCounts | null>(null);
   const number = (value: number) => formatNumber(value, locale);
+
+  useEffect(() => {
+    const handed = takeText();
+    if (handed) setText(handed);
+  }, []);
 
   function clean() {
     const result = cleanText(text, options);

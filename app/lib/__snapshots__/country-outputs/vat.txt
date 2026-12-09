@@ -1,0 +1,58 @@
+countries ["ar","bo","cl","co","cr","do","ec","es","gt","hn","mx","ni","pa","pe","pt","py","sv","uy","ve"]
+ar {"tax":"IVA","rate":21,"inPrice":false}
+ar add {"subtotal":123456,"tax":25926,"total":149382}
+ar remove {"subtotal":102030,"tax":21426,"total":123456}
+bo {"tax":"IVA","rate":13,"inPrice":true}
+bo add {"subtotal":123456,"tax":18447,"total":141903}
+bo remove {"subtotal":107407,"tax":16049,"total":123456}
+cl {"tax":"IVA","rate":19,"inPrice":false}
+cl add {"subtotal":123456,"tax":23457,"total":146913}
+cl remove {"subtotal":103745,"tax":19711,"total":123456}
+co {"tax":"IVA","rate":19,"inPrice":false}
+co add {"subtotal":123456,"tax":23457,"total":146913}
+co remove {"subtotal":103745,"tax":19711,"total":123456}
+cr {"tax":"IVA","rate":13,"inPrice":false}
+cr add {"subtotal":123456,"tax":16049,"total":139505}
+cr remove {"subtotal":109253,"tax":14203,"total":123456}
+do {"tax":"ITBIS","rate":18,"inPrice":false}
+do add {"subtotal":123456,"tax":22222,"total":145678}
+do remove {"subtotal":104624,"tax":18832,"total":123456}
+ec {"tax":"IVA","rate":15,"inPrice":false}
+ec add {"subtotal":123456,"tax":18518,"total":141974}
+ec remove {"subtotal":107353,"tax":16103,"total":123456}
+es {"tax":"IVA","rate":21,"inPrice":false}
+es add {"subtotal":123456,"tax":25926,"total":149382}
+es remove {"subtotal":102030,"tax":21426,"total":123456}
+gt {"tax":"IVA","rate":12,"inPrice":false}
+gt add {"subtotal":123456,"tax":14815,"total":138271}
+gt remove {"subtotal":110229,"tax":13227,"total":123456}
+hn {"tax":"ISV","rate":15,"inPrice":false}
+hn add {"subtotal":123456,"tax":18518,"total":141974}
+hn remove {"subtotal":107353,"tax":16103,"total":123456}
+mx {"tax":"IVA","rate":16,"inPrice":false}
+mx add {"subtotal":123456,"tax":19753,"total":143209}
+mx remove {"subtotal":106428,"tax":17028,"total":123456}
+ni {"tax":"IVA","rate":15,"inPrice":false}
+ni add {"subtotal":123456,"tax":18518,"total":141974}
+ni remove {"subtotal":107353,"tax":16103,"total":123456}
+pa {"tax":"ITBMS","rate":7,"inPrice":false}
+pa add {"subtotal":123456,"tax":8642,"total":132098}
+pa remove {"subtotal":115379,"tax":8077,"total":123456}
+pe {"tax":"IGV","rate":18,"inPrice":false}
+pe add {"subtotal":123456,"tax":22222,"total":145678}
+pe remove {"subtotal":104624,"tax":18832,"total":123456}
+pt {"tax":"IVA","rate":23,"inPrice":false}
+pt add {"subtotal":123456,"tax":28395,"total":151851}
+pt remove {"subtotal":100371,"tax":23085,"total":123456}
+py {"tax":"IVA","rate":10,"inPrice":false}
+py add {"subtotal":123456,"tax":12346,"total":135802}
+py remove {"subtotal":112233,"tax":11223,"total":123456}
+sv {"tax":"IVA","rate":13,"inPrice":false}
+sv add {"subtotal":123456,"tax":16049,"total":139505}
+sv remove {"subtotal":109253,"tax":14203,"total":123456}
+uy {"tax":"IVA","rate":22,"inPrice":false}
+uy add {"subtotal":123456,"tax":27160,"total":150616}
+uy remove {"subtotal":101193,"tax":22263,"total":123456}
+ve {"tax":"IVA","rate":16,"inPrice":false}
+ve add {"subtotal":123456,"tax":19753,"total":143209}
+ve remove {"subtotal":106428,"tax":17028,"total":123456}

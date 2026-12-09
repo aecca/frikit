@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { DownloadIcon, GlobeIcon, ImageIcon, LoaderCircleIcon, MonitorIcon, SmartphoneIcon, XIcon } from "~/components/icons";
@@ -12,6 +12,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { Canvas, Panel, PanelGroup, PanelResult, Workspace } from "~/components/workspace";
 import type { Messages } from "~/i18n/es";
 import { useMessages } from "~/i18n/context";
+import { takeText } from "~/lib/handoff";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import { useObjectUrl } from "~/lib/object-url";
 import type { Lang } from "~/lib/paths";
@@ -195,8 +196,8 @@ export default function SeoPreview({ lang }: { lang: Lang }) {
     setForm((previous) => ({ ...previous, [key]: value }));
   }
 
-  async function importFromUrl() {
-    const target = importTarget(form.url);
+  async function importFromUrl(address = form.url) {
+    const target = importTarget(address);
     if ("problem" in target) {
       setProblem(target);
       return;
@@ -219,6 +220,13 @@ export default function SeoPreview({ lang }: { lang: Lang }) {
       setImporting(false);
     }
   }
+
+  useEffect(() => {
+    const handed = takeText();
+    if (!handed) return;
+    update("url", handed);
+    void importFromUrl(handed);
+  }, []);
 
   const card: Card = {
     title: titleFit.text || <Muted>{t.titlePlaceholder}</Muted>,
@@ -282,11 +290,11 @@ export default function SeoPreview({ lang }: { lang: Lang }) {
             <h2 className="text-sm font-semibold">{t.htmlHeading}</h2>
             <CopyButton value={html} size="sm" />
           </div>
-          <CodeView code={html} language="html" lineNumbers className="max-h-72" />
+          <CodeView code={html} language="html" lineNumbers className="max-h-(--stage-h)" />
         </div>
       </Canvas>
 
-      <Panel aria-label={texts.name}>
+      <Panel aria-label={texts.name} className="@2xl/main:pt-2.5">
         <PanelGroup label={<label htmlFor={`${id}-title`}>{t.titleLabel}</label>} value={<FitValue fit={titleFit} part="title" locale={locale} />}>
           <Input id={`${id}-title`} value={form.title} placeholder={t.titlePlaceholder} onChange={(event) => update("title", event.target.value)} aria-describedby={`${id}-title-hint`} />
           <p id={`${id}-title-hint`} className="text-xs text-pretty text-muted-foreground">

@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import {
@@ -9,6 +10,7 @@ import {
   FileCheckIcon,
   FileSpreadsheetIcon,
   FileWarningIcon,
+  LoaderCircleIcon,
   ReceiptTextIcon,
   ShareIcon,
   Trash2Icon,
@@ -18,25 +20,31 @@ import { MainButton } from "~/components/main-button";
 import { StatusMark } from "~/components/status-mark";
 import { Button } from "~/components/ui/button";
 import { Tip } from "~/components/ui/tooltip";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
-import { baseName, zipFiles } from "~/lib/files";
+import { baseName } from "~/lib/files";
 import { keyed } from "~/lib/keys";
 import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
+import { afterPaint, paced } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob } from "~/lib/pdf-edit";
 import { shareFiles, useCanShare } from "~/lib/share";
 import { writeXlsx } from "~/lib/xlsx";
+import { zipBlobs } from "~/lib/zip";
 import { type BatchSummary, batchSummary, matchReceipts, otherParty, ownTaxId } from "./batch";
 import { formatDateRange, formatMoment, money, vocabulary } from "./labels";
 import { InvoiceTable, type ListEntry } from "./list";
-import { type Entry, readInvoiceFile, repeatedInvoices } from "./logic";
-import type { Invoice, ReadProblem, ReadResult, Receipt } from "./model";
+import { type Entry, readSource, repeatedInvoices } from "./logic";
+import type { Invoice, ReadProblem, ReadResult, Receipt, SatQuery } from "./model";
 import { batchPdf, invoicePdf } from "./pdf";
+import { askSat, type SatAnswer, type SatCheck, type SatFailure, satKey, satQueriesOf, satQueryOf, satReading } from "./sat";
+import { SatConsent, SatResult } from "./sat-ui";
 import { loadSbsTable, needsSbsRate, sbsRateOn, type SbsTable } from "./sbs";
 import { invoiceSheets } from "./sheets";
+import { readSources, type Source } from "./source";
 import { documentName, documentTitle, type Field, fileStem, invoiceSummary, invoiceView, type InvoiceView } from "./view";
 
 type Item = { id: string; name: string; container?: string; result?: ReadResult };
@@ -45,14 +53,18 @@ type InvoiceItem = Item & { result: { kind: "invoice"; invoice: Invoice } };
 
 type Status = { ok: boolean; text: string };
 
+type Job = { key: string; label: string; value?: number };
+
 export type Texts = {
   summary: (count: string, total: number) => string;
   reading: string;
+  readingCount: (done: string, total: string) => string;
   view: string;
   remove: string;
   duplicate: string;
   pdf: string;
   allPdf: string;
+  building: (done: string, total: string) => string;
   excel: string;
   share: string;
   shareAgain: string;
@@ -85,6 +97,22 @@ export type Texts = {
   excelName: string;
   summaryName: string;
   reportFooter: string;
+  sat: {
+    check: string;
+    title: (count: string, total: number) => string;
+    sends: (total: number) => string;
+    fields: Record<keyof SatQuery, string>;
+    send: string;
+    cancel: string;
+    checking: string;
+    progress: (done: string, total: string) => string;
+    status: (state: string) => string;
+    checkedAt: (when: string) => string;
+    checked: (count: string, total: number) => string;
+    unanswered: (count: string, total: number) => string;
+    failures: Record<SatFailure, string>;
+    noAnswer: string;
+  };
 };
 
 function isInvoice(item: Item): item is InvoiceItem {
@@ -93,6 +121,11 @@ function isInvoice(item: Item): item is InvoiceItem {
 
 function pdfName(item: InvoiceItem) {
   return `${fileStem(item.result.invoice, baseName(item.name))}.pdf`;
+}
+
+async function printed(invoice: Invoice, lang: Lang, locale: string) {
+  const pdf417 = invoice.country === "CL" && invoice.ids.ted ? await import("./pdf417").then((module) => module.pdf417, () => undefined) : undefined;
+  return invoicePdf(invoice, lang, locale, { pdf417 });
 }
 
 function fieldName(field: Field) {
@@ -338,11 +371,13 @@ function BatchTotals({ summary, lang, locale }: { summary: BatchSummary; lang: L
 function InvoiceDetails({
   view,
   status,
+  sat,
   lang,
   heading,
 }: {
   view: InvoiceView;
   status?: Status;
+  sat?: ReactNode;
   lang: Lang;
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
@@ -364,6 +399,7 @@ function InvoiceDetails({
           </p>
         )}
         {view.warning && <p className="mt-3 text-sm text-destructive">{view.warning}</p>}
+        {sat}
       </header>
       <div className="grid grid-cols-1 gap-8 p-5 sm:p-6">
         {view.facts.length > 0 && (
@@ -463,9 +499,13 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const locale = useNumberLocale(lang);
   const [items, setItems] = useState<Item[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<Job | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [sbsTable, setSbsTable] = useState<SbsTable | "failed">();
+  const [satChecks, setSatChecks] = useState<ReadonlyMap<string, SatCheck>>(new Map());
+  const [satAsk, setSatAsk] = useState<{ scope: string; queries: SatQuery[] } | null>(null);
+  const [satBusy, setSatBusy] = useState(false);
   const prepared = useRef<{ key: string; file: File } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const canShare = useCanShare("a.pdf", "application/pdf");
@@ -487,6 +527,10 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const batch = unique.length > 1;
   const summary = useMemo(() => (batch ? batchSummary(unique.map((item) => item.result.invoice)) : undefined), [batch, unique]);
   const own = useMemo(() => ownTaxId(unique.map((item) => item.result.invoice)), [unique]);
+  const satOf = (invoice: Invoice) => {
+    const query = satQueryOf(invoice);
+    return query ? satChecks.get(satKey(query)) : undefined;
+  };
   const entries = useMemo(
     () =>
       items.filter(isInvoice).map(
@@ -495,10 +539,11 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
           name: item.name,
           invoice: item.result.invoice,
           receipt: answers.byInvoice.get(item.id),
+          sat: satOf(item.result.invoice),
           repeated: repeated.has(item.id),
         }),
       ),
-    [items, answers, repeated],
+    [items, answers, repeated, satChecks],
   );
 
   const invoices = items.filter(isInvoice);
@@ -537,6 +582,9 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const listed = items.filter((item) => !answers.attached.has(item.id));
   const others = listed.filter((item) => !isInvoice(item));
   const reading = items.some((item) => !item.result);
+  const loading = items.every((item) => !item.result);
+  const readingText = progress ? t.readingCount(progress.done.toLocaleString(locale), progress.total.toLocaleString(locale)) : t.reading;
+  const busy = job !== null;
   const attachedFrom = (authority: Receipt["authority"]) =>
     items.filter(
       (item) => answers.attached.has(item.id) && item.result?.kind === "receipt" && item.result.receipt.authority === authority,
@@ -544,6 +592,10 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
   const sunatAnswers = attachedFrom("SUNAT");
   const dianAnswers = attachedFrom("DIAN");
   const problems = items.filter((item) => item.result?.kind === "problem").length;
+  const satScope = selected?.id ?? "batch";
+  const satQueries = selected ? satQueriesOf([selected.result.invoice]) : batch ? satQueriesOf(unique.map((item) => item.result.invoice)) : [];
+  const asking = satAsk?.scope === satScope ? satAsk : null;
+  const selectedSat = selected ? satOf(selected.result.invoice) : undefined;
   const notes = [
     repeated.size > 0 ? t.repeatedNote(repeated.size) : undefined,
     sunatAnswers > 0 ? t.answersNote(sunatAnswers, "SUNAT") : undefined,
@@ -555,17 +607,30 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     setMessage(null);
     const placeholders = files.map((file) => ({ id: crypto.randomUUID(), name: file.name }));
     setItems((current) => [...current, ...placeholders]);
-    await mapLimit(files, 1, async (file, index) => {
-      let found: Entry[];
+    await afterPaint();
+    const read = await mapLimit(files, 1, async (file): Promise<Source[] | null> => {
       try {
-        found = readInvoiceFile(file.name, new Uint8Array(await file.arrayBuffer()));
+        return readSources(file.name, new Uint8Array(await file.arrayBuffer()));
       } catch {
-        found = [{ name: file.name, result: { kind: "problem", problem: "broken" } }];
+        return null;
+      }
+    });
+    const total = read.reduce((sum, sources) => sum + (sources?.length ?? 0), 0);
+    const pause = paced();
+    let done = 0;
+    for (const [index, sources] of read.entries()) {
+      const found: Entry[] = sources ? [] : [{ name: files[index].name, result: { kind: "problem", problem: "broken" } }];
+      for (const source of sources ?? []) {
+        found.push(...readSource(source));
+        done += 1;
+        setProgress({ done, total });
+        await pause();
       }
       const added = found.map((entry) => ({ id: crypto.randomUUID(), ...entry }));
       const placeholder = placeholders[index].id;
       setItems((current) => current.flatMap((item) => (item.id === placeholder ? added : [item])));
-    });
+    }
+    setProgress(null);
   }
 
   function remove(id: string) {
@@ -584,26 +649,28 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     heading.current?.focus();
   }
 
-  async function run(make: () => Promise<{ blob: Blob; name: string; note?: string }>) {
-    setBusy(true);
+  async function run(key: string, make: (step: (value: number, label: string) => void) => Promise<{ blob: Blob; name: string; note?: string }>) {
+    setJob({ key, label: t.preparing });
     setMessage(t.preparing);
     try {
-      const { blob, name, note } = await make();
+      await afterPaint();
+      const { blob, name, note } = await make((value, label) => setJob({ key, label, value }));
       saveBlob(blob, name);
       setMessage(note ?? t.done(name));
     } catch {
       setMessage(t.failed);
     } finally {
-      setBusy(false);
+      setJob(null);
     }
   }
 
   async function share(key: string, title: string, make: () => Promise<{ blob: Blob; name: string }>) {
-    setBusy(true);
+    setJob({ key: "share", label: t.preparing });
     try {
       let file = prepared.current?.key === key ? prepared.current.file : undefined;
       if (!file) {
         setMessage(t.preparing);
+        await afterPaint();
         const { blob, name } = await make();
         file = new File([blob], name, { type: blob.type });
         prepared.current = { key, file };
@@ -613,26 +680,81 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     } catch {
       setMessage(t.failed);
     } finally {
-      setBusy(false);
+      setJob(null);
+    }
+  }
+
+  function satMessage(results: (SatAnswer | SatFailure)[]) {
+    const failures = results.filter((result): result is SatFailure => typeof result === "string");
+    const answered = results.length - failures.length;
+    if (results.length === 1) {
+      const [only] = results;
+      return typeof only === "string" ? t.sat.failures[only] : t.sat.status(satReading(only, vocabulary[lang]).text);
+    }
+    if (answered === 0) return t.sat.failures[failures.every((failure) => failure === "offline") ? "offline" : "unavailable"];
+    return [
+      t.sat.checked(answered.toLocaleString(locale), answered),
+      failures.length > 0 ? t.sat.unanswered(failures.length.toLocaleString(locale), failures.length) : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  async function checkSat(queries: SatQuery[]) {
+    setSatAsk(null);
+    setSatBusy(true);
+    setSatChecks((current) => new Map([...current, ...queries.map((query): [string, SatCheck] => [satKey(query), { kind: "checking" }])]));
+    const total = queries.length.toLocaleString(locale);
+    setMessage(queries.length === 1 ? t.sat.checking : t.sat.progress("0", total));
+    const results: (SatAnswer | SatFailure)[] = [];
+    try {
+      await askSat(queries, (asked, answers) => {
+        const at = new Date();
+        results.push(...answers);
+        setSatChecks((current) => {
+          const next = new Map(current);
+          asked.forEach((query, index) => {
+            const answer = answers[index];
+            next.set(satKey(query), typeof answer === "string" ? { kind: "failed", reason: answer } : { kind: "answered", answer, at });
+          });
+          return next;
+        });
+        if (queries.length > 1) setMessage(t.sat.progress(results.length.toLocaleString(locale), total));
+      });
+      setMessage(satMessage(results));
+    } finally {
+      setSatBusy(false);
     }
   }
 
   function makePdf(item: InvoiceItem) {
-    return async () => ({ blob: pdfBlob(await invoicePdf(item.result.invoice, lang, locale)), name: pdfName(item) });
+    return async () => ({ blob: pdfBlob(await printed(item.result.invoice, lang, locale)), name: pdfName(item) });
+  }
+
+  function pdfFiles() {
+    return mapLimit(selected ? [selected] : unique, 1, async (item) => {
+      const name = pdfName(item);
+      return new File([pdfBlob(await printed(item.result.invoice, lang, locale))], name, { type: "application/pdf" });
+    });
   }
 
   function downloadAllPdf() {
-    return run(async () => {
-      const files = await mapLimit(unique, 1, async (item) => ({
-        name: pdfName(item),
-        data: await invoicePdf(item.result.invoice, lang, locale),
-      }));
-      return { blob: zipFiles(files), name: t.zipName };
+    return run("all", async (step) => {
+      const total = unique.length.toLocaleString(locale);
+      const pause = paced();
+      const files: { name: string; blob: Blob }[] = [];
+      for (const [index, item] of unique.entries()) {
+        step(index / unique.length, t.building((index + 1).toLocaleString(locale), total));
+        await pause();
+        files.push({ name: pdfName(item), blob: pdfBlob(await printed(item.result.invoice, lang, locale)) });
+      }
+      step(1, t.building(total, total));
+      return { blob: await zipBlobs(files), name: t.zipName };
     });
   }
 
   function downloadExcel() {
-    return run(async () => {
+    return run("excel", async () => {
       const needed = unique.some((item) => needsSbsRate(item.result.invoice));
       const table = !needed ? null : typeof sbsTable === "object" ? sbsTable : await loadSbsTable();
       if (table) setSbsTable(table);
@@ -641,11 +763,13 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
           unique.map((item) => {
             const invoice = item.result.invoice;
             const lookup = table && needsSbsRate(invoice) ? sbsRateOn(table, invoice.issued) : undefined;
+            const checked = satOf(invoice);
             return {
               file: item.name,
               invoice,
               receipt: answers.byInvoice.get(item.id),
               sbs: typeof lookup === "object" ? lookup : undefined,
+              sat: checked?.kind === "answered" ? checked.answer : undefined,
             };
           }),
           lang,
@@ -696,7 +820,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     const result = item.result;
     if (!result) {
       return (
-        <FileRow key={item.id} icon={<ReceiptTextIcon />} name={item.name} meta={t.reading}>
+        <FileRow key={item.id} icon={<ReceiptTextIcon />} name={item.name} meta={readingText}>
           {removeButton(item)}
         </FileRow>
       );
@@ -738,11 +862,25 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
 
   const secondary: ReactNode[] = [];
   let main: ReactNode = null;
+  const icon = (key: string, idle: ReactNode) => (job?.key === key ? <LoaderCircleIcon className="animate-spin" /> : idle);
+  const satButton =
+    satQueries.length > 0 ? (
+      <Button
+        key="sat"
+        variant="outline"
+        disabled={satBusy}
+        aria-expanded={asking !== null}
+        onClick={() => setSatAsk(asking ? null : { scope: satScope, queries: satQueries })}
+      >
+        <FileCheckIcon />
+        {t.sat.check}
+      </Button>
+    ) : null;
   if (selected) {
     if (canShare) {
       secondary.push(
         <Button key="share" variant="outline" disabled={busy} onClick={() => share(`pdf:${selected.id}`, documentTitle(selected.result.invoice, lang), makePdf(selected))}>
-          <ShareIcon />
+          {icon("share", <ShareIcon />)}
           {t.share}
         </Button>,
       );
@@ -750,14 +888,15 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     if (!batch) {
       secondary.push(
         <Button key="excel" variant="outline" disabled={busy} onClick={downloadExcel}>
-          <FileSpreadsheetIcon />
+          {icon("excel", <FileSpreadsheetIcon />)}
           {t.excel}
         </Button>,
       );
     }
+    if (satButton) secondary.push(satButton);
     main = (
-      <MainButton key="pdf" disabled={busy} className={cn("order-first @xl/main:order-none", secondary.length % 2 === 0 && "basis-full @xl/main:basis-auto")} onClick={() => run(makePdf(selected))}>
-        <DownloadIcon />
+      <MainButton key="pdf" disabled={busy} className={cn("order-first @xl/main:order-none", secondary.length % 2 === 0 && "basis-full @xl/main:basis-auto")} onClick={() => run("pdf", makePdf(selected))}>
+        {icon("pdf", <DownloadIcon />)}
         {t.pdf}
       </MainButton>
     );
@@ -765,25 +904,30 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
     if (canShare) {
       secondary.push(
         <Button key="share" variant="outline" disabled={busy} onClick={shareSummary}>
-          <ShareIcon />
+          {icon("share", <ShareIcon />)}
           {t.share}
         </Button>,
       );
     }
     secondary.push(
-      <Button key="all" variant="outline" disabled={busy} onClick={downloadAllPdf}>
-        <DownloadIcon />
-        {t.allPdf}
-      </Button>,
+      job?.key === "all" ? (
+        <WorkingButton key="all" className="h-9 @xl/main:w-64" label={job.label} value={job.value} />
+      ) : (
+        <Button key="all" variant="outline" disabled={busy} onClick={downloadAllPdf}>
+          <DownloadIcon />
+          {t.allPdf}
+        </Button>
+      ),
     );
+    if (satButton) secondary.push(satButton);
     main = (
       <MainButton key="excel" disabled={busy} className={cn("order-first @xl/main:order-none", secondary.length % 2 === 0 && "basis-full @xl/main:basis-auto")} onClick={downloadExcel}>
-        <FileSpreadsheetIcon />
+        {icon("excel", <FileSpreadsheetIcon />)}
         {t.excel}
       </MainButton>
     );
   }
-  const actions = main ? [...secondary, main] : undefined;
+  const actions = main ? [...secondary, main, <ContinueWith key="next" files={pdfFiles} />] : undefined;
   const period = summary?.from && summary.to ? formatDateRange(summary.from, summary.to, locale) : undefined;
   const count = t.summary(unique.length.toLocaleString(locale), unique.length);
 
@@ -815,8 +959,22 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
             </>
           )}
         </Toolbar>
+        {loading && (
+          <Working
+            className="flex-1 fill-mode-both [animation-delay:300ms]"
+            title={readingText}
+            value={progress ? progress.done / progress.total : null}
+          />
+        )}
+        {asking && <SatConsent queries={asking.queries} locale={locale} onSend={() => checkSat(asking.queries)} onCancel={() => setSatAsk(null)} />}
         {selected && view ? (
-          <InvoiceDetails view={view} status={status} lang={lang} heading={heading} />
+          <InvoiceDetails
+            view={view}
+            status={status}
+            sat={selectedSat && <SatResult check={selectedSat} lang={lang} locale={locale} />}
+            lang={lang}
+            heading={heading}
+          />
         ) : (
           summary && <BatchTotals summary={summary} lang={lang} locale={locale} />
         )}
@@ -829,7 +987,7 @@ export default function InvoiceXml({ lang }: { lang: Lang }) {
         )}
         {batch && !selected && others.length > 0 && <FileList>{others.map(fileRow)}</FileList>}
         {batch && !selected && <InvoiceTable entries={entries} own={own} lang={lang} locale={locale} onOpen={show} onRemove={remove} />}
-        {!batch && listed.length > 1 && <FileList>{listed.map(fileRow)}</FileList>}
+        {!batch && (listed.length > 1 || problems > 0) && <FileList>{listed.map(fileRow)}</FileList>}
       </Canvas>
     </Workspace>
   );

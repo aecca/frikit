@@ -1,0 +1,182 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": "https://www.produccion.gob.ec/wp-content/uploads/2026/11/Calendario-feriados-nacionales-2025-2030-1.pdf",
+      "checked": "2026-12-08"
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://www.produccion.gob.ec/wp-content/uploads/2026/11/Calendario-feriados-nacionales-2025-2030-1.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "The official calendar keeps it on its date when it falls on a weekend."
+    },
+    {
+      "value": { "easter": -48, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -47, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Viernes Santo", "pt": "Sexta-feira Santa", "en": "Good Friday" } },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "05-01",
+        "move": { "tuesday": -1, "wednesday": 2, "thursday": 1, "saturday": -1, "sunday": 1 },
+        "name": { "es": "Día del Trabajo", "pt": "Dia do Trabalho", "en": "Labor Day" }
+      },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "05-24",
+        "move": { "tuesday": -1, "wednesday": 2, "thursday": 1, "saturday": -1, "sunday": 1 },
+        "name": { "es": "Batalla del Pichincha", "pt": "Batalha de Pichincha", "en": "Battle of Pichincha" }
+      },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "08-10",
+        "move": { "tuesday": -1, "wednesday": 2, "thursday": 1, "saturday": -1, "sunday": 1 },
+        "name": {
+          "es": "Primer Grito de la Independencia",
+          "pt": "Primeiro Grito de Independência",
+          "en": "First Cry of Independence"
+        }
+      },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "10-09",
+        "move": { "tuesday": -1, "wednesday": 2, "thursday": 1, "saturday": -1, "sunday": 1 },
+        "name": { "es": "Independencia de Guayaquil", "pt": "Independência de Guayaquil", "en": "Independence of Guayaquil" }
+      },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://www.produccion.gob.ec/wp-content/uploads/2026/11/Calendario-feriados-nacionales-2025-2030-1.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "The official calendar keeps it on its date when it falls on a weekend."
+    },
+    {
+      "value": {
+        "date": "11-02",
+        "move": { "sunday": 2, "wednesday": 2, "saturday": -1 },
+        "name": { "es": "Día de los Difuntos", "pt": "Dia de Finados", "en": "All Souls' Day" }
+      },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://www.produccion.gob.ec/wp-content/uploads/2026/11/Calendario-feriados-nacionales-2025-2030-1.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "Moved together with 3 November, as the 2016 reform of the Código del Trabajo sets out (Registro Oficial Suplemento 906)."
+    },
+    {
+      "value": {
+        "date": "11-03",
+        "move": { "wednesday": -2, "saturday": -2, "sunday": 1 },
+        "name": { "es": "Independencia de Cuenca", "pt": "Independência de Cuenca", "en": "Independence of Cuenca" }
+      },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://www.produccion.gob.ec/wp-content/uploads/2026/11/Calendario-feriados-nacionales-2025-2030-1.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "Moved together with 2 November, as the 2016 reform of the Código del Trabajo sets out (Registro Oficial Suplemento 906)."
+    },
+    {
+      "value": {
+        "date": "2025-01-02",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.salud.gob.ec/comunicadomsp-garantiza-la-continuidad-de-servicios-de-salud-durante-el-feriado-por-ano-nuevo/",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 474."
+    },
+    {
+      "value": {
+        "date": "2025-01-03",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.salud.gob.ec/comunicadomsp-garantiza-la-continuidad-de-servicios-de-salud-durante-el-feriado-por-ano-nuevo/",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 474."
+    },
+    {
+      "value": {
+        "date": "2025-04-17",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar?id=eaec391d-eeef-4ea1-bc55-d43b87e50231&nombre=NAC-DGECCGC25-00000004.pdf",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 598. The day had to be made up later."
+    },
+    {
+      "value": {
+        "date": "2025-10-09",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.produccion.gob.ec/el-ejecutivo-establecio-acciones-que-promueven-el-turismo-este-feriado/",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 172."
+    },
+    {
+      "value": {
+        "date": "2026-01-02",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://ventanas.gob.ec/comunicado-138/",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 249, by the press; the decree itself was not found on an official site."
+    },
+    {
+      "value": {
+        "date": "2026-04-30",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.sot.gob.ec/wp-content/uploads/2026/04/resoluciOn_no._sot-ds-2026-005-signed-signed-signed.pdf",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 354."
+    },
+    {
+      "value": {
+        "date": "2026-06-26",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.salud.gob.ec/comunicado-presidente-daniel-noboa-dispone-garantizar-la-continuidad-de-los-servicios-de-salud-durante-la-suspension-de-la-jornada-laboral-del-26-de-junio-de-2026/",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 431, a suspension of the working day rather than a holiday."
+    },
+    {
+      "value": {
+        "date": "2026-11-20",
+        "name": { "es": "Día libre por decreto", "pt": "Folga por decreto", "en": "Day off by decree" }
+      },
+      "source": "https://www.vicepresidencia.gob.ec/el-feriado-nacional-del-20-de-noviembre-se-mantiene-esmeraldas-y-loja-tendran-un-dia-adicional-de-descanso/",
+      "checked": "2026-12-08",
+      "note": "Decreto Ejecutivo 507."
+    }
+  ]
+}

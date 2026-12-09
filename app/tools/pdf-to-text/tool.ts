@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "pdf-a-texto", pt: "pdf-para-texto", en: "pdf-to-text" },
   input: "pdf",
   layout: "workspace",
+  internet: "first-use",
+  sample: ["contrato.pdf"],
 } satisfies ToolInfo;

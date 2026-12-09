@@ -6,4 +6,6 @@ export const tool = {
   icon: "file-csv",
   slug: { es: "csv-a-json", pt: "csv-para-json", en: "csv-to-json" },
   layout: "workspace",
+  internet: "first-use",
+  sample: ["ventas.csv"],
 } satisfies ToolInfo;

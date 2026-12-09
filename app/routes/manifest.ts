@@ -1,40 +1,9 @@
 import { allMessages } from "~/i18n/all.server";
+import { openableTypes } from "~/lib/file-kinds";
 import { homePath, langFromRequest, localPath } from "~/lib/paths";
 import { toolHref, tools } from "~/lib/registry";
 import { categories } from "~/lib/types";
 import type { Route } from "./+types/manifest";
-
-const opens = {
-  "application/pdf": [".pdf"],
-  "image/jpeg": [".jpg", ".jpeg"],
-  "image/png": [".png"],
-  "image/webp": [".webp"],
-  "image/avif": [".avif"],
-  "image/heic": [".heic", ".heif"],
-  "image/svg+xml": [".svg"],
-  "video/mp4": [".mp4", ".m4v"],
-  "video/quicktime": [".mov"],
-  "video/webm": [".webm"],
-  "audio/mpeg": [".mp3"],
-  "audio/mp4": [".m4a"],
-  "audio/wav": [".wav"],
-  "audio/ogg": [".ogg", ".opus"],
-  "application/xml": [".xml"],
-  "application/zip": [".zip"],
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
-  "text/csv": [".csv", ".tsv"],
-  "application/json": [".json", ".geojson"],
-  "text/yaml": [".yaml", ".yml"],
-  "application/toml": [".toml"],
-  "application/sql": [".sql"],
-  "application/x-sqlite3": [".sqlite", ".sqlite3", ".db"],
-  "application/geo+json": [".geojson"],
-  "application/gpx+xml": [".gpx"],
-  "application/vnd.google-earth.kml+xml": [".kml"],
-  "text/vtt": [".vtt", ".srt"],
-  "text/markdown": [".md", ".markdown"],
-};
 
 export function loader({ request }: Route.LoaderArgs) {
   const lang = langFromRequest(request);
@@ -105,7 +74,7 @@ export function loader({ request }: Route.LoaderArgs) {
         ],
       },
     },
-    file_handlers: [{ action: homePath(lang), accept: opens }],
+    file_handlers: [{ action: homePath(lang), accept: openableTypes }],
     launch_handler: { client_mode: "navigate-existing" },
   };
   return new Response(JSON.stringify(manifest), { headers: { "Content-Type": "application/manifest+json" } });

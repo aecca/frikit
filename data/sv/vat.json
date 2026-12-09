@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 13, "inPrice": false },
+      "source": "https://transparencia.mh.gob.sv/downloads/pdf/DC9226_Ley_del_Impuesto_a_la_Transferencia_de_Bienes_Muebles_y_a_la_Prestacion_de_Servicios.pdf",
+      "checked": "2026-12-08",
+      "note": "Ley del IVA art. 54."
+    }
+  ]
+}

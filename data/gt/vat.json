@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 12, "inPrice": false },
+      "source": "https://portal.sat.gob.gt/portal/",
+      "checked": null,
+      "note": "Not confirmed: the tax authority's and Congress's sites block automated access. Decreto 27-92 art. 10."
+    }
+  ]
+}

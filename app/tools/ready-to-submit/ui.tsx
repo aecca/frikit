@@ -376,8 +376,10 @@ function ProcedureField({ lang, choice, onChange }: { lang: Lang; choice: Choice
     { value: "custom", label: choiceLabel(t, "custom") },
   ];
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{t.procedure}</Label>
+    <div className="grid gap-2.5">
+      <Label htmlFor={id} className="leading-5">
+        {t.procedure}
+      </Label>
       <Select items={items} value={choice} onValueChange={(next) => next && onChange(next)}>
         <SelectTrigger id={id} className="w-full min-w-0 [&>span]:truncate">
           <SelectValue />

@@ -1,0 +1,14 @@
+{
+  "minimumPayment": [
+    {
+      "value": { "floor": 30, "comparisonFactor": 24, "yearDays": 360 },
+      "source": [
+        "https://busquedas.elperuano.pe/dispositivo/NL/883855-1",
+        "https://www.sbs.gob.pe/download/TipoTasa/files/00129_3_15.htm",
+        "https://busquedas.elperuano.pe/dispositivo/NL/2020800-1"
+      ],
+      "checked": "2026-12-08",
+      "note": "Circular SBS B-2206-2012: the capital part of the minimum payment is at least S/ 30, or the whole capital when less is owed. Each bank picks its factor; the SBS compares cards with 24. Rates are yearly over 360 days."
+    }
+  ]
+}

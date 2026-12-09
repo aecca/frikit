@@ -281,7 +281,7 @@ export default function PdfCompare({ lang }: { lang: Lang }) {
     return (
       <WorkspaceEmpty className="w-full max-w-5xl justify-center gap-6">
         <div className="grid gap-4 md:grid-cols-2">
-          <SlotCard lang={lang} badge="A" title={t.originalLabel} file={pair.left} onFiles={(files) => setSlot("left", files)} />
+          <SlotCard lang={lang} badge="A" title={t.originalLabel} file={pair.left} sample={!pair.right} onFiles={(files) => setSlot("left", files)} />
           <SlotCard lang={lang} badge="B" title={t.revisedLabel} file={pair.right} onFiles={(files) => setSlot("right", files)} />
         </div>
         <p className="text-center text-sm text-muted-foreground">{t.twoFilesHint}</p>
@@ -307,12 +307,14 @@ function SlotCard({
   badge,
   title,
   file,
+  sample = false,
   onFiles,
 }: {
   lang: Lang;
   badge: string;
   title: string;
   file: File | null;
+  sample?: boolean;
   onFiles: (files: File[]) => void;
 }) {
   const locale = useNumberLocale(lang);
@@ -334,7 +336,7 @@ function SlotCard({
           <FileDrop lang={lang} kind="pdf" compact onFiles={onFiles} />
         </div>
       ) : (
-        <FileDrop lang={lang} kind="pdf" multiple onFiles={onFiles} />
+        <FileDrop lang={lang} kind="pdf" multiple sample={sample} onFiles={onFiles} />
       )}
     </div>
   );

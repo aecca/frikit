@@ -1,4 +1,5 @@
 import type { Lang } from "./paths";
+import { kept } from "./place";
 import type { ToolId } from "./types";
 
 const askMissStorageKey = "frikit:ask-misses";
@@ -48,7 +49,7 @@ function sendCookieFreeBeacon(payload: Record<string, string>) {
 export function readUnmatchedAsks(): UnmatchedAskRecord[] {
   if (typeof localStorage === "undefined") return [];
   try {
-    const raw = localStorage.getItem(askMissStorageKey);
+    const raw = kept().getItem(askMissStorageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as UnmatchedAskRecord[]) : [];
@@ -60,7 +61,7 @@ export function readUnmatchedAsks(): UnmatchedAskRecord[] {
 export function clearUnmatchedAsks() {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.removeItem(askMissStorageKey);
+    kept().removeItem(askMissStorageKey);
   } catch {}
 }
 
@@ -80,7 +81,7 @@ export function recordUnmatchedAsk(rawQuery: string, lang: Lang): string | null 
             item.query === query && item.lang === lang ? { ...item, count: item.count + 1, lastSeen: Date.now() } : item,
           )
         : [{ query, lang, count: 1, lastSeen: Date.now() }, ...list].slice(0, maxStoredMisses);
-      localStorage.setItem(askMissStorageKey, JSON.stringify(next));
+      kept().setItem(askMissStorageKey, JSON.stringify(next));
     } catch {}
   }
 

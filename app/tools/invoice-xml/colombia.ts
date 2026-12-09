@@ -8,6 +8,7 @@ import {
   colombiaTaxes,
 } from "./catalogs";
 import type { Identifiers, Invoice, Line, Party, Receipt, Reference, TotalRow } from "./model";
+import { dianQrText, dianSearchUrl } from "./qr";
 import {
   all,
   allowanceCharges,
@@ -150,6 +151,39 @@ function references(root: XmlElement): Reference[] {
   return found;
 }
 
+function taxTotals(root: XmlElement) {
+  let vat = 0;
+  let others = 0;
+  for (const total of all(root, "cac:TaxTotal")) {
+    const amount = decimal(text(total, "cbc:TaxAmount")) ?? 0;
+    if (text(total, "cac:TaxSubtotal/cac:TaxCategory/cac:TaxScheme/cbc:ID") === "01") vat += amount;
+    else others += amount;
+  }
+  return { vat, others };
+}
+
+function qrOf(root: XmlElement, label: string, key: string | undefined, testing: boolean) {
+  const given = textOf(descendant(at(root, "ext:UBLExtensions"), ubl.sts, "QRCode"));
+  if (/^NumFac:/m.test(given)) return given;
+  if (!key) return given || undefined;
+  const monetary = monetaryTotal(root);
+  const { vat, others } = taxTotals(root);
+  return dianQrText({
+    number: text(root, "cbc:ID"),
+    date: text(root, "cbc:IssueDate"),
+    time: text(root, "cbc:IssueTime"),
+    issuer: text(root, "cac:AccountingSupplierParty/cac:Party/cac:PartyTaxScheme/cbc:CompanyID"),
+    buyer: text(root, "cac:AccountingCustomerParty/cac:Party/cac:PartyTaxScheme/cbc:CompanyID"),
+    subtotal: amount(monetary, "cbc:LineExtensionAmount") ?? 0,
+    vat,
+    otherTaxes: others,
+    total: amount(monetary, "cbc:PayableAmount") ?? 0,
+    label,
+    key,
+    url: /^https:\/\/\S+$/.test(given) ? given : dianSearchUrl(key, testing),
+  });
+}
+
 export function mapColombia(root: XmlElement, validation?: Identifiers["validation"]): Invoice {
   const typeCode =
     root.local === "CreditNote"
@@ -166,6 +200,8 @@ export function mapColombia(root: XmlElement, validation?: Identifiers["validati
   const discrepancy = at(root, "cac:DiscrepancyResponse");
   const reasonCode = clean(text(discrepancy, "cbc:ResponseCode"));
   const { rows, summary } = totals(root);
+  const key = clean(textOf(uuid));
+  const testing = text(root, "cbc:ProfileExecutionID") === "2";
   return {
     country: "CO",
     type,
@@ -197,9 +233,10 @@ export function mapColombia(root: XmlElement, validation?: Identifiers["validati
       : undefined,
     notes: all(root, "cbc:Note").map(textOf).filter(Boolean),
     ids: {
-      uuid: clean(textOf(uuid)) ? { label: uuidLabel, value: textOf(uuid) } : undefined,
+      uuid: key ? { label: uuidLabel, value: textOf(uuid) } : undefined,
       validation,
-      testing: text(root, "cbc:ProfileExecutionID") === "2" ? true : undefined,
+      testing: testing ? true : undefined,
+      qr: qrOf(root, uuidLabel, key, testing),
     },
   };
 }

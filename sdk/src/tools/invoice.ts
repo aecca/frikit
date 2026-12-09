@@ -124,7 +124,7 @@ export const readInvoiceXml: ToolSpec = {
     required: ["documents", "counts", "artifacts"],
   },
   writesFiles: true,
-  needs: ["pdf-lib", "fflate"],
+  needs: ["pdf-lib", "fflate", "qrcode"],
   limits: { timeoutMs: 120_000, maxBytes: maxFileBytes, maxItems: maxFiles },
   run: async (input, { files, signal, progress }) => {
     const refs = input.files;

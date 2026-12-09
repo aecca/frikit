@@ -30,6 +30,8 @@ export function loader() {
     "",
     `Skill para agentes: ${siteUrl}${skill.path}. También se instala con \`npx skills add aecca/frikit\`.`,
     "",
+    `Los feriados, tasas de IVA, tablas de impuestos, reglas laborales y límites de archivos que usan las herramientas por país están en ${siteUrl}/data/index.json, en JSON abierto a cualquier sitio, cada valor con su fuente oficial.`,
+    "",
     `Código abierto bajo AGPL-3.0 en ${repoUrl}. Hecho por ${author.name}.`,
     "",
     "## Por formato",

@@ -1,0 +1,97 @@
+{
+  "utm": [
+    {
+      "value": 69751,
+      "from": "2026-01-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08",
+      "note": "Unidad Tributaria Mensual in pesos, set each month."
+    },
+    {
+      "value": 69611,
+      "from": "2026-02-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 69889,
+      "from": "2026-03-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 69889,
+      "from": "2026-04-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 70588,
+      "from": "2026-05-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 71506,
+      "from": "2026-06-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 71649,
+      "from": "2026-07-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 71649,
+      "from": "2026-08-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 71721,
+      "from": "2026-09-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 72151,
+      "from": "2026-10-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 72440,
+      "from": "2026-11-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": 72802,
+      "from": "2026-12-01",
+      "source": "https://www.sii.cl/valores_y_fechas/utm/utm2026.htm",
+      "checked": "2026-12-08"
+    }
+  ],
+  "monthlyBrackets": [
+    {
+      "value": [
+        { "upTo": 13.5, "rate": 0 },
+        { "upTo": 30, "rate": 4 },
+        { "upTo": 50, "rate": 8 },
+        { "upTo": 70, "rate": 13.5 },
+        { "upTo": 90, "rate": 23 },
+        { "upTo": 120, "rate": 30.4 },
+        { "upTo": 310, "rate": 35 },
+        { "upTo": null, "rate": 40 }
+      ],
+      "source": [
+        "https://www.bcn.cl/leychile/navegar?idNorma=6368&idParte=8656077",
+        "https://www.bcn.cl/leychile/navegar?idLey=21210"
+      ],
+      "checked": "2026-12-08",
+      "note": "Impuesto único de segunda categoría (DL 824 art. 43): limits in UTM of monthly taxable pay, rates in percent."
+    }
+  ]
+}

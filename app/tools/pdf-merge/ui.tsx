@@ -5,17 +5,21 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, FileTextIcon, FileWarningIcon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { WorkingOver } from "~/components/pdf-workspace";
 import { MoveButtons } from "~/components/sortable";
 import { Button } from "~/components/ui/button";
-import { Canvas, CanvasBar, Panel, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
+import { Working, WorkingButton } from "~/components/working";
+import { Canvas, CanvasBar, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import type { Messages } from "~/i18n/es";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { formatBytes } from "~/lib/files";
+import { useFitGrid, useJoinedRef } from "~/lib/fit-grid";
 import { encodeCanvas } from "~/lib/image";
 import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
+import { afterPaint, useSlow } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { openPdf, renderPage } from "~/lib/pdf";
 import { loadPdf, pdfBlob, problemOf } from "~/lib/pdf-edit";
@@ -111,12 +115,14 @@ function useFiles(onChange: () => void) {
 }
 
 export default function PdfMerge({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["pdf-merge"];
-  const t = texts.ui;
+  const t = useMessages().tools["pdf-merge"].ui;
   const locale = useNumberLocale(lang);
   const [done, setDone] = useState<Done | null>(null);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const merging = progress !== null;
+  const late = useSlow(merging);
   const { items, change, add, remove } = useFiles(() => {
     setDone(null);
     setFailed(false);
@@ -127,6 +133,8 @@ export default function PdfMerge({ lang }: { lang: Lang }) {
     (ids) => change((current) => orderBy(current, ids)),
     (id, position, total) => setNotice(t.moved(names.get(id) ?? "", position, total)),
   );
+  const fit = useFitGrid({ aspect: 3 / 4, max: 420 });
+  const listRef = useJoinedRef<HTMLUListElement>(fit.listRef, sortable.listRef);
 
   const ready = items.filter((item): item is Ready => item.pages !== undefined);
   const pending = items.some((item) => item.pages === undefined && !item.problem);
@@ -140,15 +148,23 @@ export default function PdfMerge({ lang }: { lang: Lang }) {
   }
 
   async function merge() {
+    if (merging) return;
     setFailed(false);
+    setProgress(0);
+    await afterPaint();
     try {
       const sources = await Promise.all(ready.map(async (item) => new Uint8Array(await item.file.arrayBuffer())));
-      const merged = await mergePdfs(sources);
+      const merged = await mergePdfs(sources, async (value) => {
+        setProgress(value);
+        await afterPaint();
+      });
       const file = new File([pdfBlob(merged)], t.filename, { type: "application/pdf" });
       saveBlob(file, file.name);
       setDone({ pages, size: merged.length, file });
     } catch {
       setFailed(true);
+    } finally {
+      setProgress(null);
     }
   }
 
@@ -157,8 +173,29 @@ export default function PdfMerge({ lang }: { lang: Lang }) {
     if (done) return t.done(done.pages, formatBytes(done.size, locale));
     if (pending) return t.reading;
     if (ready.length < 2) return t.needTwo;
-    const summary = `${t.summary(ready.length, pages)} · ${formatBytes(bytes, locale)}`;
-    return skipped > 0 ? `${summary}. ${t.skipped(skipped)}` : summary;
+    return skipped > 0 ? t.skipped(skipped) : null;
+  }
+
+  function actions(wide: boolean) {
+    const main = merging ? (
+      <WorkingButton className={wide ? "h-9 w-64" : "h-10 min-w-0 flex-1"} label={t.merging} value={progress} />
+    ) : (
+      <MainButton
+        size={wide ? "default" : "lg"}
+        className={wide ? undefined : "min-w-0 flex-1"}
+        disabled={pending || ready.length < 2}
+        onClick={() => void merge()}
+      >
+        <DownloadIcon />
+        {t.merge}
+      </MainButton>
+    );
+    return (
+      <>
+        {done && wide && <ContinueWith files={() => [done.file]} />}
+        {main}
+      </>
+    );
   }
 
   if (items.length === 0) {
@@ -169,48 +206,47 @@ export default function PdfMerge({ lang }: { lang: Lang }) {
     );
   }
 
+  const status = note();
+
   return (
     <Workspace>
-      <Canvas aria-label={t.filename}>
-        <CanvasBar title={t.filename}>
+      <Canvas aria-label={t.filename} className="@2xl/main:col-span-2">
+        <CanvasBar title={t.filename} meta={ready.length > 0 ? `${t.summary(ready.length, pages)} · ${formatBytes(bytes, locale)}` : undefined}>
           <FileDrop lang={lang} kind="pdf" multiple compact onFiles={add} />
+          <span aria-hidden className="mx-1.5 hidden h-5 w-px bg-border @2xl/main:block" />
+          <div className="hidden items-center gap-2 @2xl/main:flex">{actions(true)}</div>
         </CanvasBar>
-        <ul
-          ref={sortable.listRef}
-          aria-label={t.list}
-          className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-5 select-none @5xl/main:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
-        >
-          {items.map((item, index) => (
-            <FileCard
-              key={item.id}
-              t={t}
-              item={item}
-              index={index}
-              count={items.length}
-              dragged={sortable.dragging === item.id}
-              onGrab={sortable.grab}
-              onMenu={sortable.menu}
-              onMove={sortable.move}
-              onRemove={discard}
-            />
-          ))}
-        </ul>
+        {status && (
+          <p role="status" className={cn("text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
+            {status}
+          </p>
+        )}
+        <WorkingOver working={late && <Working title={t.merging} value={progress} />}>
+          <ul ref={listRef} aria-label={t.list} style={fit.style} className="relative grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-5 select-none">
+            {items.map((item, index) => (
+              <FileCard
+                key={item.id}
+                t={t}
+                item={item}
+                index={index}
+                count={items.length}
+                dragged={sortable.dragging === item.id}
+                onGrab={sortable.grab}
+                onMenu={sortable.menu}
+                onMove={sortable.move}
+                onRemove={discard}
+              />
+            ))}
+            <li ref={fit.probeRef} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 h-[calc(var(--stage-h)-2rem)] w-px" />
+          </ul>
+        </WorkingOver>
         <p aria-live="polite" className="sr-only">
           {notice}
         </p>
+        <div className="sticky bottom-0 z-20 -mx-(--gutter) -mb-4 mt-auto flex items-center gap-2 border-t bg-background px-(--gutter) py-3 @2xl/main:hidden">
+          {actions(false)}
+        </div>
       </Canvas>
-      <Panel aria-label={texts.name}>
-        <PanelResult className="border-t-0 pt-0">
-          <p aria-live="polite" className={cn("min-h-5 text-sm text-pretty tabular-nums", failed ? "text-destructive" : "text-muted-foreground")}>
-            {note()}
-          </p>
-          <MainButton size="lg" className="w-full" disabled={pending || ready.length < 2} onClick={merge}>
-            <DownloadIcon />
-            {t.merge}
-          </MainButton>
-          {done && <ContinueWith className="w-full justify-center" files={() => [done.file]} />}
-        </PanelResult>
-      </Panel>
     </Workspace>
   );
 }

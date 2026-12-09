@@ -1,4 +1,16 @@
-import { cents, familyAllowanceOn, type Health, healthBonus, lastDayOfMonth, type Regime, regimeShare } from "~/lib/peru-labor";
+import {
+  cents,
+  dismissalPay,
+  familyAllowanceOn,
+  type Health,
+  healthBonus,
+  lastDayOfMonth,
+  probationMonths,
+  type Regime,
+  regimeShare,
+  smallBusinessDismissal,
+  vacationShare,
+} from "~/lib/peru-labor";
 import { calculateCts, type Period, periodOf, previousPeriod, timeWorked } from "../cts-calculator/logic";
 import { calculateGratification, fullMonths, type Semester, semesterOf } from "../gratification-calculator/logic";
 
@@ -154,17 +166,16 @@ export function settle(input: SettlementInput) {
     : 0;
   const previousOwed = previousCts > 0 && !input.paid ? { amount: previousCts, period: previous } : null;
 
-  const vacationShare = regime === "general" ? 1 : 0.5;
   const record: Span = { months: service.months > 0 && service.months % 12 === 0 && service.days === 0 ? 12 : service.months % 12, days: service.days };
   const vacations = eligible
-    ? cents(cents((computable / 12) * record.months * vacationShare) + cents((computable / 360) * record.days * vacationShare))
+    ? cents(cents((computable / 12) * record.months * vacationShare[regime]) + cents((computable / 360) * record.days * vacationShare[regime]))
     : 0;
   const pendingDays = Math.max(0, Math.floor(input.pendingDays));
   const expiredDays = Math.min(pendingDays, Math.max(0, Math.floor(input.expiredDays)));
   const pending = cents((computable / 30) * pendingDays);
   const expired = cents((computable / 30) * expiredDays);
 
-  const probation = service.months < 3;
+  const probation = service.months < probationMonths;
   const severance = input.reason === "dismissal" && !probation ? severanceFor(input, computable, service) : 0;
 
   const pendingKind: Pending | null =
@@ -208,14 +219,13 @@ export function settle(input: SettlementInput) {
 
 function severanceFor(input: SettlementInput, base: number, service: Span) {
   if (input.regime === "general") {
-    const cap = 12 * base;
+    const cap = dismissalPay.maxPays * base;
     if (input.contractEnd && input.contractEnd > input.end) {
       const left = serviceTime(shiftDays(input.end, 1), input.contractEnd);
-      return cents(Math.min(cap, 1.5 * base * (left.months + left.days / 30)));
+      return cents(Math.min(cap, dismissalPay.paysPerYear * base * (left.months + left.days / 30)));
     }
-    return cents(Math.min(cap, 1.5 * base * (service.months / 12 + service.days / 360)));
+    return cents(Math.min(cap, dismissalPay.paysPerYear * base * (service.months / 12 + service.days / 360)));
   }
-  const perYear = input.regime === "small" ? 20 : 10;
-  const most = input.regime === "small" ? 120 : 90;
-  return cents((base / 30) * Math.min(most, (perYear * service.months) / 12));
+  const { daysPerYear, maxDays } = smallBusinessDismissal[input.regime];
+  return cents((base / 30) * Math.min(maxDays, (daysPerYear * service.months) / 12));
 }

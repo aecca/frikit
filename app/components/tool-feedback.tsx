@@ -9,7 +9,7 @@ import type { ToolId } from "~/lib/types";
 import { shownToolUses, useUsageSummary } from "~/lib/usage";
 
 const choice =
-  "inline-flex h-8 items-center gap-1.5 rounded-full border border-foreground/[0.1] px-3 text-[13px] text-foreground/75 transition-colors outline-none hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
+  "inline-flex h-8 items-center gap-1.5 rounded-md border border-foreground/[0.1] px-3 text-[13px] text-foreground/75 transition-colors outline-none hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
 
 export function ToolFeedback({ tool }: { tool: ToolId }) {
   const lang = useLang();

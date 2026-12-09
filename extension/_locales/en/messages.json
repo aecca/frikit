@@ -1,0 +1,65 @@
+{
+  "description": {
+    "message": "Right-click an image, PDF, video or text to open it in frikit. Nothing leaves your device."
+  },
+  "lang": {
+    "message": "en"
+  },
+  "file": {
+    "message": "file"
+  },
+  "removeBackground": {
+    "message": "Remove background"
+  },
+  "convertFormat": {
+    "message": "Change format"
+  },
+  "compress": {
+    "message": "Compress"
+  },
+  "extractText": {
+    "message": "Extract text"
+  },
+  "otherTool": {
+    "message": "Other tool…"
+  },
+  "compressPdf": {
+    "message": "Compress PDF"
+  },
+  "mergePdf": {
+    "message": "Merge with other PDFs"
+  },
+  "pdfToWord": {
+    "message": "Convert to Word"
+  },
+  "editPdf": {
+    "message": "Edit PDF"
+  },
+  "openInFrikit": {
+    "message": "Open in frikit"
+  },
+  "convert": {
+    "message": "Convert"
+  },
+  "toMp3": {
+    "message": "Convert to MP3"
+  },
+  "toText": {
+    "message": "Transcribe"
+  },
+  "countWords": {
+    "message": "Count words"
+  },
+  "changeCase": {
+    "message": "Change case"
+  },
+  "cleanText": {
+    "message": "Clean up text"
+  },
+  "inspectSite": {
+    "message": "Inspect site"
+  },
+  "seoPreview": {
+    "message": "SEO preview"
+  }
+}

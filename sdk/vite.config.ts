@@ -12,6 +12,7 @@ export default defineConfig({
     rolldownOptions: {
       input: { index: "sdk/src/index.ts", cli: "sdk/src/cli.ts", "pdf-worker": "sdk/src/pdf-worker.ts" },
       output: { entryFileNames: "[name].js", chunkFileNames: "[name]-[hash].js" },
+      treeshake: { moduleSideEffects: [{ test: /^react$/, external: true, sideEffects: false }] },
     },
   },
 });

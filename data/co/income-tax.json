@@ -1,0 +1,34 @@
+{
+  "uvt": [
+    {
+      "value": 52374,
+      "year": 2026,
+      "source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0238_2025.htm",
+      "checked": "2026-12-08",
+      "note": "Pesos (Resolución DIAN 000238 de 2025)."
+    }
+  ],
+  "exemptLaborIncome": [
+    {
+      "value": 25,
+      "source": "https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm#206",
+      "checked": "2026-12-08",
+      "note": "Percent of labor income after mandatory contributions (ET art. 206 num. 10), capped at 790 UVT a year."
+    }
+  ],
+  "monthlyWithholding": [
+    {
+      "value": [
+        { "overUvt": 95, "rate": 19, "plusUvt": 0 },
+        { "overUvt": 150, "rate": 28, "plusUvt": 10 },
+        { "overUvt": 360, "rate": 33, "plusUvt": 69 },
+        { "overUvt": 640, "rate": 35, "plusUvt": 162 },
+        { "overUvt": 945, "rate": 37, "plusUvt": 268 },
+        { "overUvt": 2300, "rate": 39, "plusUvt": 770 }
+      ],
+      "source": "https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm#383",
+      "checked": "2026-12-08",
+      "note": "ET art. 383: on monthly taxable labor income in UVT, the rate in percent applies to the part over overUvt, plus plusUvt. Nothing is withheld up to 95 UVT."
+    }
+  ]
+}

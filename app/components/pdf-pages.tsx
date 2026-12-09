@@ -11,6 +11,7 @@ import type { Lang } from "~/lib/paths";
 import { isPasswordError, openPdf, renderPage } from "~/lib/pdf";
 import { type PdfPages, pageSizes, watchPages } from "~/lib/pdf-pages";
 import type { PdfProblem } from "~/lib/pdf-problems";
+import { VendorDownloadError } from "~/lib/vendor";
 
 export type { PdfPages };
 
@@ -53,7 +54,9 @@ export function usePdfPages(file: File, check?: (data: Uint8Array) => Promise<Pd
       setState({ status: "ready", data, pages: thumbnails.pages });
     }
 
-    open().catch((error: unknown) => fail(isPasswordError(error) ? "protected" : "broken"));
+    open().catch((error: unknown) =>
+      fail(isPasswordError(error) ? "protected" : error instanceof VendorDownloadError && !navigator.onLine ? "offline" : "broken"),
+    );
     return () => {
       cancelled = true;
       release();

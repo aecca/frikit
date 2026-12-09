@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "ISV", "rate": 15, "inPrice": false },
+      "source": "https://www.sar.gob.hn/download/texto-consolidado-ley-del-impuesto-sobre-ventas-decreto-ley-numero-24-actualizado-hasta-el-decreto-legislativo-no-59-2022/",
+      "checked": "2026-12-08",
+      "note": "Decreto-Ley 24 art. 6. Beer, liquor and cigarettes pay 18%."
+    }
+  ]
+}

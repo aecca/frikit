@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "clasificar-datos", pt: "classificar-dados", en: "data-classifier" },
   layout: "workspace",
   input: "pdf",
+  internet: "first-use",
+  sample: ["gastos.csv"],
 } satisfies ToolInfo;

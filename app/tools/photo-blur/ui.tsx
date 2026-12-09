@@ -2,6 +2,7 @@ import { cn } from "cn";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useEffectEvent,
@@ -14,10 +15,12 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { DownloadIcon, ImageOffIcon, Redo2Icon, ScanFaceIcon, Trash2Icon, Undo2Icon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
+import { ModelWorking } from "~/components/model-working";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Slider } from "~/components/ui/slider";
 import { Tip } from "~/components/ui/tooltip";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { fitCanvas } from "~/lib/canvas-size";
@@ -26,9 +29,10 @@ import { formatBytes } from "~/lib/files";
 import type { Box } from "~/lib/geometry";
 import { decodeImage, encodeCanvas, fitWithin, formatOfType, type ImageFormat, imageFormats, paint, UnsupportedFormatError } from "~/lib/image";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
-import { fitStage, stage } from "~/lib/stage";
-import { detectFacesInImage, type FaceBox } from "./face-detector";
+import { fitStage, stage, stageCover } from "~/lib/stage";
+import { type DetectStage, detectFacesInImage, type FaceBox } from "./face-detector";
 import {
   applyRedactionsToCanvas,
   type Corner,
@@ -52,6 +56,7 @@ type Change = "commit" | "patch";
 type Decoded = { status: "ready"; bitmap: ImageBitmap; preview: HTMLCanvasElement };
 type Picture = { status: "loading" } | { status: "unreadable" } | Decoded;
 type Exported = { file: File; size: number; reduced: { width: number; height: number } | null };
+type Busy = { label: string; value: number | null };
 
 const previewSide = 1400;
 const solidColors = ["#111111", "#ffffff", "#dc2626"];
@@ -269,6 +274,7 @@ function Stage({
   look,
   selectedId,
   focusId,
+  cover,
   onSelect,
   onDraw,
   onPlace,
@@ -279,6 +285,7 @@ function Stage({
   look: Look;
   selectedId: string | null;
   focusId: string | null;
+  cover?: ReactNode;
   onSelect: (id: string | null) => void;
   onDraw: (box: Box) => void;
   onPlace: (id: string, box: Box, change: Change) => void;
@@ -384,6 +391,11 @@ function Stage({
             className="pointer-events-none absolute rounded-[2px] border-2 border-dashed border-brand bg-brand/10"
           />
         )}
+        {cover && (
+          <div className="contents" onPointerDown={(event) => event.stopPropagation()}>
+            {cover}
+          </div>
+        )}
       </div>
       <p id={hint} className="sr-only">
         {t.keyboardHint}
@@ -464,7 +476,7 @@ function AreaControls({
   onClear,
 }: {
   canDetect: boolean;
-  detecting: boolean;
+  detecting: Busy | null;
   message: string | null;
   selected: boolean;
   hasRegions: boolean;
@@ -477,10 +489,14 @@ function AreaControls({
     <>
       {canDetect && (
         <div className="grid gap-1.5">
-          <Button variant="outline" size="sm" disabled={detecting} onClick={onDetect} className="w-full gap-1.5">
-            <ScanFaceIcon className="size-4" />
-            {detecting ? t.detectingFaces : t.detectFaces}
-          </Button>
+          {detecting ? (
+            <WorkingButton className="h-8 w-full px-3.5 text-[13px]" label={detecting.label} value={detecting.value} />
+          ) : (
+            <Button variant="outline" size="sm" onClick={onDetect} className="w-full gap-1.5">
+              <ScanFaceIcon className="size-4" />
+              {t.detectFaces}
+            </Button>
+          )}
           {message && <p className="text-xs text-muted-foreground">{message}</p>}
         </div>
       )}
@@ -542,10 +558,14 @@ function ExportControls({
 
       <PanelResult>
         <p className="text-xs text-pretty text-muted-foreground">{t.privacyNote}</p>
-        <MainButton size="lg" className="w-full" disabled={!ready || exporting} onClick={onDownload}>
-          <DownloadIcon />
-          {exporting ? t.exporting : t.download}
-        </MainButton>
+        {exporting ? (
+          <WorkingButton className="w-full" label={t.exporting} />
+        ) : (
+          <MainButton size="lg" className="w-full" disabled={!ready} onClick={onDownload}>
+            <DownloadIcon />
+            {t.download}
+          </MainButton>
+        )}
         <div aria-live="polite" className="grid gap-1 text-xs text-pretty text-muted-foreground tabular-nums empty:hidden">
           {failed && <p className="text-destructive">{t.failed}</p>}
           {exported && <p>{t.saved(formatBytes(exported.size, locale))}</p>}
@@ -559,12 +579,24 @@ function ExportControls({
   );
 }
 
+function detectingNow(stage: DetectStage, texts: { downloading: string; preparing: string; detecting: string }): Busy {
+  if (stage.state === "downloading") return { label: texts.downloading, value: stage.total > 0 ? stage.loaded / stage.total : null };
+  return { label: stage.state === "preparing" ? texts.preparing : texts.detecting, value: null };
+}
+
+function DetectCover({ lang, stage: current }: { lang: Lang; stage: DetectStage }) {
+  const t = useMessages().tools["photo-blur"].ui;
+  if (current.state === "detecting") return <Working className={stageCover} title={t.detectingFaces} />;
+  return <ModelWorking lang={lang} model={current} className={stageCover} />;
+}
+
 function initialFormat(file: File): ImageFormat {
   return formatOfType(file.type) ?? "jpeg";
 }
 
 export default function PhotoBlur({ lang }: { lang: Lang }) {
-  const texts = useMessages().tools["photo-blur"];
+  const messages = useMessages();
+  const texts = messages.tools["photo-blur"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
 
@@ -577,7 +609,7 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [exported, setExported] = useState<Exported | null>(null);
-  const [detectingFaces, setDetectingFaces] = useState(false);
+  const [detecting, setDetecting] = useState<DetectStage | null>(null);
   const [faceMessage, setFaceMessage] = useState<string | null>(null);
 
   const picture = useDecodedImage(file);
@@ -685,10 +717,18 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
 
   async function detectFaces() {
     if (!ready) return;
-    setDetectingFaces(true);
+    setDetecting({ state: "detecting" });
     setFaceMessage(null);
+    let shown = -1;
     try {
-      const faces = await detectFacesInImage(ready.bitmap);
+      const faces = await detectFacesInImage(ready.bitmap, (next) => {
+        if (next.state === "downloading") {
+          const step = next.total > 0 ? Math.floor((next.loaded / next.total) * 200) : 0;
+          if (step === shown) return;
+          shown = step;
+        }
+        setDetecting(next);
+      });
       if (faces.length === 0) {
         setFaceMessage(t.noFaces);
         return;
@@ -699,7 +739,7 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
     } catch {
       setFaceMessage(t.noFaces);
     } finally {
-      setDetectingFaces(false);
+      setDetecting(null);
     }
   }
 
@@ -708,6 +748,7 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
     setExporting(true);
     setFailed(false);
     try {
+      await afterPaint();
       const result = await redactedImage(ready.bitmap, regions, format);
       const name = redactedFileName(file.name, imageFormats[result.format].extension, texts.suffix);
       const output = new File([result.blob], name, { type: result.blob.type });
@@ -767,20 +808,21 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
           </div>
         )}
         {ready && (
-          <>
+          <div className="contents [--stage-h:calc(100dvh-13.75rem)] md:[--stage-h:calc(100dvh-11.5rem)]">
             <Stage
               picture={ready}
               regions={regions}
               look={look}
               selectedId={selectedId}
               focusId={focusId}
+              cover={detecting && <DetectCover lang={lang} stage={detecting} />}
               onSelect={setSelectedId}
               onDraw={addBox}
               onPlace={place}
               onRemove={remove}
             />
             <p className="text-center text-xs text-pretty text-muted-foreground">{t.dragHint}</p>
-          </>
+          </div>
         )}
       </Canvas>
 
@@ -788,7 +830,14 @@ export default function PhotoBlur({ lang }: { lang: Lang }) {
         <EffectControls look={shown} onChange={restyle} />
         <AreaControls
           canDetect={ready !== null}
-          detecting={detectingFaces}
+          detecting={
+            detecting &&
+            detectingNow(detecting, {
+              downloading: messages.components.modelStatus.downloading,
+              preparing: messages.components.modelStatus.preparing,
+              detecting: t.detectingFaces,
+            })
+          }
           message={faceMessage}
           selected={selected !== null}
           hasRegions={regions.length > 0}

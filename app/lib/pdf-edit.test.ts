@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNull } from "pdf-lib";
+import * as mupdf from "mupdf";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFName, PDFNull, StandardFonts } from "pdf-lib";
+import type { EngineReply, EngineRequest } from "./mupdf/types";
 import {
   copyPagesWithLinks,
   editProblem,
@@ -25,6 +27,68 @@ describe("loadPdf", () => {
     await expect(loadPdf(new TextEncoder().encode(encrypted))).rejects.toThrow(PdfLoadError);
     expect(problemOf(await loadPdf(new TextEncoder().encode(encrypted)).catch((error) => error))).toBe("protected");
     expect(problemOf(await loadPdf(new TextEncoder().encode("hola")).catch((error) => error))).toBe("broken");
+  });
+});
+
+class InlineEngine {
+  onmessage: ((event: { data: EngineReply }) => void) | null = null;
+  onerror: ((event: unknown) => void) | null = null;
+
+  constructor() {
+    queueMicrotask(() => this.onmessage?.({ data: { type: "ready" } }));
+  }
+
+  postMessage(request: EngineRequest) {
+    void import("./mupdf/jobs").then(({ handleJob }) => handleJob(request, (message) => this.onmessage?.({ data: message })));
+  }
+
+  terminate() {}
+}
+
+async function contract() {
+  const document = await PDFDocument.create();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  document.addPage([300, 300]).drawText("Contrato de alquiler", { x: 40, y: 200, size: 14, font });
+  document.addPage([300, 300]);
+  return document.save();
+}
+
+function lock(data: Uint8Array, options: Record<string, string>) {
+  const document = mupdf.Document.openDocument(data, "application/pdf").asPDF();
+  if (!document) throw new Error("not a PDF");
+  const saved = document.saveToBuffer(options).asUint8Array().slice();
+  document.destroy();
+  return saved;
+}
+
+function firstPageText(data: Uint8Array) {
+  const document = mupdf.Document.openDocument(data, "application/pdf");
+  const text = document.loadPage(0).toStructuredText("").asText();
+  document.destroy();
+  return text;
+}
+
+describe("loadPdf with a lock", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("opens a PDF that only limits printing or copying, whatever its encryption", async () => {
+    vi.stubGlobal("Worker", InlineEngine);
+    const plain = await contract();
+    for (const encrypt of ["rc4-40", "rc4-128", "aes-128", "aes-256"]) {
+      const opened = await loadPdf(lock(plain, { encrypt, "owner-password": "dueño-2026", permissions: "-3904" }));
+      expect(opened.getPageCount()).toBe(2);
+      const output = await newPdf();
+      for (const page of await copyPagesWithLinks(output, opened, [0, 1])) output.addPage(page);
+      expect(firstPageText(await output.save())).toContain("Contrato de alquiler");
+    }
+  });
+
+  it("still asks for the password when the PDF needs one to open", async () => {
+    vi.stubGlobal("Worker", InlineEngine);
+    const locked = lock(await contract(), { encrypt: "aes-256", "user-password": "Lima2026", "owner-password": "Lima2026" });
+    expect(problemOf(await loadPdf(locked).catch((error) => error))).toBe("protected");
   });
 });
 
@@ -108,6 +172,27 @@ describe("copyPagesWithLinks", () => {
     const result = await copied(await bookWithLink(), [0]);
     expect(result.pageObjects).toBe(1);
     expect(result.target).toBe(PDFNull);
+  });
+
+  it("keeps the form fields of the copied pages working, with their values", async () => {
+    const source = await PDFDocument.create();
+    const page = source.addPage([400, 400]);
+    const form = source.getForm();
+    const name = form.createTextField("nombre");
+    name.addToPage(page, { x: 40, y: 300, width: 300, height: 24 });
+    name.setText("Ana Torres Vega");
+    const agree = form.createCheckBox("acepto");
+    agree.addToPage(page, { x: 40, y: 250, width: 16, height: 16 });
+    agree.check();
+    form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
+    const loaded = await PDFDocument.load(await source.save());
+    const output = await newPdf();
+    for (const copy of await copyPagesWithLinks(output, loaded, [0])) output.addPage(copy);
+    const fields = (await PDFDocument.load(await output.save())).getForm();
+    expect(fields.getFields().map((field) => field.getName())).toEqual(["nombre", "acepto"]);
+    expect(fields.getTextField("nombre").getText()).toBe("Ana Torres Vega");
+    expect(fields.getCheckBox("acepto").isChecked()).toBe(true);
+    expect(fields.acroForm.dict.get(PDFName.of("NeedAppearances"))).toBe(PDFBool.True);
   });
 
   it("can copy several parts from the same document", async () => {

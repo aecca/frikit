@@ -1,6 +1,7 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n/context";
+import { takeText } from "~/lib/handoff";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { countText } from "./logic";
@@ -15,6 +16,11 @@ export default function WordCounter({ lang }: { lang: Lang }) {
   const id = useId();
   const [text, setText] = useState("");
   const stats = useMemo(() => countText(text), [text]);
+
+  useEffect(() => {
+    const handed = takeText();
+    if (handed) setText(handed);
+  }, []);
   const number = (value: number) => value.toLocaleString(locale);
   const items = [
     { label: t.words, value: number(stats.words) },

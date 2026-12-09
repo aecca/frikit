@@ -1,4 +1,6 @@
-import { dayOf, weekdayOf } from "../business-days/calendar";
+import { inForce, readData, sourcesOf } from "~/lib/country-data";
+import schedule from "../../../data/pe/tax-calendar.json";
+import { dayOf, weekdayOf, yearOf } from "../business-days/calendar";
 import { holidaysOf, verifiedYears } from "../business-days/logic";
 
 export type Taxpayer = { digit: number; good: false } | { good: true };
@@ -6,9 +8,7 @@ export type Taxpayer = { digit: number; good: false } | { good: true };
 export type Due = { year: number; month: number; declaration: number; registers: number };
 
 const firstYear = 2026;
-const officialYears = [2026];
-const declarationDays = [11, 12, 13, 13, 14, 14, 15, 15, 16, 16];
-const goodDeclarationDay = 17;
+const rules = readData("pe/tax-calendar.json", schedule);
 
 function businessDay(year: number, month: number, count: number) {
   const holidays = new Set(holidaysOf("pe", year).map((holiday) => holiday.day));
@@ -26,18 +26,26 @@ export function periodYears() {
   return verifiedYears("pe").filter((year) => year >= firstYear);
 }
 
+function publication(year: number) {
+  return rules.published.find((entry) => entry.value === year);
+}
+
 export function isOfficial(year: number) {
-  return officialYears.includes(year);
+  return publication(year) !== undefined;
 }
 
 export function sourceOf(year: number) {
-  return isOfficial(year)
-    ? `https://www.sunat.gob.pe/orientacion/cronogramas/${year}/cObligacionMensual${year}.html`
-    : "https://www.sunat.gob.pe/legislacion/superin/2022/281-2022.pdf";
+  return sourcesOf(publication(year) ?? inForce(rules.declaration, `${year}-01-01`))[0];
+}
+
+function dueDay(days: { lastDigit: number[]; goodTaxpayers: number }, taxpayer: Taxpayer) {
+  return taxpayer.good ? days.goodTaxpayers : days.lastDigit[taxpayer.digit];
 }
 
 export function dueDates(year: number, taxpayer: Taxpayer): Due[] {
-  const declaration = taxpayer.good ? goodDeclarationDay : declarationDays[taxpayer.digit];
+  const periodStart = `${year}-01-01`;
+  const declaration = dueDay(inForce(rules.declaration, periodStart).value, taxpayer);
+  const registers = dueDay(inForce(rules.registers, periodStart).value, taxpayer);
   return Array.from({ length: 12 }, (_, index) => {
     const month = index + 1;
     const dueYear = month === 12 ? year + 1 : year;
@@ -46,7 +54,7 @@ export function dueDates(year: number, taxpayer: Taxpayer): Due[] {
       year,
       month,
       declaration: businessDay(dueYear, dueMonth, declaration),
-      registers: businessDay(dueYear, dueMonth, declaration - 1),
+      registers: businessDay(dueYear, dueMonth, registers),
     };
   });
 }
@@ -57,4 +65,9 @@ export function nextDue(today: number, taxpayer: Taxpayer) {
     if (due) return due;
   }
   return null;
+}
+
+export function shownYear(picked: number | null, next: Due | null, today: number) {
+  const years = periodYears();
+  return [picked, next?.year, yearOf(today)].find((option) => option != null && years.includes(option)) ?? years[years.length - 1];
 }

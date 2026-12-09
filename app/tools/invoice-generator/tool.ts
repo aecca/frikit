@@ -7,4 +7,5 @@ export const tool = {
   slug: { es: "crear-cotizacion", pt: "criar-orcamento", en: "invoice-generator" },
   layout: "workspace",
   output: "pdf",
+  internet: "first-use",
 } satisfies ToolInfo;

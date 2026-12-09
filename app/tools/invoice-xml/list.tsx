@@ -9,9 +9,11 @@ import type { Lang } from "~/lib/paths";
 import { type ListShape, listShape, otherParty } from "./batch";
 import { formatDate, money, vocabulary } from "./labels";
 import type { Invoice, Receipt } from "./model";
+import type { SatCheck } from "./sat";
+import { SatOutcome } from "./sat-ui";
 import { documentTitle, documentTotal } from "./view";
 
-export type ListEntry = { id: string; name: string; invoice: Invoice; receipt?: Receipt; repeated: boolean };
+export type ListEntry = { id: string; name: string; invoice: Invoice; receipt?: Receipt; sat?: SatCheck; repeated: boolean };
 
 type Row = {
   entry: ListEntry;
@@ -152,6 +154,7 @@ export function InvoiceTable({
   const shown = matches.slice(current * pageSize, (current + 1) * pageSize);
   const partyLabel = shape.side === "buyer" ? vocab.columns.buyer : shape.side === "seller" ? vocab.columns.seller : t.party;
   const statusLabel = shape.authority ?? vocab.columns.status;
+  const satColumn = entries.some((entry) => entry.sat);
 
   function turn(next: number) {
     setPage(next);
@@ -222,6 +225,11 @@ export function InvoiceTable({
                     {statusLabel}
                   </th>
                 )}
+                {satColumn && (
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    {vocab.authorities.MX}
+                  </th>
+                )}
                 <th scope="col" className="w-10 py-2 pr-2">
                   <span className="sr-only">{t.remove}</span>
                 </th>
@@ -252,6 +260,7 @@ export function InvoiceTable({
                       <Outcome receipt={row.entry.receipt} shape={shape} />
                     </td>
                   )}
+                  {satColumn && <td className="px-3 py-1.5 whitespace-nowrap">{row.entry.sat && <SatOutcome check={row.entry.sat} lang={lang} />}</td>}
                   <td className="py-1 pr-2 text-right" onClick={(event) => event.stopPropagation()}>
                     {remove(row, "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
                   </td>
@@ -274,6 +283,11 @@ export function InvoiceTable({
                     {shape.answers && (
                       <span className="text-[13px]">
                         <Outcome receipt={row.entry.receipt} shape={shape} />
+                      </span>
+                    )}
+                    {row.entry.sat && (
+                      <span className="text-[13px]">
+                        <SatOutcome check={row.entry.sat} lang={lang} />
                       </span>
                     )}
                   </span>

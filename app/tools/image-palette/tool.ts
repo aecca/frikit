@@ -7,4 +7,6 @@ export const tool = {
   slug: { es: "paleta-colores", pt: "paleta-cores", en: "image-palette" },
   layout: "workspace",
   input: "image",
+  internet: "first-use",
+  sample: ["paisaje.jpg"],
 } satisfies ToolInfo;

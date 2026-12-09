@@ -17,6 +17,6 @@ export function loadWriter() {
   return prepareZXingModule({ overrides, fireImmediately: true }).then(() => undefined, retryLater);
 }
 
-export function write(text: string, options: WriterOptions) {
-  return writeBarcode(text, options).catch(retryLater);
+export function write(input: string | Uint8Array, options: WriterOptions) {
+  return writeBarcode(input, options).catch(retryLater);
 }

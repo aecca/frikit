@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "ITBIS", "rate": 18, "inPrice": false },
+      "source": "https://dgii.gov.do/cicloContribuyente/obligacionesTributarias/principalesImpuestos/Paginas/itbis.aspx",
+      "checked": "2026-12-08",
+      "note": "Código Tributario art. 345."
+    }
+  ]
+}

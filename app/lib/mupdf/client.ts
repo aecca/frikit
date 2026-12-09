@@ -33,14 +33,24 @@ type PdfEngine = {
   layout: (file: Blob, onProgress: (value: number) => void) => Promise<LayoutPage[]>;
   lines: (file: Blob, page: number) => Promise<PageLines>;
   redact: (file: Blob, boxes: RedactBox[]) => Promise<Uint8Array>;
+  loadCodecs: () => Promise<null>;
   close: () => void;
 };
 
-export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promise<PdfEngine> {
+export const engineBytes = 10_416_688;
+
+type OpenOptions = {
+  signal: AbortSignal;
+  onProgress?: (loaded: number, total: number) => void;
+  onPreparing?: () => void;
+};
+
+export async function openPdfEngine({ signal, onProgress, onPreparing }: OpenOptions): Promise<PdfEngine> {
   const jobs = new Map<number, Job>();
   let worker: Promise<Worker> | undefined;
   let current: Worker | undefined;
   let lastId = 0;
+  let opening = true;
 
   function stop() {
     current?.terminate();
@@ -56,6 +66,15 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
       current = started;
       started.onmessage = (event: MessageEvent<EngineReply>) => {
         const reply = event.data;
+        if (reply.type === "loading") {
+          const total = reply.total || engineBytes;
+          if (opening) onProgress?.(Math.min(reply.loaded, total), total);
+          return;
+        }
+        if (reply.type === "starting") {
+          if (opening) onPreparing?.();
+          return;
+        }
         if (reply.type === "ready") return resolve(started);
         if (reply.type === "failed") {
           stop();
@@ -97,6 +116,7 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
       new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
     ]);
   } finally {
+    opening = false;
     signal.removeEventListener("abort", abort);
   }
 
@@ -112,6 +132,7 @@ export async function openPdfEngine({ signal }: { signal: AbortSignal }): Promis
     layout: (file, onProgress) => run("layout", { file }, onProgress),
     lines: (file, page) => run("lines", { file, page }),
     redact: (file, boxes) => run("redact", { file, boxes }),
+    loadCodecs: () => run("codecs", {}),
     close: stop,
   };
 }

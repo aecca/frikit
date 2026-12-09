@@ -71,6 +71,16 @@ async function run(scale: Scale, input: Float32Array, tile: Tile) {
   return data;
 }
 
+async function prepare(scale: Scale) {
+  try {
+    await session(scale);
+  } catch (error) {
+    if (provider !== "webgpu") throw error;
+    await useCpu();
+    await session(scale);
+  }
+}
+
 async function infer(scale: Scale, input: Float32Array, tile: Tile) {
   try {
     return await run(scale, input, tile);
@@ -117,6 +127,7 @@ async function upscale(request: Extract<Command, { type: "upscale" }>): Promise<
   const image = padded(original, plan.input.width, plan.input.height);
   const output = new Uint8ClampedArray(plan.output.width * plan.output.height * 4);
   const list = tiles(image.width, image.height);
+  await prepare(plan.scale);
   reply({ type: "progress", id: request.id, done: 0, total: list.length });
   for (const [index, tile] of list.entries()) {
     await new Promise((resolve) => setTimeout(resolve, 0));

@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 13, "inPrice": false },
+      "source": "https://www.pgrweb.go.cr/DOCS/NORMAS/1/VIGENTE/L/2010-2019/2015-2019/2018/156A8/180B1D.HTML",
+      "checked": "2026-12-08",
+      "note": "Ley 6826 art. 10, as rewritten by Ley 9635."
+    }
+  ]
+}

@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { calculateSalary } from "./logic";
+
+vi.hoisted(() => vi.setSystemTime(new Date("2026-12-08T12:00:00Z")));
 
 describe("salary-calculator LATAM logic", () => {
   it("calculates Peru 5th-category IR, AFP/ONP, gratificaciones, and CTS", () => {

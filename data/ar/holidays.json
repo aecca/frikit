@@ -1,0 +1,274 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2026 },
+      "source": "https://www.argentina.gob.ar/feriados",
+      "checked": "2026-12-08"
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -48, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -47, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "03-24",
+        "name": {
+          "es": "Día Nacional de la Memoria por la Verdad y la Justicia",
+          "pt": "Dia Nacional da Memória pela Verdade e pela Justiça",
+          "en": "National Day of Remembrance for Truth and Justice"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Viernes Santo", "pt": "Sexta-feira Santa", "en": "Good Friday" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "04-02",
+        "name": {
+          "es": "Día del Veterano y de los Caídos en la Guerra de Malvinas",
+          "pt": "Dia do Veterano e dos Mortos na Guerra das Malvinas",
+          "en": "Malvinas War Veterans and Fallen Day"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "05-01", "name": { "es": "Día del Trabajo", "pt": "Dia do Trabalho", "en": "Labor Day" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "05-25",
+        "name": { "es": "Día de la Revolución de Mayo", "pt": "Dia da Revolução de Maio", "en": "May Revolution Day" }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "06-20",
+        "name": {
+          "es": "Paso a la Inmortalidad del General Manuel Belgrano",
+          "pt": "Homenagem ao General Manuel Belgrano",
+          "en": "Tribute to General Manuel Belgrano"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "07-09",
+        "name": { "es": "Día de la Independencia", "pt": "Dia da Independência", "en": "Independence Day" }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "12-08",
+        "name": { "es": "Día de la Inmaculada Concepción de María", "pt": "Imaculada Conceição", "en": "Immaculate Conception" }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "06-17",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "keepIfTaken": true,
+        "name": {
+          "es": "Paso a la Inmortalidad del General Martín Miguel de Güemes",
+          "pt": "Homenagem ao General Martín Miguel de Güemes",
+          "en": "Tribute to General Martín Miguel de Güemes"
+        }
+      },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+        "https://www.boletinoficial.gob.ar/detalleAviso/primera/252810/20211115"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ley 27.399 art. 6 moves it to a Monday. It stays put when that Monday is already a holiday (Decreto 789/2021)."
+    },
+    {
+      "value": {
+        "date": "08-17",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "keepIfTaken": true,
+        "name": {
+          "es": "Paso a la Inmortalidad del General José de San Martín",
+          "pt": "Homenagem ao General José de San Martín",
+          "en": "Tribute to General José de San Martín"
+        }
+      },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+        "https://www.boletinoficial.gob.ar/detalleAviso/primera/252810/20211115"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ley 27.399 art. 6 moves it to a Monday. It stays put when that Monday is already a holiday (Decreto 789/2021)."
+    },
+    {
+      "value": {
+        "date": "10-12",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "keepIfTaken": true,
+        "name": {
+          "es": "Día del Respeto a la Diversidad Cultural",
+          "pt": "Dia do Respeito à Diversidade Cultural",
+          "en": "Day of Respect for Cultural Diversity"
+        }
+      },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+        "https://www.boletinoficial.gob.ar/detalleAviso/primera/252810/20211115"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ley 27.399 art. 6 moves it to a Monday. It stays put when that Monday is already a holiday (Decreto 789/2021)."
+    },
+    {
+      "value": {
+        "date": "11-20",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "keepIfTaken": true,
+        "name": { "es": "Día de la Soberanía Nacional", "pt": "Dia da Soberania Nacional", "en": "National Sovereignty Day" }
+      },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+        "https://www.boletinoficial.gob.ar/detalleAviso/primera/252810/20211115"
+      ],
+      "checked": "2026-12-08",
+      "note": "Ley 27.399 art. 6 moves it to a Monday. It stays put when that Monday is already a holiday (Decreto 789/2021)."
+    },
+    {
+      "value": {
+        "date": "2026-11-09",
+        "name": { "es": "Visita del papa León XIV", "pt": "Visita do papa Leão XIV", "en": "Visit of Pope Leo XIV" }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-430580/texto",
+      "checked": "2026-12-08",
+      "note": "DNU 1103/2026 art. 2."
+    }
+  ],
+  "optional": [
+    {
+      "value": { "easter": -3, "name": { "es": "Jueves Santo", "pt": "Quinta-feira Santa", "en": "Holy Thursday" } },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/ley-27399-281835/texto",
+      "checked": "2026-12-08"
+    },
+    {
+      "value": {
+        "date": "2025-05-02",
+        "name": {
+          "es": "Día no laborable con fines turísticos",
+          "pt": "Folga com fins turísticos",
+          "en": "Non-working day for tourism"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-406417/texto",
+      "checked": "2026-12-08",
+      "note": "Decreto 1027/2024."
+    },
+    {
+      "value": {
+        "date": "2025-08-15",
+        "name": {
+          "es": "Día no laborable con fines turísticos",
+          "pt": "Folga com fins turísticos",
+          "en": "Non-working day for tourism"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-406417/texto",
+      "checked": "2026-12-08",
+      "note": "Decreto 1027/2024."
+    },
+    {
+      "value": {
+        "date": "2025-11-21",
+        "name": {
+          "es": "Día no laborable con fines turísticos",
+          "pt": "Folga com fins turísticos",
+          "en": "Non-working day for tourism"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-406417/texto",
+      "checked": "2026-12-08",
+      "note": "Decreto 1027/2024."
+    },
+    {
+      "value": {
+        "date": "2026-03-23",
+        "name": {
+          "es": "Día no laborable con fines turísticos",
+          "pt": "Folga com fins turísticos",
+          "en": "Non-working day for tourism"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-421799/texto",
+      "checked": "2026-12-08",
+      "note": "Resolución JGM 164/2025."
+    },
+    {
+      "value": {
+        "date": "2026-07-10",
+        "name": {
+          "es": "Día no laborable con fines turísticos",
+          "pt": "Folga com fins turísticos",
+          "en": "Non-working day for tourism"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-421799/texto",
+      "checked": "2026-12-08",
+      "note": "Resolución JGM 164/2025."
+    },
+    {
+      "value": {
+        "date": "2026-12-07",
+        "name": {
+          "es": "Día no laborable con fines turísticos",
+          "pt": "Folga com fins turísticos",
+          "en": "Non-working day for tourism"
+        }
+      },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/norma-421799/texto",
+      "checked": "2026-12-08",
+      "note": "Resolución JGM 164/2025."
+    }
+  ],
+  "moved": [
+    {
+      "value": { "date": "2025-10-12", "to": "2025-10-10" },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/norma-417061/texto",
+        "https://www.argentina.gob.ar/normativa/nacional/norma-416911/texto"
+      ],
+      "checked": "2026-12-08",
+      "note": "Resolución JGM 139/2025, under Decreto 614/2025, which lets the Chief of Cabinet move holidays that fall on a weekend."
+    }
+  ]
+}

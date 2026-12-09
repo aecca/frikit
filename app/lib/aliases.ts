@@ -15,9 +15,9 @@ export const toolAliases: Partial<Record<ToolId, Aliases>> = {
     en: ["reduce-pdf-size", "pdf-compressor", "shrink-pdf", "compress-pdf-online"],
   },
   "pdf-split": {
-    es: ["separar-pdf", "extraer-paginas-pdf", "cortar-pdf"],
-    pt: ["separar-pdf", "extrair-paginas-pdf"],
-    en: ["pdf-splitter", "extract-pdf-pages", "separate-pdf"],
+    es: ["separar-pdf", "cortar-pdf"],
+    pt: ["separar-pdf"],
+    en: ["pdf-splitter", "separate-pdf"],
   },
   "images-to-pdf": {
     es: ["crear-pdf", "imagen-a-pdf", "imagenes-a-pdf", "foto-a-pdf", "fotos-a-pdf", "png-a-pdf"],
@@ -25,9 +25,9 @@ export const toolAliases: Partial<Record<ToolId, Aliases>> = {
     en: ["create-pdf", "image-to-pdf", "images-to-pdf", "photo-to-pdf", "png-to-pdf"],
   },
   "pdf-to-images": {
-    es: ["pdf-a-imagen", "pdf-a-png", "pdf-a-foto"],
-    pt: ["pdf-para-imagem", "pdf-para-png"],
-    en: ["pdf-to-image", "pdf-to-png", "pdf-to-images"],
+    es: ["pdf-a-imagen", "pdf-a-foto"],
+    pt: ["pdf-para-imagem"],
+    en: ["pdf-to-image", "pdf-to-images"],
   },
   "pdf-word": {
     es: ["word-a-pdf", "pdf-a-docx", "docx-a-pdf", "convertir-pdf-a-word"],
@@ -99,9 +99,9 @@ export const toolAliases: Partial<Record<ToolId, Aliases>> = {
     en: ["image-resizer", "resize-photo", "resize-images"],
   },
   "image-convert": {
-    es: ["convertir-imagenes", "webp-a-jpg", "png-a-jpg", "jpg-a-png", "webp-a-png", "convertir-a-webp"],
-    pt: ["converter-imagens", "webp-para-jpg", "png-para-jpg", "jpg-para-png", "webp-para-png"],
-    en: ["image-converter", "webp-to-jpg", "png-to-jpg", "jpg-to-png", "webp-to-png", "jpg-to-webp"],
+    es: ["convertir-imagenes", "webp-a-png", "convertir-a-webp"],
+    pt: ["converter-imagens", "webp-para-png"],
+    en: ["image-converter", "webp-to-png", "jpg-to-webp"],
   },
   "heic-to-jpg": {
     es: ["convertir-heic", "heic-a-jpeg"],

@@ -1,0 +1,50 @@
+{
+  "pe-sunat-mesa-partes": [
+    {
+      "value": {
+        "formats": ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "jpg", "jpeg", "xml", "txt", "xple"],
+        "perFile": { "value": 30, "unit": "MB" },
+        "files": 99
+      },
+      "source": "https://ww1.sunat.gob.pe/ol-at-ittramitedoc/registro/iniciar",
+      "checked": "2026-12-08",
+      "note": "Public entities may also send ZIP files."
+    }
+  ],
+  "pe-sunat-devolucion": [
+    {
+      "value": { "formats": ["pdf"], "perFile": { "value": 2, "unit": "MB" }, "single": true },
+      "source": "https://personas.sunat.gob.pe/devoluciones/devolucion-impuestos",
+      "checked": "2026-12-08",
+      "note": "The 2 MB PDF is for the extra-balance request on Form 1649. The single file could not be confirmed: the upload screen needs a Clave SOL login."
+    }
+  ],
+  "pe-sunedu-foto": [
+    {
+      "value": {
+        "formats": ["jpg", "jpeg"],
+        "photo": {
+          "ratio": [5, 6],
+          "width": 240,
+          "height": 288,
+          "min": { "value": 4, "unit": "KB" },
+          "max": { "value": 50, "unit": "KB" },
+          "dpi": 300
+        }
+      },
+      "source": "https://siucarne.sunedu.gob.pe/carne/validacion",
+      "checked": "2026-12-08"
+    }
+  ],
+  "pe-pj-mesa-partes": [
+    {
+      "value": { "formats": ["pdf"], "total": { "value": 30, "unit": "MB" } },
+      "source": [
+        "https://casillas.pj.gob.pe/doc/Manual_usuario_MPE.pdf",
+        "https://busquedas.elperuano.pe/dispositivo/NL/2289531-1"
+      ],
+      "checked": "2026-12-08",
+      "note": "The 30 MB limit is shown in the screenshots of the March 2023 user manual."
+    }
+  ]
+}

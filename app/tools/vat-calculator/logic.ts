@@ -1,3 +1,4 @@
+import { currentValue, readData } from "~/lib/country-data";
 import { parseNumber } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 
@@ -31,27 +32,11 @@ export type Mode = "add" | "remove";
 
 export type Vat = { tax: string; rate: number; inPrice: boolean };
 
-export const vat: Record<Country, Vat> = {
-  ar: { tax: "IVA", rate: 21, inPrice: false },
-  bo: { tax: "IVA", rate: 13, inPrice: true },
-  cl: { tax: "IVA", rate: 19, inPrice: false },
-  co: { tax: "IVA", rate: 19, inPrice: false },
-  cr: { tax: "IVA", rate: 13, inPrice: false },
-  do: { tax: "ITBIS", rate: 18, inPrice: false },
-  ec: { tax: "IVA", rate: 15, inPrice: false },
-  es: { tax: "IVA", rate: 21, inPrice: false },
-  gt: { tax: "IVA", rate: 12, inPrice: false },
-  hn: { tax: "ISV", rate: 15, inPrice: false },
-  mx: { tax: "IVA", rate: 16, inPrice: false },
-  ni: { tax: "IVA", rate: 15, inPrice: false },
-  pa: { tax: "ITBMS", rate: 7, inPrice: false },
-  pe: { tax: "IGV", rate: 18, inPrice: false },
-  pt: { tax: "IVA", rate: 23, inPrice: false },
-  py: { tax: "IVA", rate: 10, inPrice: false },
-  sv: { tax: "IVA", rate: 13, inPrice: false },
-  uy: { tax: "IVA", rate: 22, inPrice: false },
-  ve: { tax: "IVA", rate: 16, inPrice: false },
-};
+const files = import.meta.glob<unknown>("../../../data/*/vat.json", { eager: true, import: "default" });
+
+export const vat = Object.fromEntries(
+  countries.map((country) => [country, currentValue(readData(`${country}/vat.json`, files[`../../../data/${country}/vat.json`]).vat)]),
+) as Record<Country, Vat>;
 
 export type Breakdown = { subtotal: number; tax: number; total: number };
 

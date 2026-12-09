@@ -1,0 +1,139 @@
+{
+  "minimumWage": [
+    {
+      "value": 930,
+      "from": "2018-04-01",
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/1629081-2",
+      "checked": "2026-12-08",
+      "note": "DS 004-2018-TR. Microenterprises in REMYPE: from 1 May 2018."
+    },
+    {
+      "value": 1025,
+      "from": "2022-05-01",
+      "source": "https://busquedas.elperuano.pe/normaslegales/decreto-supremo-que-incrementa-la-remuneracion-minima-vital-decreto-supremo-n-003-2022-tr-2054921-1/",
+      "checked": "2026-12-08",
+      "note": "DS 003-2022-TR."
+    },
+    {
+      "value": 1130,
+      "from": "2025-01-01",
+      "source": "https://busquedas.elperuano.pe/dispositivo/NL/2357884-10",
+      "checked": "2026-12-08",
+      "note": "DS 006-2024-TR."
+    },
+    {
+      "value": 1230,
+      "from": "2026-10-01",
+      "source": "https://busquedas.elperuano.pe/dispositivo/EX/2559163-1",
+      "checked": "2026-12-08",
+      "note": "DS 015-2026-TR, first of two steps to S/ 1,300. The second is due by decree in the first half of 2027."
+    }
+  ],
+  "familyAllowance": [
+    {
+      "value": 10,
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=120018",
+      "checked": "2026-12-08",
+      "note": "Percent of the minimum wage in force (Ley 25129 art. 1)."
+    }
+  ],
+  "gratification": [
+    {
+      "value": { "julyPayBy": "07-15", "decemberPayBy": "12-15" },
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=60003",
+      "checked": "2026-12-08",
+      "note": "Ley 27735 art. 5: paid in the first half of July and of December, for January to June and July to December."
+    }
+  ],
+  "gratificationBonus": [
+    {
+      "value": { "essalud": 9, "eps": 6.75 },
+      "source": [
+        "https://busquedas.elperuano.pe/dispositivo/NL/1254952-1",
+        "https://www.essalud.gob.pe/seguro-regular/",
+        "https://www.sbs.gob.pe/Portals/0/jer/leyes_spp_conexas/20140716-DS-007-2009-TR.doc"
+      ],
+      "checked": "2026-12-08",
+      "note": "Percent of each gratification, equal to the employer's health contribution (Ley 30334 art. 3). 6.75 applies when the worker has an EPS (DS 007-2009-TR art. 6)."
+    }
+  ],
+  "cts": [
+    {
+      "value": { "mayDepositBy": "05-15", "novemberDepositBy": "11-15" },
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=37",
+      "checked": "2026-12-08",
+      "note": "TUO DS 001-97-TR art. 22, for November to April and May to October. When the last day is not a business day, the next one."
+    }
+  ],
+  "vacationDays": [
+    {
+      "value": 30,
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=110007",
+      "checked": "2026-12-08",
+      "note": "Calendar days per full year of service (DL 713 art. 10)."
+    }
+  ],
+  "probationMonths": [
+    {
+      "value": 3,
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=35",
+      "checked": "2026-12-08",
+      "note": "DS 003-97-TR art. 10. It can be longer in writing for qualified, trusted or management staff."
+    }
+  ],
+  "dismissal": [
+    {
+      "value": { "paysPerYear": 1.5, "maxPays": 12 },
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=35",
+      "checked": "2026-12-08",
+      "note": "Monthly pays per year of service, by twelfths and thirtieths (DS 003-97-TR art. 38). Fixed-term contracts: per month left (art. 76)."
+    }
+  ],
+  "smallCompany": [
+    {
+      "value": { "benefitsShare": 50, "vacationDays": 15, "dismissalDaysPerYear": 20, "dismissalMaxDays": 120 },
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=76",
+      "checked": "2026-12-08",
+      "note": "TUO DS 013-2013-PRODUCE arts. 50, 55 and 56. benefitsShare is the percent of the general regime's gratifications and CTS. CTS also stops at 90 daily pays in all."
+    }
+  ],
+  "microCompany": [
+    {
+      "value": { "benefitsShare": 0, "vacationDays": 15, "dismissalDaysPerYear": 10, "dismissalMaxDays": 90 },
+      "source": "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=76",
+      "checked": "2026-12-08",
+      "note": "TUO DS 013-2013-PRODUCE arts. 50, 55 and 56: no gratifications and no CTS."
+    }
+  ],
+  "pension": [
+    {
+      "value": { "onp": 13, "afp": 10 },
+      "source": [
+        "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=45",
+        "https://diariooficial.elperuano.pe/Normas/obtenerDocumento?idNorma=44"
+      ],
+      "checked": "2026-12-08",
+      "note": "Percent of pay. AFP: the contribution to the worker's account, without the AFP's commission or the insurance premium."
+    }
+  ],
+  "afpInsurancePremium": [
+    {
+      "value": 1.37,
+      "from": "2025-01-01",
+      "source": [
+        "https://www.sbs.gob.pe/app/spp/empleadores/comisiones_spp/paginas/comision_prima.aspx",
+        "https://www.sbs.gob.pe/Boletin/DetalleBoletin?IdBulletin=3376"
+      ],
+      "checked": "2026-12-08",
+      "note": "Percent of pay, up to the maximum insurable pay."
+    },
+    {
+      "value": 1.12,
+      "from": "2027-01-01",
+      "until": "2028-12-31",
+      "source": "https://www.sbs.gob.pe/noticia/detallenoticia/idnoticia/4032",
+      "checked": "2026-12-08",
+      "note": "Percent of pay, up to the maximum insurable pay."
+    }
+  ]
+}

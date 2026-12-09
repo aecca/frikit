@@ -282,10 +282,10 @@ describe("showing what each procedure asks", () => {
   test("shows each official source by its site", () => {
     expect(sourceLabels(procedures["pe-sunat-mesa-partes"].sources)).toEqual(["sunat.gob.pe"]);
     expect(sourceLabels(procedures["mx-condusef-queja"].sources)).toEqual(["condusef.gob.mx", "condusef.gob.mx (2)"]);
-    expect(sourceLabels(procedures["br-receita-ecac"].sources)).toEqual(["gov.br", "gov.br (2)"]);
-    expect(sourceLabels(procedures["ar-arca-presentaciones"].sources)).toEqual(["afip.gob.ar", "afip.gob.ar (2)"]);
+    expect(sourceLabels(procedures["br-receita-ecac"].sources)).toEqual(["gov.br", "gov.br (2)", "fazenda.gov.br"]);
+    expect(sourceLabels(procedures["ar-arca-presentaciones"].sources)).toEqual(["afip.gob.ar", "afip.gob.ar (2)", "afip.gob.ar (3)"]);
     expect(sourceLabels(procedures["pe-pj-mesa-partes"].sources)).toEqual(["pj.gob.pe", "busquedas.elperuano.pe"]);
-    expect(sourceLabels(procedures["us-visa-foto"].sources)).toEqual(["py.usembassy.gov", "be.usembassy.gov"]);
+    expect(sourceLabels(procedures["us-visa-foto"].sources)).toEqual(["be.usembassy.gov", "pl.usembassy.gov", "govinfo.gov"]);
     for (const id of procedureIds) {
       for (const url of procedures[id].sources) expect(new URL(url).protocol, id).toBe("https:");
     }

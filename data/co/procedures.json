@@ -1,0 +1,18 @@
+{
+  "co-visa-foto": [
+    {
+      "value": { "formats": ["jpg", "jpeg"], "photo": { "ratio": [3, 4], "max": { "value": 495, "unit": "KB" } } },
+      "source": "https://tramitesmre.cancilleria.gov.co/tramites/enlinea/solicitarVisaIE.xhtml",
+      "checked": "2026-12-08",
+      "note": "The form allows 495 KB; Cancillería's visa guide and photo infographic say 300 KB."
+    }
+  ],
+  "co-visa-documentos": [
+    {
+      "value": { "formats": ["pdf"], "total": { "value": 5, "unit": "MB" }, "separate": true },
+      "source": "https://tramitesmre.cancilleria.gov.co/tramites/enlinea/solicitarVisaIE.xhtml",
+      "checked": "2026-12-08",
+      "note": "The form allows 5 MB in all; the August 2024 guide says 3 MB."
+    }
+  ]
+}

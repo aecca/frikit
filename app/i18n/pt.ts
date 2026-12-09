@@ -63,6 +63,7 @@ const pt = {
     offline: "Sem conexão",
     offlineHint: "Cada ferramenta fica salva na primeira vez que você a abre com internet.",
     toolFailed: "Não foi possível abrir esta ferramenta. Verifique sua conexão e tente de novo.",
+    offlineFirstUse: "Sem conexão: na primeira vez, precisa de internet para baixar o que usa.",
     retry: "Tentar de novo",
     working: "Processando",
     opening: "Abrindo a ferramenta…",
@@ -120,6 +121,8 @@ const pt = {
     },
     frame: {
       local: "No seu dispositivo",
+      tryOffline: "Comprove: funciona sem internet.",
+      stillWorks: "Continua funcionando: tudo roda no seu aparelho.",
       star: "Salvar nos favoritos",
       unstar: "Tirar dos favoritos",
       embed: "Incorporar",
@@ -129,6 +132,7 @@ const pt = {
     },
   },
   components: {
+    profile: { use: "Usar meu perfil", save: "Salvar no meu perfil", saved: "Salvo no seu perfil" },
     gallery: {
       open: "Ver galeria",
       preview: "Ver imagem",
@@ -153,6 +157,7 @@ const pt = {
       onlyWav: "Seu navegador só consegue converter arquivos WAV. Para os outros, use o Chrome, o Edge ou o Safari atualizados.",
       download: "Baixar",
       downloadAll: "Baixar tudo",
+      zipping: "Preparando o ZIP…",
       remove: "Remover",
       weight: (count: number, sizes: string) => `${count === 1 ? "Peso" : "Peso total"}: ${sizes}.`,
       suffix: "-convertido",
@@ -232,6 +237,8 @@ const pt = {
         media: "Esse arquivo não é um áudio nem um vídeo.",
       },
       elsewhere: "Abrir em outra ferramenta",
+      sample: "Testar com um exemplo",
+      sampleFailed: "Não foi possível abrir o exemplo. Tente de novo.",
       added: (count) => (count === 1 ? "1 arquivo adicionado." : `${count} arquivos adicionados.`),
     },
     jobProgress: { cancel: "Cancelar" },
@@ -312,10 +319,12 @@ const pt = {
     network: {
       title: "Para que a internet é usada",
       code: "Para baixar o frikit, como qualquer página. Algumas ferramentas também baixam, na primeira vez, o que precisam para funcionar, como o modelo que remove o fundo ou o que transcreve áudio. Tudo vem de frikit.app e fica guardado para usar sem conexão.",
-      rates: (converter: string) =>
-        `Para o câmbio: “${converter}” e a busca, quando você digita uma conversão, pedem as cotações ao servidor do frikit, que as obtém de fontes públicas. Só se pede a moeda e o período; o que você digita não é enviado.`,
+      rates: (converter: string, viewer: string) =>
+        `Para o câmbio: “${converter}” e a busca, quando você digita uma conversão, pedem as cotações ao servidor do frikit, que as obtém de fontes públicas. Só se pede a moeda e o período; o que você digita não é enviado. “${viewer}” pede a tabela completa da SBS quando você abre faturas peruanas em dólares, sem enviar nada delas.`,
       sites: (inspector: string, preview: string) =>
         `Para verificar sites: o endereço que você digita em “${inspector}” ou em “${preview}” vai para o servidor do frikit, que visita essa página e consulta seus registros DNS. O resultado fica guardado 30 minutos para responder mais rápido.`,
+      authority: (viewer: string) =>
+        `Para verificar um CFDI no SAT: só se você pedir em “${viewer}”, o servidor do frikit repassa ao SAT o folio fiscal, os RFC do emitente e do receptor, o total e os 8 últimos caracteres do selo, e devolve a resposta. Não guarda nada.`,
       counts: "Para a contagem de uso, explicada mais abaixo.",
       host: "Como qualquer site, o serviço que publica o frikit (Cloudflare) recebe seu endereço IP para poder responder. O frikit não o guarda.",
     },
@@ -329,6 +338,8 @@ const pt = {
         "Um PDF editado pela metade, para continuar depois.",
         "Os arquivos de vídeo e áudio enquanto você os processa, e os que você compartilha com o frikit a partir de outro app.",
         "As últimas 30 buscas que não encontraram nenhuma ferramenta.",
+        "Seu perfil: nome, empresa, documento fiscal, contato, logo e cor, para preencher faturas, currículo e assinaturas.",
+        "Com “PC compartilhado” ativo, nada disso fica no navegador: vive na aba e é apagado ao fechá-la.",
         "As páginas e os modelos que você já usou, para abrir sem conexão.",
       ],
       links: "As calculadoras colocam seus números no endereço da página, depois do «#», para você copiar o link. Essa parte não chega a nenhum servidor, mas quem abre o link vê esses números.",
@@ -338,9 +349,18 @@ const pt = {
     },
     offline: {
       title: "Sem conexão",
-      ready: "Pronto: o frikit abre sem internet neste navegador. Cada ferramenta fica guardada na primeira vez que você a abre com conexão.",
+      ready: "Pronto: o frikit abre sem internet neste navegador. Cada ferramenta fica guardada na primeira vez que você a abre com conexão. As que baixam um modelo ou um motor precisam de internet na primeira vez que são usadas.",
       pending: "Guardando o frikit para usar sem internet. Termina depois da primeira visita.",
       unsupported: "Este navegador não permite guardar o frikit para usar sem internet.",
+    },
+    check: {
+      title: "Comprove você mesmo",
+      offline: "Sem internet: abra uma ferramenta, desconecte-se (modo avião ou sem wi-fi) e use-a com um arquivo. As que mostram “Comprove” abaixo do nome funcionam assim desde que você as abre.",
+      requests: (section: string) =>
+        `Na aba Rede das ferramentas do desenvolvedor do navegador: enquanto você usa uma ferramenta, nenhuma requisição leva seu arquivo. Você só verá as de “${section}”; as que começam com blob: ou data: não saem do seu aparelho.`,
+      policy: "Na regra de segurança da página (Content-Security-Policy): o navegador só a deixa fazer requisições a frikit.app e ao contador de visitas da Cloudflare, e enviar formulários para frikit.app. Não cobre os links que você abre nem as conexões WebRTC.",
+      code: "No código, que é aberto: você pode ler o que cada ferramenta faz com seus arquivos.",
+      source: "Ver o código",
     },
     limits: {
       title: "Limites",
@@ -412,13 +432,14 @@ const pt = {
       title: "Seus dados neste navegador",
       subtitle: "Ficam aqui: o frikit não os recebe.",
       remember: "Lembrar o que você escreve",
-      rememberOn: "O que você escreve em ferramentas como o currículo, os orçamentos ou os diagramas continua aqui na próxima vez. Desligue em um computador compartilhado.",
+      rememberOn: "O que você escreve em ferramentas como o currículo, os orçamentos ou os diagramas continua aqui na próxima vez. Em um computador compartilhado, use “PC compartilhado”.",
       rememberOff: "O que você escreve não fica salvo: some ao fechar ou recarregar a página.",
       stopNote: "Tudo o que está salvo aqui será apagado, menos seus favoritos e recentes.",
       stop: "Sim, apagar e não lembrar",
       cancel: "Cancelar",
       stopped: "Pronto: o que estava salvo foi apagado e o que você escreve não fica mais salvo.",
       shelf: "Favoritos e recentes",
+      profile: "Meu perfil",
       details: {
         "cv-builder": "Seu currículo",
         "invoice-generator": "Seus dados, logo e numeração",
@@ -428,6 +449,7 @@ const pt = {
         "pdf-sign": "Sua assinatura",
         "pdf-editor": "Um PDF em edição",
         shelf: "As ferramentas que você marcou e as últimas que abriu",
+        profile: "Nome, empresa, contato e logo",
       },
       forget: "Esquecer",
       forgetLabel: (name) => `Esquecer ${name}`,
@@ -440,6 +462,40 @@ const pt = {
       invalid: "Esse arquivo não é um backup do frikit.",
       full: "Não há espaço neste navegador para restaurá-lo.",
       fileName: "frikit-backup",
+    },
+    profile: {
+      title: "Meu perfil",
+      subtitle: "Seus dados para faturas, orçamentos, currículo e assinaturas. Eles aparecem sozinhos nessas ferramentas.",
+      name: "Nome",
+      company: "Empresa",
+      taxId: "Documento fiscal",
+      address: "Endereço",
+      email: "E-mail",
+      phone: "Telefone",
+      website: "Site",
+      logo: "Logo",
+      addLogo: "Adicionar logo",
+      changeLogo: "Trocar",
+      removeLogo: "Remover logo",
+      logoFailed: "Não foi possível ler essa imagem.",
+      color: "Cor",
+      signature: "Assinatura",
+      noSignature: "Você ainda não salvou uma assinatura.",
+      drawSignature: (tool) => `Desenhar em ${tool}`,
+      removeSignature: "Apagar assinatura",
+      forgetting: "Com “Lembrar o que você escreve” desligado, o perfil dura até você fechar a página.",
+      clear: "Apagar perfil",
+    },
+    device: {
+      title: "PC compartilhado",
+      hint: "Para um computador que outras pessoas usam: nada fica salvo neste navegador. O que está nesta aba é apagado ao fechá-la.",
+      on: "Ativo. Ao fechar a aba, nada seu fica aqui.",
+      eraseTitle: "Apagar tudo",
+      eraseHint: "Seus dados, perfil, favoritos, preferências, rascunhos e modelos baixados.",
+      erase: "Apagar tudo",
+      eraseNote: "Apaga tudo do frikit neste navegador. Não dá para desfazer.",
+      confirm: "Sim, apagar tudo",
+      cancel: "Cancelar",
     },
   },
   home: {
@@ -481,6 +537,10 @@ const pt = {
     more: (count: number) => ` e mais ${count}`,
     added: (count: number) => (count === 1 ? "1 arquivo adicionado." : `${count} arquivos adicionados.`),
     unknown: "Ainda não temos ferramentas para este tipo de arquivo.",
+    extension: {
+      download: "Não conseguimos trazer o arquivo dessa página. Baixe e solte aqui.",
+      tooBig: (limit: string) => `O arquivo tem mais de ${limit}. Baixe e solte aqui.`,
+    },
     change: "Trocar arquivo",
     remove: "Remover",
     suggestion: "Sugestão",
@@ -542,6 +602,18 @@ const pt = {
       audio: "É uma nota de voz? Transforme em texto.",
     },
   },
+  recipes: {
+    title: "Receitas",
+    lead: "Várias ferramentas em sequência, passo a passo.",
+    names: {
+      "photos-to-pdf": "Fotos em um PDF de menos de 1 MB",
+      "iphone-photos": "Fotos do iPhone em JPG e PDF",
+      "scanned-pdf": "PDF digitalizado, com texto e leve",
+      "xml-invoices": "Notas fiscais XML em um só PDF",
+      "voice-notes": "Áudios do WhatsApp em texto",
+      "video-audio": "Áudio de um vídeo, cortado",
+    },
+  },
   jsonProblems: {
     where: (line, column) => `Linha ${line}, coluna ${column}.`,
     problems: {
@@ -589,8 +661,17 @@ const pt = {
     failed: "Não foi possível processar o arquivo.",
     audioDropped: "O áudio foi removido: seu navegador não consegue lê-lo.",
   },
-  pdfEngine: { preparing: "Preparando…" },
-  pdfProblems: { protected: "Tem senha ou está protegido.", broken: "Não foi possível abrir: o arquivo está danificado." },
+  pdfEngine: {
+    downloading: "Baixando o motor de PDF…",
+    starting: "Preparando o motor de PDF…",
+    downloaded: (loaded: string, total: string) => `${loaded} de ${total} · só na primeira vez`,
+    firstTime: "Só na primeira vez",
+  },
+  pdfProblems: {
+    protected: "Tem senha. Remova-a antes com “Desbloquear PDF”.",
+    broken: "Não foi possível abrir: o arquivo está danificado.",
+    offline: "Sem conexão: na primeira vez, precisa de internet para baixar o que usa.",
+  },
   tools: {
     "audio-convert": {
       name: "Converter áudio",
@@ -833,6 +914,7 @@ const pt = {
         unverified: (years) =>
           `Só conferimos ${years} com fontes oficiais. Para outros anos, valem as regras da lei, e pode faltar algum feriado definido por decreto.`,
         source: "Ver a fonte oficial",
+        data: "Ver os dados no GitHub",
       },
       countries: { ar: "Argentina", br: "Brasil", cl: "Chile", co: "Colômbia", ec: "Equador", mx: "México", pe: "Peru" },
     },
@@ -1169,6 +1251,7 @@ const pt = {
         copies: (count: number, shown: string) => (count === 1 ? "1 foto" : `${shown} fotos`),
         noRoom: "Não cabe nesta folha",
         download: "Baixar",
+        making: "Criando o arquivo…",
         printSheet: "Imprima a folha em papel 10 × 15 cm, sem ajustar à página.",
         printA4: (percent: string) => `Imprima a folha em ${percent} (tamanho real), sem ajustar à página.`,
         done: (name: string, bytes: string) => `Pronto: ${name}, ${bytes}.`,
@@ -1265,6 +1348,7 @@ const pt = {
         cropper: "Imagem para recortar",
         selection: "Área de corte",
         crop: "Recortar e baixar",
+        cropping: "Recortando…",
         done: (size: string, bytes: string) => `Pronto: ${size}, ${bytes}.`,
         failed: "Não foi possível recortar. Tente um corte menor.",
       },
@@ -1520,6 +1604,7 @@ const pt = {
         rotate: "Girar",
         preview: "Imagem escolhida",
         reading: "Lendo o texto…",
+        lines: (done: number, total: number) => `Linha ${done} de ${total}`,
         unreadable: "Não foi possível abrir esta imagem.",
         failed: "Não foi possível ler o texto desta imagem.",
         empty: "Não encontramos texto nesta imagem. Se ela estiver de lado, gire.",
@@ -1599,6 +1684,7 @@ const pt = {
         orientations: { auto: "Auto", portrait: "Retrato", landscape: "Paisagem" },
         margin: "Com margem",
         list: "Páginas",
+        images: (count: number) => (count === 1 ? "1 imagem" : `${count} imagens`),
         pages: (pages: number) => (pages === 1 ? "1 página" : `${pages} páginas`),
         reading: "Lendo…",
         unreadable: (count: number) =>
@@ -1625,11 +1711,13 @@ const pt = {
         summary: (count, total) =>
           total === 0 ? "Nenhum documento para mostrar." : `${count} ${total === 1 ? "documento" : "documentos"}`,
         reading: "Lendo…",
+        readingCount: (done, total) => `Lendo ${done} de ${total}…`,
         view: "Ver",
         remove: "Remover",
         duplicate: "Repetido",
         pdf: "Baixar PDF",
         allPdf: "Baixar tudo em PDF",
+        building: (done, total) => `Gerando ${done} de ${total}…`,
         excel: "Baixar em Excel",
         share: "Compartilhar",
         shareAgain: "Pronto. Toque em Compartilhar de novo para enviar.",
@@ -1662,6 +1750,9 @@ const pt = {
           brokenZip: "Não conseguimos abrir este ZIP: está danificado. Peça para enviarem de novo.",
           emptyZip: "Este ZIP não tem arquivos XML. Verifique se ele traz a fatura em XML.",
           tooBig: "É grande demais para ser uma fatura. Verifique se é o arquivo certo.",
+          pdf: "É um PDF, não um XML. Envie o XML do documento.",
+          page: "É uma página da web, não um XML. Baixe de novo o XML do documento.",
+          empty: "O arquivo está vazio. Baixe-o de novo.",
         },
         receipt: (receipt) => {
           const status =
@@ -1686,6 +1777,35 @@ const pt = {
         excelName: "faturas.xlsx",
         summaryName: "resumo-documentos.pdf",
         reportFooter: "Resumo gerado a partir dos XML.",
+        sat: {
+          check: "Verificar no SAT",
+          title: (count, total) => (total === 1 ? "Verificar este CFDI no SAT" : `Verificar ${count} CFDI no SAT`),
+          sends: (total) =>
+            total === 1
+              ? "Só isto vai para o SAT, pelo servidor do frikit, que não guarda nada:"
+              : "De cada um só vão para o SAT o folio fiscal, o RFC do emitente, o RFC do receptor, o total e os 8 últimos caracteres do selo. Passam pelo servidor do frikit, que não guarda nada.",
+          fields: {
+            uuid: "Folio fiscal",
+            issuer: "RFC do emitente",
+            receiver: "RFC do receptor",
+            total: "Total",
+            seal: "8 últimos caracteres do selo",
+          },
+          send: "Enviar ao SAT",
+          cancel: "Cancelar",
+          checking: "Consultando o SAT…",
+          progress: (done, total) => `Consultando o SAT: ${done} de ${total}…`,
+          status: (state) => `${state} no SAT`,
+          checkedAt: (when) => `Consultado em ${when}`,
+          checked: (count, total) => (total === 1 ? "1 CFDI consultado no SAT." : `${count} CFDI consultados no SAT.`),
+          unanswered: (count, total) =>
+            total === 1 ? "1 ficou sem resposta: tente de novo." : `${count} ficaram sem resposta: tente de novo.`,
+          failures: {
+            offline: "Não foi possível consultar o SAT: sem conexão.",
+            unavailable: "O SAT não respondeu. Tente de novo daqui a pouco.",
+          },
+          noAnswer: "Sem resposta",
+        },
       },
     },
     "json-formatter": {
@@ -1956,6 +2076,7 @@ const pt = {
         remove: "Remover",
         moved: (name: string, position: number, total: number) => `${name}: posição ${position} de ${total}.`,
         merge: "Juntar e baixar",
+        merging: "Unindo…",
         needTwo: "Adicione pelo menos dois PDFs.",
         skipped: (count: number) => (count === 1 ? "1 arquivo vai ficar de fora." : `${count} arquivos vão ficar de fora.`),
         failed: "Não foi possível juntar os PDFs. Tente de novo.",
@@ -2058,6 +2179,7 @@ const pt = {
         hint: "Guarde-a bem: se você esquecer, não tem como recuperar.",
         mismatch: "As senhas não coincidem.",
         apply: "Proteger e baixar",
+        working: "Protegendo…",
         done: "Pronto: agora ele pede a senha para abrir.",
         problems: {
           password: "Este PDF já tem senha.",
@@ -2211,6 +2333,7 @@ const pt = {
         open: "Este PDF não tem senha nem restrições: não há nada para remover.",
         password: "Senha do PDF",
         apply: "Desbloquear e baixar",
+        working: "Desbloqueando…",
         wrong: "Essa senha não está correta. Confira e tente de novo.",
         local: "A senha não sai do seu navegador.",
         download: "Baixar",
@@ -3122,6 +3245,7 @@ const pt = {
         kept: (codec: string) => `Continua em ${codec}: seu navegador não consegue convertê-lo.`,
         download: "Baixar",
         downloadAll: "Baixar tudo",
+        zipping: "Preparando o ZIP…",
         remove: "Remover",
         done: (count: number, size: string) => (count === 1 ? `Pronto: 1 vídeo, ${size}.` : `Pronto: ${count} vídeos, ${size}.`),
         suffix: "-convertido",
@@ -3394,6 +3518,7 @@ const pt = {
         strip: "Páginas",
         progress: (current: number, total: number) => `Lendo página ${current} de ${total}…`,
         readingPage: (page: number) => `Reconhecendo texto da página ${page}…`,
+        lines: (done: number, total: number) => `Linha ${done} de ${total}`,
         waiting: "Aguardando vez…",
         emptyPage: "Nenhum texto detectado nesta página.",
         ownPage: "Esta página já tinha texto, então não a lemos. Fica como estava.",
@@ -3404,8 +3529,6 @@ const pt = {
             : `${count} alterações não estão em nenhuma linha do escaneamento, então não vão no PDF pesquisável. Elas vão ao copiar e no .txt.`,
         paused: (done: number, total: number) => `Leitura interrompida: ${done} de ${total} ${total === 1 ? "página pronta" : "páginas prontas"}.`,
         resume: "Continuar lendo",
-        summaryTitle: "Reconhecimento local",
-        doneSummary: (done: number, total: number) => `${done} de ${total} ${total === 1 ? "página processada" : "páginas processadas"}.`,
         skipped: (count: number) =>
           count === 1 ? "1 página já tinha texto: ficou como estava." : `${count} páginas já tinham texto: ficaram como estavam.`,
         allOwn: "Todas as páginas já têm texto: não precisa de OCR.",
@@ -3414,7 +3537,6 @@ const pt = {
           count === 1
             ? "1 alteração não vai no PDF pesquisável: não está em nenhuma linha do escaneamento."
             : `${count} alterações não vão no PDF pesquisável: não estão em nenhuma linha do escaneamento.`,
-        searchableHint: "O PDF pesquisável adiciona uma camada de texto invisível, com suas correções, sobre o documento para buscar e copiar.",
         buildingPdf: "Gerando PDF pesquisável…",
         downloadPdf: "Baixar PDF pesquisável",
         exportFailed: "Não foi possível gerar o PDF pesquisável.",
@@ -3453,7 +3575,7 @@ const pt = {
         skipping: "Preparando as páginas como imagem…",
         readWithOcr: (count: number) => `Lemos com OCR o texto de ${count === 1 ? "1 página" : `${count} páginas`}. Revise: pode ter erros.`,
         asImages: (count: number) =>
-          count === 1 ? "1 página vai como imagem porque não foi possível ler o texto." : `${count} páginas vão como imagem porque não foi possível ler o texto.`,
+          count === 1 ? "1 página vai como imagem: quase não tem texto ou não deu para ler." : `${count} páginas vão como imagem: quase não têm texto ou não deu para ler.`,
         converting: "Criando o PDF…",
         toPdfFailed: "Não foi possível converter este Word.",
         fontsSwapped: (fonts: string, count: number) => (count === 1 ? `${fonts} é trocada por uma fonte parecida.` : `${fonts} são trocadas por fontes parecidas.`),
@@ -3526,6 +3648,7 @@ const pt = {
         summary: (rows: number, cols: number, show: (n: number) => string) => `${show(rows)} linhas · ${show(cols)} colunas`,
         dupesRemoved: (count: number, show: (n: number) => string) => `${show(count)} duplicados removidos`,
         noRows: "Nenhuma linha corresponde ao filtro.",
+        opening: "Abrindo…",
       },
     },
     "zip-files": {
@@ -3952,6 +4075,8 @@ $$
         emptyOutput: "O resultado aparecerá aqui.",
         invalid: (fmt: string) => `O texto não é um ${fmt} válido.`,
         line: (n: number) => `Linha ${n}`,
+        remove: "Remover",
+        converting: "Convertendo…",
       },
     },
     "seo-preview": {
@@ -4066,7 +4191,6 @@ $$
         dropTitle: "Solte um arquivo CSV, Excel ou PDF para classificar",
         dropHint: "Serve para extratos em PDF, despesas, pesquisas ou catálogos.",
         choose: "Escolher arquivo",
-        loadSample: "Carregar exemplo",
         categoryCol: "Categoria",
         dataSheet: "Dados",
         summarySheet: "Resumo",
@@ -4668,6 +4792,7 @@ $$
         calendarName: (country, year) => `Feriados ${year} · ${country}`,
         nationalOnly: "Só feriados nacionais, sem os estaduais nem os municipais.",
         source: "Ver a fonte oficial",
+        data: "Ver os dados no GitHub",
       },
     },
     "gratification-calculator": {
@@ -4957,6 +5082,7 @@ $$
         computed: "Calculamos com a regra da SUNAT (RS 281-2022) e os feriados nacionais do Peru.",
         emergency: "Se o seu domicílio fiscal fica numa zona declarada em emergência, a SUNAT pode dar mais prazo.",
         source: "Ver a fonte oficial",
+        data: "Ver os dados no GitHub",
       },
     },
     "ready-to-submit": {
@@ -5399,12 +5525,293 @@ Tudo funciona localmente, sem enviar arquivos.`,
         {
           question: "Que colunas o Excel traz?",
           answer:
-            "Data, tipo e número, emitente e cliente com o documento fiscal, moeda e taxa de câmbio, subtotal, uma coluna por imposto (ICMS, IPI, PIS, COFINS, IGV, IVA, ISC, retenções e percepção), total, forma e método de pagamento, uso do CFDI, documento relacionado e UUID, CUFE ou chave de acesso. Em faturas peruanas em dólares, também a taxa de câmbio SBS, sua data e o total em soles.",
+            "Data, tipo e número, emitente e cliente com o documento fiscal, moeda e taxa de câmbio, subtotal, uma coluna por imposto (ICMS, IPI, PIS, COFINS, IGV, IVA, ISC, retenções e percepção), total, forma e método de pagamento, uso do CFDI, documento relacionado e UUID, CUFE ou chave de acesso. Em faturas peruanas em dólares, também a taxa de câmbio SBS, sua data e o total em soles. Se você verificar os CFDI no SAT, também a situação de cada um.",
         },
         {
           question: "Minhas faturas são enviadas para a internet?",
           answer:
-            "Não. Os XML são lidos no seu navegador e não saem do seu computador. Com faturas peruanas em dólares, a tabela de câmbio da SBS é baixada sem enviar nada delas.",
+            "Não. Os XML são lidos no seu navegador e não saem do seu computador. Com faturas peruanas em dólares, a tabela de câmbio da SBS é baixada sem enviar nada delas. Se você verificar CFDI no SAT, de cada um só saem os cinco dados que o SAT pede.",
+        },
+      ],
+    },
+    "pdf-2mb": {
+      name: "Comprimir PDF para 2 MB",
+      description:
+        "Deixe seu PDF com menos de 2 MB para enviar em inscrições, concursos, gov.br ou qualquer site com esse limite.",
+      keywords: [
+        "comprimir pdf para 2mb",
+        "reduzir pdf para 2 mb",
+        "pdf com menos de 2 mb",
+        "diminuir tamanho do pdf para 2mb",
+      ],
+      faqs: [
+        {
+          question: "Como deixo um PDF com menos de 2 MB?",
+          answer:
+            "Solte o PDF: o tamanho máximo já vem em 2 MB. Se com «Recomendada» não baixar, escolha «Máxima». Você vê o tamanho final antes de baixar.",
+        },
+        {
+          question: "E se mesmo assim não baixar de 2 MB?",
+          answer:
+            "Acontece com digitalizações muito pesadas ou com muitas fotos. Divida o arquivo com «Dividir PDF» ou digitalize de novo com menos resolução.",
+        },
+        {
+          question: "Continua legível?",
+          answer:
+            "Sim. A compressão recomendada mantém o texto nítido e reduz sobretudo o peso das imagens. A máxima economiza mais, mas as fotos perdem detalhe.",
+        },
+      ],
+    },
+    "pdf-1mb": {
+      name: "Comprimir PDF para 1 MB",
+      description:
+        "Reduza seu PDF para menos de 1 MB para mandar por e-mail ou enviar em sites que só aceitam arquivos leves.",
+      keywords: [
+        "comprimir pdf para 1mb",
+        "reduzir pdf para 1 mb",
+        "pdf com menos de 1 mb",
+        "diminuir pdf para 1mb",
+      ],
+      faqs: [
+        {
+          question: "Posso comprimir vários PDF para 1 MB de uma vez?",
+          answer:
+            "Sim. Solte todos juntos: cada um é comprimido separadamente para ficar abaixo de 1 MB, e você baixa tudo em um ZIP.",
+        },
+        {
+          question: "E se um PDF digitalizado não baixar de 1 MB?",
+          answer:
+            "Teste a compressão «Máxima». Se ainda passar, divida o arquivo ou tire as páginas desnecessárias antes de comprimir.",
+        },
+        {
+          question: "Meu PDF é enviado para algum servidor?",
+          answer:
+            "Não. Ele é comprimido no seu navegador e não sai do seu aparelho, então serve também para documentos com dados pessoais.",
+        },
+      ],
+    },
+    "pdf-500kb": {
+      name: "Comprimir PDF para 500 KB",
+      description:
+        "Reduza um PDF para menos de 500 KB para formulários e sites que só aceitam arquivos muito leves.",
+      keywords: [
+        "comprimir pdf para 500kb",
+        "reduzir pdf para 500 kb",
+        "pdf com menos de 500 kb",
+      ],
+      faqs: [
+        {
+          question: "Dá para reduzir qualquer PDF para 500 KB?",
+          answer:
+            "Os de texto ou com poucas páginas, quase sempre. Um digitalizado ou com muitas fotos pode não chegar: o aviso mostra isso, e você pode testar «Máxima» ou dividir o arquivo.",
+        },
+        {
+          question: "Posso usar outro limite, como 300 KB?",
+          answer:
+            "Sim. Digite o número em «Tamanho máximo» e escolha KB ou MB. Se copiar o link da página, ele guarda o limite que você colocou.",
+        },
+        {
+          question: "O texto perde qualidade?",
+          answer:
+            "Não. A compressão reduz o peso das imagens do PDF; o texto continua nítido.",
+        },
+      ],
+    },
+    "image-100kb": {
+      name: "Comprimir imagem para 100 KB",
+      description:
+        "Reduza uma foto ou imagem para menos de 100 KB para formulários, inscrições e serviços on-line.",
+      keywords: [
+        "comprimir imagem para 100kb",
+        "reduzir foto para 100 kb",
+        "comprimir foto para 100kb",
+        "imagem com menos de 100 kb",
+        "diminuir tamanho da foto",
+      ],
+      faqs: [
+        {
+          question: "Como deixo uma foto com menos de 100 KB?",
+          answer:
+            "Solte a foto: o tamanho máximo já vem em 100 KB. Primeiro a qualidade é reduzida e, se não bastar, também as dimensões, até caber.",
+        },
+        {
+          question: "Em que formato ela sai?",
+          answer:
+            "No mesmo da original, a menos que você escolha JPG ou WebP em «Formato». Com WebP costuma ficar melhor no mesmo tamanho, mas nem todo site aceita.",
+        },
+        {
+          question: "Posso comprimir várias imagens de uma vez?",
+          answer:
+            "Sim. Solte todas juntas: cada uma fica abaixo de 100 KB, e você baixa tudo em um ZIP.",
+        },
+      ],
+    },
+    "image-50kb": {
+      name: "Comprimir imagem para 50 KB",
+      description:
+        "Reduza uma foto para menos de 50 KB para sites que pedem foto 3x4 ou assinatura digitalizada bem leves.",
+      keywords: [
+        "comprimir imagem para 50kb",
+        "reduzir foto para 50 kb",
+        "foto 3x4 com menos de 50kb",
+        "comprimir assinatura para 50kb",
+      ],
+      faqs: [
+        {
+          question: "Por que minha foto fica menor?",
+          answer:
+            "Para chegar a 50 KB, se reduzir a qualidade não bastar, as dimensões também diminuem. Para fotos de documento costuma servir, porque esses sites as mostram pequenas.",
+        },
+        {
+          question: "Posso mudar o limite?",
+          answer:
+            "Sim. Digite outro número em «Tamanho máximo» e escolha KB ou MB. Se copiar o link da página, ele guarda o limite que você colocou.",
+        },
+        {
+          question: "Minhas fotos vão para a internet?",
+          answer:
+            "Não. Elas são comprimidas no seu navegador e não saem do seu aparelho.",
+        },
+      ],
+    },
+    "webp-jpg": {
+      name: "WebP para JPG",
+      description:
+        "Converta imagens WebP para JPG para abrir em qualquer programa ou enviar onde WebP não é aceito.",
+      keywords: [
+        "webp para jpg",
+        "converter webp para jpg",
+        "webp para jpeg",
+        "transformar webp em jpg",
+        "abrir webp",
+      ],
+      faqs: [
+        {
+          question: "Por que converter WebP para JPG?",
+          answer:
+            "Muitos sites salvam imagens em WebP, mas alguns programas, formulários e apps só aceitam JPG. Em JPG você abre e envia onde quiser.",
+        },
+        {
+          question: "Posso converter várias de uma vez?",
+          answer:
+            "Sim. Solte todas juntas: saem em JPG, e você baixa tudo em um ZIP.",
+        },
+        {
+          question: "O que acontece com as partes transparentes?",
+          answer:
+            "JPG não tem transparência, então essas partes ficam brancas. Em «Fundo» você pode escolher preto ou outra cor.",
+        },
+      ],
+    },
+    "png-jpg": {
+      name: "PNG para JPG",
+      description:
+        "Converta imagens PNG para JPG para que fiquem mais leves ou para enviar onde só aceitam JPG.",
+      keywords: [
+        "png para jpg",
+        "converter png para jpg",
+        "png para jpeg",
+        "transformar png em jpg",
+      ],
+      faqs: [
+        {
+          question: "Por que o JPG fica mais leve?",
+          answer:
+            "JPG comprime fotos com uma perda quase imperceptível. Em capturas de tela com muito texto, PNG pode ficar mais nítido.",
+        },
+        {
+          question: "O que acontece com o fundo transparente?",
+          answer:
+            "JPG não tem transparência: essas partes ficam brancas, ou pretas ou de outra cor se você escolher em «Fundo».",
+        },
+        {
+          question: "Posso ajustar a qualidade?",
+          answer:
+            "Sim. Em «Qualidade» você escolhe entre menos peso e mais detalhe. Se copiar o link da página, ele guarda o que você escolheu.",
+        },
+      ],
+    },
+    "jpg-png": {
+      name: "JPG para PNG",
+      description:
+        "Converta fotos JPG para PNG para editar sem perder mais qualidade ou usar onde pedem PNG.",
+      keywords: [
+        "jpg para png",
+        "converter jpg para png",
+        "jpeg para png",
+        "transformar jpg em png",
+      ],
+      faqs: [
+        {
+          question: "Converter para PNG melhora a qualidade?",
+          answer:
+            "Não recupera o detalhe que o JPG já perdeu, mas a partir daí não perde mais a cada vez que você edita e salva.",
+        },
+        {
+          question: "Por que o PNG fica mais pesado?",
+          answer:
+            "PNG guarda cada pixel sem perda, então uma foto ocupa mais que em JPG. Para fotos que você só vai enviar, JPG costuma bastar.",
+        },
+        {
+          question: "Fica com fundo transparente?",
+          answer:
+            "Não: o PNG mantém o fundo que a foto tinha. Para tirar, use «Remover fundo de imagem».",
+        },
+      ],
+    },
+    "pdf-png": {
+      name: "PDF para PNG",
+      description:
+        "Converta cada página de um PDF em uma imagem PNG nítida, ideal para texto, gráficos e capturas.",
+      keywords: [
+        "pdf para png",
+        "converter pdf para png",
+        "pdf em png",
+        "transformar pdf em png",
+      ],
+      faqs: [
+        {
+          question: "Vale mais PNG ou JPG?",
+          answer:
+            "PNG deixa texto e gráficos nítidos, mas pesa mais. Para páginas com fotos, JPG pesa menos e fica quase igual.",
+        },
+        {
+          question: "Qual a resolução das imagens?",
+          answer:
+            "«Normal» sai em 150 dpi, boa para tela. «Alta» sai em 300 dpi, para imprimir ou dar zoom.",
+        },
+        {
+          question: "Como baixo todas as páginas?",
+          answer:
+            "Se o PDF tiver várias páginas, todas saem em um ZIP, uma imagem por página.",
+        },
+      ],
+    },
+    "pdf-pages": {
+      name: "Extrair páginas de um PDF",
+      description:
+        "Tire só as páginas que você precisa de um PDF e salve em um arquivo novo, sem mexer no original.",
+      keywords: [
+        "extrair páginas de pdf",
+        "separar páginas de pdf",
+        "tirar páginas de um pdf",
+        "salvar algumas páginas do pdf",
+      ],
+      faqs: [
+        {
+          question: "Como escolho as páginas?",
+          answer:
+            "Toque nelas nas miniaturas ou digite separadas por vírgulas, com hífen para intervalos: por exemplo «1-3, 5, 8-10».",
+        },
+        {
+          question: "Elas saem em um único PDF?",
+          answer:
+            "Sim, todas em um PDF novo. Se marcar «Um PDF para cada intervalo», cada intervalo sai separado, e você baixa tudo em um ZIP.",
+        },
+        {
+          question: "Meu PDF original é alterado?",
+          answer:
+            "Não. Um arquivo novo é criado com as páginas escolhidas, e o original fica igual, no seu aparelho.",
         },
       ],
     },

@@ -4,10 +4,12 @@ import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
 import { FileList, FileRow } from "~/components/file-list";
 import { DownloadIcon, FileMusicIcon, FileVideoCameraIcon, XIcon } from "~/components/icons";
+import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { Button } from "~/components/ui/button";
 import { Progress } from "~/components/ui/progress";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
@@ -17,9 +19,11 @@ import { convertMedia, inspectMedia, keepMedia, problemOf, releaseMedia } from "
 import { mediaProblem } from "~/lib/media/problems";
 import { extensionLabel, type MediaInfo, type MediaProblem } from "~/lib/media/types";
 import { formatNumber, useNumberLocale } from "~/lib/numbers";
+import { afterPaint } from "~/lib/paint";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import { zipBlobs } from "~/lib/zip";
+import { useLinkedObject } from "~/lib/tool-options";
 
 type Kind = "video" | "audio";
 type Converted = { key: string; blob: Blob; kept: boolean; copied: boolean };
@@ -36,14 +40,17 @@ function release(result: Item["result"]) {
   if (result && "blob" in result) releaseMedia(result.blob);
 }
 
+const startSettings: Settings = { target: "mp3", level: "high" };
+
 export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
   const messages = useMessages();
   const t = messages.components.audioBatch;
   const locale = useNumberLocale(lang);
   const id = useId();
   const [items, setItems] = useState<Item[]>([]);
-  const [settings, setSettings] = useState<Settings>({ target: "mp3", level: "high" });
+  const [settings, setSettings] = useLinkedObject(kind === "audio" ? "audio-convert" : "video-to-mp3", startSettings, { format: "target", level: "level" });
   const [progress, setProgress] = useState<{ id: string; value: number | null } | null>(null);
+  const [zipping, setZipping] = useState(false);
   const store = useRef<Item[]>([]);
   const chosen = useRef(settings);
   const job = useRef<Job | null>(null);
@@ -204,7 +211,13 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
       saveBlob(files[0].blob, files[0].name);
       return;
     }
-    saveBlob(await zipBlobs(files), t.zipName[kind]);
+    setZipping(true);
+    try {
+      await afterPaint();
+      saveBlob(await zipBlobs(files), t.zipName[kind]);
+    } finally {
+      setZipping(false);
+    }
   }
 
   if (items.length === 0) {
@@ -218,6 +231,10 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
   }
 
   const totalInputBytes = items.reduce((sum, item) => sum + item.file.size, 0);
+  const queued = items.filter((item) => !item.problem);
+  const settled = queued.filter((item) => item.result?.key === key).length;
+  const current = progress ? items.find((item) => item.id === progress.id) : undefined;
+  const overall = queued.length > 0 ? (settled + (progress?.value ?? 0)) / queued.length : 0;
 
   return (
     <Workspace>
@@ -228,40 +245,42 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
         >
           <FileDrop lang={lang} kind={kind} multiple compact onFiles={add} />
         </CanvasBar>
-        <div ref={root} className="grid gap-3">
-          <FileList>
-            {items.map((item) => {
-              const result = item.result?.key === key && "blob" in item.result ? item.result : undefined;
-              return (
-                <FileRow
-                  key={item.id}
-                  icon={kind === "video" ? <FileVideoCameraIcon /> : <FileMusicIcon />}
-                  name={item.file.name}
-                  meta={meta(item)}
-                >
-                  {result && (
+        <div ref={root} className="flex flex-col gap-3 @2xl/main:min-h-(--stage-h)">
+          <div className="flex-1 rounded-xl bg-card px-4 shadow-raise ring-1 ring-border">
+            <FileList>
+              {items.map((item) => {
+                const result = item.result?.key === key && "blob" in item.result ? item.result : undefined;
+                return (
+                  <FileRow
+                    key={item.id}
+                    icon={kind === "video" ? <FileVideoCameraIcon /> : <FileMusicIcon />}
+                    name={item.file.name}
+                    meta={meta(item)}
+                  >
+                    {result && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`${t.download}: ${item.file.name}`}
+                        onClick={() => saveBlob(result.blob, nameOf({ ...item, result }))}
+                      >
+                        <DownloadIcon />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={`${t.download}: ${item.file.name}`}
-                      onClick={() => saveBlob(result.blob, nameOf({ ...item, result }))}
+                      data-remove
+                      aria-label={`${t.remove}: ${item.file.name}`}
+                      onClick={() => remove(item.id)}
                     >
-                      <DownloadIcon />
+                      <XIcon />
                     </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    data-remove
-                    aria-label={`${t.remove}: ${item.file.name}`}
-                    onClick={() => remove(item.id)}
-                  >
-                    <XIcon />
-                  </Button>
-                </FileRow>
-              );
-            })}
-          </FileList>
+                  </FileRow>
+                );
+              })}
+            </FileList>
+          </div>
           {blocked && (
             <p className="text-sm text-pretty text-muted-foreground">
               {kind === "audio" ? t.onlyWav : mediaProblem(messages.mediaProblems, "browser", "audio")}
@@ -302,10 +321,16 @@ export function AudioBatch({ lang, kind }: { lang: Lang; kind: Kind }) {
                 )
               : null}
           </p>
-          <Button size="lg" className="w-full" disabled={busy || done.length === 0} onClick={downloadAll}>
-            <DownloadIcon />
-            {expected > 1 ? t.downloadAll : t.download}
-          </Button>
+          {busy ? (
+            <WorkingButton label={current ? t.converting(current.file.name) : t.waiting} value={overall > 0 ? overall : null} />
+          ) : zipping ? (
+            <WorkingButton label={t.zipping} />
+          ) : (
+            <MainButton size="lg" className="w-full" disabled={done.length === 0} onClick={() => void downloadAll()}>
+              <DownloadIcon />
+              {expected > 1 ? t.downloadAll : t.download}
+            </MainButton>
+          )}
           {!busy && done.length > 0 && (
             <ContinueWith
               className="w-full justify-center"

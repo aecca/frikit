@@ -8,4 +8,6 @@ export const tool = {
   input: "pdf",
   output: "pdf",
   layout: "workspace",
+  internet: "first-use",
+  sample: ["solicitud.pdf"],
 } satisfies ToolInfo;

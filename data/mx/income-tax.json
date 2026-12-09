@@ -1,0 +1,26 @@
+{
+  "monthlyWithholding": [
+    {
+      "value": [
+        { "lowerLimit": 0.01, "fixedFee": 0, "rate": 1.92 },
+        { "lowerLimit": 844.6, "fixedFee": 16.22, "rate": 6.4 },
+        { "lowerLimit": 7168.52, "fixedFee": 420.95, "rate": 10.88 },
+        { "lowerLimit": 12598.03, "fixedFee": 1011.68, "rate": 16 },
+        { "lowerLimit": 14644.65, "fixedFee": 1339.14, "rate": 17.92 },
+        { "lowerLimit": 17533.65, "fixedFee": 1856.84, "rate": 21.36 },
+        { "lowerLimit": 35362.84, "fixedFee": 5665.16, "rate": 23.52 },
+        { "lowerLimit": 55736.69, "fixedFee": 10457.09, "rate": 30 },
+        { "lowerLimit": 106410.51, "fixedFee": 25659.23, "rate": 32 },
+        { "lowerLimit": 141880.67, "fixedFee": 37009.69, "rate": 34 },
+        { "lowerLimit": 425642, "fixedFee": 133488.54, "rate": 35 }
+      ],
+      "from": "2026-01-01",
+      "source": [
+        "https://dof.gob.mx/nota_detalle.php?codigo=5777219&fecha=28/12/2025",
+        "https://wwwnp.sat.gob.mx/minisitio/NormatividadRMFyRGCE/documentos2026/rmf/anexos/Anexo-8-RMF-2026_DOF-28122025.pdf"
+      ],
+      "checked": "2026-12-08",
+      "note": "Anexo 8 RMF 2026, section B, fracción V: lower limit and fixed fee in pesos a month, rate in percent of the excess."
+    }
+  ]
+}

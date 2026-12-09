@@ -1,4 +1,5 @@
 import { PDFDocument, type PDFFont, StandardFonts } from "pdf-lib";
+import { textWidth } from "./pdf-edit";
 
 const replacements: Record<string, string> = {
   "\u2010": "-",
@@ -75,7 +76,7 @@ function breakWord(word: string, font: PDFFont, size: number, width: number) {
   const pieces: string[] = [];
   let current = "";
   for (const character of word) {
-    if (current && font.widthOfTextAtSize(current + character, size) > width) {
+    if (current && textWidth(font, current + character, size) > width) {
       pieces.push(current);
       current = character;
     } else current += character;
@@ -89,12 +90,12 @@ export function wrapText(text: string, font: PDFFont, size: number, width: numbe
   let current = "";
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, size) <= width) {
+    if (textWidth(font, candidate, size) <= width) {
       current = candidate;
       continue;
     }
     if (current) lines.push(current);
-    if (font.widthOfTextAtSize(word, size) <= width) {
+    if (textWidth(font, word, size) <= width) {
       current = word;
       continue;
     }

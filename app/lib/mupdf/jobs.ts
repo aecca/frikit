@@ -1,5 +1,5 @@
 import * as mupdf from "mupdf";
-import { compressPdf } from "./compress";
+import { compressPdf, loadCodecs } from "./compress";
 import { faultOf, inspectPdf, protectPdf, unlockPdf } from "./document";
 import { docxToPdf } from "./docx-pdf";
 import { readLayout } from "./layout";
@@ -12,6 +12,7 @@ import { readWordSource, renderPageImage } from "./word";
 mupdf.setLog(() => {});
 
 async function runJob(request: EngineRequest, onProgress: (value: number) => void) {
+  if (request.type === "codecs") return loadCodecs();
   const data = new Uint8Array(await request.file.arrayBuffer());
   switch (request.type) {
     case "inspect":

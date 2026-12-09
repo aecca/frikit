@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 19, "inPrice": false },
+      "source": "https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm#468",
+      "checked": "2026-12-08",
+      "note": "Estatuto Tributario art. 468."
+    }
+  ]
+}

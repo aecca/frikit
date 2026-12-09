@@ -1,0 +1,10 @@
+{
+  "vat": [
+    {
+      "value": { "tax": "IVA", "rate": 21, "inPrice": false },
+      "source": "https://www.argentina.gob.ar/normativa/nacional/decreto-280-1997-42701/actualizacion",
+      "checked": "2026-12-08",
+      "note": "Ley de IVA art. 28."
+    }
+  ]
+}

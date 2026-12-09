@@ -10,18 +10,19 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SegmentedControl } from "~/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
+import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
 import { saveBlob } from "~/lib/download";
 import { isKind } from "~/lib/file-kinds";
-import { baseName, withExtension } from "~/lib/files";
+import { baseName, formatBytes, withExtension } from "~/lib/files";
 import { keyed } from "~/lib/keys";
 import { convertMedia, isAbortError, problemOf, releaseMedia } from "~/lib/media/client";
 import { useMediaJob } from "~/lib/media/job";
 import { mediaProblem } from "~/lib/media/problems";
 import type { MediaProblem } from "~/lib/media/types";
 import { useModel } from "~/lib/model";
-import { useNumberLocale } from "~/lib/numbers";
+import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { formatTime } from "~/lib/time";
 import {
@@ -44,6 +45,8 @@ import { downloadSize, openTranscriber, readAudio } from "./transcriber";
 
 type Audio = { state: "reading"; progress: number | null } | { state: "ready"; audio: Blob; duration: number } | { state: "problem"; problem: MediaProblem };
 type Run = { state: "waiting" | "running" | "stopped" | "done" | "failed"; segments: Segment[]; reached: number; detected?: string };
+type Busy = { label: string; value: number | null };
+type Burn = { state: "idle" } | { state: "busy"; progress: number | null } | { state: "failed" } | { state: "done"; file: File };
 
 const fresh: Run = { state: "waiting", segments: [], reached: 0 };
 
@@ -59,8 +62,11 @@ function withOffsets(texts: string[]) {
 export default function AudioTranscribe({ lang }: { lang: Lang }) {
   const messages = useMessages();
   const t = messages.tools["audio-transcribe"].ui;
+  const progressText = messages.components.modelStatus;
   const locale = useNumberLocale(lang);
   const [file, setFile] = useState<File>();
+  const [burn, setBurn] = useState<Burn>({ state: "idle" });
+  const burning = useMediaJob();
   const [audio, setAudio] = useState<Audio>({ state: "reading", progress: 0 });
   const [chosen, setChoice] = useState<Choice>();
   const [run, setRun] = useState<Run>(fresh);
@@ -136,7 +142,49 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     halt();
     reading.cancel();
     reading.keep(null);
+    burning.cancel();
+    burning.keep(null);
+    setBurn({ state: "idle" });
     setRun(fresh);
+  }
+
+  async function burnSubtitles(source: File, segments: Segment[]) {
+    const cues = captions(segments);
+    if (cues.length === 0) return;
+    setBurn({ state: "busy", progress: null });
+    const signal = burning.start();
+    try {
+      const converted = await convertMedia(
+        source,
+        {
+          container: "mp4",
+          video: { codec: "avc", quality: "high", subtitles: cues },
+          audio: {},
+        },
+        {
+          signal,
+          onProgress: (value) => {
+            if (!signal.aborted) setBurn({ state: "busy", progress: value || null });
+          },
+        },
+      );
+      if (signal.aborted) {
+        releaseMedia(converted.file);
+        return;
+      }
+      burning.keep(converted.file);
+      const name = `${baseName(source.name)}-${t.burnSuffix}.mp4`;
+      const output = new File([converted.file], name, { type: "video/mp4" });
+      saveBlob(output, name);
+      setBurn({ state: "done", file: output });
+    } catch (error) {
+      if (!signal.aborted && !isAbortError(error)) setBurn({ state: "failed" });
+    }
+  }
+
+  function cancelBurn() {
+    burning.cancel();
+    setBurn({ state: "idle" });
   }
 
   function choose(files: File[]) {
@@ -204,21 +252,50 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     .filter(Boolean)
     .join(" · ");
 
-  function status() {
-    if (audio.state === "problem") {
+  const total = duration ?? 0;
+  const transcribing = t.transcribing(formatTime(Math.min(run.reached, total), locale), formatTime(total, locale));
+  const reached = total > 0 && run.reached > 0 ? Math.min(1, run.reached / total) : null;
+  const modelValue = model.state === "downloading" && model.total > 0 ? model.loaded / model.total : null;
+
+  function busy(): Busy | null {
+    if (audio.state === "problem" || model.state === "failed") return null;
+    if (model.state === "downloading") return { label: progressText.downloading, value: modelValue };
+    if (model.state !== "ready") return { label: progressText.preparing, value: null };
+    if (audio.state === "reading") return { label: t.reading, value: audio.progress || null };
+    if (run.state === "waiting" || run.state === "running") return { label: transcribing, value: reached };
+    return null;
+  }
+
+  function waiting() {
+    if (model.state === "failed") {
       return (
-        <p role="alert" className="text-sm text-destructive">
-          {mediaProblem(messages.mediaProblems, audio.problem, video ? "video" : "audio")}
-        </p>
+        <div className="m-auto p-6">
+          <ModelStatus lang={lang} model={model} size={transcriber.size} onRetry={transcriber.retry} />
+        </div>
       );
     }
-    if (model.state !== "ready") {
-      return <ModelStatus lang={lang} model={model} size={transcriber.size} onRetry={transcriber.retry} onCancel={cancel} />;
+    if (model.state === "downloading") {
+      const { loaded, total: bytes } = model;
+      return (
+        <Working
+          className="flex-1"
+          title={progressText.downloading}
+          detail={bytes > 0 ? progressText.downloaded(formatNumber(loaded / 1048576, locale, 1), formatBytes(bytes, locale)) : undefined}
+          value={modelValue}
+          onCancel={cancel}
+        />
+      );
     }
-    if (audio.state === "reading") return <JobProgress label={t.reading} value={audio.progress} onCancel={cancel} />;
+    if (model.state !== "ready") return <Working className="flex-1" title={progressText.preparing} onCancel={cancel} />;
+    if (audio.state === "reading") return <Working className="flex-1" title={t.reading} value={audio.progress || null} onCancel={cancel} />;
+    if (run.state === "waiting" || run.state === "running") return <Working className="flex-1" title={transcribing} value={reached} onCancel={stop} />;
+    return <div className="m-auto grid justify-items-center gap-3 p-6 text-center">{outcome()}</div>;
+  }
+
+  function outcome() {
     if (run.state === "failed") {
       return (
-        <div role="alert" className="grid justify-items-start gap-3">
+        <div role="alert" className="contents">
           <p className="text-sm text-destructive">{t.failed}</p>
           <Button variant="outline" onClick={resume}>
             {messages.app.retry}
@@ -228,24 +305,27 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
     }
     if (run.state === "stopped") {
       return (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <>
           <p className="text-sm text-muted-foreground tabular-nums">{t.stopped(formatTime(run.reached, locale))}</p>
           <Button variant="outline" onClick={resume}>
             {t.resume}
           </Button>
-        </div>
+        </>
       );
     }
-    if (run.state === "done") return run.segments.length === 0 ? <p className="text-sm text-muted-foreground">{t.silent}</p> : null;
-    const total = duration ?? 0;
-    return (
-      <JobProgress
-        label={t.transcribing(formatTime(Math.min(run.reached, total), locale), formatTime(total, locale))}
-        value={total > 0 ? Math.min(1, run.reached / total) : null}
-        onCancel={stop}
-      />
-    );
+    if (run.state === "done" && run.segments.length === 0) return <p className="text-sm text-muted-foreground">{t.silent}</p>;
+    return null;
   }
+
+  function footer() {
+    if (burn.state === "busy") return <JobProgress label={t.burning} value={burn.progress} onCancel={cancelBurn} />;
+    if (run.state === "waiting" || run.state === "running") return <JobProgress label={transcribing} value={reached} onCancel={stop} />;
+    const result = outcome();
+    return result ? <div className="flex flex-wrap items-center gap-x-4 gap-y-3">{result}</div> : null;
+  }
+
+  const working = busy();
+  const ending = run.segments.length > 0 ? footer() : null;
 
   return (
     <Workspace>
@@ -258,11 +338,15 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
             {mediaProblem(messages.mediaProblems, audio.problem, video ? "video" : "audio")}
           </CanvasProblem>
         ) : (
-          <div className="grid flex-1 content-start gap-4">
-            {status()}
-            {run.segments.length > 0 && (
-              <section aria-label={t.transcript} className="grid gap-4 rounded-xl border bg-card p-4 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+          <section
+            aria-label={t.transcript}
+            className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl bg-card shadow-raise ring-1 ring-border @2xl/main:h-(--stage-h) @2xl/main:flex-none"
+          >
+            {run.segments.length === 0 ? (
+              waiting()
+            ) : (
+              <>
+                <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
                   <SegmentedControl
                     aria-label={t.transcript}
                     value={view}
@@ -286,13 +370,13 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
                 </div>
 
                 {view === "text" ? (
-                  <div className="grid gap-4 text-[15px] leading-relaxed text-pretty">
+                  <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-4 text-[15px] leading-relaxed text-pretty sm:p-6">
                     {withOffsets(paragraphs(run.segments)).map((paragraph) => (
                       <p key={paragraph.offset}>{paragraph.text}</p>
                     ))}
                   </div>
                 ) : (
-                  <div className="grid max-h-[min(60dvh,34rem)] gap-2 overflow-y-auto pr-1">
+                  <div className="grid max-h-[min(60dvh,34rem)] min-h-0 flex-1 content-start gap-2 overflow-y-auto p-4 @2xl/main:max-h-none">
                     {keyed(run.segments, (segment) => `${segment.start}-${segment.end}`).map(({ key, item: segment }, index) => (
                       <div key={key} className="grid gap-1.5 rounded-lg border bg-background p-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
                         <div className="flex items-center gap-1 font-mono text-xs text-muted-foreground tabular-nums">
@@ -336,12 +420,22 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
                     ))}
                   </div>
                 )}
-              </section>
+                {ending && <div className="shrink-0 border-t px-4 py-3">{ending}</div>}
+              </>
             )}
-          </div>
+          </section>
         )}
       </Canvas>
-      <TranscriptPanel key={`${file.name}-${file.size}-${file.lastModified}`} file={file} run={run} choice={choice} onLanguage={changeLanguage} />
+      <TranscriptPanel
+        key={`${file.name}-${file.size}-${file.lastModified}`}
+        file={file}
+        run={run}
+        choice={choice}
+        working={working}
+        burn={burn}
+        onLanguage={changeLanguage}
+        onBurn={() => void burnSubtitles(file, run.segments)}
+      />
       <p aria-live="polite" className="sr-only">
         {run.state === "done" ? (run.segments.length > 0 ? t.finished : t.silent) : ""}
       </p>
@@ -349,7 +443,23 @@ export default function AudioTranscribe({ lang }: { lang: Lang }) {
   );
 }
 
-function TranscriptPanel({ file, run, choice, onLanguage }: { file: File; run: Run; choice: Choice; onLanguage: (choice: Choice) => void }) {
+function TranscriptPanel({
+  file,
+  run,
+  choice,
+  working,
+  burn,
+  onLanguage,
+  onBurn,
+}: {
+  file: File;
+  run: Run;
+  choice: Choice;
+  working: Busy | null;
+  burn: Burn;
+  onLanguage: (choice: Choice) => void;
+  onBurn: () => void;
+}) {
   const messages = useMessages();
   const t = messages.tools["audio-transcribe"].ui;
   const id = useId();
@@ -394,87 +504,33 @@ function TranscriptPanel({ file, run, choice, onLanguage }: { file: File; run: R
                 </Button>
               ))}
             </div>
-            {isKind(file, "video") && <BurnSubtitlesButton file={file} segments={run.segments} />}
+            {isKind(file, "video") && (
+              <div className="grid gap-2 border-t pt-2.5">
+                {burn.state === "busy" ? (
+                  <WorkingButton className="h-8" label={t.burning} value={burn.progress} />
+                ) : (
+                  <MainButton size="sm" className="w-full" onClick={onBurn}>
+                    <FilmIcon />
+                    {t.burnVideo}
+                  </MainButton>
+                )}
+                {burn.state === "failed" && (
+                  <p role="alert" className="text-xs text-pretty text-destructive">
+                    {t.burnFailed}
+                  </p>
+                )}
+                {burn.state === "done" && <ContinueWith className="w-full justify-center" files={() => [burn.file]} />}
+              </div>
+            )}
             <p className="text-xs text-muted-foreground">{t.subtitles}</p>
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">{t.subtitles}</p>
+          <>
+            {working && <WorkingButton label={working.label} value={working.value} />}
+            <p className="text-xs text-muted-foreground">{t.subtitles}</p>
+          </>
         )}
       </PanelResult>
     </Panel>
-  );
-}
-
-function BurnSubtitlesButton({ file, segments }: { file: File; segments: Segment[] }) {
-  const messages = useMessages();
-  const t = messages.tools["audio-transcribe"].ui;
-  const burning = useMediaJob();
-  const [progress, setProgress] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [burned, setBurned] = useState<File | null>(null);
-
-  async function burn() {
-    const cues = captions(segments);
-    if (cues.length === 0) return;
-    setBusy(true);
-    setFailed(false);
-    setProgress(0);
-    setBurned(null);
-    const signal = burning.start();
-    try {
-      const converted = await convertMedia(
-        file,
-        {
-          container: "mp4",
-          video: { codec: "avc", quality: "high", subtitles: cues },
-          audio: {},
-        },
-        {
-          signal,
-          onProgress: (value) => {
-            if (!signal.aborted) setProgress(value);
-          },
-        },
-      );
-      if (signal.aborted) {
-        releaseMedia(converted.file);
-        return;
-      }
-      burning.keep(converted.file);
-      const name = `${baseName(file.name)}-${t.burnSuffix}.mp4`;
-      const outFile = new File([converted.file], name, { type: "video/mp4" });
-      saveBlob(outFile, name);
-      setBurned(outFile);
-    } catch (error) {
-      if (!signal.aborted && !isAbortError(error)) setFailed(true);
-    } finally {
-      if (!signal.aborted) setBusy(false);
-    }
-  }
-
-  function cancelBurn() {
-    burning.cancel();
-    setBusy(false);
-    setProgress(null);
-  }
-
-  return (
-    <div className="grid gap-2 border-t pt-2.5">
-      {busy ? (
-        <JobProgress label={t.burning} value={progress} onCancel={cancelBurn} />
-      ) : (
-        <MainButton size="sm" className="w-full" onClick={() => void burn()}>
-          <FilmIcon />
-          {t.burnVideo}
-        </MainButton>
-      )}
-      {failed && (
-        <p role="alert" className="text-xs text-pretty text-destructive">
-          {t.burnFailed}
-        </p>
-      )}
-      {burned && <ContinueWith className="w-full justify-center" files={() => [burned]} />}
-    </div>
   );
 }

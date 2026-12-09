@@ -10,4 +10,5 @@ export const tool = {
     pt: "pomodoro-e-cronometro",
     en: "pomodoro-stopwatch-timer",
   },
+  internet: "first-use",
 } satisfies ToolInfo;

@@ -16,11 +16,13 @@ import type { Messages } from "~/i18n/es";
 import { usePreviews } from "~/lib/codecs/thumbnail";
 import { saveBlob } from "~/lib/download";
 import { formatBytes, withExtension } from "~/lib/files";
+import { useFitGrid, useJoinedRef } from "~/lib/fit-grid";
 import { mapLimit } from "~/lib/limit";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { pdfBlob } from "~/lib/pdf-edit";
 import { orderBy, sortHandle, useSortable } from "~/lib/sortable";
+import { useLinkedObject } from "~/lib/tool-options";
 import {
   imagesToPdf,
   type PageSettings,
@@ -131,11 +133,13 @@ function useImages(onChange: () => void) {
   return { items, change, add, remove, turn, markUnreadable: (ids: Set<string>) => update(ids, { problem: true }) };
 }
 
+const startPage: PageSettings = { size: "a4", orientation: "auto", margin: true };
+
 export default function ImagesToPdf({ lang }: { lang: Lang }) {
   const texts = useMessages().tools["images-to-pdf"];
   const t = texts.ui;
   const locale = useNumberLocale(lang);
-  const [settings, setSettings] = useState<PageSettings>({ size: "a4", orientation: "auto", margin: true });
+  const [settings, setSettings] = useLinkedObject("images-to-pdf", startPage, { page: "size", orientation: "orientation", margin: "margin" });
   const [done, setDone] = useState<Done | null>(null);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
@@ -153,8 +157,11 @@ export default function ImagesToPdf({ lang }: { lang: Lang }) {
   const unreadable = items.length - usable.length;
   const layouts = new Map(items.map((item) => [item.id, layoutOf(item, settings)]));
   const aspect = usualAspect([...layouts.values()].flatMap((layout) => (layout ? [layout.page] : [])));
+  const fit = useFitGrid({ aspect, max: 420 });
+  const listRef = useJoinedRef<HTMLUListElement>(fit.listRef, sortable.listRef);
   const numbers = new Map(usable.map((item, index) => [item.id, index + 1]));
   const name = usable.length === 1 ? withExtension(usable[0].file.name, "pdf") : t.filename;
+  const bytes = usable.reduce((total, item) => total + item.file.size, 0);
 
   function reset() {
     setDone(null);
@@ -216,13 +223,14 @@ export default function ImagesToPdf({ lang }: { lang: Lang }) {
   return (
     <Workspace>
       <Canvas aria-label={name}>
-        <CanvasBar title={name}>
+        <CanvasBar title={name} meta={usable.length > 0 ? `${t.images(usable.length)} · ${formatBytes(bytes, locale)}` : undefined}>
           <FileDrop lang={lang} kind="image" multiple compact onFiles={add} />
         </CanvasBar>
         <ul
-          ref={sortable.listRef}
+          ref={listRef}
           aria-label={t.list}
-          className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-4 gap-y-5 select-none @5xl/main:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]"
+          style={fit.style}
+          className="relative grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-4 gap-y-5 select-none @5xl/main:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]"
         >
           {items.map((item, index) => (
             <PageCard
@@ -239,6 +247,7 @@ export default function ImagesToPdf({ lang }: { lang: Lang }) {
               onRemove={discard}
             />
           ))}
+          <li ref={fit.probeRef} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 h-[calc(var(--stage-h)-2rem)] w-px" />
         </ul>
         <p aria-live="polite" className="sr-only">
           {notice}
