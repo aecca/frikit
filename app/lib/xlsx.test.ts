@@ -74,6 +74,56 @@ describe("readWorkbook", () => {
     expect(momentOf(44634, true)).toMatchObject({ year: 2026, month: 3, day: 15 });
     expect(formatBookNumber(44634, "dd/mm/yyyy", "es-PE", true)).toBe("15/03/2026");
   });
+
+  it("reads workbooks whose tags carry a namespace prefix", () => {
+    const relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const head = '﻿<?xml version="1.0" encoding="utf-8"?>';
+    const text = (value: string) => `<x:c t="inlineStr"><x:is><x:t>${value}</x:t></x:is></x:c>`;
+    const book = readWorkbook(
+      zipSync({
+        "_rels/.rels": strToU8(`${head}<Relationships><Relationship Target="/xl/workbook.xml" Id="R1"/></Relationships>`),
+        "xl/workbook.xml": strToU8(
+          `${head}<x:workbook xmlns:x="${spreadsheet}"><x:workbookPr date1904="1"/><x:sheets>` +
+            `<x:sheet name="Categorías" sheetId="1" r:id="Ra1" xmlns:r="${relationships}"/>` +
+            `<x:sheet name="Listas" sheetId="2" r:id="Rb2" xmlns:r="${relationships}"/></x:sheets></x:workbook>`,
+        ),
+        "xl/_rels/workbook.xml.rels": strToU8(
+          `${head}<Relationships><Relationship Target="/xl/worksheets/categorias.xml" Id="Ra1"/><Relationship Target="/xl/worksheets/listas.xml" Id="Rb2"/></Relationships>`,
+        ),
+        "xl/styles.xml": strToU8(
+          `${head}<x:styleSheet xmlns:x="${spreadsheet}"><x:numFmts count="1"><x:numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/></x:numFmts>` +
+            '<x:cellXfs count="2"><x:xf numFmtId="0"/><x:xf numFmtId="165"/></x:cellXfs></x:styleSheet>',
+        ),
+        "xl/sharedStrings.xml": strToU8(
+          `${head}<x:sst xmlns:x="${spreadsheet}"><x:si><x:r><x:t>Acti</x:t></x:r><x:r><x:t>va</x:t></x:r><x:rPh sb="0" eb="1"><x:t>ア</x:t></x:rPh></x:si></x:sst>`,
+        ),
+        "xl/worksheets/categorias.xml": strToU8(
+          `${head}<x:worksheet xmlns:x="${spreadsheet}"><x:sheetData>` +
+            `<x:row r="1">${text("Nombre")}${text("Creada")}${text("Estado")}</x:row>` +
+            `<x:row r="2">${text("Bebidas &amp; jugos")}<x:c s="1"><x:v>44634.5</x:v></x:c><x:c t="s"><x:v>0</x:v></x:c></x:row>` +
+            '</x:sheetData></x:worksheet>',
+        ),
+        "xl/worksheets/listas.xml": strToU8(
+          `<hoja:worksheet xmlns:hoja="${spreadsheet}"><hoja:sheetData><hoja:row><hoja:c t="inlineStr"><hoja:is><hoja:t>Activa</hoja:t></hoja:is></hoja:c></hoja:row></hoja:sheetData></hoja:worksheet>`,
+        ),
+      }),
+    );
+    expect(book.date1904).toBe(true);
+    expect(book.sheets.map((sheet) => sheet.name)).toEqual(["Categorías", "Listas"]);
+    expect(book.sheets[0].rows).toEqual([
+      [
+        { type: "text", value: "Nombre" },
+        { type: "text", value: "Creada" },
+        { type: "text", value: "Estado" },
+      ],
+      [
+        { type: "text", value: "Bebidas & jugos" },
+        { type: "number", value: 44634.5, format: "yyyy-mm-dd hh:mm", raw: "44634.5" },
+        { type: "text", value: "Activa" },
+      ],
+    ]);
+    expect(book.sheets[1].rows).toEqual([[{ type: "text", value: "Activa" }]]);
+  });
 });
 
 describe("Excel serial dates", () => {

@@ -241,6 +241,17 @@ function decodeText(text: string) {
   return decodeXmlEntities(text).replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
 }
 
+const spreadsheetNamespaces = new Set(["http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"]);
+
+function unprefixed(xml: string) {
+  const prefixes = new Set<string>();
+  for (const [, prefix, double, single] of xml.matchAll(/\sxmlns:([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    if (spreadsheetNamespaces.has(double ?? single ?? "")) prefixes.add(prefix);
+  }
+  if (prefixes.size === 0) return xml;
+  return xml.replace(/<(\/?)([^\s/>:]+):/g, (tag, slash: string, prefix: string) => (prefixes.has(prefix) ? `<${slash}` : tag));
+}
+
 function attribute(attributes: string, name: string) {
   const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)')`).exec(attributes);
   return match ? decodeXmlEntities(match[1] ?? match[2] ?? "") : undefined;
@@ -366,7 +377,7 @@ export function readWorkbook(bytes: Uint8Array): Book {
   const archive = unzipSync(bytes);
   const textOf = (path: string) => {
     const key = Object.keys(archive).find((entry) => entry.toLowerCase() === path.toLowerCase());
-    return key ? strFromU8(archive[key]) : undefined;
+    return key ? unprefixed(strFromU8(archive[key])) : undefined;
   };
 
   const sharedXml = textOf("xl/sharedStrings.xml");
@@ -402,7 +413,7 @@ export function readWorkbook(bytes: Uint8Array): Book {
       .filter((key) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(key))
       .sort();
     fallbackKeys.forEach((key, index) => {
-      sheets.push({ name: `Sheet ${index + 1}`, rows: parseWorksheet(strFromU8(archive[key]), shared, formats, date1904) });
+      sheets.push({ name: `Sheet ${index + 1}`, rows: parseWorksheet(textOf(key) ?? "", shared, formats, date1904) });
     });
   }
 
