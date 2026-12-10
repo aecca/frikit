@@ -1,4 +1,6 @@
 import { index, layout, route, type RouteConfig } from "@react-router/dev/routes";
+import { countries } from "./lib/country";
+import { countrySlugs } from "./lib/country-pages";
 import { keywordPages } from "./lib/keywords";
 import { categorySlug, homePath, langs, localPath, sitePagePath, sitePages, type Lang } from "./lib/paths";
 import { categories } from "./lib/types";
@@ -13,6 +15,7 @@ function pages(lang: Lang) {
       route(categorySlug(category, lang), "routes/category.tsx", { id: `category-${lang}-${category}` }),
     ),
     ...keywordPages(lang).map((page) => route(page.slug, "routes/keyword.tsx", { id: `keyword-${lang}-${page.keyword}` })),
+    ...countries.map((country) => route(countrySlugs[country][lang], "routes/country.tsx", { id: `country-${lang}-${country}` })),
     route(":slug", "routes/tool.tsx", { id: `tool-${lang}` }),
     route("*", "routes/not-found.tsx", { id: `not-found-${lang}` }),
   ];

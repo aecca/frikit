@@ -352,7 +352,7 @@ export function evaluateInstantAnswer(
  */
 const ALIAS_BOOSTS: Array<{ terms: string[]; tools: ToolId[] }> = [
   { terms: ["dolar", "dollar", "usd", "bcrp", "ptax", "trm", "blue", "mep", "ccl", "cambio", "divisa", "moneda", "soles", "pesos", "reales", "forex", "exchange", "currency"], tools: ["currency-converter"] },
-  { terms: ["sueldo", "salario", "planilla", "nomina", "liquidacion", "afp", "onp", "isr", "imss", "aguinaldo", "inss", "irrf", "salary", "payroll"], tools: ["salary-calculator"] },
+  { terms: ["sueldo", "salario", "planilla", "nomina", "liquidacion", "afp", "onp", "isr", "imss", "aguinaldo", "inss", "irrf", "irpf", "iess", "salary", "payroll"], tools: ["salary-calculator"] },
   { terms: ["gratificacion", "gratificaciones", "gratificacao", "bonificacion"], tools: ["gratification-calculator"] },
   { terms: ["cts", "compensacion"], tools: ["cts-calculator"] },
   { terms: ["liquidacion", "liquidacao", "beneficios", "despido", "indemnizacion", "truncas", "trunca"], tools: ["settlement-calculator", "finiquito-calculator"] },
@@ -383,7 +383,7 @@ const ALIAS_BOOSTS: Array<{ terms: string[]; tools: ToolId[] }> = [
   { terms: ["schema", "jsonld", "robots", "sitemap", "crawler", "structured"], tools: ["schema-robots"] },
   { terms: ["clasificar", "categorizar", "classificar", "gastos", "etiquetar", "classifier", "pivot", "agrupar"], tools: ["data-classifier"] },
   { terms: ["word", "docx", "doc"], tools: ["pdf-word"] },
-  { terms: ["excel", "xlsx", "hoja", "planilha", "spreadsheet"], tools: ["table-viewer", "pdf-to-excel", "data-classifier", "sql-playground"] },
+  { terms: ["excel", "xlsx", "hoja", "planilha", "spreadsheet"], tools: ["table-viewer", "excel-to-pdf", "pdf-to-excel", "data-classifier", "sql-playground"] },
   { terms: ["merge", "unir", "juntar", "combinar", "combine"], tools: ["pdf-merge", "image-merge", "video-merge", "audio-merge"] },
   { terms: ["compress", "comprimir", "pesado", "reducir", "peso", "bajar"], tools: ["pdf-compress", "image-compress", "video-compress"] },
   { terms: ["split", "dividir", "separar", "extraer", "paginas"], tools: ["pdf-split"] },

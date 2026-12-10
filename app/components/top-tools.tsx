@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 import { CountryCount } from "~/components/country-count";
-import { Recipes } from "~/components/recipes";
 import { ArrowRightIcon, BotIcon } from "~/components/icons";
 import { ToolIcon } from "~/components/tool-icon";
 import { useLang, useMessages } from "~/i18n/context";
@@ -28,7 +27,6 @@ export function TopTools() {
         <span className="block text-muted-foreground">{messages.home.free}</span>
       </h2>
       <SiteUses />
-      <Recipes />
       <div className="mt-7 grid gap-x-10 gap-y-11 @2xl/main:grid-cols-2 @4xl/main:grid-cols-3">
         {groups.map((group) => {
           const name = messages.app.categories[group.category];
@@ -61,7 +59,7 @@ export function TopTools() {
                       onFocus={() => preloadToolUi(tool.id)}
                       className="group flex h-9 items-center gap-3 rounded-lg px-2.5 text-[14.5px] text-foreground/85 outline-none transition-colors duration-150 hover:bg-foreground/[0.04] hover:text-foreground focus-visible:bg-foreground/[0.04] focus-visible:ring-3 focus-visible:ring-ring/20"
                     >
-                      <ToolIcon tool={tool} className="size-4 shrink-0 text-foreground/45 transition-colors duration-150 group-hover:text-(--tone) group-focus-visible:text-(--tone)" />
+                      <ToolIcon tool={tool} className="size-4 shrink-0 text-foreground/55 transition-colors duration-150 group-hover:text-(--tone) group-focus-visible:text-(--tone)" />
                       <span className="min-w-0 truncate">{messages.tools[tool.id].name}</span>
                     </Link>
                   </li>

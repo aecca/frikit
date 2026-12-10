@@ -39,5 +39,69 @@
       "checked": "2026-12-08",
       "note": "Código del Trabajo art. 50: 25% of pay, at most 4.75 minimum wages a year."
     }
+  ],
+  "severancePay": [
+    {
+      "value": { "minYears": 1, "daysPerYear": 30, "fractionMonths": 6, "maxDays": 330, "capUf": 90, "noMaxHiredBefore": "1981-08-14" },
+      "source": [
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8512021",
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8512030",
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8512409"
+      ],
+      "checked": "2026-12-09",
+      "note": "Código del Trabajo art. 163: after a year or more, a dismissal for the company's needs or by desahucio (art. 161) pays 30 days of the last monthly pay per year of service and fraction over 6 months, up to 330 days, unless the parties agreed on more. Art. 172: that monthly pay is everything paid for the work, without overtime, the family allowance or one-off and yearly bonuses, and at most 90 UF of the last day of the month before the payment; the cap also applies to the pay in lieu of notice. Transitional art. 7: workers hired before 14 August 1981 have no 330-day limit."
+    }
+  ],
+  "notice": [
+    {
+      "value": { "days": 30, "months": 1 },
+      "source": [
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8512018",
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8512020"
+      ],
+      "checked": "2026-12-09",
+      "note": "Days of written notice for a dismissal for the company's needs or by desahucio, or the months of the last monthly pay the employer pays instead (Código del Trabajo arts. 161 and 162)."
+    }
+  ],
+  "dismissalSurcharge": [
+    {
+      "value": { "companyNeeds": 30, "contractEnd": 50, "misconduct": 80, "implausible": 100 },
+      "source": "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8512026",
+      "checked": "2026-12-09",
+      "note": "Percent added to the years-of-service pay when a court finds the dismissal unjustified (Código del Trabajo art. 168): art. 161 wrongly applied; art. 159 without grounds, or no legal cause given; art. 160 without grounds; art. 160 nos. 1, 5 or 6 with no plausible motive. A dismissal under art. 159 or 160 that the court rejects counts as one under art. 161, so it also earns the pay in lieu of notice and the years-of-service pay."
+    }
+  ],
+  "vacation": [
+    {
+      "value": { "days": 15, "southernDays": 20, "progressiveAfterYears": 10, "progressiveEveryYears": 3 },
+      "source": [
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8511908",
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8511909",
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8511910",
+        "https://www.bcn.cl/leychile/navegar?idNorma=207436&idParte=8511914",
+        "https://www.dt.gob.cl/portal/1628/w3-article-60200.html",
+        "https://www.dt.gob.cl/portal/1628/w3-article-60194.html"
+      ],
+      "checked": "2026-12-09",
+      "note": "Working days of feriado a year (Código del Trabajo art. 67), southernDays in Magallanes, Aysén and Palena, plus one day for every progressiveEveryYears new years with the current employer once the worker has progressiveAfterYears years of work (art. 68). Saturday never counts as a working day for feriado (art. 69). When the job ends, the untaken days and the share of the current year are paid (art. 73). The Dirección del Trabajo divides the yearly days by 12 per month and by 360 per day, counts the result as working days from the day after the end, adds the Saturdays, Sundays and holidays in between and pays every day at the monthly salary divided by 30."
+    }
+  ],
+  "previousMonthUf": [
+    {
+      "value": 41439.89,
+      "from": "2026-12-01",
+      "until": "2026-12-31",
+      "source": "https://www.sii.cl/valores_y_fechas/uf/uf2026.htm",
+      "checked": "2026-12-09",
+      "note": "Pesos per UF on 30 November 2026: the last day of the month before a payment made in December 2026, which sets the 90 UF cap of Código del Trabajo art. 172."
+    },
+    {
+      "value": 41678.5,
+      "from": "2027-01-01",
+      "until": "2027-01-31",
+      "source": "https://www.sii.cl/valores_y_fechas/uf/uf2026.htm",
+      "checked": "2026-12-09",
+      "note": "Pesos per UF on 31 December 2026, for a payment made in January 2027."
+    }
   ]
 }

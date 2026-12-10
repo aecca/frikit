@@ -16,6 +16,14 @@ export function formatNumber(value: number, locale: string, maximumFractionDigit
   return value.toLocaleString(locale, { maximumFractionDigits });
 }
 
+export function formatPercent(value: number, locale: string, maximumFractionDigits = 2) {
+  return (value / 100).toLocaleString(locale, { style: "percent", maximumFractionDigits });
+}
+
+export function formatMoney(value: number, locale: string) {
+  return value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function decimalSeparator(locale: string) {
   return new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
 }

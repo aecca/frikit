@@ -45,5 +45,70 @@
       "checked": "2026-12-08",
       "note": "Months of pay per year: service premium (CST art. 306) and severance (CST art. 249), plus yearly interest in percent on severance (Ley 52 de 1975)."
     }
+  ],
+  "transportAllowance": [
+    {
+      "value": { "amount": 249095, "upToMinimumWages": 2 },
+      "from": "2026-01-01",
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/decreto_1470_2025.htm",
+        "https://normativa.colpensiones.gov.co/colpens/compilacion/docs/ley_0001_1963.htm",
+        "https://cancilleria.gov.co/normograma/compilacion/docs/ley_2466_2025.htm"
+      ],
+      "checked": "2026-12-09",
+      "note": "Pesos a month for workers who earn up to two monthly minimum wages, where there is public transport (Decreto 1470 de 2025 art. 1). It is added to the salary to work out severance pay, its interest and the service premium (Ley 1 de 1963 art. 7), not vacation or dismissal pay. Teleworkers who earn less than two minimum wages get a connectivity allowance of the same amount instead, which also counts for those benefits (Ley 2466 de 2025 art. 53)."
+    }
+  ],
+  "vacationDays": [
+    {
+      "value": 15,
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/codigo_sustantivo_trabajo.htm",
+        "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0995_2005.htm"
+      ],
+      "checked": "2026-12-09",
+      "note": "Working days of paid vacation per year of service (CST art. 186). When the job ends, the untaken vacation is paid in money in proportion to the time worked (Ley 995 de 2005 art. 1), at the last ordinary salary without the transport allowance (CST arts. 189 and 192): one day of salary for every 24 days worked."
+    }
+  ],
+  "payDates": [
+    {
+      "value": { "firstPremiumBy": "06-30", "secondPremiumBy": "12-20", "severanceDepositBy": "02-14" },
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/codigo_sustantivo_trabajo.htm",
+        "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0050_1990.htm"
+      ],
+      "checked": "2026-12-09",
+      "note": "Half of the service premium is due by 30 June and the other half within the first 20 days of December, for the semester worked or in proportion to it (CST art. 306). Each year's severance pay is worked out on 31 December and deposited in the worker's fund before 15 February; if the job ends before, the employer pays it straight to the worker with its interest (Ley 50 de 1990 art. 99)."
+    }
+  ],
+  "dismissal": [
+    {
+      "value": { "highFromMinimumWages": 10, "days": [30, 20], "highDays": [20, 15] },
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/codigo_sustantivo_trabajo.htm",
+        "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0789_2002.htm"
+      ],
+      "checked": "2026-12-09",
+      "note": "Days of salary owed on a dismissal without just cause from an open-ended contract, or when the worker quits over the employer's fault (CST art. 64, as set by Ley 789 de 2002 art. 28): the first number for the first year, the second for each later year and in proportion for a fraction. highDays apply from a salary of highFromMinimumWages monthly minimum wages. On a fixed-term contract the employer owes the salary for the time left until the agreed end."
+    }
+  ],
+  "earlierDismissal": [
+    {
+      "value": { "servedYears": 10, "on": "2002-12-27", "firstYearDays": 45, "laterDays": [[1, 15], [5, 20], [10, 40]] },
+      "source": [
+        "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0789_2002.htm",
+        "https://cancilleria.gov.co/normograma/compilacion/docs/ley_0050_1990.htm"
+      ],
+      "checked": "2026-12-09",
+      "note": "Workers with servedYears of continuous service on the day Ley 789 de 2002 took effect keep the dismissal table of Ley 50 de 1990 art. 6 (Ley 789 art. 28, transitional paragraph): firstYearDays for the first year, plus, for each later year and in proportion for a fraction, the days of the last pair whose years of service they reach (over 1 year: 15, from 5 years: 20, from 10 years: 40)."
+    }
+  ],
+  "probationMonths": [
+    {
+      "value": 2,
+      "source": "https://cancilleria.gov.co/normograma/compilacion/docs/codigo_sustantivo_trabajo.htm",
+      "checked": "2026-12-09",
+      "note": "Longest trial period in months (CST art. 78, as amended by Ley 50 de 1990 art. 7); in fixed-term contracts shorter than a year, at most a fifth of the agreed term. It only applies when agreed in writing (CST art. 77)."
+    }
   ]
 }

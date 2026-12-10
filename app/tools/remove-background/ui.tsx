@@ -1,8 +1,8 @@
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { CompareView } from "~/components/compare-view";
 import { ContinueWith } from "~/components/continue-with";
 import { FileDrop } from "~/components/file-drop";
-import { DownloadIcon, ImageOffIcon, XIcon } from "~/components/icons";
+import { DownloadIcon, EraserIcon, ImageOffIcon, Redo2Icon, Undo2Icon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
 import { ModelStatus } from "~/components/model-status";
@@ -10,6 +10,7 @@ import { ModelWorking, modelProgress } from "~/components/model-working";
 import { ThumbStrip } from "~/components/thumb-strip";
 import { Button } from "~/components/ui/button";
 import { SegmentedControl } from "~/components/ui/segmented-control";
+import { Slider } from "~/components/ui/slider";
 import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Panel, PanelGroup, PanelResult, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -25,7 +26,8 @@ import { formatNumber, useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { stageCover } from "~/lib/stage";
 import { useSteadyProgress } from "~/lib/steady-progress";
-import { type Background, exportFormat, outputName } from "./logic";
+import { type Background, type Brush, brushSizes, exportFormat, outputName, resizeBrush, type Stroke } from "./logic";
+import { TouchUp } from "./touch-up";
 
 type Status = "waiting" | "working" | "done" | "unreadable" | "failed";
 type Item = { id: string; file: File; preview?: string; status: Status; cutout?: Cutout & { url: string } };
@@ -115,8 +117,13 @@ function useRemoval() {
     remover.stop();
   }
 
+  function replaceCutout(item: Done, blob: Blob) {
+    previews.release(item.cutout.url);
+    update(item.id, { cutout: { ...item.cutout, blob, url: previews.track(blob) } });
+  }
+
   const current = items.find((item) => item.id === selected) ?? items[0];
-  return { items, current, select: setSelected, remover, add, remove, cancel };
+  return { items, current, select: setSelected, remover, add, remove, cancel, replaceCutout };
 }
 
 function useExports(items: Item[], background: Background, color: string) {
@@ -126,7 +133,7 @@ function useExports(items: Item[], background: Background, color: string) {
   const format = exportFormat(background, "jpeg");
   const done = items.filter(isDone);
   const busy = items.some(isPending);
-  const resultsKey = busy ? "" : [background, format, background === "color" ? color : "", ...done.map((item) => item.id)].join(" ");
+  const resultsKey = busy ? "" : [background, format, background === "color" ? color : "", ...done.map((item) => item.cutout.url)].join(" ");
 
   function exported(item: Done) {
     return background === "transparent" ? Promise.resolve(item.cutout.blob) : flatten(item.cutout.blob, fill(background, color), format);
@@ -184,6 +191,82 @@ function useExports(items: Item[], background: Background, color: string) {
   };
 }
 
+function useTouchUp(current: Item | undefined, onApply: (item: Done, blob: Blob) => void) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [brush, setBrush] = useState<Brush>("erase");
+  const [size, setSize] = useState(brushSizes.start);
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [undone, setUndone] = useState<Stroke[]>([]);
+  const [saving, setSaving] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const item = current && isDone(current) && current.id === editing ? current : null;
+
+  function start(id: string) {
+    setEditing(id);
+    setStrokes([]);
+    setUndone([]);
+  }
+
+  function stop() {
+    setEditing(null);
+    setStrokes([]);
+    setUndone([]);
+  }
+
+  function add(stroke: Stroke) {
+    setStrokes((list) => [...list, stroke]);
+    setUndone([]);
+  }
+
+  function undo() {
+    const last = strokes.at(-1);
+    if (!last) return;
+    setStrokes(strokes.slice(0, -1));
+    setUndone([...undone, last]);
+  }
+
+  function redo() {
+    const next = undone.at(-1);
+    if (!next) return;
+    setUndone(undone.slice(0, -1));
+    setStrokes([...strokes, next]);
+  }
+
+  async function apply() {
+    const element = canvas.current;
+    if (!item || !element || strokes.length === 0) {
+      stop();
+      return;
+    }
+    setSaving(true);
+    const blob = await new Promise<Blob | null>((resolve) => element.toBlob(resolve, "image/png"));
+    setSaving(false);
+    if (blob) onApply(item, blob);
+    stop();
+  }
+
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true']")) return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      if (event.shiftKey) redo();
+      else undo();
+    } else if (event.key === "[" || event.key === "]") {
+      setSize((value) => resizeBrush(value, event.key === "]" ? 1 : -1));
+    }
+  });
+
+  useEffect(() => {
+    if (!item) return;
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [item]);
+
+  return { item, brush, setBrush, size, setSize, strokes, canUndo: strokes.length > 0, canRedo: undone.length > 0, saving, canvas, start, stop, add, undo, redo, apply };
+}
+
+type TouchUpState = ReturnType<typeof useTouchUp>;
+
 function useBusy(items: Item[], remover: Remover) {
   const messages = useMessages();
   const t = messages.tools["remove-background"].ui;
@@ -201,10 +284,12 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
   const t = texts.ui;
   const [background, setBackground] = useState<Background>("transparent");
   const [color, setColor] = useState("#d5e3f3");
-  const { items, current, select, remover, add, remove, cancel } = useRemoval();
+  const { items, current, select, remover, add, remove, cancel, replaceCutout } = useRemoval();
   const { done, saveFailed, resetFailure, save, files } = useExports(items, background, color);
+  const touchUp = useTouchUp(current, replaceCutout);
   const { model } = remover;
   const working = useBusy(items, remover);
+  const surface = background === "transparent" ? "checkers" : fill(background, color);
 
   if (!current) {
     return (
@@ -220,15 +305,26 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
       <Canvas aria-label={current.file.name}>
         <CutoutBar lang={lang} item={current} many={items.length > 1} onSave={save} onRemove={remove} onAdd={add} />
         {model.state !== "ready" && <MemoryWarning neededMb={estimateModelRamMb(remover.size)} />}
-        <CutoutView
-          lang={lang}
-          item={current}
-          remover={remover}
-          surface={background === "transparent" ? "checkers" : fill(background, color)}
-          onCancel={cancel}
-        />
+        {touchUp.item ? (
+          <TouchUp
+            key={touchUp.item.id}
+            file={touchUp.item.file}
+            cutout={touchUp.item.cutout}
+            cutoutUrl={touchUp.item.cutout.url}
+            preview={touchUp.item.preview}
+            surface={surface}
+            brush={touchUp.brush}
+            size={touchUp.size}
+            strokes={touchUp.strokes}
+            canvasRef={touchUp.canvas}
+            label={t.touchUp.canvas}
+            onStroke={touchUp.add}
+          />
+        ) : (
+          <CutoutView lang={lang} item={current} remover={remover} surface={surface} onCancel={cancel} />
+        )}
 
-        {items.length > 1 && (
+        {items.length > 1 && !touchUp.item && (
           <ThumbStrip
             selectedId={current.id}
             onSelect={select}
@@ -244,32 +340,99 @@ export default function RemoveBackground({ lang }: { lang: Lang }) {
       </Canvas>
 
       <Panel aria-label={texts.name}>
-        <BackgroundGroup
-          background={background}
-          color={color}
-          onBackground={(next) => {
-            setBackground(next);
-            resetFailure();
-          }}
-          onColor={setColor}
-        />
+        {touchUp.item ? (
+          <TouchUpPanel touchUp={touchUp} />
+        ) : (
+          <>
+            <BackgroundGroup
+              background={background}
+              color={color}
+              onBackground={(next) => {
+                setBackground(next);
+                resetFailure();
+              }}
+              onColor={setColor}
+            />
 
-        <PanelResult>
-          <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
-            {saveFailed ? <span className="text-destructive">{t.saveFailed}</span> : t.formats[background]}
-          </p>
-          {working ? (
-            <WorkingButton className="w-full" label={working.label} value={working.value} />
-          ) : (
-            <MainButton size="lg" className="w-full" disabled={done.length === 0} onClick={() => save(done)}>
-              <DownloadIcon />
-              {done.length > 1 ? t.downloadAll : t.download}
-            </MainButton>
-          )}
-          {files && <ContinueWith className="w-full justify-center" files={() => files} />}
-        </PanelResult>
+            {isDone(current) && (
+              <Button variant="secondary" className="w-full" onClick={() => touchUp.start(current.id)}>
+                <EraserIcon />
+                {t.touchUp.start}
+              </Button>
+            )}
+
+            <PanelResult>
+              <p aria-live="polite" className="text-sm text-pretty text-muted-foreground">
+                {saveFailed ? <span className="text-destructive">{t.saveFailed}</span> : t.formats[background]}
+              </p>
+              {working ? (
+                <WorkingButton className="w-full" label={working.label} value={working.value} />
+              ) : (
+                <MainButton size="lg" className="w-full" disabled={done.length === 0} onClick={() => save(done)}>
+                  <DownloadIcon />
+                  {done.length > 1 ? t.downloadAll : t.download}
+                </MainButton>
+              )}
+              {files && <ContinueWith className="w-full justify-center" files={() => files} />}
+            </PanelResult>
+          </>
+        )}
       </Panel>
     </Workspace>
+  );
+}
+
+function TouchUpPanel({ touchUp }: { touchUp: TouchUpState }) {
+  const t = useMessages().tools["remove-background"].ui.touchUp;
+  const id = useId();
+
+  return (
+    <>
+      <PanelGroup label={t.brush} labelId={`${id}-brush`}>
+        <SegmentedControl
+          aria-labelledby={`${id}-brush`}
+          value={touchUp.brush}
+          onValueChange={touchUp.setBrush}
+          options={[
+            { value: "erase", label: t.erase },
+            { value: "restore", label: t.restore },
+          ]}
+        />
+        <p className="text-sm text-pretty text-muted-foreground">{t.hint}</p>
+      </PanelGroup>
+
+      <PanelGroup label={t.size} labelId={`${id}-size`} value={`${touchUp.size} px`}>
+        <Slider
+          aria-labelledby={`${id}-size`}
+          min={brushSizes.min}
+          max={brushSizes.max}
+          step={1}
+          value={[touchUp.size]}
+          onValueChange={(value) => touchUp.setSize(Array.isArray(value) ? value[0] : value)}
+          className="flex h-8 items-center"
+        />
+      </PanelGroup>
+
+      <div className="flex gap-2">
+        <Button variant="secondary" size="sm" className="flex-1" disabled={!touchUp.canUndo} onClick={touchUp.undo}>
+          <Undo2Icon />
+          {t.undo}
+        </Button>
+        <Button variant="secondary" size="sm" className="flex-1" disabled={!touchUp.canRedo} onClick={touchUp.redo}>
+          <Redo2Icon />
+          {t.redo}
+        </Button>
+      </div>
+
+      <PanelResult>
+        <MainButton size="lg" className="w-full" disabled={touchUp.saving} onClick={() => void touchUp.apply()}>
+          {t.done}
+        </MainButton>
+        <Button variant="ghost" className="w-full" onClick={touchUp.stop}>
+          {t.cancel}
+        </Button>
+      </PanelResult>
+    </>
   );
 }
 

@@ -1,0 +1,170 @@
+{
+  "sac": [
+    {
+      "value": { "share": 50, "firstHalfDue": "06-30", "secondHalfDue": "12-18" },
+      "source": [
+        "https://servicios.infoleg.gob.ar/infolegInternet/anexos/25000-29999/25552/texact.htm",
+        "https://www.argentina.gob.ar/normativa/nacional/ley-23041-28165/texto",
+        "https://servicios.infoleg.gob.ar/infolegInternet/anexos/105000-109999/105143/norma.htm"
+      ],
+      "checked": "2026-12-09",
+      "note": "Percent of the best monthly pay of each half-year, all items included (Ley 23.041 art. 1), due on these days (LCT art. 122, Ley 27.073). A worker who did not work the whole half-year gets a part in proportion to the time worked (Decreto 1078/84 arts. 1 and 2), and so does one who leaves (LCT art. 123)."
+    }
+  ],
+  "vacations": [
+    {
+      "value": {
+        "scale": [
+          { "upTo": 5, "days": 14 },
+          { "upTo": 10, "days": 21 },
+          { "upTo": 20, "days": 28 },
+          { "upTo": null, "days": 35 }
+        ],
+        "minimumWorked": 50,
+        "workedDaysPerDay": 20,
+        "payDivisor": 25
+      },
+      "source": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/25000-29999/25552/texact.htm",
+      "checked": "2026-12-09",
+      "note": "LCT arts. 150 to 156. scale: calendar days of rest by the years of service the worker would have on 31 December of that year, up to and including upTo. minimumWorked: percent of the year's business days the worker must work to earn them; holidays they would have worked count as business days, and paid leave or illness as worked. Below it, one day of rest for every workedDaysPerDay days of effective work. With a monthly salary, a day of rest pays it divided by payDivisor (art. 155 a)). On leaving for any reason, the worker is paid the rest of that year in proportion to the part of it worked (art. 156)."
+    }
+  ],
+  "notice": [
+    {
+      "value": {
+        "workerDays": 15,
+        "employer": [
+          { "upTo": 5, "months": 1 },
+          { "upTo": null, "months": 2 }
+        ]
+      },
+      "from": "2026-03-06",
+      "source": [
+        "https://servicios.infoleg.gob.ar/infolegInternet/anexos/25000-29999/25552/texact.htm",
+        "https://www.boletinoficial.gob.ar/detalleAviso/primera/339128/20260306"
+      ],
+      "checked": "2026-12-09",
+      "note": "LCT art. 231, inc. b) as replaced by Ley 27.802 art. 48: days of notice the worker gives, and months the employer gives by years of service, up to and including upTo. None during the probation period. Notice runs from the day after it is served. Whoever skips it owes the pay of that period (art. 232), and a dismissal without notice on a day other than the last of the month adds the pay of the rest of that month, except during probation (art. 233)."
+    }
+  ],
+  "severance": [
+    {
+      "value": { "fractionMonths": 3, "minimumMonths": 1, "capFloor": 67, "variableMonths": 6 },
+      "from": "2026-03-06",
+      "source": [
+        "https://servicios.infoleg.gob.ar/infolegInternet/anexos/25000-29999/25552/texact.htm",
+        "https://www.boletinoficial.gob.ar/detalleAviso/primera/339128/20260306"
+      ],
+      "checked": "2026-12-09",
+      "note": "LCT art. 245 as replaced by Ley 27.802 art. 51, for a dismissal without cause after the probation period: one month of pay per year of service, counting a rest of more than fractionMonths months as a year, and never less than minimumMonths months. The base is the best normal and habitual monthly pay of the last year, or of the time worked if shorter: monthly items only, without SAC, vacation pay or other non-monthly items; habitual means paid in at least 6 months of the last calendar year, and the normal amount of a variable item, like monthly bonuses, overtime or commissions, is its average over the last variableMonths months, or over the last year when that is better for the worker. It is capped at 3 times the average monthly pay of the applicable collective agreement, but the cap can never bring it below capFloor percent of that pay. A collective agreement can replace it with a severance fund."
+    }
+  ],
+  "probationMonths": [
+    {
+      "value": 6,
+      "from": "2024-07-09",
+      "source": "https://servicios.infoleg.gob.ar/infolegInternet/anexos/25000-29999/25552/texact.htm",
+      "checked": "2026-12-09",
+      "note": "LCT art. 92 bis as replaced by Ley 27.742 art. 91. Collective agreements can extend it to 8 months in companies of 6 to 100 workers and to 12 months in companies of up to 5. Either party can end the contract during it without cause and without severance, and no notice is due (art. 231). An employer who does not register the worker from the start loses it."
+    }
+  ],
+  "contributions": [
+    {
+      "value": { "pension": 11, "pami": 3, "health": 3 },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/norma-639/actualizacion",
+        "https://www.argentina.gob.ar/normativa/nacional/ley-19032-16081/actualizacion",
+        "https://servicios.infoleg.gob.ar/infolegInternet/anexos/0-4999/62/texact.htm",
+        "https://www.arca.gob.ar/LibrodeSueldosDigital/documentos/nuevos/G18-Armado-bases-imponibles-LSD.pdf"
+      ],
+      "checked": "2026-12-09",
+      "note": "Percent of monthly pay withheld from employees: pension (SIPA, Ley 24.241 art. 11), PAMI (INSSJP, Ley 19.032 art. 8 d)) and health insurance (obra social, Ley 23.660 art. 16 b)), on pay between the minimum and maximum contribution bases (Ley 24.241 art. 9). Health insurance adds 1.5 for each extra family member covered under Ley 23.660 art. 9."
+    }
+  ],
+  "contributionBase": [
+    {
+      "value": { "minimum": 117643.93, "maximum": 3823372.95 },
+      "from": "2026-01-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/336700/20251224",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from January 2026 (ANSES Res. 381/2025 art. 3, under Ley 24.241 art. 9). Employee contributions are charged on pay up to the maximum, and never on less than the minimum."
+    },
+    {
+      "value": { "minimum": 120996.78, "maximum": 3932339.08 },
+      "from": "2026-02-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/337725/20260126",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from February 2026 (ANSES Res. 21/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 124481.49, "maximum": 4045590.45 },
+      "from": "2026-03-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/338571/20260220",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from March 2026 (ANSES Res. 38/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 128091.45, "maximum": 4162912.57 },
+      "from": "2026-04-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/340230/20260401",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from April 2026 (ANSES Res. 74/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 132420.94, "maximum": 4303619.01 },
+      "from": "2026-05-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/341454/20260504",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from May 2026 (ANSES Res. 110/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 135837.4, "maximum": 4414652.38 },
+      "from": "2026-06-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/342531/20260529",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from June 2026 (ANSES Res. 139/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 138757.9, "maximum": 4509567.41 },
+      "from": "2026-07-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/343717/20260630",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from July 2026 (ANSES Res. 186/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 141380.42, "maximum": 4594798.23 },
+      "from": "2026-08-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/345155/20260730",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from August 2026 (ANSES Res. 232/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 144363.55, "maximum": 4691748.47 },
+      "from": "2026-09-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/346683/20260901",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from September 2026 (ANSES Res. 257/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 146759.98, "maximum": 4769631.49 },
+      "from": "2026-10-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/347832/20260923",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from October 2026 (ANSES Res. 284/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 149592.45, "maximum": 4861685.38 },
+      "from": "2026-11-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/349684/20261028",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from November 2026 (ANSES Res. 304/2026 art. 3)."
+    },
+    {
+      "value": { "minimum": 152838.61, "maximum": 4967183.95 },
+      "from": "2026-12-01",
+      "source": "https://www.boletinoficial.gob.ar/detalleAviso/primera/351086/20261201",
+      "checked": "2026-12-09",
+      "note": "Pesos a month of pay accrued from December 2026 (ANSES Res. 327/2026 art. 3)."
+    }
+  ]
+}

@@ -9,10 +9,10 @@ The legal values behind frikit's country tools: public holidays, VAT rates, inco
 
 | File | What it holds | Countries |
 | --- | --- | --- |
-| `holidays.json` | National holidays, as rules | ar, br, cl, co, ec, mx, pe |
+| `holidays.json` | National holidays, as rules | ar, br, cl, co, ec, mx, pe, uy |
 | `vat.json` | Standard VAT rate | ar, bo, cl, co, cr, do, ec, es, gt, hn, mx, ni, pa, pe, pt, py, sv, uy, ve |
-| `income-tax.json` | Withholding tables and tax units | br, cl, co, mx, pe |
-| `labor.json` | Minimum wage, contributions and benefits | br, cl, co, mx, pe |
+| `income-tax.json` | Withholding tables and tax units | ar, br, cl, co, ec, mx, pe, uy |
+| `labor.json` | Minimum wage, contributions and benefits | ar, br, cl, co, ec, mx, pe, uy |
 | `credit-cards.json` | Minimum payment rules | mx, pe |
 | `tax-calendar.json` | Monthly due dates by the last digit of the RUC | pe |
 | `procedures.json` | File formats and size limits of online procedures | ar, br, cl, co, mx, pe, us |

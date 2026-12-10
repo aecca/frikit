@@ -1,0 +1,144 @@
+{
+  "basicWage": [
+    {
+      "value": 470,
+      "from": "2025-01-01",
+      "source": "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiOTllNmJhM2ItZjhiNy00MzgxLWFhNTktODZhOTRhMTE5MjU5LnBkZiJ9",
+      "checked": "2026-12-09",
+      "note": "Salario básico unificado (SBU), USD a month. Acuerdo Ministerial MDT-2024-300, Registro Oficial Segundo Suplemento 708 of 20 December 2024."
+    },
+    {
+      "value": 482,
+      "from": "2026-01-01",
+      "source": "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiYjk5ZGQ3ODUtNWNkYS00YmIzLTg5Y2MtMmNhMmU0MGM4YjIxLnBkZiJ9",
+      "checked": "2026-12-09",
+      "note": "Acuerdo Ministerial MDT-2025-195, Registro Oficial Suplemento 187 of 18 December 2025."
+    },
+    {
+      "value": 500,
+      "from": "2027-01-01",
+      "source": "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiM2ZlMTk5NmItMWM3Mi00YzY5LWI1M2EtMWNlZmNjNGViMmMzLnBkZiJ9",
+      "checked": "2026-12-09",
+      "note": "Decreto Ejecutivo 538 of 23 November 2026 (Registro Oficial Tercer Suplemento 419 of 30 November 2026) orders the labor minister to set it from 1 January 2027. The ministerial agreement that sets it was not published by 9 December 2026."
+    }
+  ],
+  "thirteenthPay": [
+    {
+      "value": {
+        "periodStart": "12-01",
+        "payBy": "12-24"
+      },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiMjY4ZmJkOTMtMzk3My00OGY5LWJjMzItMjIyODBiODRkMDAxLnBkZiJ9"
+      ],
+      "checked": "2026-12-09",
+      "note": "Décima tercera remuneración: a twelfth of everything earned (article 95, without the 13th, 14th or reserve fund) from 1 December to 30 November, paid monthly or, on the worker's written request in the first 15 days of January, in one sum by 24 December (Código del Trabajo articles 111 and 112; Acuerdo Ministerial MDT-2019-199 articles 3 to 5, Registro Oficial Suplemento 11 of 5 August 2019). It pays no IESS contribution or income tax."
+    }
+  ],
+  "fourteenthPay": [
+    {
+      "value": {
+        "sierra": {
+          "periodStart": "08-01",
+          "payBy": "08-15"
+        },
+        "costa": {
+          "periodStart": "03-01",
+          "payBy": "03-15"
+        }
+      },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiMjY4ZmJkOTMtMzk3My00OGY5LWJjMzItMjIyODBiODRkMDAxLnBkZiJ9",
+        "https://spryn.finanzas.gob.ec/esipren-web/archivos_html/file/Instructivo%20D%C3%A9cimo%20Cuarto%20Anual%20Costa%202026_.pdf"
+      ],
+      "checked": "2026-12-09",
+      "note": "Décima cuarta remuneración: one basic wage a year for every worker, a twelfth of it paid monthly or, on written request, in one sum. Sierra and Amazonía: 1 August to 31 July, by 15 August. Costa and Galápagos (región insular): 1 March to the end of February, by 15 March (Código del Trabajo articles 113 and 114; Acuerdo Ministerial MDT-2019-199 article 5). The sum uses the basic wage in force on the day it is paid, as the Ministry of Finance applies it; a worker who leaves gets the part for the time worked."
+    }
+  ],
+  "vacations": [
+    {
+      "value": {
+        "days": 15,
+        "extraAfterYears": 5,
+        "maxExtraDays": 15,
+        "earningsShare": 24
+      },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-09",
+      "note": "15 days a year, non-working days included, plus one day for each year of service beyond 5, up to 15 extra days (article 69). Paid with a twenty-fourth of what was earned in the year (article 71); on leaving, the part for the time served, and untaken days without surcharge (article 76), or with 100 % when the employer postponed them (article 74). Workers under 16 get 20 days and those of 16 and 17 get 18."
+    }
+  ],
+  "trialDays": [
+    {
+      "value": 90,
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-09",
+      "note": "Longest trial period, agreed in writing in a first indefinite contract; either side can end it freely (article 15). 15 days for domestic work."
+    }
+  ],
+  "noticeDays": [
+    {
+      "value": 15,
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-09",
+      "note": "Desahucio: the worker's written notice, at least 15 days before leaving, shorter if the employer accepts (article 184). The employer settles within 15 days after it (article 185)."
+    }
+  ],
+  "desahucioBonus": [
+    {
+      "value": 25,
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-09",
+      "note": "Percent of the last monthly pay (article 95) for each year of service, on a desahucio or a mutual agreement (articles 184 and 185), an unfair dismissal (article 188) and the end of a contract for a specific work or service (article 16.1). The text says for each year; frikit prorates part of a year, the usual practice."
+    }
+  ],
+  "dismissal": [
+    {
+      "value": {
+        "minMonths": 3,
+        "minUpToYears": 3,
+        "maxMonths": 25,
+        "pensionFromYears": 20,
+        "pensionUntilYears": 25
+      },
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-09",
+      "note": "Despido intempestivo (article 188): 3 months of pay up to 3 years of service; beyond that, one month per year, part of a year counting as a whole one, up to 25 months. On the pay at the time of the dismissal, plus the article 185 bonus. With 20 years of service and less than 25, also the proportional part of the employer pension (jubilación patronal), which frikit doesn't work out."
+    }
+  ],
+  "noNoticeDays": [
+    {
+      "value": 15,
+      "source": "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+      "checked": "2026-12-09",
+      "note": "Days of pay the worker owes the employer for leaving without notice or just cause and without an accepted replacement (article 190)."
+    }
+  ],
+  "reserveFund": [
+    {
+      "value": {
+        "rate": 8.33,
+        "afterMonths": 12
+      },
+      "source": [
+        "https://www.presidencia.gob.ec/wp-content/uploads/2024/05/CODIGO_DEL_TRABAJO_2024.pdf",
+        "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiYTRhMDliZjAtNmFlMy00NGFiLTlmM2UtOTllNWFlOGU3NWVjLnBkZiJ9"
+      ],
+      "checked": "2026-12-09",
+      "note": "Fondo de reserva: a month's pay for each year after the first (article 196), paid monthly as 8.33 % of the pay subject to IESS contributions, or deposited with the IESS at the worker's request (Ley para el pago mensual del fondo de reserva, Registro Oficial Suplemento 644 of 29 July 2009)."
+    }
+  ],
+  "iessPersonal": [
+    {
+      "value": 9.45,
+      "source": [
+        "https://www.iess.gob.ec/documents/13718/54965/Tasasdeaportacion.pdf",
+        "https://iess.gob.ec/documents/10162/33703/C.D.+501"
+      ],
+      "checked": "2026-12-09",
+      "note": "Percent of the pay subject to contributions (materia gravada, without the 13th, 14th or reserve fund) that a private-sector employee pays to the IESS: 6.64 pensions, 0.10 disability law, 2.00 unemployment, 0.35 rural social insurance and 0.36 administration. The employer adds 11.15. Bank, municipal and other public employees pay other rates."
+    }
+  ]
+}

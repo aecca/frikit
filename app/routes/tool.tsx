@@ -5,7 +5,9 @@ import { CodeView } from "~/components/code-view";
 import { CopyButton } from "~/components/copy-button";
 import { CountryCount } from "~/components/country-count";
 import { FaqSection } from "~/components/faq-section";
-import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, WifiOffIcon, XIcon } from "~/components/icons";
+import { CountryFlag } from "~/components/flag";
+import { HubChips } from "~/components/hub-chips";
+import { ArrowRightIcon, CheckIcon, CodeIcon, StarFillIcon, StarIcon, XIcon } from "~/components/icons";
 import { PageBar } from "~/components/page-bar";
 import { PlanLink } from "~/components/plan-link";
 import { ToolFeedback } from "~/components/tool-feedback";
@@ -13,9 +15,15 @@ import { ToolHost } from "~/components/tool-host";
 import { ToolIcon } from "~/components/tool-icon";
 import { ToolList } from "~/components/tool-list";
 import { Button } from "~/components/ui/button";
+import { Tip } from "~/components/ui/tooltip";
+import { CanvasBarSlot } from "~/components/workspace";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
+import { useHubLabels } from "~/i18n/hub";
 import { recordToolUse, recordToolView } from "~/lib/analytics";
+import { type Country, countries } from "~/lib/country";
+import { countryHeadings, countryPath } from "~/lib/country-pages";
+import { countryTools } from "~/lib/country-pages.server";
 import { useEmbedMode } from "~/lib/embed";
 import { faqsForTool } from "~/lib/faq.server";
 import { settleGrow } from "~/lib/grow";
@@ -26,6 +34,7 @@ import { adoptPlan, clearPlan, useActivePlan } from "~/lib/plan";
 import { findTool, groups, nextTools, relatedTools, toolAlternates, toolById, toolHref } from "~/lib/registry";
 import { metaDescription, pageMeta, toolJsonLd, toolTitle } from "~/lib/seo.server";
 import { rememberVisit, toggleStar, useShelf } from "~/lib/shelf";
+import { tagKeywords, toolTags, type ToolTag } from "~/lib/tool-tags";
 import type { ToolId, ToolInfo } from "~/lib/types";
 import type { Route } from "./+types/tool";
 
@@ -39,10 +48,13 @@ export function loader({ request, params }: Route.LoaderArgs) {
   const t = messages.app;
   const description = metaDescription(lang, texts.description);
   const faqs = landing ? messages.landings[landing.id].faqs : faqsForTool(lang, tool, texts.name, texts.description);
+  const shown = countries.filter((country) => countryTools(country).includes(tool.id));
+  const tags = toolTags({ tool, lang, messages, countries: shown, landing: landing?.id });
   return {
     id: tool.id,
     landing: landing?.id,
     faqs,
+    countries: shown,
     meta: pageMeta({
       lang,
       title: toolTitle(lang, texts.name),
@@ -60,7 +72,7 @@ export function loader({ request, params }: Route.LoaderArgs) {
         categoryUrlPath: categoryPath(lang, tool.category),
         homeName: t.nav.home,
         homeUrlPath: homePath(lang),
-        keywords: texts.keywords,
+        keywords: tagKeywords(texts.keywords, tags),
         faqs,
       }),
     }),
@@ -76,6 +88,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const messages = useMessages();
   const embedded = useEmbedMode();
   const [showEmbed, setShowEmbed] = useState(false);
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null);
   const tool = toolById(loaderData.id);
   const texts = messages.tools[tool.id];
   const landing = loaderData.landing ? messages.landings[loaderData.landing] : undefined;
@@ -130,32 +143,38 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   }, [tool.id]);
 
   return (
-    <div data-tool-page="" className="flex flex-1 flex-col">
+    <div data-tool-page="" className="flex flex-1 flex-col @4xl/main:has-[[data-canvas-bar]]:[--bar-room:3.25rem]">
       <PageBar
         back={embedded ? undefined : categoryPath(lang, tool.category)}
         backLabel={messages.app.categories[tool.category]}
         backIcon={(className) => <ToolIcon category={tool.category} className={`${className} text-(--tone)`} />}
         onDevice={tool.internet !== "always"}
+        offline={tool.internet === "first-use" ? "first-use" : tool.internet ? undefined : "now"}
+        slot={setBarSlot}
         actions={
           !embedded && (
-            <button
-              type="button"
-              aria-expanded={showEmbed}
-              onClick={() => setShowEmbed((open) => !open)}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 max-sm:offline:hidden",
-                showEmbed && "bg-foreground/[0.05] text-foreground",
-              )}
-            >
-              <CodeIcon aria-hidden className="size-3.5" />
-              <span className="max-md:sr-only">{messages.app.frame.embed}</span>
-            </button>
+            <>
+              <Star id={tool.id} />
+              <button
+                type="button"
+                aria-expanded={showEmbed}
+                title={messages.app.frame.embed}
+                onClick={() => setShowEmbed((open) => !open)}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 max-sm:offline:hidden",
+                  showEmbed && "bg-foreground/[0.05] text-foreground",
+                )}
+              >
+                <CodeIcon aria-hidden className="size-3.5" />
+                <span className="max-md:sr-only group-has-[[data-canvas-bar]]/page-bar:sr-only">{messages.app.frame.embed}</span>
+              </button>
+            </>
           )
         }
       >
+        {!embedded && tool.countries?.length === 1 && <CountryLink country={tool.countries[0]} />}
         <h1 className="min-w-0 truncate text-[15px] font-medium">{heading.name}</h1>
-        {!embedded && <Star id={tool.id} />}
-        <p className="min-w-0 flex-1 truncate text-[13.5px] text-muted-foreground max-lg:hidden">{heading.description}</p>
+        <p className="min-w-0 flex-1 truncate text-[13.5px] text-muted-foreground max-lg:hidden group-has-[[data-canvas-bar]]/page-bar:hidden">{heading.description}</p>
       </PageBar>
       {!embedded && showEmbed && (
         <div className="grid animate-in gap-2 border-b bg-muted/35 px-(--gutter) py-3 duration-200 fade-in slide-in-from-top-1">
@@ -172,7 +191,6 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
         </div>
       )}
       {!embedded && <PlanBar id={tool.id} />}
-      {!embedded && !tool.internet && <OfflineCheck />}
       <div
         className="flex flex-col [view-transition-name:tool]"
         onInputCapture={noteInput}
@@ -181,12 +199,42 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
         onPasteCapture={noteUse}
         onClickCapture={noteClick}
       >
-        <ToolHost key={tool.id} id={tool.id} next={next} />
+        <CanvasBarSlot value={barSlot}>
+          <ToolHost key={tool.id} id={tool.id} next={next} />
+        </CanvasBarSlot>
       </div>
       {!embedded && <ToolFeedback tool={tool.id} />}
       {!embedded && related.length > 0 && <RelatedTools tool={tool} related={related} inCategory={group?.tools ?? related} />}
-      {!embedded && <FaqSection items={faqs} className="px-(--gutter) pt-6 pb-20" />}
+      {!embedded && <FaqSection items={faqs} className="px-(--gutter) pt-6" />}
+      {!embedded && <ToolTags tags={toolTags({ tool, lang, messages, countries: loaderData.countries, landing: loaderData.landing })} />}
     </div>
+  );
+}
+
+function ToolTags({ tags }: { tags: ToolTag[] }) {
+  const labels = useHubLabels();
+  return (
+    <nav aria-label={labels.tags} className="reveal px-(--gutter) pt-12 pb-20">
+      <HubChips label={labels.tags} links={tags} />
+    </nav>
+  );
+}
+
+function CountryLink({ country }: { country: Country }) {
+  const lang = useLang();
+  const label = countryHeadings[country][lang];
+  return (
+    <Tip label={label}>
+      <Link
+        viewTransition
+        to={countryPath(lang, country)}
+        prefetch="intent"
+        aria-label={label}
+        className="-mx-1 grid size-7 shrink-0 place-items-center rounded-md outline-none transition-colors hover:bg-foreground/[0.05] focus-visible:ring-3 focus-visible:ring-ring/20"
+      >
+        <CountryFlag country={country} />
+      </Link>
+    </Tip>
   );
 }
 
@@ -242,18 +290,6 @@ function PlanBar({ id }: { id: ToolId }) {
   );
 }
 
-function OfflineCheck() {
-  const t = useMessages().app.frame;
-  return (
-    <p className="flex items-center gap-1.5 px-(--gutter) pt-3 text-[12.5px] text-pretty text-muted-foreground">
-      <WifiOffIcon aria-hidden className="size-3.5 shrink-0 offline:hidden" />
-      <CheckIcon aria-hidden className="hidden size-3.5 shrink-0 text-success offline:block" />
-      <span className="offline:hidden">{t.tryOffline}</span>
-      <span className="hidden offline:inline">{t.stillWorks}</span>
-    </p>
-  );
-}
-
 function RelatedTools({ tool, related, inCategory }: { tool: ToolInfo; related: ToolInfo[]; inCategory: ToolInfo[] }) {
   const lang = useLang();
   const messages = useMessages();
@@ -290,7 +326,7 @@ function Star({ id }: { id: ToolId }) {
       aria-label={starred ? t.unstar : t.star}
       title={starred ? t.unstar : t.star}
       onClick={() => toggleStar(id)}
-      className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20"
     >
       {starred ? <StarFillIcon className="size-4 text-brand" /> : <StarIcon className="size-4" />}
     </button>

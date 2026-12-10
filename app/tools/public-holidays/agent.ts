@@ -32,7 +32,7 @@ export function agentTools(lang: Lang): AgentTool[] {
   return [
     {
       name: "list_public_holidays",
-      description: `Lists a country's national public holidays for a year, like this page, with their names in the page's language: only national ones, not regional or local ones. Optional days off come apart: public-sector days off in Peru, the tourism days and Holy Thursday in Argentina, Carnival and Corpus Christi in Brazil; private employers decide on those for themselves, and other countries have none. Only years checked against official calendars: ${coveredYears()}. Returns country; year; holidays, in date order, each with date (YYYY-MM-DD), names (more than one when holidays share a day), movedFrom (the original date, when it was moved) and daysOffInARow (the run of days off around it, counting weekends and other holidays); optionalDaysOff, the same way, counting holidays and optional days off; next, the next holiday from today (date, names, daysLeft, 0 when it is today), or null; and source, the official calendar.`,
+      description: `Lists a country's national public holidays for a year, like this page, with their names in the page's language: only national ones, not regional or local ones. Optional days off come apart: public-sector days off in Peru, the tourism days and Holy Thursday in Argentina, Carnival and Corpus Christi in Brazil, and the feriados laborables in Uruguay (Carnival, Tourism Week and other holidays with no legal day off); private employers decide on those for themselves, and other countries have none. Only years checked against official calendars: ${coveredYears()}. Returns country; year; holidays, in date order, each with date (YYYY-MM-DD), names (more than one when holidays share a day), movedFrom (the original date, when it was moved) and daysOffInARow (the run of days off around it, counting weekends and other holidays); optionalDaysOff, the same way, counting holidays and optional days off; next, the next holiday from today (date, names, daysLeft, 0 when it is today), or null; and source, the official calendar.`,
       input: {
         type: "object",
         properties: {
@@ -40,7 +40,7 @@ export function agentTools(lang: Lang): AgentTool[] {
             type: "string",
             enum: countries,
             description:
-              "ar Argentina, br Brazil, cl Chile, co Colombia, ec Ecuador, mx Mexico, pe Peru. Leave it out to use the country of the browser's language, or else Peru (Brazil on the Portuguese page).",
+              "ar Argentina, br Brazil, cl Chile, co Colombia, ec Ecuador, mx Mexico, pe Peru, uy Uruguay. Leave it out to use the country of the browser's language, or else Peru (Brazil on the Portuguese page).",
           },
           year: {
             type: "integer",

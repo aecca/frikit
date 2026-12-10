@@ -1,0 +1,108 @@
+{
+  "brackets": [
+    {
+      "value": [
+        {
+          "over": 0,
+          "baseTax": 0,
+          "rate": 0
+        },
+        {
+          "over": 12208,
+          "baseTax": 0,
+          "rate": 5
+        },
+        {
+          "over": 15549,
+          "baseTax": 167,
+          "rate": 10
+        },
+        {
+          "over": 20188,
+          "baseTax": 631,
+          "rate": 12
+        },
+        {
+          "over": 26700,
+          "baseTax": 1412,
+          "rate": 15
+        },
+        {
+          "over": 35136,
+          "baseTax": 2678,
+          "rate": 20
+        },
+        {
+          "over": 46575,
+          "baseTax": 4965,
+          "rate": 25
+        },
+        {
+          "over": 62005,
+          "baseTax": 8823,
+          "rate": 30
+        },
+        {
+          "over": 82679,
+          "baseTax": 15025,
+          "rate": 35
+        },
+        {
+          "over": 109956,
+          "baseTax": 24572,
+          "rate": 37
+        }
+      ],
+      "year": 2026,
+      "source": [
+        "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiN2YxN2NmMjAtNGEwZC00YjQ4LWE5ZjEtNTljZTQ4M2U5YTQ3LnBkZiJ9",
+        "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/58a7f4f6-ab51-48b6-b9ff-a8e97e1a28ef/Tablas%20de%20c%c3%a1lculo%20de%20Impuesto%20a%20la%20Renta.pdf"
+      ],
+      "checked": "2026-12-09",
+      "note": "Yearly income tax of individuals in USD: on the income over the bracket's lower limit, the base tax plus the rate in percent (Ley de Régimen Tributario Interno article 36 a; Resolución NAC-DGERCGC25-00000043, Registro Oficial Segundo Suplemento 194 of 30 December 2025). The 2027 table comes out in late December 2026."
+    }
+  ],
+  "personalExpenses": [
+    {
+      "value": {
+        "rebate": 18,
+        "basketsByDependents": [
+          7,
+          9,
+          11,
+          14,
+          17,
+          20
+        ],
+        "disabilityBaskets": 100
+      },
+      "source": [
+        "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf",
+        "https://esacc.corteconstitucional.gob.ec/storage/api/v1/10_DWL_FL/eyJjYXJwZXRhIjoicm8iLCJ1dWlkIjoiYTIwMjE1YjMtYmY4OS00MDQ4LWE5MDQtNTE5MGYyYWY5MDkwLnBkZiJ9"
+      ],
+      "checked": "2026-12-09",
+      "from": "2023-06-20",
+      "note": "The tax is lowered by this percent of the personal expenses, up to the basic family basket times the number of baskets: by the number of dependents, from none to 5 or more, or 100 for people with a disability or a catastrophic, rare or orphan illness, or with dependents who have one (Ley de Régimen Tributario Interno, unnumbered article on personal expenses after article 10; Decreto Ley Orgánica para el Fortalecimiento de la Economía Familiar, Registro Oficial Suplemento 335 of 20 June 2023, page 19). The rebate never goes below zero tax."
+    }
+  ],
+  "basicBasket": [
+    {
+      "value": 821.8,
+      "year": 2026,
+      "source": "https://www.ecuadorencifras.gob.ec/documentos/web-inec/Inflacion/canastas/2026/enero/1.Informe_Ejecutivo_Canastas_Analiticas_ene_2026.pdf",
+      "checked": "2026-12-09",
+      "note": "Canasta familiar básica of January, in USD, published by the INEC. The rebate uses the January value of the tax year (Ley de Régimen Tributario Interno, unnumbered article on personal expenses after article 10)."
+    }
+  ],
+  "withholding": [
+    {
+      "value": {
+        "months": 11,
+        "firstMonth": 2
+      },
+      "source": "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/ee775a90-0ba9-48fe-85cb-9a52673c4c61/REGLAMENTO_PARA_APLICACION_LEY_DE_REGIMEN_TRIBUTARIO_INTERNO_LRTI.pdf",
+      "checked": "2026-12-09",
+      "note": "The employer projects the year's pay without the 13th and 14th, takes off the IESS personal contribution, applies the table, subtracts the projected personal expenses rebate and divides by 11: it withholds that every month from February, and nothing in January (Reglamento de la Ley de Régimen Tributario Interno article 104)."
+    }
+  ]
+}

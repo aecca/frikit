@@ -298,11 +298,11 @@ export const es: HubCopy<"es"> = {
       ],
     },
     excel: {
-      title: "Excel online gratis: abre archivos y extrae tablas",
+      title: "Excel gratis: abre, convierte a PDF y extrae tablas",
       description:
-        "Abre archivos Excel y CSV sin instalar nada, pasa las tablas de un PDF a Excel y convierte facturas XML en Excel. Gratis y sin subir tus archivos.",
+        "Abre archivos Excel y CSV sin instalar nada, conviértelos a PDF, pasa las tablas de un PDF a Excel y tus facturas XML a Excel. Gratis y sin subirlos.",
       h1: "Herramientas para Excel",
-      lead: "Abre y filtra un Excel en tu navegador, saca las tablas de un PDF a Excel o pasa tus facturas XML a una hoja de cálculo.",
+      lead: "Abre y filtra un Excel en tu navegador, conviértelo a PDF, saca las tablas de un PDF a Excel o pasa tus facturas XML a una hoja de cálculo.",
       faqs: [
         {
           question: "¿Puedo abrir un archivo de Excel sin tener Excel?",
@@ -314,8 +314,8 @@ export const es: HubCopy<"es"> = {
           answer: "Abre PDF a Excel y CSV y suelta tu PDF. Encuentra las tablas de cada página y descargas un archivo .xlsx o CSV.",
         },
         {
-          question: "¿Se suben mis archivos?",
-          answer: "No. Las hojas se abren y se convierten en tu navegador, así que tus datos no salen de tu equipo.",
+          question: "¿Cómo convierto un Excel a PDF?",
+          answer: "Abre Excel a PDF, elige las hojas y el papel, y descarga el PDF. Todo pasa en tu navegador: tus archivos no salen de tu equipo.",
         },
       ],
     },

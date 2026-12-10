@@ -1,14 +1,14 @@
 import { Link } from "react-router";
 import { ExternalLink } from "~/components/external-link";
 import { GitHubMark } from "~/components/github-mark";
-import { PetMark } from "~/components/logo";
+import { UserIcon } from "~/components/icons";
 import { buttonVariants } from "~/components/ui/button-variants";
 import { XMark } from "~/components/x-mark";
 import { allMessages } from "~/i18n/all.server";
 import { useLang, useMessages } from "~/i18n/context";
 import { creditGroups } from "~/lib/credits";
 import { byLang, creditsPath, langFromRequest, settingsPath } from "~/lib/paths";
-import { author, repoUrl } from "~/lib/project";
+import { author, repoUrl, sponsor } from "~/lib/project";
 import { pageMeta } from "~/lib/seo.server";
 import type { Route } from "./+types/credits";
 
@@ -41,7 +41,10 @@ export default function Credits() {
         {own.intro[1]}
       </p>
 
-      <MadeBy />
+      <div className="mt-8 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+        <MadeBy />
+        <Sponsor />
+      </div>
 
       <Moved />
 
@@ -66,8 +69,10 @@ function MadeBy() {
   const messages = useMessages();
   const t = messages.credits.author;
   return (
-    <section className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 sm:p-5">
-      <PetMark className="size-11 shrink-0" />
+    <section className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 sm:p-5">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+        <UserIcon className="size-5" />
+      </span>
       <div className="grid min-w-0 flex-1 gap-0.5">
         <p className="text-sm text-muted-foreground">{t.madeBy}</p>
         <a
@@ -96,6 +101,23 @@ function MadeBy() {
         </a>
       </div>
     </section>
+  );
+}
+
+function Sponsor() {
+  const messages = useMessages();
+  return (
+    <a
+      href={sponsor.url}
+      target="_blank"
+      rel="noopener"
+      className="grid content-center gap-2 rounded-2xl border bg-card p-4 transition-colors outline-none hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/20 sm:p-5"
+    >
+      <span className="text-sm text-muted-foreground">{messages.credits.sponsor}</span>
+      <img src={sponsor.logo} alt={sponsor.name} width={104} height={28} className="h-7 w-auto dark:hidden" />
+      <img src={sponsor.darkLogo} alt={sponsor.name} width={104} height={28} className="hidden h-7 w-auto dark:block" />
+      <span className="sr-only">{messages.app.newTab}</span>
+    </a>
   );
 }
 

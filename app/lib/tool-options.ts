@@ -1,6 +1,8 @@
 import { type Dispatch, type SetStateAction, useEffect, useEffectEvent, useState } from "react";
 import { useParams } from "react-router";
 import { useLang } from "~/i18n/context";
+import type { Paper } from "~/tools/excel-to-pdf/book";
+import type { Fit, Gridlines, Margins, Orientation as SheetOrientation } from "~/tools/excel-to-pdf/layout";
 import type { Output as CompressOutput } from "~/tools/image-compress/logic";
 import type { PageOrientation, PageSize } from "~/tools/images-to-pdf/logic";
 import type { SplitMode } from "~/tools/pdf-split/logic";
@@ -85,6 +87,18 @@ export const optionFields = {
     page: choice<PageSize>(["a4", "letter", "image"]),
     orientation: choice<PageOrientation>(["auto", "portrait", "landscape"]),
     margin: flag,
+  },
+  "excel-to-pdf": {
+    paper: choice<Paper>(["a4", "letter", "legal", "a3"]),
+    orientation: choice<SheetOrientation>(["auto", "portrait", "landscape"]),
+    fit: choice<Fit>(["width", "page", "actual"]),
+    margins: choice<Margins>(["narrow", "normal", "wide"]),
+    grid: choice<Gridlines>(["file", "on", "off"]),
+    titles: flag,
+    headings: flag,
+    area: flag,
+    hidden: flag,
+    numbers: flag,
   },
   "pdf-split": { mode: choice<SplitMode>(["ranges", "each"]), pages: pagesField },
   "video-convert": { format: formatField<VideoTarget>(["mp4", "webm"]) },

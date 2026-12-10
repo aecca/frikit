@@ -7,6 +7,7 @@ import * as mupdf from "mupdf";
 import { PDFDocument, rgb, setWordSpacing, StandardFonts } from "pdf-lib";
 import QRCode from "qrcode";
 import { writeXlsx } from "../app/lib/xlsx.ts";
+import { budgetXlsx } from "../app/tools/excel-to-pdf/sample.ts";
 
 if (process.platform !== "darwin") throw new Error("Este script usa afconvert y swiftc: córrelo en macOS.");
 
@@ -916,6 +917,7 @@ save("estado-de-cuenta.pdf", await statement());
 save("solicitud.pdf", await request());
 save("ventas.csv", salesCsv());
 save("ventas.xlsx", salesXlsx());
+save("presupuesto.xlsx", budgetXlsx());
 save("gastos.csv", expenses);
 save("logo.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#3b2418"/><path d="${logo.mountains}" fill="#c8743a"/><path d="${logo.snow}" fill="#f6e7d4"/><path d="${logo.handle}" fill="none" stroke="#f6e7d4" stroke-width="26" stroke-linecap="round"/><path d="${logo.cup}" fill="#f6e7d4"/></svg>\n`);
 

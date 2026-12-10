@@ -1,0 +1,204 @@
+{
+  "calendar": [
+    {
+      "value": { "firstYear": 2025, "lastYear": 2027 },
+      "source": [
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/feriados",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/1-marzo",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2025",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2026"
+      ],
+      "checked": "2026-12-09",
+      "note": "Uruguay publishes no yearly list; the dates follow the laws in each rule. 2025 and 2026 match the MTSS notices on 1 March 2025 and Semana de Turismo. Not listed: the census day that DL 14.378 art. 1 adds when a census is held."
+    }
+  ],
+  "holidays": [
+    {
+      "value": { "date": "01-01", "name": { "es": "Año Nuevo", "pt": "Ano-Novo", "en": "New Year's Day" } },
+      "source": ["https://www.impo.com.uy/bases/leyes/12590-1958/18", "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1"],
+      "checked": "2026-12-09",
+      "note": "Paid holiday under Ley 12.590 art. 18, listed in DL 14.977 art. 1 A. Ley 16.805 art. 2 keeps it on its day."
+    },
+    {
+      "value": {
+        "date": "03-01",
+        "every": 5,
+        "name": {
+          "es": "Transmisión del mando presidencial",
+          "pt": "Posse do presidente da República",
+          "en": "Presidential inauguration"
+        }
+      },
+      "from": "1985-03-01",
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/10396-1943/1",
+        "https://www.impo.com.uy/bases/decretos/120-1985",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/1-marzo"
+      ],
+      "checked": "2026-12-09",
+      "note": "Paid holiday when it is the day of the presidential handover, every five years since 1985: DL 10.396 art. 1 (worded by Ley 11.795) and Decreto 120/985 arts. 1 and 2. Kept on the day of the handover."
+    },
+    {
+      "value": { "date": "05-01", "name": { "es": "Día de los Trabajadores", "pt": "Dia do Trabalhador", "en": "Labor Day" } },
+      "source": ["https://www.impo.com.uy/bases/leyes/12590-1958/18", "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1"],
+      "checked": "2026-12-09",
+      "note": "Paid holiday under Ley 12.590 art. 18, listed in DL 14.977 art. 1 E. Ley 16.805 art. 2 keeps it on its day."
+    },
+    {
+      "value": {
+        "date": "07-18",
+        "name": { "es": "Jura de la Constitución", "pt": "Juramento da Constituição", "en": "Constitution Day" }
+      },
+      "source": ["https://www.impo.com.uy/bases/leyes/12590-1958/18", "https://www.impo.com.uy/bases/decretos-ley/14977-1979/2"],
+      "checked": "2026-12-09",
+      "note": "Paid holiday under Ley 12.590 art. 18, listed in DL 14.977 art. 2 D. Ley 16.805 art. 2 keeps it on its day."
+    },
+    {
+      "value": {
+        "date": "08-25",
+        "name": { "es": "Declaratoria de la Independencia", "pt": "Declaração da Independência", "en": "Independence Day" }
+      },
+      "source": ["https://www.impo.com.uy/bases/leyes/12590-1958/18", "https://www.impo.com.uy/bases/decretos-ley/14977-1979/2"],
+      "checked": "2026-12-09",
+      "note": "Paid holiday under Ley 12.590 art. 18, listed in DL 14.977 art. 2 E. Ley 16.805 art. 2 keeps it on its day."
+    },
+    {
+      "value": { "date": "12-25", "name": { "es": "Navidad", "pt": "Natal", "en": "Christmas Day" } },
+      "source": ["https://www.impo.com.uy/bases/leyes/12590-1958/18", "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1"],
+      "checked": "2026-12-09",
+      "note": "Paid holiday under Ley 12.590 art. 18, listed in DL 14.977 art. 1 G. Ley 16.805 art. 2 keeps it on its day."
+    }
+  ],
+  "optional": [
+    {
+      "value": { "date": "01-06", "name": { "es": "Día de Reyes", "pt": "Dia de Reis", "en": "Epiphany" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/leyes/16805-1996/2",
+        "https://www.impo.com.uy/bases/decretos/169-2014/28"
+      ],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 1 B: not in Ley 12.590 art. 18; central government offices keep only staff on duty (Decreto 169/014 art. 28). Ley 16.805 art. 2 keeps it on its day."
+    },
+    {
+      "value": { "easter": -48, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": ["https://www.impo.com.uy/bases/decretos-ley/14977-1979/1", "https://www.impo.com.uy/bases/decretos/169-2014/28"],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 1 C, the Monday of Carnival week: not in Ley 12.590 art. 18, and central government offices keep only staff on duty (Decreto 169/014 art. 28)."
+    },
+    {
+      "value": { "easter": -47, "name": { "es": "Carnaval", "pt": "Carnaval", "en": "Carnival" } },
+      "source": ["https://www.impo.com.uy/bases/decretos-ley/14977-1979/1", "https://www.impo.com.uy/bases/decretos/169-2014/28"],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 1 C, the Tuesday of Carnival week: not in Ley 12.590 art. 18, and central government offices keep only staff on duty (Decreto 169/014 art. 28)."
+    },
+    {
+      "value": { "easter": -6, "name": { "es": "Semana de Turismo", "pt": "Semana do Turismo", "en": "Tourism Week" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/decretos/169-2014/28",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2026"
+      ],
+      "checked": "2026-12-09",
+      "note": "Monday of Semana de Turismo, the sixth week after Carnival week (DL 14.977 art. 1 D). Not in Ley 12.590 art. 18; central government offices keep only staff on duty (Decreto 169/014 art. 28). Only Monday to Friday are listed."
+    },
+    {
+      "value": { "easter": -5, "name": { "es": "Semana de Turismo", "pt": "Semana do Turismo", "en": "Tourism Week" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/decretos/169-2014/28",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2026"
+      ],
+      "checked": "2026-12-09",
+      "note": "DL 14.977 art. 1 D: Tuesday of Semana de Turismo."
+    },
+    {
+      "value": { "easter": -4, "name": { "es": "Semana de Turismo", "pt": "Semana do Turismo", "en": "Tourism Week" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/decretos/169-2014/28",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2026"
+      ],
+      "checked": "2026-12-09",
+      "note": "DL 14.977 art. 1 D: Wednesday of Semana de Turismo."
+    },
+    {
+      "value": { "easter": -3, "name": { "es": "Semana de Turismo", "pt": "Semana do Turismo", "en": "Tourism Week" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/decretos/169-2014/28",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2026"
+      ],
+      "checked": "2026-12-09",
+      "note": "DL 14.977 art. 1 D: Thursday of Semana de Turismo."
+    },
+    {
+      "value": { "easter": -2, "name": { "es": "Semana de Turismo", "pt": "Semana do Turismo", "en": "Tourism Week" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/decretos/169-2014/28",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/funcionamiento-del-mtss-durante-semana-turismo-2026"
+      ],
+      "checked": "2026-12-09",
+      "note": "DL 14.977 art. 1 D: Friday of Semana de Turismo."
+    },
+    {
+      "value": {
+        "date": "04-19",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "name": {
+          "es": "Desembarco de los Treinta y Tres Orientales",
+          "pt": "Desembarque dos Trinta e Três Orientais",
+          "en": "Landing of the Thirty-Three Orientals"
+        }
+      },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/2",
+        "https://www.impo.com.uy/bases/leyes/16805-1996/1",
+        "https://www.poderjudicial.gub.uy/circulares/0322019-feriado-del-19-de-abril-de-2019"
+      ],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 2 A. Ley 16.805 art. 1 moves it to Monday: back from Tuesday or Wednesday, forward from Thursday or Friday, even out of Semana de Turismo (Supreme Court Circular 32/2019 took 19 April 2019 to Monday 22 April)."
+    },
+    {
+      "value": {
+        "date": "05-18",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "name": { "es": "Batalla de Las Piedras", "pt": "Batalha de Las Piedras", "en": "Battle of Las Piedras" }
+      },
+      "source": ["https://www.impo.com.uy/bases/decretos-ley/14977-1979/2", "https://www.impo.com.uy/bases/leyes/16805-1996/1"],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 2 B. Ley 16.805 art. 1 moves it to Monday: back from Tuesday or Wednesday, forward from Thursday or Friday."
+    },
+    {
+      "value": { "date": "06-19", "name": { "es": "Natalicio de Artigas", "pt": "Nascimento de Artigas", "en": "Birth of José Artigas" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/2",
+        "https://www.impo.com.uy/bases/leyes/16805-1996/2",
+        "https://www.impo.com.uy/bases/leyes/17414-2001"
+      ],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 2 C. Ley 16.805 art. 2, worded by Ley 17.414 art. 1, keeps it on its day."
+    },
+    {
+      "value": {
+        "date": "10-12",
+        "move": { "tuesday": -1, "wednesday": -2, "thursday": 4, "friday": 3 },
+        "name": { "es": "Día de la Diversidad Cultural", "pt": "Dia da Diversidade Cultural", "en": "Cultural Diversity Day" }
+      },
+      "source": ["https://www.impo.com.uy/bases/decretos-ley/14977-1979/2", "https://www.impo.com.uy/bases/leyes/16805-1996/1"],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 2 F. Ley 16.805 art. 1 moves it to Monday: back from Tuesday or Wednesday, forward from Thursday or Friday."
+    },
+    {
+      "value": { "date": "11-02", "name": { "es": "Día de los Difuntos", "pt": "Dia de Finados", "en": "All Souls' Day" } },
+      "source": [
+        "https://www.impo.com.uy/bases/decretos-ley/14977-1979/1",
+        "https://www.impo.com.uy/bases/leyes/16805-1996/2",
+        "https://www.impo.com.uy/bases/leyes/17414-2001"
+      ],
+      "checked": "2026-12-09",
+      "note": "Feriado laborable under DL 14.977 art. 1 F. Ley 16.805 art. 2, worded by Ley 17.414 art. 1, keeps it on its day."
+    }
+  ]
+}

@@ -109,7 +109,7 @@ function extraToolsFor(finding: Finding | null): ToolInfo[] {
   if (finding.reason === "spreadsheet") {
     return finding.format === "csv"
       ? [toolById("table-viewer"), toolById("data-classifier"), toolById("sql-playground"), toolById("csv-json"), toolById("zip-files")]
-      : [toolById("table-viewer"), toolById("data-classifier"), toolById("sql-playground"), toolById("zip-files")];
+      : [toolById("table-viewer"), toolById("excel-to-pdf"), toolById("data-classifier"), toolById("sql-playground"), toolById("zip-files")];
   }
   if (finding.reason === "markdown") {
     return [toolById("markdown-latex"), toolById("word-counter"), toolById("zip-files")];

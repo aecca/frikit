@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 import { Ask } from "~/components/ask";
 import { ArrowUpIcon } from "~/components/icons";
 import { Kit } from "~/components/kit";
+import { Recipes } from "~/components/recipes";
 import { useMessages } from "~/i18n/context";
 import { useEntrance } from "~/lib/entrance";
 import { followPointer } from "~/lib/pet";
@@ -42,6 +43,7 @@ export function Hero() {
       <div ref={composer} className={cn(enters && "rise", "mt-8 grid w-full justify-items-center")} style={{ "--d": "180ms" } as CSSProperties}>
         <Ask />
       </div>
+      <Recipes className={cn(enters && "rise", "mt-10")} style={{ "--d": "240ms" } as CSSProperties} />
       <Kit className="mt-[clamp(4.5rem,11vh,6.5rem)]" />
       {passed && (
         <button

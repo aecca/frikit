@@ -10,7 +10,7 @@ import { exits, firstDay, minimumWageOn, settle as settleFiniquito, vacationDays
 import { calculateGratification, type Half, semesterOf } from "~/tools/gratification-calculator/logic";
 import { countries as cardCountries, minimumFor, type Plan, payOff } from "~/tools/minimum-payment-calculator/logic";
 import { procedureIds, procedures } from "~/tools/ready-to-submit/procedures";
-import { calculateSalary, type CountrySalaryCode, peruAfpRate } from "~/tools/salary-calculator/logic";
+import { calculateSalary, childShares, type CountrySalaryCode, peruAfpRate } from "~/tools/salary-calculator/logic";
 import { reasons as settlementReasons, settle as settleSettlement } from "~/tools/settlement-calculator/logic";
 import { dueDates, isOfficial, periodYears, sourceOf, type Taxpayer } from "~/tools/sunat-due-dates/logic";
 import { noticeDays, notices, reasons as terminationReasons, settle as settleTermination } from "~/tools/termination-calculator/logic";
@@ -233,6 +233,9 @@ function salaryLines() {
     CO: [0, 1423500, 1750905, 3000000, 5000000, 6000000, 10000000, 20000000, 60000000],
     BR: [0, 1518, 2500, 3500, 5000, 6000, 6500, 7350, 8000, 10000, 20000],
     CL: [0, 500000, 1000000, 1400000, 3000000, 6000000, 9000000, 25000000],
+    AR: [0, 100000, 1500000, 3200000, 3500000, 4000000, 4800000, 6000000, 9000000, 40000000],
+    EC: [0, 482, 1000, 1500, 2000, 3000, 5000, 12000],
+    UY: [0, 15000, 30000, 48048, 60000, 70000, 100000, 150000, 300000, 400000],
   };
   for (const [country, values] of Object.entries(grosses) as [CountrySalaryCode, number[]][]) {
     for (const grossMonthly of values) {
@@ -243,6 +246,19 @@ function salaryLines() {
       } else if (country === "MX") {
         lines.push(compact(`MX ${grossMonthly}`, calculateSalary({ country, grossMonthly })));
         lines.push(compact(`MX ${grossMonthly} 30`, calculateSalary({ country, grossMonthly, mxAguinaldoDays: 30 })));
+      } else if (country === "AR") {
+        lines.push(compact(`AR ${grossMonthly}`, calculateSalary({ country, grossMonthly })));
+        lines.push(compact(`AR ${grossMonthly} family`, calculateSalary({ country, grossMonthly, spouse: true, children: 2, disabledChildren: 1 })));
+        lines.push(compact(`AR ${grossMonthly} 2026-03-15`, calculateSalary({ country, grossMonthly, date: "2026-03-15" })));
+      } else if (country === "EC") {
+        lines.push(compact(`EC ${grossMonthly}`, calculateSalary({ country, grossMonthly })));
+        lines.push(compact(`EC ${grossMonthly} 2 5000`, calculateSalary({ country, grossMonthly, ecDependents: 2, ecExpenses: 5000 })));
+        lines.push(compact(`EC ${grossMonthly} disability 30000`, calculateSalary({ country, grossMonthly, ecDisability: true, ecExpenses: 30000 })));
+        lines.push(compact(`EC ${grossMonthly} 2026-01-20`, calculateSalary({ country, grossMonthly, date: "2026-01-20" })));
+      } else if (country === "UY") {
+        lines.push(compact(`UY ${grossMonthly}`, calculateSalary({ country, grossMonthly })));
+        lines.push(compact(`UY ${grossMonthly} family`, calculateSalary({ country, grossMonthly, spouse: true, children: 2, disabledChildren: 1 })));
+        lines.push(compact(`UY ${grossMonthly} half 3000`, calculateSalary({ country, grossMonthly, children: 2, uyChildShare: childShares.half, uyOtherDeductions: 3000 })));
       } else {
         lines.push(compact(`${country} ${grossMonthly}`, calculateSalary({ country, grossMonthly })));
       }

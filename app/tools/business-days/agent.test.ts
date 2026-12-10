@@ -11,7 +11,7 @@ describe("count_business_days", () => {
     expect(count.input).toMatchObject({
       required: ["from", "to"],
       properties: {
-        country: { enum: ["ar", "br", "cl", "co", "ec", "mx", "pe"] },
+        country: { enum: ["ar", "br", "cl", "co", "ec", "mx", "pe", "uy"] },
         saturdays: { type: "boolean", default: false },
         skipOptionalDaysOff: { type: "boolean", default: false },
       },
@@ -79,8 +79,8 @@ describe("count_business_days", () => {
     expect(count.run({ from: "01/12/2026", to: "2026-12-31" }, signal)).toEqual({ error: expect.stringContaining("YYYY-MM-DD") });
     expect(count.run({ from: "2026-02-30", to: "2026-12-31" }, signal)).toHaveProperty("error");
     expect(count.run({ from: "1899-12-31", to: "2026-12-31" }, signal)).toHaveProperty("error");
-    expect(count.run({ country: "uy", from: "2026-12-01", to: "2026-12-31" }, signal)).toEqual({
-      error: "Set country to one of ar, br, cl, co, ec, mx, pe, or leave it out.",
+    expect(count.run({ country: "py", from: "2026-12-01", to: "2026-12-31" }, signal)).toEqual({
+      error: "Set country to one of ar, br, cl, co, ec, mx, pe, uy, or leave it out.",
     });
     expect(count.run({ from: "2026-12-01", to: "2026-12-31", saturdays: "no" }, signal)).toEqual({
       error: "Set saturdays to true or false, or leave it out.",

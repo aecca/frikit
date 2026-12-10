@@ -2,9 +2,9 @@ import { useId, useMemo, useState } from "react";
 import { CopyButton } from "~/components/copy-button";
 import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
+import { CountrySelect } from "~/components/country-select";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
 import { useLanguagesValue } from "~/lib/browser";
 import { withVisitorRegion } from "~/lib/country";
@@ -216,18 +216,7 @@ export default function VatCalculator({ lang }: { lang: Lang }) {
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
           <div className="grid min-w-0 gap-2">
             <Label htmlFor={`${id}-country`}>{t.country}</Label>
-            <Select items={items} value={region} onValueChange={(next) => next && choose(next)}>
-              <SelectTrigger id={`${id}-country`} className="w-full [contain:inline-size]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {items.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <CountrySelect id={`${id}-country`} value={region} options={items} onChange={choose} />
           </div>
           <RateField id={id} label={t.rate} value={rateShown} invalid={rate.kind !== "value"} onChange={setRateText} />
         </div>

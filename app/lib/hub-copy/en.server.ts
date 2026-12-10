@@ -301,11 +301,11 @@ export const en: HubCopy<"en"> = {
       ],
     },
     excel: {
-      title: "Free Excel tools: open files and extract PDF tables",
+      title: "Free Excel tools: open, convert to PDF, pull tables",
       description:
-        "Open Excel and CSV files without installing anything, pull tables from a PDF into Excel and turn XML e-invoices into spreadsheets. Free, no uploads.",
+        "Open Excel and CSV files without installing anything, save them as PDF, pull tables from a PDF into Excel and turn XML e-invoices into sheets. Free.",
       h1: "Excel tools",
-      lead: "Open and filter an Excel file in your browser, pull the tables out of a PDF into Excel, or turn your XML invoices into a spreadsheet.",
+      lead: "Open and filter an Excel file in your browser, save it as a PDF, pull the tables out of a PDF into Excel, or turn your XML invoices into a spreadsheet.",
       faqs: [
         {
           question: "Can I open an Excel file without Excel?",
@@ -317,8 +317,8 @@ export const en: HubCopy<"en"> = {
           answer: "Open PDF to Excel & CSV and drop in your PDF. It finds the tables on each page, and you download an .xlsx or CSV file.",
         },
         {
-          question: "Are my files uploaded?",
-          answer: "No. Spreadsheets are opened and converted in your browser, so your data never leaves your device.",
+          question: "How do I convert an Excel file to PDF?",
+          answer: "Open Excel to PDF, pick the sheets and the paper size, and download the PDF. It all happens in your browser, so your files never leave your device.",
         },
       ],
     },

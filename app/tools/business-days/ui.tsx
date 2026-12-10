@@ -4,9 +4,9 @@ import { LinkButton } from "~/components/link-button";
 import { NumberField } from "~/components/number-field";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
+import { CountrySelect } from "~/components/country-select";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue, useLanguagesValue } from "~/lib/browser";
@@ -458,18 +458,7 @@ export default function BusinessDaysCalculator({ lang }: { lang: Lang }) {
       <div className="grid content-start gap-8">
         <div className="grid gap-2">
           <Label htmlFor={`${id}-country`}>{t.country}</Label>
-          <Select items={countryItems} value={country} onValueChange={(next) => next && chooseCountry(next)}>
-            <SelectTrigger id={`${id}-country`} className="w-full sm:w-64">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {countryItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CountrySelect id={`${id}-country`} value={country} options={countryItems} onChange={chooseCountry} className="sm:w-64" />
         </div>
         <Tabs value={mode} onValueChange={(value) => setMode(modes.find((option) => option === value) ?? "between")}>
           <TabsList variant="line" aria-label={t.mode} className="-ml-1.5">

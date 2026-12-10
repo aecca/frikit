@@ -1,36 +1,58 @@
 import es from "~/i18n/es";
 import type { AgentTool } from "~/lib/agent";
+import { agentTools as aguinaldoTools } from "~/tools/aguinaldo-calculator/agent";
+import { countries as aguinaldoCountries, halves as aguinaldoPayments, payKinds as aguinaldoPayKinds } from "~/tools/aguinaldo-calculator/logic";
+import { agentTools as vacationTools } from "~/tools/brazil-vacation-calculator/agent";
+import { agentTools as chileFiniquitoTools } from "~/tools/chile-finiquito-calculator/agent";
+import { agentTools as colombiaSettlementTools } from "~/tools/colombia-settlement-calculator/agent";
 import { agentTools as ctsTools } from "~/tools/cts-calculator/agent";
+import { agentTools as dismissalTools } from "~/tools/dismissal-calculator/agent";
+import { agentTools as ecuadorBonusTools } from "~/tools/ecuador-bonus-calculator/agent";
+import { agentTools as ecuadorSettlementTools } from "~/tools/ecuador-settlement-calculator/agent";
 import { agentTools as finiquitoTools } from "~/tools/finiquito-calculator/agent";
 import { agentTools as gratificationTools } from "~/tools/gratification-calculator/agent";
 import { agentTools as salaryTools } from "~/tools/salary-calculator/agent";
+import { countries as salaryCountries, noteKinds } from "~/tools/salary-calculator/logic";
 import { agentTools as settlementTools } from "~/tools/settlement-calculator/agent";
 import { agentTools as terminationTools } from "~/tools/termination-calculator/agent";
+import { agentTools as thirteenthTools } from "~/tools/thirteenth-salary-calculator/agent";
+import { agentTools as vacationPayTools } from "~/tools/vacation-calculator/agent";
 import type { JsonSchema, ToolSpec } from "../contract";
 import { date, flag, list, nullable, number, object, text, whole } from "./schema";
 import { fromWebTool, specFields } from "./web-tool";
 
 const span = object({ years: whole, months: whole, days: whole });
+const worked = object({ months: whole, days: whole });
+const half = { enum: ["june", "december"] };
+const dismissalWeb = dismissalTools("es");
 const daysAndAmount = object({ days: whole, amount: number });
 
-function laborTool([web]: AgentTool[], tool: string, title: string, output: Record<string, JsonSchema>): ToolSpec {
-  return fromWebTool(web, specFields(tool, title, object(output)));
+function laborTool([web]: AgentTool[], tool: string, title: string, output: Record<string, JsonSchema>, optional: readonly string[] = []): ToolSpec {
+  return fromWebTool(web, specFields(tool, title, object(output, optional)));
 }
 
 export const laborTools = [
-  laborTool(salaryTools("es", es), "salary-calculator", "Estimate net salary in Latin America", {
-    country: { enum: ["PE", "MX", "CO", "BR", "CL"] },
-    currency: text,
-    grossMonthly: number,
-    netMonthly: number,
-    totalDeductions: number,
-    effectiveDiscountPct: number,
-    deductions: list(object({ key: text, amount: number, pct: number })),
-    annualGross: number,
-    annualNet: number,
-    annualBonuses: number,
-    bonusBreakdownLabel: text,
-  }),
+  laborTool(
+    salaryTools("es", es),
+    "salary-calculator",
+    "Estimate net salary in Latin America",
+    {
+      country: { enum: [...salaryCountries] },
+      currency: text,
+      grossMonthly: number,
+      netMonthly: number,
+      totalDeductions: number,
+      effectiveDiscountPct: number,
+      deductions: list(object({ key: text, rate: number, amount: number, pct: number, annual: number }, ["rate", "annual"])),
+      annualGross: number,
+      annualNet: number,
+      annualBonuses: number,
+      bonusBreakdownLabel: text,
+      annualNetSalary: number,
+      notes: list(object({ kind: { enum: [...noteKinds] }, amount: number, period: date, count: whole, from: date, year: whole }, ["amount", "period", "count", "from", "year"])),
+    },
+    ["annualBonuses", "bonusBreakdownLabel", "annualNetSalary", "notes"],
+  ),
   laborTool(ctsTools("es"), "cts-calculator", "Work out Peru's CTS deposit", {
     deposit: { enum: ["may", "november"] },
     year: whole,
@@ -113,4 +135,267 @@ export const laborTools = [
     noticeDeduction: number,
     total: number,
   }),
+  laborTool(colombiaSettlementTools("es"), "colombia-settlement-calculator", "Work out a final settlement in Colombia", {
+    start: date,
+    end: date,
+    serviceDays: whole,
+    minimumWage: number,
+    transportAllowance: number,
+    benefitsBase: number,
+    severancePay: daysAndAmount,
+    severanceInterest: number,
+    servicePremium: object({ days: whole, amount: number, paid: flag }),
+    vacation: object({ days: number, amount: number }),
+    unpaidWages: object({ days: whole, amount: number, transportAllowance: number }),
+    dismissalPay: object({ days: number, amount: number }),
+    total: number,
+  }),
+  laborTool(chileFiniquitoTools("es"), "chile-finiquito-calculator", "Work out a finiquito in Chile", {
+    start: date,
+    end: date,
+    service: span,
+    uf: number,
+    cap: number,
+    indemnityBase: number,
+    capped: flag,
+    yearsOfServicePay: object({ years: whole, amount: number }),
+    surcharge: object({ rate: number, amount: number }),
+    noticePay: number,
+    vacation: object({ yearlyDays: whole, proportionalDays: number, pendingDays: number, calendarDays: number, amount: number }),
+    unpaidWages: daysAndAmount,
+    total: number,
+  }),
+  laborTool(thirteenthTools("es"), "thirteenth-salary-calculator", "Work out the 13th salary in Brazil", {
+    year: whole,
+    months: whole,
+    gross: number,
+    firstInstallment: object({ months: whole, amount: number, payBy: date }),
+    secondInstallment: object({ amount: number, payBy: date }),
+    inss: number,
+    irrf: number,
+    net: number,
+  }),
+  laborTool(vacationTools("es"), "brazil-vacation-calculator", "Work out vacation pay in Brazil", {
+    days: whole,
+    restDays: whole,
+    soldDays: whole,
+    vacation: number,
+    bonus: number,
+    abono: number,
+    abonoBonus: number,
+    thirteenthAdvance: number,
+    inss: number,
+    irrf: number,
+    total: number,
+    start: nullable(date),
+    end: nullable(date),
+    payBy: nullable(date),
+  }),
+  laborTool(ecuadorBonusTools("es"), "ecuador-bonus-calculator", "Work out Ecuador's 13th and 14th salary", {
+    bonus: { enum: ["thirteenth", "fourteenth"] },
+    region: nullable({ enum: ["sierra", "costa"] }),
+    year: whole,
+    periodStart: date,
+    periodEnd: date,
+    payBy: date,
+    from: date,
+    to: date,
+    worked: flag,
+    months: whole,
+    days: whole,
+    leaves: flag,
+    basicWage: nullable(number),
+    basicWageDate: nullable(date),
+    mode: { enum: ["accumulated", "monthly"] },
+    amount: number,
+    installments: list(object({ from: date, to: date, perMonth: number, months: whole, days: whole, amount: number })),
+    total: number,
+  }),
+  laborTool(ecuadorSettlementTools("es"), "ecuador-settlement-calculator", "Work out a final settlement in Ecuador", {
+    start: date,
+    end: date,
+    service: span,
+    monthlyPay: number,
+    unpaidSalary: daysAndAmount,
+    thirteenth: object({ amount: number, months: nullable(whole), days: nullable(whole) }),
+    fourteenth: object({ amount: number, months: nullable(whole), days: nullable(whole), basicWage: number }),
+    previousBonus: nullable(object({ bonus: { enum: ["thirteenth", "fourteenth"] }, year: whole, amount: number, paid: flag })),
+    vacation: object({ daysPerYear: whole, months: whole, days: whole, amount: number }),
+    unusedVacation: daysAndAmount,
+    reserveFund: daysAndAmount,
+    unpaidReserveFund: object({ months: whole, amount: number }),
+    desahucioBonus: number,
+    severance: object({ months: whole, amount: number }),
+    noNoticeDeduction: number,
+    total: number,
+  }),
+  laborTool(vacationPayTools("es"), "vacation-calculator", "Work out vacation days and pay in Argentina, Mexico and Uruguay", {
+    country: { enum: ["AR", "MX", "UY"] },
+    start: date,
+    year: whole,
+    days: number,
+    dayPay: number,
+    leavePay: number,
+    total: number,
+    argentina: nullable(
+      object({
+        seniority: span,
+        daysBySeniority: whole,
+        businessDays: whole,
+        workedDays: whole,
+        minimumWorkedDays: number,
+        meetsMinimum: flag,
+        payDivisor: whole,
+      }),
+    ),
+    mexico: nullable(
+      object({
+        anniversary: date,
+        yearsOfService: whole,
+        premiumRate: number,
+        vacationPremium: number,
+        uma: number,
+        exemptLimit: number,
+        minimumWage: nullable({ enum: ["general", "border"] }),
+        exemptPremium: number,
+        taxablePremium: number,
+      }),
+    ),
+    uruguay: nullable(
+      object({
+        payKind: { enum: ["monthly", "daily"] },
+        seniority: span,
+        daysPerYear: whole,
+        worked: object({ months: whole, days: whole }),
+        workedDays: nullable(number),
+        workedDaysEstimated: flag,
+        discountRate: number,
+        netDayPay: number,
+        vacationPayPercent: number,
+        vacationPay: number,
+      }),
+    ),
+  }),
+  laborTool(
+    dismissalWeb.filter((tool) => tool.name === "calculate_argentina_settlement"),
+    "dismissal-calculator",
+    "Work out a final settlement in Argentina",
+    {
+      start: date,
+      end: date,
+      reason: { enum: ["dismissal", "resignation"] },
+      service: span,
+      probation: flag,
+      severance: nullable(object({ best: number, cap: nullable(number), floor: number, base: number, capped: flag, floored: flag, years: whole, months: whole })),
+      items: list(
+        object(
+          {
+            concept: { enum: ["severance", "notice", "noticeSac", "integration", "integrationSac", "workedDays", "sac", "vacations", "pendingVacations"] },
+            amount: number,
+            base: number,
+            rate: number,
+            divisor: whole,
+            days: number,
+            periodDays: whole,
+            months: whole,
+          },
+          ["rate", "divisor", "days", "periodDays", "months"],
+        ),
+      ),
+      total: number,
+    },
+  ),
+  laborTool(
+    dismissalWeb.filter((tool) => tool.name === "calculate_uruguay_settlement"),
+    "dismissal-calculator",
+    "Work out a final settlement in Uruguay",
+    {
+      start: date,
+      end: date,
+      reason: { enum: ["dismissal", "resignation", "misconduct"] },
+      payKind: { enum: ["monthly", "daily"] },
+      service: span,
+      month: object({ from: date, worked, jornales: nullable(number), amount: number }),
+      leave: object({
+        year: whole,
+        seniority: whole,
+        entitlement: whole,
+        days: number,
+        jornales: nullable(number),
+        dayPay: number,
+        netDayPay: number,
+        discountRate: number,
+        leavePay: number,
+        vacationPay: number,
+        total: number,
+      }),
+      pendingLeave: object({ days: number, leavePay: number, vacationPay: number, total: number }),
+      aguinaldo: object({
+        half,
+        year: whole,
+        from: date,
+        to: date,
+        worked,
+        jornales: nullable(number),
+        amount: number,
+        lost: flag,
+        pending: nullable(object({ half, year: whole, from: date, to: date, payBy: date })),
+        previous: nullable(number),
+        total: number,
+      }),
+      dismissal: nullable(
+        object({
+          entitled: flag,
+          base: object({ pay: number, aguinaldo: number, leave: number, vacationPay: number, total: number }),
+          months: whole,
+          days: number,
+          years: list(object({ from: date, to: date, full: flag, jornales: number, pay: number })),
+          common: number,
+          special: object({ kind: { enum: ["none", "illness", "accident", "pregnancy", "harassment"] }, times: whole, months: whole, amount: number }),
+          total: number,
+        }),
+      ),
+      total: number,
+    },
+  ),
+  fromWebTool(
+    aguinaldoTools("es")[0],
+    specFields(
+      "aguinaldo-calculator",
+      "Work out the aguinaldo in Argentina, Mexico or Uruguay",
+      object(
+        {
+          country: { enum: [...aguinaldoCountries] },
+          payment: { enum: [...aguinaldoPayments] },
+          year: whole,
+          periodStart: date,
+          periodEnd: date,
+          payBy: date,
+          amount: number,
+          argentina: object({ bestSalary: number, share: number, days: whole, periodDays: whole }),
+          mexico: object({
+            dailyWage: number,
+            aguinaldoDays: number,
+            days: whole,
+            yearDays: whole,
+            uma: number,
+            umaFrom: date,
+            exemptLimit: number,
+            minimumWage: nullable({ enum: ["general", "border"] }),
+            exempt: number,
+            taxable: number,
+          }),
+          uruguay: object({
+            payKind: { enum: [...aguinaldoPayKinds] },
+            worked: object({ months: whole, days: whole }),
+            workedDays: nullable(number),
+            workedDaysEstimated: flag,
+            earned: number,
+            divisor: whole,
+          }),
+        },
+        ["argentina", "mexico", "uruguay"],
+      ),
+    ),
+  ),
 ];

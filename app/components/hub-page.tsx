@@ -1,14 +1,17 @@
 import { cn } from "cn";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router";
 import { Art, type ArtId } from "~/components/art";
 import { CountryCount } from "~/components/country-count";
 import { FaqSection } from "~/components/faq-section";
+import { chip, HubChips } from "~/components/hub-chips";
 import { PageBar } from "~/components/page-bar";
 import { ToolIcon } from "~/components/tool-icon";
 import { ToolList } from "~/components/tool-list";
 import { useLang, useMessages } from "~/i18n/context";
 import { useHubLabels } from "~/i18n/hub";
+import { type Country, countries } from "~/lib/country";
+import { countryNames, countryPath } from "~/lib/country-pages";
 import { useEntrance } from "~/lib/entrance";
 import type { FaqItem } from "~/lib/faq";
 import { formatNames, formatPath, formats, isFormat, popularCount } from "~/lib/formats";
@@ -25,37 +28,10 @@ export type HubContent = {
   tools: ToolInfo[];
   popular: readonly ToolId[];
   faqs: FaqItem[];
-  current: { keyword?: Keyword; category?: Category };
+  current: { keyword?: Keyword; category?: Category; country?: Country };
 };
 
-type Chip = { key: string; name: string; to: string; active: boolean };
-
-const chip = "inline-flex h-8 items-center rounded-md border bg-background px-3 text-sm transition-colors hover:border-input hover:bg-foreground/[0.03]";
-
-function HubChips({ label, links }: { label: string; links: Chip[] }) {
-  return (
-    <div>
-      <h2 className="mb-3 text-sm font-medium text-muted-foreground">{label}</h2>
-      <ul className="flex flex-wrap gap-2">
-        {links.map((link) => (
-          <li key={link.key}>
-            <Link
-              viewTransition
-              to={link.to}
-              prefetch="intent"
-              aria-current={link.active ? "page" : undefined}
-              className={cn(chip, "font-medium", link.active && "border-foreground/30 bg-foreground/[0.05]")}
-            >
-              {link.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function HubHeader({ crumb }: { crumb: string }) {
+export function HubHeader({ crumb }: { crumb: ReactNode }) {
   const lang = useLang();
   const t = useMessages().app;
   return (
@@ -67,7 +43,7 @@ function HubHeader({ crumb }: { crumb: string }) {
   );
 }
 
-function HubLinks({ current }: Pick<HubContent, "current">) {
+export function HubLinks({ current }: Pick<HubContent, "current">) {
   const lang = useLang();
   const t = useMessages().app;
   const labels = useHubLabels();
@@ -88,10 +64,18 @@ function HubLinks({ current }: Pick<HubContent, "current">) {
       to: page.path,
       active: current.keyword === page.keyword,
     }));
+  const countryLinks = countries.map((country) => ({
+    key: country,
+    name: countryNames[country][lang],
+    to: countryPath(lang, country),
+    active: current.country === country,
+    flag: country,
+  }));
   return (
     <nav aria-label={labels.formats} className="reveal mt-14 grid gap-6">
       <HubChips label={labels.formats} links={formatLinks} />
       <HubChips label={labels.topics} links={topicLinks} />
+      <HubChips label={labels.countries} links={countryLinks} />
       <div>
         <h2 className="mb-3 text-sm font-medium text-muted-foreground">{t.nav.otherCategories}</h2>
         <ul className="flex flex-wrap gap-2">

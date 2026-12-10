@@ -1,0 +1,183 @@
+{
+  "aguinaldo": [
+    {
+      "value": { "divisor": 12, "juneFrom": "12-01", "decemberFrom": "06-01" },
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/12840-1960",
+        "https://www.impo.com.uy/bases/decretos-ley/14525-1976",
+        "https://www.impo.com.uy/bases/decretos/49-2000",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/politicas-y-gestion/derecho-reglamentacion-laboral/derecho-laboral-uruguayo/sueldo-anual-complementario-aguinaldo",
+        "https://www.bps.gub.uy/11618/manual-de-materia-gravada.html"
+      ],
+      "checked": "2026-12-09",
+      "note": "One twelfth of the pay in money of remunerative nature, without the aguinaldo itself or profit shares (Ley 12.840 art. 2). The salario vacacional is left out (Decreto 49/000 art. 2), and so are tips, housing and other pay in kind (BPS). DL 14.525 splits it in two halves: 1 December to 31 May, paid in June, and 1 June to 30 November, paid in December. On leaving, the part of the time worked, except after a dismissal for notoria mala conducta (Ley 12.840 art. 3)."
+    }
+  ],
+  "aguinaldoPayBy": [
+    {
+      "value": { "june": "06-30", "december": "12-20" },
+      "year": 2026,
+      "source": [
+        "https://www.impo.com.uy/bases/decretos/113-2026",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/comunicacion/noticias/gobierno-decreto-pago-aguinaldo-para-sector-privado"
+      ],
+      "checked": "2026-12-09",
+      "note": "Private sector, Decreto 113/026 art. 1: the half earned up to 31 May within June, the half from 1 June to 30 November by 20 December. A decree sets these days every year; Ley 12.840 art. 1 asks for the whole aguinaldo in the ten days before 24 December."
+    }
+  ],
+  "leave": [
+    {
+      "value": { "days": 20, "extraFromYears": 5, "extraEveryYears": 4, "monthDays": 30 },
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/12590-1958",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/regimen-licencia"
+      ],
+      "checked": "2026-12-09",
+      "note": "Ley 12.590: at least 20 days a year (art. 1), plus one day for every four years of seniority once the worker has five years in the company (art. 2); MTSS gives the first extra day at five years and the second at eight. Leave is earned by calendar year and taken in the next one; with less than a year, in proportion to the time worked up to 31 December (arts. 4 and 7). A leave day of a monthly worker is 1/30 of the monthly pay, with the average of the variable pay of the previous year; a day worker's is the day pay in force (art. 10). Leave not taken is paid on leaving (art. 9)."
+    }
+  ],
+  "dayWorker": [
+    {
+      "value": { "leaveYearDays": 300, "weeksPerMonth": 4.32 },
+      "source": [
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/preguntas-frecuentes/materia-laboral",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/politicas-y-gestion/derecho-reglamentacion-laboral/derecho-laboral-uruguayo/despido-regimen-comun/metodo-calculo"
+      ],
+      "checked": "2026-12-09",
+      "note": "MTSS: a day worker earns 0.066 days of leave per day worked for a 20-day leave and 0.07 for 21 days, which is the year's leave days over 300 days worked, up to the full year's days. MTSS counts 4.32 weeks in a month to estimate the days worked."
+    }
+  ],
+  "vacationPay": [
+    {
+      "value": 100,
+      "from": "1989-01-01",
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/16101-1989",
+        "https://www.impo.com.uy/bases/decretos/615-1989",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/salario-vacacional",
+        "https://www.bps.gub.uy/11618/manual-de-materia-gravada.html"
+      ],
+      "checked": "2026-12-09",
+      "note": "Percent of the net leave day pay, for each day of leave, paid before the leave starts (Ley 16.101 arts. 4 and 5, for leave earned from 1989). Net is the leave day pay less the worker's social security contributions and the tax on wages (Decreto 615/989 art. 3); that tax was the IRP, which the IRPF has replaced. It pays no social security contributions (art. 4; BPS) and does not count for the aguinaldo (Decreto 49/000 art. 2), but the IRPF taxes it."
+    }
+  ],
+  "dismissal": [
+    {
+      "value": { "monthsPerYear": 1, "maxMonths": 6, "averageMonths": 12 },
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/10489-1944/4",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/despido-regimen-comun",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/politicas-y-gestion/derecho-reglamentacion-laboral/derecho-laboral-uruguayo/despido-regimen-comun/metodo-calculo"
+      ],
+      "checked": "2026-12-09",
+      "note": "Monthly workers: the total pay of a month for each year or part of a year worked, with no minimum time, up to six months, and nothing after a dismissal for notoria mala conducta (Ley 10.489 art. 4; MTSS). The month holds all pay of salary nature; overtime, commissions and other variable pay count as their monthly average over the last 12 months, or the time worked if shorter (MTSS). Art. 4 still says three months for a worker with a right to retire, which Ley 12.597 art. 5 defines as more than ten years of service and 40 years of age; MTSS only gives six."
+    }
+  ],
+  "dayWorkerDismissal": [
+    {
+      "value": { "fullYearDays": 240, "monthDays": 25, "partialDays": 2, "partialPer": 25, "minDays": 100 },
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/10570-1944",
+        "https://www.impo.com.uy/bases/leyes/12597-1958",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/despido-regimen-comun"
+      ],
+      "checked": "2026-12-09",
+      "note": "Day and piece workers, counted year by year back from the dismissal: a year with 240 days worked pays a month, worth 25 days (Ley 10.570 art. 1); a year with fewer pays 2 days for every 25 worked, and so does the oldest part of a year (Ley 12.597 arts. 1 and 3). No right unless one of those years has more than 100 days worked (art. 1). The same six-month maximum applies, 150 days. The day pay is the one in force on the day of the dismissal (art. 6), and variable pay is last year's earnings over the days worked (art. 4). Days paid for leave, holidays, accidents or occupational illness count as worked (art. 9)."
+    }
+  ],
+  "domesticDismissal": [
+    {
+      "value": 90,
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/18065-2006",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/despido-regimen-comun"
+      ],
+      "checked": "2026-12-09",
+      "note": "Calendar days after starting from which a domestic worker, paid by the month or by the day, has a right to dismissal pay; the general dismissal rules apply to the rest (Ley 18.065 art. 7)."
+    }
+  ],
+  "illnessDismissal": [
+    {
+      "value": 2,
+      "source": "https://www.impo.com.uy/bases/decretos-ley/14407-1975",
+      "checked": "2026-12-09",
+      "note": "Times the common dismissal pay when a sick worker is dismissed during the illness or within 30 days of returning, unless the employer proves notoria mala conducta or that the dismissal has nothing to do with the illness (DL 14.407 art. 23)."
+    }
+  ],
+  "accidentDismissal": [
+    {
+      "value": 3,
+      "source": "https://www.impo.com.uy/bases/leyes/16074-1989/69",
+      "checked": "2026-12-09",
+      "note": "Times the common dismissal pay when the employer does not take back, within 15 days of the worker presenting, a worker who recovered from a work accident or an occupational illness (Ley 16.074 art. 69). The same article bars dismissing the worker for 180 days after the return, save notoria mala conducta or a serious later cause."
+    }
+  ],
+  "pregnancyDismissal": [
+    {
+      "value": 6,
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/11577-1950/17",
+        "https://www.impo.com.uy/bases/leyes/18065-2006",
+        "https://www.gub.uy/ministerio-trabajo-seguridad-social/institucional/derecho-laboral-uruguayo/despido-regimen-comun"
+      ],
+      "checked": "2026-12-09",
+      "note": "Months of pay added to the common dismissal pay when a pregnant worker is dismissed (Ley 11.577 arts. 16 and 17); MTSS also applies it after the birth. Domestic workers have it up to 180 days after returning from the leave (Ley 18.065 art. 8)."
+    }
+  ],
+  "harassmentDismissal": [
+    {
+      "value": 6,
+      "source": "https://www.impo.com.uy/bases/leyes/18561-2009/11",
+      "checked": "2026-12-09",
+      "note": "Months of the last pay added to the common dismissal pay when the victim of sexual harassment chooses to consider the job ended by the employer (Ley 18.561 art. 11). The victim can instead claim damages of at least six months of pay from whoever is responsible."
+    }
+  ],
+  "pension": [
+    {
+      "value": 15,
+      "source": ["https://www.bps.gub.uy/835/tasas.html", "https://www.bps.gub.uy/11618/manual-de-materia-gravada.html"],
+      "checked": "2026-12-09",
+      "note": "Worker's retirement contribution (montepío) in Industria y Comercio, in percent of the pay subject to contributions, up to pensionCap."
+    }
+  ],
+  "pensionCap": [
+    {
+      "value": 288836,
+      "source": ["https://www.bps.gub.uy/5478/valores-actuales.html", "https://www.bps.gub.uy/11618/manual-de-materia-gravada.html"],
+      "checked": "2026-12-09",
+      "note": "Pesos a month. Pay above it has no retirement contribution for workers in the mixed regime of Ley 16.713 or in the Sistema Previsional Común of Ley 20.130; BPS lists it as Topes art. 7 y 8 Ley 16.713 C and Niveles art. 22 Ley 20.130 B for November and December 2026. Workers left in the transition regime pay on all their pay. FONASA, FRL and IRPF have no cap, and the aguinaldo is capped on its own (Decreto 440/997, BPS)."
+    }
+  ],
+  "fonasa": [
+    {
+      "value": { "limitBpc": 2.5, "upTo": 3, "above": 4.5, "aboveWithChildren": 6, "spouse": 2 },
+      "source": [
+        "https://www.bps.gub.uy/10314/tasas-fonasa.html",
+        "https://www.impo.com.uy/bases/leyes/18211-2007/61",
+        "https://www.impo.com.uy/bases/leyes/18211-2007/66"
+      ],
+      "checked": "2026-12-09",
+      "note": "Worker's FONASA rate in percent of all the pay: 3 up to 2.5 BPC a month; above it 4.5, or 6 with children under 18 or disabled children in charge (Ley 18.211 art. 61). 2 more for a spouse or partner in charge with no coverage of their own (art. 66). BPS compares all the month's pay subject to contributions, without the aguinaldo, with the limit."
+    }
+  ],
+  "frl": [
+    {
+      "value": 0.125,
+      "until": "2018-12-31",
+      "source": "https://www.bps.gub.uy/10322/fondo-reconversion-laboral-frl.html",
+      "checked": "2026-12-09",
+      "note": "Worker's Fondo de Reconversión Laboral contribution in percent of the pay (BPS)."
+    },
+    {
+      "value": 0.1,
+      "from": "2019-01-01",
+      "source": [
+        "https://www.impo.com.uy/bases/leyes/19689-2018/17",
+        "https://www.bps.gub.uy/10322/fondo-reconversion-laboral-frl.html",
+        "https://www.bps.gub.uy/11618/manual-de-materia-gravada.html"
+      ],
+      "checked": "2026-12-09",
+      "note": "Worker's Fondo de Reconversión Laboral contribution in percent of the pay subject to contributions (Ley 19.689 art. 17), with no cap (BPS). The Executive can raise it up to 0.125."
+    }
+  ]
+}

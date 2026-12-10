@@ -38,9 +38,10 @@ export function usePayFormats(lang: Lang, locale: string, prefix: string) {
     const monthYear = new Intl.DateTimeFormat(lang, { month: "long", year: "numeric", timeZone: "UTC" });
     const fullDate = new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
     const date = (iso: string) => new Date(`${iso}T00:00:00Z`);
+    const signed = (value: number, digits: Intl.NumberFormat) => `${value < 0 ? "-" : ""}${prefix}${digits.format(Math.abs(value))}`;
     return {
-      money: (value: number) => `${prefix}${amounts.format(value)}`,
-      plain: (value: number) => `${prefix}${plain.format(value)}`,
+      money: (value: number) => signed(value, amounts),
+      plain: (value: number) => signed(value, plain),
       number: (value: number) => plain.format(value),
       typed: (value: number) => typed.format(value),
       dayMonth: (iso: string) => dayMonth.format(date(iso)),

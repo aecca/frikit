@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { boxBlur, decontaminate, downloads, edgeColors, levels, modelInput, refineMask, smooth, unmix, workingSize } from "./engine";
+import {
+  boxBlur,
+  closeUpArea,
+  decontaminate,
+  downloads,
+  edgeColors,
+  letterbox,
+  levels,
+  modelInput,
+  refineMask,
+  smooth,
+  subjectBounds,
+  unmix,
+  workingSize,
+} from "./engine";
 
 describe("downloads", () => {
   it("pairs each runtime with the same model", () => {
@@ -20,6 +34,42 @@ describe("workingSize", () => {
 
   it("keeps smaller images as they are", () => {
     expect(workingSize(1500, 2000)).toEqual({ width: 1500, height: 2000 });
+  });
+});
+
+describe("close-up for subjects that fill part of the photo", () => {
+  const side = 100;
+  const blob = (left: number, top: number, right: number, bottom: number) => {
+    const alpha = new Uint8ClampedArray(side * side);
+    for (let y = top; y <= bottom; y += 1) for (let x = left; x <= right; x += 1) alpha[y * side + x] = 255;
+    return alpha;
+  };
+
+  it("finds the box of the solid part of the mask", () => {
+    const alpha = blob(60, 10, 89, 99);
+    alpha[5] = 100;
+    expect(subjectBounds(alpha, side)).toEqual({ x: 60, y: 10, width: 30, height: 90 });
+    expect(subjectBounds(new Uint8ClampedArray(side * side), side)).toBeNull();
+  });
+
+  it("zooms on a person at one side of a wide photo, inside the photo", () => {
+    expect(closeUpArea(blob(60, 0, 99, 99), side, { width: 1934, height: 813 })).toEqual({ x: 991, y: 0, width: 943, height: 813 });
+  });
+
+  it("keeps a margin around a small subject and never goes below 256 px", () => {
+    expect(closeUpArea(blob(40, 40, 49, 49), side, { width: 2000, height: 2000 })).toEqual({ x: 752, y: 752, width: 297, height: 297 });
+    expect(closeUpArea(blob(50, 50, 50, 50), side, { width: 1000, height: 1000 })).toEqual({ x: 357, y: 357, width: 297, height: 297 });
+  });
+
+  it("skips the close-up when the subject already fills the photo or there is none", () => {
+    expect(closeUpArea(blob(2, 2, 97, 97), side, { width: 900, height: 813 })).toBeNull();
+    expect(closeUpArea(new Uint8ClampedArray(side * side), side, { width: 900, height: 813 })).toBeNull();
+  });
+
+  it("fits any crop in the model square without stretching it", () => {
+    expect(letterbox({ width: 1034, height: 813 }, 1024)).toEqual({ x: 0, y: 109, width: 1024, height: 805 });
+    expect(letterbox({ width: 300, height: 600 }, 1024)).toEqual({ x: 256, y: 0, width: 512, height: 1024 });
+    expect(letterbox({ width: 500, height: 500 }, 1024)).toEqual({ x: 0, y: 0, width: 1024, height: 1024 });
   });
 });
 

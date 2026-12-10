@@ -93,7 +93,7 @@ export function Kit({ className }: { className?: string }) {
                     <span
                       aria-hidden
                       style={order}
-                      className="rise absolute top-1.5 right-2.5 hidden text-[11px] font-medium text-foreground/45 tabular-nums @xl/main:block"
+                      className="rise absolute top-1.5 right-2.5 hidden text-[11px] font-medium text-muted-foreground tabular-nums @xl/main:block"
                     >
                       <CountryCount tools={tools}>{(count) => count}</CountryCount>
                     </span>

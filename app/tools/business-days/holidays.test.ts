@@ -17,6 +17,12 @@ function nameOn(country: Country, date: string) {
     .map((holiday) => holiday.name.es);
 }
 
+function optionalNamesOn(country: Country, date: string) {
+  return optionalDaysOf(country, Number(date.slice(0, 4)))
+    .filter((holiday) => isoDate(holiday.day) === date)
+    .map((holiday) => holiday.name.es);
+}
+
 function on(year: number, days: string[]) {
   return days.map((day) => `${year}-${day}`);
 }
@@ -215,5 +221,49 @@ describe("Brasil", () => {
     expect(optionalDates("br", 2025)).toEqual(on(2025, ["03-03", "03-04", "06-19"]));
     expect(optionalDates("br", 2026)).toEqual(on(2026, ["02-16", "02-17", "06-04"]));
     expect(optionalDates("br", 2027)).toEqual(on(2027, ["02-08", "02-09", "05-27"]));
+  });
+});
+
+describe("Uruguay", () => {
+  it("counts only the paid holidays of Ley 12.590 for 2025, 2026 and 2027", () => {
+    expect(dates("uy", 2025)).toEqual(on(2025, ["01-01", "03-01", "05-01", "07-18", "08-25", "12-25"]));
+    expect(dates("uy", 2026)).toEqual(on(2026, ["01-01", "05-01", "07-18", "08-25", "12-25"]));
+    expect(dates("uy", 2027)).toEqual(on(2027, ["01-01", "05-01", "07-18", "08-25", "12-25"]));
+  });
+
+  it("adds 1 March only in the years of the presidential handover", () => {
+    expect(dates("uy", 2020)).toContain("2020-03-01");
+    expect(dates("uy", 2030)).toContain("2030-03-01");
+    expect(dates("uy", 2028)).not.toContain("2028-03-01");
+    expect(dates("uy", 1980)).not.toContain("1980-03-01");
+  });
+
+  it("keeps Carnaval, the Semana de Turismo and the feriados laborables apart", () => {
+    expect(optionalDates("uy", 2025)).toEqual(
+      on(2025, ["01-06", "03-03", "03-04", "04-14", "04-15", "04-16", "04-17", "04-18", "04-19", "05-18", "06-19", "10-12", "11-02"]),
+    );
+    expect(optionalDates("uy", 2026)).toEqual(
+      on(2026, ["01-06", "02-16", "02-17", "03-30", "03-31", "04-01", "04-02", "04-03", "04-19", "05-18", "06-19", "10-12", "11-02"]),
+    );
+    expect(optionalDates("uy", 2027)).toEqual(
+      on(2027, ["01-06", "02-08", "02-09", "03-22", "03-23", "03-24", "03-25", "03-26", "04-19", "05-17", "06-19", "10-11", "11-02"]),
+    );
+  });
+
+  it("moves only 19 April, 18 May and 12 October to Monday, as Ley 16.805 says", () => {
+    const moved = optionalDaysOf("uy", 2027).flatMap((holiday) =>
+      holiday.movedFrom === undefined ? [] : [[isoDate(holiday.movedFrom), isoDate(holiday.day)]],
+    );
+    expect(moved).toEqual([
+      ["2027-05-18", "2027-05-17"],
+      ["2027-10-12", "2027-10-11"],
+    ]);
+    expect(optionalDates("uy", 2019)).toContain("2019-04-22");
+    expect(optionalDates("uy", 2023)).toContain("2023-10-16");
+    expect(optionalDates("uy", 2024)).toContain("2024-04-22");
+  });
+
+  it("puts 19 April on the Monday of the Semana de Turismo when it moves there", () => {
+    expect(optionalNamesOn("uy", "2011-04-18")).toEqual(["Semana de Turismo", "Desembarco de los Treinta y Tres Orientales"]);
   });
 });

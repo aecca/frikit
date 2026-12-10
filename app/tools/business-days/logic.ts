@@ -8,10 +8,11 @@ import colombia from "../../../data/co/holidays.json";
 import ecuador from "../../../data/ec/holidays.json";
 import mexico from "../../../data/mx/holidays.json";
 import peru from "../../../data/pe/holidays.json";
+import uruguay from "../../../data/uy/holidays.json";
 import { parseIsoDate, weekdayOf, weekdays, yearOf } from "./calendar";
 import { calendarOf, type CountryCalendar, type Holiday } from "./holidays";
 
-export const countries = ["ar", "br", "cl", "co", "ec", "mx", "pe"] as const;
+export const countries = ["ar", "br", "cl", "co", "ec", "mx", "pe", "uy"] as const;
 
 export type Country = (typeof countries)[number];
 
@@ -23,6 +24,7 @@ export const calendars: Record<Country, CountryCalendar> = {
   ec: calendarOf(readData("ec/holidays.json", ecuador)),
   mx: calendarOf(readData("mx/holidays.json", mexico)),
   pe: calendarOf(readData("pe/holidays.json", peru)),
+  uy: calendarOf(readData("uy/holidays.json", uruguay)),
 };
 
 export const yearRange = { min: 1900, max: 2199 };
@@ -148,6 +150,7 @@ const regions = new Map<string, Country>([
   ["EC", "ec"],
   ["MX", "mx"],
   ["PE", "pe"],
+  ["UY", "uy"],
 ]);
 
 const fallbackCountries: Record<Lang, Country> = { es: "pe", pt: "br", en: "pe" };

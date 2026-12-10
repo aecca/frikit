@@ -64,7 +64,7 @@ export function LocaleMenu({
           </span>
         ))}
         <span className="uppercase">{lang}</span>
-        <ChevronsUpDownIcon aria-hidden className="size-3.5 opacity-60" />
+        <ChevronsUpDownIcon aria-hidden className="size-3.5 opacity-80" />
       </MenuTrigger>
       <MenuContent
         side="top"

@@ -172,7 +172,7 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
           )}
           <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground max-sm:hidden">
             <LockKeyholeIcon className="size-3.5" />
-            {messages.app.frame.local}
+            {files ? messages.app.frame.local : messages.home.free}
           </span>
           <button
             type="button"
@@ -186,6 +186,12 @@ export function Ask({ files, className }: { files?: File[]; className?: string }
           </button>
         </div>
       </div>
+      {!files && !reading && (
+        <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[12.5px] text-muted-foreground sm:hidden">
+          <LockKeyholeIcon className="size-3.5" />
+          {messages.home.free}
+        </p>
+      )}
       {reading ? (
         <div className="mt-2 animate-in overflow-hidden rounded-[16px] border border-foreground/[0.1] bg-card text-left shadow-[0_14px_36px_-18px_oklch(0_0_0/22%)] duration-200 fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
           {shown && <InstantAnswer answer={shown} onAgain={() => answerLater(query, lang, setAnswer)} />}

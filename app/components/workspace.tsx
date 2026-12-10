@@ -1,5 +1,7 @@
 import { cn } from "cn";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, use, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ChevronRightIcon } from "~/components/icons";
 
 export function WorkspaceEmpty({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex flex-1 flex-col p-(--gutter)", className)} {...props} />;
@@ -44,7 +46,7 @@ export function Canvas({ className, ...props }: ComponentProps<"section">) {
   return (
     <section
       className={cn(
-        "flex min-w-0 flex-col gap-3 bg-muted/50 px-(--gutter) py-4 [--stage-h:calc(100dvh-12rem)] has-[[data-strip]]:[--stage-h:calc(100dvh-18rem)] md:[--stage-h:calc(100dvh-9.75rem)] md:has-[[data-strip]]:[--stage-h:calc(100dvh-15.75rem)]",
+        "flex min-w-0 flex-col gap-3 bg-muted/50 px-(--gutter) py-4 [--stage-h:calc(100dvh-12rem)] has-[[data-strip]]:[--stage-h:calc(100dvh-18rem)] md:[--stage-h:calc(100dvh-9.75rem+var(--bar-room,0rem))] md:has-[[data-strip]]:[--stage-h:calc(100dvh-15.75rem+var(--bar-room,0rem))]",
         className,
       )}
       {...props}
@@ -52,9 +54,25 @@ export function Canvas({ className, ...props }: ComponentProps<"section">) {
   );
 }
 
+export const CanvasBarSlot = createContext<HTMLElement | null>(null);
+
 export function CanvasBar({ title, meta, children }: { title: ReactNode; meta?: ReactNode; children?: ReactNode }) {
+  const slot = use(CanvasBarSlot);
+  if (slot) {
+    return createPortal(
+      <div data-canvas-bar="" className="flex min-h-8 min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm @max-4xl/main:grid @max-4xl/main:gap-0">
+          <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 text-foreground/30 @max-4xl/main:hidden" />
+          <p className="max-w-[60%] shrink-0 truncate @max-4xl/main:max-w-full">{title}</p>
+          {meta && <p className="min-w-0 shrink-[4] truncate text-[13px] text-muted-foreground tabular-nums">{meta}</p>}
+        </div>
+        {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
+      </div>,
+      slot,
+    );
+  }
   return (
-    <div className="flex min-h-9 items-center gap-3">
+    <div data-canvas-bar="" className="flex min-h-9 items-center gap-3">
       <div className="grid min-w-0 flex-1 text-sm">
         <p className="truncate font-medium">{title}</p>
         {meta && <p className="truncate text-[13px] text-muted-foreground tabular-nums">{meta}</p>}

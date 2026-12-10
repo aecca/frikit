@@ -247,6 +247,15 @@ const procedure = object(
 
 export type ProcedureRules = ReturnType<typeof procedure>;
 
+const baseTaxTable = refined(list(object({ over: number, baseTax: number, rate: number }), { min: 1 }), (rows, at) => {
+  if (rows[0].over !== 0) fail(`${at}[0].over`, "the first bracket starts at 0");
+  rows.forEach((row, index) => {
+    if (index > 0 && row.over <= rows[index - 1].over) fail(`${at}[${index}].over`, "brackets must grow");
+  });
+});
+
+const payPeriod = object({ periodStart: monthDay, payBy: monthDay });
+
 const years = refined(entries(integer), (items, at) => {
   items.forEach((item, index) => {
     if (index > 0 && item.value <= items[index - 1].value) fail(`${at}[${index}]`, "years must grow");
@@ -257,6 +266,27 @@ const proceduresFile = record(/^[a-z]{2}-[a-z0-9-]+$/, entries(procedure));
 
 export const dataFiles = {
   "ar/holidays.json": holidaysFile,
+  "ar/income-tax.json": object({
+    deductions: history(object({ nonTaxable: number, spouse: number, child: number, disabledChild: number, employeeSpecial: number })),
+    brackets: history(brackets),
+    withholding: history(object({ sacDivisor: integer, extraDeductionDivisor: integer })),
+  }),
+  "ar/labor.json": object({
+    sac: history(object({ share: number, firstHalfDue: monthDay, secondHalfDue: monthDay })),
+    vacations: history(
+      object({
+        scale: refined(list(object({ upTo: nullable(integer), days: integer }), { min: 1 }), growingLimits),
+        minimumWorked: number,
+        workedDaysPerDay: integer,
+        payDivisor: integer,
+      }),
+    ),
+    notice: history(object({ workerDays: integer, employer: refined(list(object({ upTo: nullable(integer), months: integer }), { min: 1 }), growingLimits) })),
+    severance: history(object({ fractionMonths: integer, minimumMonths: integer, capFloor: number, variableMonths: integer })),
+    probationMonths: history(integer),
+    contributions: history(object({ pension: number, pami: number, health: number })),
+    contributionBase: history(object({ minimum: number, maximum: number })),
+  }),
   "ar/procedures.json": proceduresFile,
   "ar/vat.json": vatFile,
   "bo/vat.json": vatFile,
@@ -264,14 +294,33 @@ export const dataFiles = {
   "br/income-tax.json": object({
     monthlyWithholding: history(deductionTable),
     simplifiedDiscount: history(number),
+    dependentDeduction: history(number),
     reduction: history(object({ fullUpTo: number, fullMax: number, partialUpTo: number, partialAmount: number, partialRate: number })),
   }),
   "br/labor.json": object({
     inss: history(brackets),
     fgts: history(object({ deposit: number, dismissalFine: number, agreementFine: number })),
     notice: history(object({ days: integer, extraDaysPerYear: integer, maxDays: integer, agreementShare: number })),
-    vacations: history(object({ bonus: pair, minDaysInMonth: integer })),
-    thirteenthSalary: history(object({ minDaysInMonth: integer, payBy: monthDay })),
+    vacations: history(
+      object({
+        bonus: pair,
+        minDaysInMonth: integer,
+        daysByAbsences: refined(list(object({ upTo: integer, days: integer }), { min: 1 }), growingLimits),
+        abono: pair,
+        abonoRequestDays: integer,
+        payDaysBefore: integer,
+      }),
+    ),
+    thirteenthSalary: history(
+      object({
+        minDaysInMonth: integer,
+        payBy: monthDay,
+        advanceShare: number,
+        advanceBy: monthDay,
+        advanceMinDaysInMonth: integer,
+        vacationAdvanceMonth: integer,
+      }),
+    ),
   }),
   "br/procedures.json": proceduresFile,
   "cl/holidays.json": holidaysFile,
@@ -282,6 +331,11 @@ export const dataFiles = {
     unemploymentInsurance: history(number),
     minimumWage: history(number),
     gratification: history(object({ share: number, maxMinimumWages: number })),
+    severancePay: history(object({ minYears: integer, daysPerYear: integer, fractionMonths: integer, maxDays: integer, capUf: number, noMaxHiredBefore: day })),
+    notice: history(object({ days: integer, months: number })),
+    dismissalSurcharge: history(object({ companyNeeds: number, contractEnd: number, misconduct: number, implausible: number })),
+    vacation: history(object({ days: integer, southernDays: integer, progressiveAfterYears: integer, progressiveEveryYears: integer })),
+    previousMonthUf: history(number),
   }),
   "cl/procedures.json": proceduresFile,
   "cl/vat.json": vatFile,
@@ -297,24 +351,55 @@ export const dataFiles = {
     pension: history(number),
     solidarityFund: history(object({ fromMinimumWages: number, rate: number })),
     benefits: history(object({ servicePremiumMonths: number, severanceMonths: number, severanceInterest: number })),
+    transportAllowance: history(object({ amount: number, upToMinimumWages: number })),
+    vacationDays: history(integer),
+    payDates: history(object({ firstPremiumBy: monthDay, secondPremiumBy: monthDay, severanceDepositBy: monthDay })),
+    dismissal: history(object({ highFromMinimumWages: number, days: pair, highDays: pair })),
+    earlierDismissal: history(object({ servedYears: integer, on: day, firstYearDays: integer, laterDays: list(pair, { min: 1 }) })),
+    probationMonths: history(integer),
   }),
   "co/procedures.json": proceduresFile,
   "co/vat.json": vatFile,
   "cr/vat.json": vatFile,
   "do/vat.json": vatFile,
   "ec/holidays.json": holidaysFile,
+  "ec/income-tax.json": object({
+    brackets: yearly(baseTaxTable),
+    personalExpenses: history(object({ rebate: number, basketsByDependents: list(integer, { min: 1 }), disabilityBaskets: integer })),
+    basicBasket: yearly(number),
+    withholding: history(object({ months: integer, firstMonth: integer })),
+  }),
+  "ec/labor.json": object({
+    basicWage: history(number),
+    thirteenthPay: history(payPeriod),
+    fourteenthPay: history(object({ sierra: payPeriod, costa: payPeriod })),
+    vacations: history(object({ days: integer, extraAfterYears: integer, maxExtraDays: integer, earningsShare: integer })),
+    trialDays: history(integer),
+    noticeDays: history(integer),
+    desahucioBonus: history(number),
+    dismissal: history(object({ minMonths: integer, minUpToYears: integer, maxMonths: integer, pensionFromYears: integer, pensionUntilYears: integer })),
+    noNoticeDays: history(integer),
+    reserveFund: history(object({ rate: number, afterMonths: integer })),
+    iessPersonal: history(number),
+  }),
   "ec/vat.json": vatFile,
   "es/vat.json": vatFile,
   "gt/vat.json": vatFile,
   "hn/vat.json": vatFile,
   "mx/credit-cards.json": object({ minimumPayment: history(object({ balanceShare: number, limitShare: number })) }),
   "mx/holidays.json": holidaysFile,
-  "mx/income-tax.json": object({ monthlyWithholding: history(list(object({ lowerLimit: number, fixedFee: number, rate: number }), { min: 1 })) }),
+  "mx/income-tax.json": object({
+    vacationBonusExemption: history(number),
+    monthlyWithholding: history(list(object({ lowerLimit: number, fixedFee: number, rate: number }), { min: 1 })),
+    yearEndBonusExemption: history(integer),
+  }),
   "mx/labor.json": object({
     minimumWage: history(object({ general: number, border: number })),
     vacations: history(object({ firstYear: integer, yearlyIncrease: integer, upTo: integer, laterIncrease: integer, every: integer })),
     vacationBonus: history(number),
     yearEndBonus: history(integer),
+    yearEndBonusPayBefore: history(monthDay),
+    dailyWageDivisor: history(integer),
     seniorityPremium: history(object({ daysPerYear: integer, maxMinimumWages: number, resignationYears: integer })),
     dismissal: history(object({ months: integer, daysPerYear: integer })),
     imss: history(object({ workerRate: number, aboveThresholdRate: number, thresholdUma: number, capUma: number })),
@@ -354,6 +439,32 @@ export const dataFiles = {
   "py/vat.json": vatFile,
   "sv/vat.json": vatFile,
   "us/procedures.json": proceduresFile,
+  "uy/holidays.json": holidaysFile,
+  "uy/income-tax.json": object({
+    bpc: yearly(number),
+    monthlyBrackets: history(brackets),
+    increase: history(object({ limitBpc: number, rate: number })),
+    deductionRate: history(object({ limitBpc: number, upTo: number, above: number })),
+    childDeduction: history(object({ child: number, disabledChild: number })),
+  }),
+  "uy/labor.json": object({
+    aguinaldo: history(object({ divisor: integer, juneFrom: monthDay, decemberFrom: monthDay })),
+    aguinaldoPayBy: yearly(object({ june: monthDay, december: monthDay })),
+    leave: history(object({ days: integer, extraFromYears: integer, extraEveryYears: integer, monthDays: integer })),
+    dayWorker: history(object({ leaveYearDays: integer, weeksPerMonth: number })),
+    vacationPay: history(number),
+    dismissal: history(object({ monthsPerYear: integer, maxMonths: integer, averageMonths: integer })),
+    dayWorkerDismissal: history(object({ fullYearDays: integer, monthDays: integer, partialDays: integer, partialPer: integer, minDays: integer })),
+    domesticDismissal: history(integer),
+    illnessDismissal: history(number),
+    accidentDismissal: history(number),
+    pregnancyDismissal: history(number),
+    harassmentDismissal: history(number),
+    pension: history(number),
+    pensionCap: history(number),
+    fonasa: history(object({ limitBpc: number, upTo: number, above: number, aboveWithChildren: number, spouse: number })),
+    frl: history(number),
+  }),
   "uy/vat.json": vatFile,
   "ve/vat.json": vatFile,
 } satisfies Record<string, Parser<unknown>>;

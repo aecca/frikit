@@ -1,3 +1,4 @@
+import { thirteenthMonths, thirteenthRules, vacationRules } from "~/lib/brazil-labor";
 import { currentValue, fraction, readData } from "~/lib/country-data";
 import laborJson from "../../../data/br/labor.json";
 import { serviceTime } from "../settlement-calculator/logic";
@@ -32,10 +33,6 @@ const fgtsRules = currentValue(labor.fgts);
 
 const noticeRules = currentValue(labor.notice);
 
-const vacationRules = currentValue(labor.vacations);
-
-const thirteenthRules = currentValue(labor.thirteenthSalary);
-
 const vacationPay = 1 + vacationRules.bonus[0] / vacationRules.bonus[1];
 
 const fineRates: Record<Reason, number> = { dismissal: fraction(fgtsRules.dismissalFine), agreement: fraction(fgtsRules.agreementFine), resignation: 0, cause: 0, term: 0 };
@@ -66,19 +63,6 @@ export function balanceDays(start: string, end: string) {
   const monthStart = `${end.slice(0, 7)}-01`;
   if (start > monthStart) return Math.min(30, day - parts(start).day + 1);
   return day === lastDayOf(year, month) ? 30 : Math.min(30, day);
-}
-
-export function thirteenthMonths(start: string, end: string) {
-  const { year, month: lastMonth, day: lastDay } = parts(end);
-  const from = start > `${year}-01-01` ? start : `${year}-01-01`;
-  const { month: firstMonth, day: firstDay } = parts(from);
-  let months = 0;
-  for (let month = firstMonth; month <= lastMonth; month += 1) {
-    const opens = month === firstMonth ? firstDay : 1;
-    const closes = month === lastMonth ? lastDay : lastDayOf(year, month);
-    if (closes - opens + 1 >= thirteenthRules.minDaysInMonth) months += 1;
-  }
-  return months;
 }
 
 export function thirteenths(start: string, end: string, projected: string) {

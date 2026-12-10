@@ -27,6 +27,7 @@ export function loader({ request }: Route.LoaderArgs) {
       title: `${messages.app.settings} · frikit`,
       description: messages.settings.description,
       alternates: byLang(settingsPath),
+      robots: "noindex, follow",
     }),
   };
 }

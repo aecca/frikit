@@ -1,6 +1,16 @@
-import type { Size } from "~/lib/geometry";
+import type { Box, Size } from "~/lib/geometry";
 import { decodeImage, scaleSteps } from "~/lib/image";
-import { decontaminate, edgeColors, modelInput, modelSide, type Provider, refineMask, workingSize } from "./engine";
+import {
+  closeUpArea,
+  decontaminate,
+  edgeColors,
+  letterbox,
+  modelInput,
+  modelSide,
+  type Provider,
+  refineMask,
+  workingSize,
+} from "./engine";
 
 type Ort = typeof import("onnxruntime-web/wasm");
 type Session = Awaited<ReturnType<Ort["InferenceSession"]["create"]>>;
@@ -100,6 +110,8 @@ function resized(source: ImageBitmap | OffscreenCanvas, from: Size, to: Size) {
   return current as OffscreenCanvas;
 }
 
+const square = { width: modelSide, height: modelSide };
+
 function maskCanvas(alpha: Uint8ClampedArray) {
   const canvas = new OffscreenCanvas(modelSide, modelSide);
   const image = new ImageData(modelSide, modelSide);
@@ -108,18 +120,70 @@ function maskCanvas(alpha: Uint8ClampedArray) {
   return canvas;
 }
 
+function alphaOf(canvas: OffscreenCanvas) {
+  const data = context(canvas).getImageData(0, 0, canvas.width, canvas.height).data;
+  const alpha = new Uint8ClampedArray(canvas.width * canvas.height);
+  for (let index = 0; index < alpha.length; index += 1) alpha[index] = data[index * 4 + 3];
+  return alpha;
+}
+
+async function closeUp(full: OffscreenCanvas, area: Box) {
+  const box = letterbox(area);
+  const part = new OffscreenCanvas(area.width, area.height);
+  context(part).drawImage(full, area.x, area.y, area.width, area.height, 0, 0, area.width, area.height);
+  const scaled = resized(part, area, box);
+  release(part);
+  const input = new OffscreenCanvas(modelSide, modelSide);
+  const paint = context(input);
+  paint.fillStyle = "rgb(128 128 128)";
+  paint.fillRect(0, 0, modelSide, modelSide);
+  paint.drawImage(scaled, box.x, box.y);
+  release(scaled);
+  const pixels = paint.getImageData(0, 0, modelSide, modelSide).data;
+  release(input);
+  const zoomed = maskCanvas(refineMask(await infer(modelInput(pixels)), modelSide, modelSide));
+  const layer = new OffscreenCanvas(area.width, area.height);
+  const target = context(layer);
+  target.imageSmoothingQuality = "high";
+  target.drawImage(zoomed, box.x, box.y, box.width, box.height, 0, 0, area.width, area.height);
+  release(zoomed);
+  const result = target.getImageData(0, 0, area.width, area.height);
+  release(layer);
+  return result;
+}
+
+async function unionMask(full: OffscreenCanvas, size: Size, alpha: Uint8ClampedArray, area: Box) {
+  const mask = new OffscreenCanvas(size.width, size.height);
+  const paint = context(mask);
+  paint.imageSmoothingQuality = "high";
+  const whole = maskCanvas(alpha);
+  paint.drawImage(whole, 0, 0, size.width, size.height);
+  release(whole);
+  const zoomed = await closeUp(full, area);
+  const current = paint.getImageData(area.x, area.y, area.width, area.height);
+  for (let index = 3; index < current.data.length; index += 4) current.data[index] = Math.max(current.data[index], zoomed.data[index]);
+  paint.putImageData(current, area.x, area.y);
+  return mask;
+}
+
 async function cutOut(bitmap: ImageBitmap): Promise<Cutout> {
   const source = { width: bitmap.width, height: bitmap.height };
   const size = workingSize(source.width, source.height);
   const full = resized(bitmap, source, size);
   bitmap.close();
   try {
-    const small = resized(full, size, { width: modelSide, height: modelSide });
+    const small = resized(full, size, square);
     const pixels = context(small).getImageData(0, 0, modelSide, modelSide).data;
     release(small);
-    const alpha = refineMask(await infer(modelInput(pixels)), modelSide, modelSide);
+    let alpha = refineMask(await infer(modelInput(pixels)), modelSide, modelSide);
+    const area = closeUpArea(alpha, modelSide, size);
+    const mask = area ? await unionMask(full, size, alpha, area) : maskCanvas(alpha);
+    if (area) {
+      const reduced = resized(mask, size, square);
+      alpha = alphaOf(reduced);
+      release(reduced);
+    }
     const colors = edgeColors(pixels, alpha, modelSide, modelSide);
-    const mask = maskCanvas(alpha);
     const target = context(full);
     target.globalCompositeOperation = "destination-in";
     target.imageSmoothingQuality = "high";

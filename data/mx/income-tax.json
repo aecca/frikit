@@ -1,4 +1,16 @@
 {
+  "vacationBonusExemption": [
+    {
+      "value": 15,
+      "source": [
+        "https://wwwmat.sat.gob.mx/articulo/15199/articulo-93",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5325373&fecha=11/12/2013",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5423663&fecha=27/01/2016"
+      ],
+      "checked": "2026-12-09",
+      "note": "Days of the daily UMA. LISR art. 93, fracción XIV: the vacation premiums an employer pays its workers in general during a calendar year are free of income tax up to 15 days of the minimum wage; the rest is taxed as salary. Since the 2016 reform that stopped using the minimum wage as a unit, that reference means the UMA (third transitory article)."
+    }
+  ],
   "monthlyWithholding": [
     {
       "value": [
@@ -21,6 +33,18 @@
       ],
       "checked": "2026-12-08",
       "note": "Anexo 8 RMF 2026, section B, fracción V: lower limit and fixed fee in pesos a month, rate in percent of the excess."
+    }
+  ],
+  "yearEndBonusExemption": [
+    {
+      "value": 30,
+      "source": [
+        "https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5325373&fecha=11/12/2013",
+        "https://dof.gob.mx/nota_detalle.php?codigo=5423663&fecha=27/01/2016"
+      ],
+      "checked": "2026-12-09",
+      "note": "Days of UMA of the aguinaldo free of income tax (LISR art. 93, fracción XIV). The law says minimum wage; the UMA replaced it as the unit (DOF 27/01/2016, third transitory article)."
     }
   ]
 }

@@ -1,4 +1,6 @@
 import { toolAliases, type Aliases } from "./aliases";
+import { countries } from "./country";
+import { countryAliases, countrySlugs } from "./country-pages";
 import { landings } from "./landings";
 import { pagePaths, resourcePaths } from "./pages";
 import { categorySlugs, langs, localPath, sitePages, sitePageSlugs, type Lang, type Localized } from "./paths";
@@ -20,6 +22,7 @@ const namedPages: NamedPage[] = [
   ...landings.map((landing) => ({ key: landing.id, slugs: landing.slug, aliases: landing.aliases })),
   ...Object.entries(categorySlugs).map(([key, slugs]) => ({ key, slugs, aliases: {} })),
   ...sitePages.map((page) => ({ key: page, slugs: sitePageSlugs[page], aliases: {} })),
+  ...countries.map((country) => ({ key: `country-${country}`, slugs: countrySlugs[country], aliases: countryAliases(country) })),
 ];
 
 function namesIn(page: NamedPage, lang: Lang) {

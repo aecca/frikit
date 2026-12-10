@@ -52,7 +52,9 @@ function attributes(tag) {
 function pageLinks(html) {
   const head = html.slice(0, html.indexOf("</head>"));
   const links = [...head.matchAll(/<link\b[^>]*>/g)].map(([tag]) => attributes(tag));
+  const metas = [...head.matchAll(/<meta\b[^>]*>/g)].map(([tag]) => attributes(tag));
   return {
+    indexed: !/\bnoindex\b/.test(metas.find((meta) => meta.name === "robots")?.content ?? ""),
     canonical: links.find((link) => link.rel === "canonical")?.href,
     alternates: links
       .filter((link) => link.rel === "alternate" && link.hreflang)
@@ -64,12 +66,11 @@ const files = (await walk(root)).filter((file) => !["/sw.js", "/sitemap.xml", "/
 
 const entries = [];
 for (const file of files.filter((file) => file.endsWith("index.html"))) {
-  const { canonical, alternates } = pageLinks(await readFile(file, "utf8"));
-  if (canonical) entries.push({ canonical, alternates });
+  const { indexed, canonical, alternates } = pageLinks(await readFile(file, "utf8"));
+  if (indexed && canonical) entries.push({ canonical, alternates });
 }
 entries.sort((a, b) => a.canonical.localeCompare(b.canonical));
 
-const lastmod = new Date().toISOString().slice(0, 10);
 const sitemap = [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
@@ -77,7 +78,6 @@ const sitemap = [
     [
       "  <url>",
       `    <loc>${canonical}</loc>`,
-      `    <lastmod>${lastmod}</lastmod>`,
       ...alternates.map(({ lang, href }) => `    <xhtml:link rel="alternate" hreflang="${lang}" href="${href}"/>`),
       "  </url>",
     ].join("\n"),

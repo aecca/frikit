@@ -1,8 +1,18 @@
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@ui-sdk/react/menu";
 import { cn } from "cn";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { GitHubMark } from "~/components/github-mark";
-import { CoffeeIcon, DownloadIcon, KeyboardIcon, MoonIcon, PanelLeftIcon, SearchIcon, SunIcon, XIcon } from "~/components/icons";
+import {
+  ArrowUpRightIcon,
+  DownloadIcon,
+  KeyboardIcon,
+  MoonIcon,
+  PanelLeftIcon,
+  SearchIcon,
+  SettingsIcon,
+  SunIcon,
+  XIcon,
+} from "~/components/icons";
 import { LocaleMenu } from "~/components/locale-menu";
 import { Logo } from "~/components/logo";
 import { ToolIcon } from "~/components/tool-icon";
@@ -27,11 +37,11 @@ const rowIcon =
 const quiet =
   "grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground";
 
-const pill =
-  "inline-flex h-8 items-center gap-2 rounded-md border border-foreground/[0.09] bg-background px-3 text-[13px] text-foreground/80 transition-colors outline-none hover:border-foreground/20 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20";
+const menuItem =
+  "flex cursor-default items-center gap-2.5 rounded-md px-2 py-1.5 text-[14px] outline-hidden select-none data-highlighted:bg-accent aria-[current=page]:font-medium";
 
-const footerLink =
-  "rounded-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/20 aria-[current=page]:text-foreground";
+const personalRows = 5;
+const recentRows = 3;
 
 const railKey = "frikit:sidebar";
 
@@ -60,7 +70,7 @@ function setRail(rail: boolean) {
 function Section({ label, children, personal = false }: { label: string; children: ReactNode; personal?: boolean }) {
   return (
     <div className={cn(personal && "md:rail:hidden")}>
-      <p className="px-2 pt-6 pb-1.5 text-[12px] text-muted-foreground/75 md:rail:hidden">{label}</p>
+      <p className="px-2 pt-6 pb-1.5 text-[12px] text-muted-foreground md:rail:hidden">{label}</p>
       <hr className="mx-3 my-3 hidden border-foreground/10 md:rail:block" />
       <ul className="grid grid-cols-1 gap-px">{children}</ul>
     </div>
@@ -115,14 +125,14 @@ export function Sidebar({
   const starredSet = new Set(starred);
   const recentIds = recent
     .filter((visit) => !starredSet.has(visit.id))
-    .slice(0, 4)
+    .slice(0, Math.min(recentRows, Math.max(0, personalRows - starred.length)))
     .map((visit) => visit.id);
   const railLabel = rail ? t.nav.expand : t.nav.collapse;
   const installing = useInstall();
   const here = sitePageAt(lang, useLocation().pathname);
   const pageLinks = [
-    { page: "privacy", label: t.privacyShort },
     { page: "settings", label: t.settings },
+    { page: "privacy", label: t.privacyShort },
     { page: "credits", label: t.creditsShort },
   ] as const;
 
@@ -190,7 +200,7 @@ export function Sidebar({
         >
           <SearchIcon className="size-4 shrink-0" />
           <span className="flex-1 truncate text-left md:rail:sr-only">{t.search}</span>
-          <kbd aria-hidden className="font-sans text-[11.5px] text-muted-foreground/80 max-md:hidden md:rail:hidden">
+          <kbd aria-hidden className="font-sans text-[11.5px] text-muted-foreground max-md:hidden md:rail:hidden">
             {mac ? "⌘K" : "Ctrl K"}
           </kbd>
         </button>
@@ -237,47 +247,25 @@ export function Sidebar({
             })}
           </Section>
         </nav>
-        <div className="sticky bottom-0 mt-auto grid shrink-0 gap-2.5 bg-canvas pt-3 pb-3">
-          {(installing === "available" || coffeeUrl) && (
-            <div className="flex flex-wrap gap-1.5 md:rail:hidden">
-              {installing === "available" && (
-                <button type="button" onClick={() => void install()} className={pill}>
-                  <DownloadIcon aria-hidden className="size-4 text-muted-foreground" />
-                  {t.install}
-                </button>
-              )}
-              {coffeeUrl && (
-                <a href={coffeeUrl} target="_blank" rel="noreferrer" className={pill}>
-                  <CoffeeIcon aria-hidden className="size-4 text-muted-foreground" />
-                  {t.coffee}
-                  <span className="sr-only"> {t.newTab}</span>
-                </a>
-              )}
-            </div>
+        <div className="sticky bottom-0 mt-auto grid shrink-0 gap-2 bg-canvas pt-3 pb-3">
+          {installing === "available" && (
+            <button
+              type="button"
+              onClick={() => void install()}
+              className="flex items-center gap-3 rounded-lg bg-card p-2.5 text-left shadow-raise ring-1 ring-foreground/[0.06] transition-shadow outline-none hover:ring-foreground/15 focus-visible:ring-3 focus-visible:ring-ring/20 md:rail:hidden"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-foreground text-background">
+                <DownloadIcon aria-hidden className="size-[18px]" />
+              </span>
+              <span className="grid min-w-0">
+                <span className="truncate text-[13.5px] font-medium">{t.installApp}</span>
+                <span className="truncate text-[12px] text-muted-foreground">{t.installHint}</span>
+              </span>
+            </button>
           )}
-          <nav aria-label={t.nav.about} className="flex flex-wrap gap-x-3.5 gap-y-1 px-2 text-[12.5px] md:rail:hidden">
-            {pageLinks.map((link) => (
-              <Link
-                key={link.page}
-                viewTransition
-                to={sitePagePath(link.page, lang)}
-                onClick={onClose}
-                aria-current={here === link.page ? "page" : undefined}
-                className={footerLink}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="flex items-center justify-between gap-1 md:rail:justify-center">
+          <div className="flex items-center justify-between gap-1 md:rail:flex-col md:rail:justify-center">
             <LocaleMenu alternates={alternates} onNavigate={onClose} className="md:rail:hidden" />
-            <div className="flex min-w-0 items-center gap-0.5">
-              <a href={repoUrl} target="_blank" rel="noreferrer" title={t.github} className={cn(quiet, "md:rail:hidden")}>
-                <GitHubMark className="size-4" />
-                <span className="sr-only">
-                  {t.github} {t.newTab}
-                </span>
-              </a>
+            <div className="flex items-center gap-0.5 md:rail:flex-col">
               <button type="button" onClick={toggleColorScheme} title={t.theme.toggle} className={quiet}>
                 <span className="contents dark:hidden">
                   <MoonIcon className="size-4" />
@@ -288,6 +276,40 @@ export function Sidebar({
                   <span className="sr-only">{t.theme.toLight}</span>
                 </span>
               </button>
+              <Menu>
+                <MenuTrigger aria-label={t.nav.more} title={t.nav.more} className={cn(quiet, "aria-expanded:bg-foreground/5 aria-expanded:text-foreground")}>
+                  <SettingsIcon className="size-4" />
+                </MenuTrigger>
+                <MenuContent
+                  side="top"
+                  align="end"
+                  sideOffset={6}
+                  className="z-50 min-w-48 origin-(--transform-origin) rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 animation-duration-100 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0"
+                >
+                  {pageLinks.map((link) => (
+                    <MenuItem
+                      key={link.page}
+                      render={<Link viewTransition to={sitePagePath(link.page, lang)} onClick={onClose} aria-current={here === link.page ? "page" : undefined} />}
+                      className={menuItem}
+                    >
+                      {link.label}
+                    </MenuItem>
+                  ))}
+                  <MenuSeparator className="-mx-1 my-1 h-px bg-foreground/10" />
+                  <MenuItem render={<a href={repoUrl} target="_blank" rel="noreferrer" />} className={menuItem}>
+                    {t.github}
+                    <span className="sr-only"> {t.newTab}</span>
+                    <ArrowUpRightIcon aria-hidden className="ml-auto size-3.5 text-muted-foreground" />
+                  </MenuItem>
+                  {coffeeUrl && (
+                    <MenuItem render={<a href={coffeeUrl} target="_blank" rel="noreferrer" />} className={menuItem}>
+                      {t.coffee}
+                      <span className="sr-only"> {t.newTab}</span>
+                      <ArrowUpRightIcon aria-hidden className="ml-auto size-3.5 text-muted-foreground" />
+                    </MenuItem>
+                  )}
+                </MenuContent>
+              </Menu>
             </div>
           </div>
         </div>

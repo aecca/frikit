@@ -19,7 +19,7 @@ const styles: Record<ColumnKind | "header", number> = { text: 0, number: 0, head
 
 const header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
-const builtinFormats: Record<number, string> = {
+export const builtinFormats: Record<number, string> = {
   0: "General",
   1: "0",
   2: "0.00",
@@ -224,7 +224,7 @@ export type BookSheet = { name: string; rows: (BookCell | null)[][] };
 
 export type Book = { sheets: BookSheet[]; date1904: boolean };
 
-function decodeXmlEntities(text: string) {
+export function decodeXmlEntities(text: string) {
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, entity: string) => {
     if (entity === "amp") return "&";
     if (entity === "lt") return "<";
@@ -243,7 +243,7 @@ function decodeText(text: string) {
 
 const spreadsheetNamespaces = new Set(["http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"]);
 
-function unprefixed(xml: string) {
+export function unprefixed(xml: string) {
   const prefixes = new Set<string>();
   for (const [, prefix, double, single] of xml.matchAll(/\sxmlns:([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
     if (spreadsheetNamespaces.has(double ?? single ?? "")) prefixes.add(prefix);
@@ -252,7 +252,7 @@ function unprefixed(xml: string) {
   return xml.replace(/<(\/?)([^\s/>:]+):/g, (tag, slash: string, prefix: string) => (prefixes.has(prefix) ? `<${slash}` : tag));
 }
 
-function attribute(attributes: string, name: string) {
+export function attribute(attributes: string, name: string) {
   const match = new RegExp(`(?:^|\\s)${name}=(?:"([^"]*)"|'([^']*)')`).exec(attributes);
   return match ? decodeXmlEntities(match[1] ?? match[2] ?? "") : undefined;
 }
@@ -263,7 +263,7 @@ function runText(xml: string) {
     .join("");
 }
 
-function columnIndexFromRef(ref: string) {
+export function columnIndexFromRef(ref: string) {
   const letters = ref.match(/^[A-Z]+/i)?.[0].toUpperCase() ?? "";
   let index = 0;
   for (let i = 0; i < letters.length; i += 1) {
@@ -272,7 +272,7 @@ function columnIndexFromRef(ref: string) {
   return Math.max(0, index - 1);
 }
 
-function parseSharedStrings(xml: string) {
+export function parseSharedStrings(xml: string) {
   return [...xml.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map((match) => runText(match[1] ?? ""));
 }
 
@@ -292,7 +292,7 @@ function parseFormats(xml: string) {
 
 const isoCell = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/;
 
-function readCell(attributes: string, body: string, shared: string[], formats: string[], date1904: boolean): BookCell | null {
+export function readCell(attributes: string, body: string, shared: string[], formats: string[], date1904: boolean): BookCell | null {
   const type = attribute(attributes, "t") ?? "n";
   if (type === "inlineStr") {
     const text = runText(body);

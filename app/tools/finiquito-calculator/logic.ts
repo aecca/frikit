@@ -24,6 +24,14 @@ export function minimumWageOn(date: string, border: boolean) {
   return border ? wage.border : wage.general;
 }
 
+export type MinimumWage = "general" | "border";
+
+export function minimumWageLevel(dailyWage: number, date: string): MinimumWage | null {
+  const entry = inForce(labor.minimumWage, date);
+  if (startOf(entry) > date) return null;
+  return dailyWage <= entry.value.general ? "general" : dailyWage <= entry.value.border ? "border" : null;
+}
+
 export function vacationDays(serviceYear: number) {
   if (serviceYear <= 0) return 0;
   const firstYears = Math.min(serviceYear, vacations.upTo);

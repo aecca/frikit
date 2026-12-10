@@ -24,9 +24,9 @@ describe("list_public_holidays", () => {
     expect(holidays.readOnly).toBe(true);
     expect(holidays.input).toMatchObject({
       type: "object",
-      properties: { country: { enum: ["ar", "br", "cl", "co", "ec", "mx", "pe"] }, year: { enum: [2025, 2026, 2027] } },
+      properties: { country: { enum: ["ar", "br", "cl", "co", "ec", "mx", "pe", "uy"] }, year: { enum: [2025, 2026, 2027] } },
     });
-    expect(holidays.description).toContain("2025 to 2026 for ar and 2025 to 2027 for br, cl, co, ec, mx, and pe");
+    expect(holidays.description).toContain("2025 to 2026 for ar and 2025 to 2027 for br, cl, co, ec, mx, pe, and uy");
   });
 
   it("lists this year's holidays apart from the optional days off, named in the page's language", () => {
@@ -50,7 +50,7 @@ describe("list_public_holidays", () => {
   });
 
   it("explains what to fix when the input is wrong", () => {
-    expect(run({ country: "us" })).toEqual({ error: "Set country to one of ar, br, cl, co, ec, mx, pe, or leave it out." });
+    expect(run({ country: "us" })).toEqual({ error: "Set country to one of ar, br, cl, co, ec, mx, pe, uy, or leave it out." });
     expect(run({ country: "ar", year: 2027 })).toEqual({ error: "Set year to one of 2025, 2026, or leave it out." });
     expect(run({ year: "2026" })).toEqual({ error: "Set year to one of 2025, 2026, 2027, or leave it out." });
   });

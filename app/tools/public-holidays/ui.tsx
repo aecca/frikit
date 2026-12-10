@@ -5,9 +5,9 @@ import { ExternalLink } from "~/components/external-link";
 import { DownloadIcon } from "~/components/icons";
 import { LinkButton } from "~/components/link-button";
 import { Button } from "~/components/ui/button";
+import { CountrySelect } from "~/components/country-select";
 import { Label } from "~/components/ui/label";
 import { SegmentedControl } from "~/components/ui/segmented-control";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
 import { builtDay, useBrowserValue, useLanguagesValue } from "~/lib/browser";
 import { withVisitorRegion } from "~/lib/country";
@@ -137,18 +137,7 @@ export default function PublicHolidays({ lang }: { lang: Lang }) {
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
         <div className="grid w-full max-w-64 gap-2">
           <Label htmlFor={`${id}-country`}>{t.country}</Label>
-          <Select items={items} value={country} onValueChange={(value) => value && setChosen(value as Country)}>
-            <SelectTrigger id={`${id}-country`} className="w-full [contain:inline-size]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CountrySelect id={`${id}-country`} value={country} options={items} onChange={setChosen} />
         </div>
         <div className="grid gap-2">
           <span id={`${id}-year`} className="text-sm font-medium">

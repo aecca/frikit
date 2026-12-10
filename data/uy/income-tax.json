@@ -1,0 +1,59 @@
+{
+  "bpc": [
+    {
+      "value": 6576,
+      "year": 2025,
+      "source": "https://www.impo.com.uy/bases/decretos/5-2025",
+      "checked": "2026-12-09",
+      "note": "Base de Prestaciones y Contribuciones in pesos, from 1 January 2025 (Decreto 5/025)."
+    },
+    {
+      "value": 6864,
+      "year": 2026,
+      "source": ["https://www.impo.com.uy/bases/decretos/11-2026", "https://www.bps.gub.uy/5478/valores-actuales.html"],
+      "checked": "2026-12-09",
+      "note": "Base de Prestaciones y Contribuciones in pesos, from 1 January 2026 (Decreto 11/026). The 2027 value is set by decree in January 2027."
+    }
+  ],
+  "monthlyBrackets": [
+    {
+      "value": [
+        { "upTo": 7, "rate": 0 },
+        { "upTo": 10, "rate": 10 },
+        { "upTo": 15, "rate": 15 },
+        { "upTo": 30, "rate": 24 },
+        { "upTo": 50, "rate": 25 },
+        { "upTo": 75, "rate": 27 },
+        { "upTo": 115, "rate": 31 },
+        { "upTo": null, "rate": 36 }
+      ],
+      "source": ["https://www.impo.com.uy/bases/decretos/148-2007/63", "https://www.impo.com.uy/bases/todgi-2023/7-2024"],
+      "checked": "2026-12-09",
+      "note": "Monthly IRPF withholding on wages: limits in BPC of the month's taxable pay, rates in percent (Decreto 148/007 art. 63). The yearly scale is twelve times these limits, with 84 BPC exempt (TO 2023 Título 7 art. 48). The aguinaldo and the salario vacacional stay out of the scale and pay the rate of the worker's top bracket (art. 47)."
+    }
+  ],
+  "increase": [
+    {
+      "value": { "limitBpc": 10, "rate": 6 },
+      "source": "https://www.impo.com.uy/bases/decretos/148-2007/63",
+      "checked": "2026-12-09",
+      "note": "When the month's taxable pay is above 10 BPC, the pay subject to the worker's social security contributions grows by this percent before the scale, without the retirement cap (Decreto 148/007 art. 63)."
+    }
+  ],
+  "deductionRate": [
+    {
+      "value": { "limitBpc": 15, "upTo": 14, "above": 8 },
+      "source": ["https://www.impo.com.uy/bases/decretos/148-2007/63", "https://www.impo.com.uy/bases/todgi-2023/7-2024"],
+      "checked": "2026-12-09",
+      "note": "Percent of the deductions taken off the tax: 14 when the month's nominal pay, without aguinaldo and salario vacacional, is up to 15 BPC, and 8 above it (Decreto 148/007 art. 63; 180 BPC a year in TO 2023 Título 7 art. 49). The deductions are the worker's contributions to BPS, FONASA, FRL and the Fondo de Solidaridad, plus the children."
+    }
+  ],
+  "childDeduction": [
+    {
+      "value": { "child": 20, "disabledChild": 40 },
+      "source": ["https://www.impo.com.uy/bases/todgi-2023/7-2024", "https://www.impo.com.uy/bases/decretos/148-2007/63"],
+      "checked": "2026-12-09",
+      "note": "BPC a year for each child under 18 in charge, and for each disabled child, taken by twelfths in the monthly withholding (TO 2023 Título 7 art. 49 D; Decreto 148/007 art. 63). One parent takes all of it, or each takes half if they agree."
+    }
+  ]
+}

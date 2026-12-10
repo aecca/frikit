@@ -24,7 +24,7 @@ export const topics = {
     name: { es: "Audio", pt: "Áudio", en: "Audio" },
     tools: ["audio-convert", "video-to-mp3", "audio-trim", "audio-merge", "audio-denoise", "audio-transcribe", "voice-recorder", "video-mute"],
   },
-  excel: { name: "Excel", tools: ["table-viewer", "pdf-to-excel", "invoice-xml", "csv-json"] },
+  excel: { name: "Excel", tools: ["table-viewer", "excel-to-pdf", "pdf-to-excel", "invoice-xml", "csv-json"] },
   factura: {
     name: { es: "Facturas", pt: "Faturas", en: "Invoices" },
     tools: ["invoice-xml", "invoice-generator", "number-to-words", "vat-calculator"],

@@ -303,9 +303,9 @@ export const pt: HubCopy<"pt"> = {
     excel: {
       title: "Excel online grátis: abra e converta planilhas",
       description:
-        "Abra arquivos Excel e CSV sem instalar nada, passe as tabelas de um PDF para Excel e converta faturas XML em Excel. Grátis e sem enviar seus arquivos.",
+        "Abra arquivos Excel e CSV sem instalar nada, converta planilhas em PDF, passe tabelas de PDF e faturas XML para Excel. Grátis e sem enviar arquivos.",
       h1: "Ferramentas para Excel",
-      lead: "Abra e filtre um Excel no navegador, extraia as tabelas de um PDF para Excel ou passe suas faturas XML para uma planilha.",
+      lead: "Abra e filtre um Excel no navegador, converta-o em PDF, extraia as tabelas de um PDF para Excel ou passe suas faturas XML para uma planilha.",
       faqs: [
         {
           question: "Posso abrir um arquivo do Excel sem ter o Excel?",
@@ -317,8 +317,8 @@ export const pt: HubCopy<"pt"> = {
           answer: "Abra PDF para Excel e CSV e solte o PDF. Ele encontra as tabelas de cada página e você baixa um arquivo .xlsx ou CSV.",
         },
         {
-          question: "Meus arquivos são enviados?",
-          answer: "Não. As planilhas são abertas e convertidas no seu navegador, então seus dados não saem do seu dispositivo.",
+          question: "Como converto uma planilha do Excel em PDF?",
+          answer: "Abra Excel para PDF, escolha as abas e o papel e baixe o PDF. Tudo acontece no seu navegador: seus arquivos não saem do seu aparelho.",
         },
       ],
     },

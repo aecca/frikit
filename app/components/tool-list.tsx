@@ -8,7 +8,7 @@ import { useEntrance } from "~/lib/entrance";
 import { growIntoTool } from "~/lib/grow";
 import { toolHref } from "~/lib/registry";
 import { preloadToolUi } from "~/lib/tool-ui";
-import type { ToolInfo } from "~/lib/types";
+import type { ToolId, ToolInfo } from "~/lib/types";
 
 export function ToolList({
   tools,
@@ -16,19 +16,24 @@ export function ToolList({
   className,
   grow = false,
   onOpen,
+  everywhere = false,
+  fragments,
 }: {
   tools: ToolInfo[];
   limit?: number;
   className?: string;
   grow?: boolean;
   onOpen?: () => void;
+  everywhere?: boolean;
+  fragments?: Partial<Record<ToolId, string>>;
 }) {
   const lang = useLang();
   const messages = useMessages();
   const enters = useEntrance();
+  const placed = everywhere ? tools.slice(0, limit).map((tool) => ({ tool, in: undefined })) : placeTools(tools, limit);
   return (
     <ul className={cn("grid gap-x-10 @3xl/main:grid-cols-2", className)}>
-      {placeTools(tools, limit).map(({ tool, in: shownIn }, index) => {
+      {placed.map(({ tool, in: shownIn }, index) => {
         const texts = messages.tools[tool.id];
         return (
           <li
@@ -39,7 +44,7 @@ export function ToolList({
           >
             <Link
               viewTransition
-              to={toolHref(tool, lang)}
+              to={`${toolHref(tool, lang)}${fragments?.[tool.id] ?? ""}`}
               prefetch="intent"
               onClick={(event) => {
                 if (grow) growIntoTool(event);

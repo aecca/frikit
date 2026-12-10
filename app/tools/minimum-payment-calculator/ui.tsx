@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from "react";
 import { NumberField } from "~/components/number-field";
 import { Breakdown, ResultCard, readAmount, usePayFormats } from "~/components/pay-result";
+import { CountrySelect } from "~/components/country-select";
 import { Label } from "~/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 import { useMessages } from "~/i18n/context";
 import { useBrowserValue } from "~/lib/browser";
 import { visitorCountry } from "~/lib/country";
@@ -137,18 +137,7 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
       <div className="grid content-start gap-6">
         <div className="grid gap-2">
           <Label htmlFor={`${id}-country`}>{t.country}</Label>
-          <Select items={countryItems} value={country} onValueChange={(value) => value && setChosen(value)}>
-            <SelectTrigger id={`${id}-country`} className="w-full [contain:inline-size]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {countryItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <CountrySelect id={`${id}-country`} value={country} options={countryItems} onChange={setChosen} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor={`${id}-balance`}>{t.balance}</Label>

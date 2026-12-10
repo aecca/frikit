@@ -39,6 +39,11 @@ export const toolAliases: Partial<Record<ToolId, Aliases>> = {
     pt: ["pdf-para-csv", "pdf-para-xlsx"],
     en: ["pdf-to-csv", "pdf-to-xlsx"],
   },
+  "excel-to-pdf": {
+    es: ["xlsx-a-pdf", "convertir-excel-a-pdf"],
+    pt: ["xlsx-para-pdf", "converter-excel-para-pdf"],
+    en: ["xlsx-to-pdf", "convert-excel-to-pdf"],
+  },
   "pdf-editor": {
     es: ["editar-pdf", "editor-de-pdf"],
     pt: ["editar-pdf", "editor-de-pdf"],

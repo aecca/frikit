@@ -1,0 +1,71 @@
+{
+  "deductions": [
+    {
+      "value": { "nonTaxable": 5151802.5, "spouse": 4851964.66, "child": 2446863.48, "disabledChild": 4893726.96, "employeeSpecial": 24728652.02 },
+      "from": "2026-01-01",
+      "source": "https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/deducciones/documentos/Deducciones-personales-art-30-ene-a-jun-2026.pdf",
+      "checked": "2026-12-09",
+      "note": "Pesos a year under Ley de Ganancias art. 30, for withholding on pay received from January to June 2026: nonTaxable a), spouse and child under 18 b), disabledChild for a child of any age unable to work, and employeeSpecial c) ap. 2 for employees. Withholding adds one twelfth of them each month, so June reaches half."
+    },
+    {
+      "value": { "nonTaxable": 6019671.36, "spouse": 5669323.06, "child": 2859060.31, "disabledChild": 5718120.6, "employeeSpecial": 28894422.56 },
+      "from": "2026-07-01",
+      "source": [
+        "https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/deducciones/documentos/Deducciones-personales-art-30-liq-anual-2026.pdf",
+        "https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/deducciones/documentos/Deducciones-personales-art-30-jul-dic-2026.pdf"
+      ],
+      "checked": "2026-12-09",
+      "note": "Pesos a year, updated in July by the CPI of the first half of 2026 (art. 30, last paragraph). From July, withholding adds one twelfth of them each month on top of the half reached in June, as ARCA's July to December table shows. The 2026 annual settlement uses them for the whole year."
+    }
+  ],
+  "brackets": [
+    {
+      "value": [
+        { "upTo": 2000030.09, "rate": 5 },
+        { "upTo": 4000060.17, "rate": 9 },
+        { "upTo": 6000090.26, "rate": 12 },
+        { "upTo": 9000135.4, "rate": 15 },
+        { "upTo": 18000270.8, "rate": 19 },
+        { "upTo": 27000406.2, "rate": 23 },
+        { "upTo": 40500609.3, "rate": 27 },
+        { "upTo": 60750913.96, "rate": 31 },
+        { "upTo": null, "rate": 35 }
+      ],
+      "from": "2026-01-01",
+      "source": "https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/declaracion-jurada/documentos/Tabla-Art-94-LIG-per-ene-a-jun-2026.pdf",
+      "checked": "2026-12-09",
+      "note": "Ley de Ganancias art. 94: percent on each band of accumulated net taxable income, in pesos a year, for withholding on pay received from January to June 2026 (RG 4003 art. 7 a)). Each month adds one twelfth of every limit."
+    },
+    {
+      "value": [
+        { "upTo": 2336953.69, "rate": 5 },
+        { "upTo": 4673907.36, "rate": 9 },
+        { "upTo": 7010861.05, "rate": 12 },
+        { "upTo": 10516291.59, "rate": 15 },
+        { "upTo": 21032583.18, "rate": 19 },
+        { "upTo": 31548874.77, "rate": 23 },
+        { "upTo": 47323312.16, "rate": 27 },
+        { "upTo": 70984968.25, "rate": 31 },
+        { "upTo": null, "rate": 35 }
+      ],
+      "from": "2026-07-01",
+      "source": [
+        "https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/declaracion-jurada/documentos/Tabla-Art-94-LIG-liquidacion-anual-y-final-2026.pdf",
+        "https://www.arca.gob.ar/gananciasYBienes/ganancias/personas-humanas-sucesiones-indivisas/declaracion-jurada/documentos/Tabla-Art-94-LIG-per-jul-a-dic-2026.pdf"
+      ],
+      "checked": "2026-12-09",
+      "note": "Pesos a year, updated in July by the CPI (art. 94). From July, withholding adds one twelfth of every limit each month on top of the half reached in June, so the first band ends at 2,168,491.89 in December, as ARCA's July to December table shows. The 2026 annual settlement uses these limits for the whole year."
+    }
+  ],
+  "withholding": [
+    {
+      "value": { "sacDivisor": 12, "extraDeductionDivisor": 12 },
+      "source": [
+        "https://www.argentina.gob.ar/normativa/nacional/norma-402057/texto",
+        "https://www.argentina.gob.ar/normativa/nacional/decreto-824-2019-332890/actualizacion"
+      ],
+      "checked": "2026-12-09",
+      "note": "RG 4003 Anexo II as replaced by RG 5531: each month adds the gross pay divided by sacDivisor for the half-yearly bonus (SAC), and subtracts that month's deductions divided by the same number. Employees add as a special deduction the accumulated art. 30 a), b) and c) ap. 2 deductions divided by extraDeductionDivisor (Ley de Ganancias art. 30)."
+    }
+  ]
+}

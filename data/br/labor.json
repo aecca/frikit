@@ -37,21 +37,38 @@
   ],
   "vacations": [
     {
-      "value": { "bonus": [1, 3], "minDaysInMonth": 15 },
+      "value": {
+        "bonus": [1, 3],
+        "minDaysInMonth": 15,
+        "daysByAbsences": [
+          { "upTo": 5, "days": 30 },
+          { "upTo": 14, "days": 24 },
+          { "upTo": 23, "days": 18 },
+          { "upTo": 32, "days": 12 }
+        ],
+        "abono": [1, 3],
+        "abonoRequestDays": 15,
+        "payDaysBefore": 2
+      },
       "source": [
         "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
         "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm"
       ],
-      "checked": "2026-12-08",
-      "note": "One third more on vacation pay (Constituição art. 7 XVII). A fraction of 15 days or more counts as a month (CLT art. 146)."
+      "checked": "2026-12-09",
+      "note": "One third more on vacation pay (Constituição art. 7 XVII). A fraction of 15 days or more counts as a month (CLT art. 146). Calendar days of vacation by unjustified absences in the 12-month period: up to upTo absences, that many days; the article gives none past 32 (CLT art. 130). The worker may turn a third of the days into cash, the abono pecuniário, asked for up to 15 days before the 12-month period ends (CLT art. 143). Vacation pay and the abono are paid up to 2 days before the vacation starts (CLT art. 145)."
     }
   ],
   "thirteenthSalary": [
     {
-      "value": { "minDaysInMonth": 15, "payBy": "12-20" },
-      "source": ["https://www.planalto.gov.br/ccivil_03/leis/l4090.htm", "https://www.planalto.gov.br/ccivil_03/leis/l4749.htm"],
-      "checked": "2026-12-08",
-      "note": "15 days or more of work count as a month (Lei 4.090 art. 1). Paid by 20 December (Lei 4.749 art. 1)."
+      "value": { "minDaysInMonth": 15, "payBy": "12-20", "advanceShare": 50, "advanceBy": "11-30", "advanceMinDaysInMonth": 16, "vacationAdvanceMonth": 1 },
+      "source": [
+        "https://www.planalto.gov.br/ccivil_03/leis/l4090.htm",
+        "https://www.planalto.gov.br/ccivil_03/leis/l4749.htm",
+        "https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2021/decreto/D10854.htm",
+        "https://www.gov.br/trabalho-e-emprego/pt-br/noticias-e-conteudo/2025/novembro/decimo-terceiro-salario-entenda-o-direito-regras-e-prazos-de-pagamento"
+      ],
+      "checked": "2026-12-09",
+      "note": "A twelfth of December's pay per month of the year, and 15 days or more of work count as a month (Lei 4.090 art. 1). Paid by 20 December (Lei 4.749 art. 1), less an advance paid between February and November, so by 30 November: advanceShare percent of the previous month's salary or, for someone hired during the year, of a twelfth of the pay per month of service, where only more than 15 days, so 16, count as a month (Lei 4.749 art. 2; Decreto 10.854 art. 78 §4º). The advance comes with vacation when asked for in January, month 1 (Lei 4.749 art. 2 §2º; Decreto 10.854 art. 79)."
     }
   ]
 }

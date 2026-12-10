@@ -40,6 +40,16 @@ const toolNames = [
   "calculate_peru_settlement",
   "calculate_mexico_finiquito",
   "calculate_brazil_termination",
+  "calculate_colombia_settlement",
+  "calculate_chile_finiquito",
+  "calculate_brazil_13th_salary",
+  "calculate_brazil_vacation_pay",
+  "calculate_ecuador_decimos",
+  "calculate_ecuador_settlement",
+  "calculate_vacation_pay",
+  "calculate_argentina_settlement",
+  "calculate_uruguay_settlement",
+  "calculate_aguinaldo",
   "find_tools",
 ];
 

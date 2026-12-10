@@ -1,4 +1,4 @@
-import type { Size } from "~/lib/geometry";
+import type { Box, Size } from "~/lib/geometry";
 import { fitWithin } from "~/lib/image";
 
 export type Provider = "webgpu" | "wasm";
@@ -31,6 +31,57 @@ export function downloads(provider: Provider) {
 
 export function workingSize(width: number, height: number): Size {
   return fitWithin(width, height, largestSide, largestSide);
+}
+
+const closeUpMargin = 0.08;
+const closeUpSmallest = 256;
+const closeUpWhole = 0.95;
+
+function clamp(value: number, low: number, high: number) {
+  return Math.min(high, Math.max(low, value));
+}
+
+export function subjectBounds(alpha: Uint8ClampedArray, side: number): Box | null {
+  let left = side;
+  let top = side;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < side; y += 1) {
+    for (let x = 0; x < side; x += 1) {
+      if (alpha[y * side + x] < 128) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+export function closeUpArea(alpha: Uint8ClampedArray, side: number, size: Size): Box | null {
+  const found = subjectBounds(alpha, side);
+  if (!found) return null;
+  const scaleX = size.width / side;
+  const scaleY = size.height / side;
+  const span = Math.max(found.width * scaleX, found.height * scaleY, closeUpSmallest) * (1 + 2 * closeUpMargin);
+  const width = Math.min(size.width, Math.round(span));
+  const height = Math.min(size.height, Math.round(span));
+  if (width >= size.width * closeUpWhole && height >= size.height * closeUpWhole) return null;
+  const centerX = (found.x + found.width / 2) * scaleX;
+  const centerY = (found.y + found.height / 2) * scaleY;
+  return {
+    x: Math.round(clamp(centerX - width / 2, 0, size.width - width)),
+    y: Math.round(clamp(centerY - height / 2, 0, size.height - height)),
+    width,
+    height,
+  };
+}
+
+export function letterbox(size: Size, side = modelSide): Box {
+  const scale = side / Math.max(size.width, size.height);
+  const width = clamp(Math.round(size.width * scale), 1, side);
+  const height = clamp(Math.round(size.height * scale), 1, side);
+  return { x: Math.floor((side - width) / 2), y: Math.floor((side - height) / 2), width, height };
 }
 
 export function modelInput(pixels: Uint8ClampedArray, count = modelSide * modelSide) {

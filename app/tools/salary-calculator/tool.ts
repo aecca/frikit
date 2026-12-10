@@ -9,5 +9,5 @@ export const tool = {
     pt: "calculadora-salario-liquido",
     en: "net-salary-calculator",
   },
-  countries: ["PE", "MX", "CO", "BR", "CL"],
+  countries: ["PE", "MX", "CO", "AR", "CL", "EC", "BR", "UY"],
 } satisfies ToolInfo;

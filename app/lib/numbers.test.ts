@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decimalOf, formatNumber, parseAmount, parseNumber, parseNumberList, parseNumberRows } from "./numbers";
+import { decimalOf, formatMoney, formatNumber, formatPercent, parseAmount, parseNumber, parseNumberList, parseNumberRows } from "./numbers";
 
 describe("parseNumber", () => {
   it("reads numbers written with a decimal comma", () => {
@@ -33,6 +33,22 @@ describe("formatNumber", () => {
   it("rounds to the requested decimals", () => {
     expect(formatNumber(1234.5678, "en-US")).toBe("1,234.57");
     expect(formatNumber(2, "es-AR")).toBe("2");
+  });
+});
+
+describe("formatPercent", () => {
+  it("writes the percent the way the locale does", () => {
+    expect(formatPercent(4.5, "es-UY")).toBe("4,5%");
+    expect(formatPercent(9.45, "en-US")).toBe("9.45%");
+    expect(formatPercent(79.36, "pt-BR", 1)).toBe("79,4%");
+  });
+});
+
+describe("formatMoney", () => {
+  it("always shows two decimals", () => {
+    expect(formatMoney(55307.6, "es-UY")).toBe("55.307,60");
+    expect(formatMoney(4000000, "es-AR")).toBe("4.000.000,00");
+    expect(formatMoney(1336.254, "en-US")).toBe("1,336.25");
   });
 });
 

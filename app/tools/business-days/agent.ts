@@ -27,14 +27,14 @@ const shared = {
     type: "string",
     enum: countries,
     description:
-      "The country whose national holidays count: ar Argentina, br Brazil, cl Chile, co Colombia, ec Ecuador, mx Mexico, pe Peru. Leave it out to use the country of the browser's language, or else Peru (Brazil on the Portuguese page).",
+      "The country whose national holidays count: ar Argentina, br Brazil, cl Chile, co Colombia, ec Ecuador, mx Mexico, pe Peru, uy Uruguay. Leave it out to use the country of the browser's language, or else Peru (Brazil on the Portuguese page).",
   },
   saturdays: { type: "boolean", default: false, description: "Count Saturdays as business days." },
   skipOptionalDaysOff: {
     type: "boolean",
     default: false,
     description:
-      "Also skip optional days off: public-sector days off in Peru, Holy Thursday and the tourism days in Argentina, Carnival and Corpus Christi in Brazil. Other countries have none.",
+      "Also skip optional days off: public-sector days off in Peru, Holy Thursday and the tourism days in Argentina, Carnival and Corpus Christi in Brazil, and the feriados laborables in Uruguay (Carnival, Tourism Week and other holidays with no legal day off). Other countries have none.",
   },
 };
 
