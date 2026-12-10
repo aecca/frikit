@@ -1,6 +1,7 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { FileSwap } from "~/components/file-drop";
 import { DownloadIcon, FileScanIcon, FileSpreadsheetIcon, FileWarningIcon, PlusIcon, TagsIcon, Trash2Icon } from "~/components/icons";
 import { JobProgress } from "~/components/job-progress";
 import { MainButton } from "~/components/main-button";
@@ -197,9 +198,7 @@ export default function DataClassifier({ lang }: { lang: Lang }) {
     <Workspace>
       <Canvas aria-label={fileName} className="gap-4">
         <CanvasBar title={fileName} meta={t.stats(rows.length, result.summary.length)}>
-          <FileInput accept={accept} value={[]} onValueChange={(files) => void openFiles(files)}>
-            <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>{t.otherFile}</FileInputTrigger>
-          </FileInput>
+          <FileSwap accept={accept} onFiles={(files) => void openFiles(files)} />
         </CanvasBar>
 
         {picking && picking.tables.length > 1 && (
@@ -508,9 +507,7 @@ function StatementReader({ lang, file, onRead, onFiles }: { lang: Lang; file: Fi
     <Workspace>
       <Canvas aria-label={file.name} className="@2xl/main:col-span-2">
         <CanvasBar title={file.name} meta={formatBytes(file.size, locale)}>
-          <FileInput accept={accept} value={[]} onValueChange={(files) => onFiles(files)}>
-            <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>{t.otherFile}</FileInputTrigger>
-          </FileInput>
+          <FileSwap accept={accept} onFiles={onFiles} />
         </CanvasBar>
         {problem ? (
           <div className="grid justify-items-center pb-12">

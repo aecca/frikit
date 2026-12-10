@@ -1,7 +1,7 @@
-import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { FileInput } from "@ui-sdk/react/file-input";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
-import { DropStage } from "~/components/file-drop";
+import { DropStage, FileSwap } from "~/components/file-drop";
 import { DownloadIcon, FileTextIcon, FileWarningIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { MemoryWarning } from "~/components/memory-warning";
@@ -9,7 +9,6 @@ import { ModelStatus } from "~/components/model-status";
 import { type PdfPages, usePdfPages } from "~/components/pdf-pages";
 import { WorkingOver } from "~/components/pdf-workspace";
 import { Button } from "~/components/ui/button";
-import { buttonVariants } from "~/components/ui/button-variants";
 import { Working, WorkingButton } from "~/components/working";
 import { Canvas, CanvasBar, CanvasProblem, Workspace, WorkspaceEmpty } from "~/components/workspace";
 import { useMessages } from "~/i18n/context";
@@ -81,15 +80,6 @@ export default function PdfWord({ lang }: { lang: Lang }) {
   }
   if (isDocx(source.file)) return <WordToPdf key={source.id} lang={lang} file={source.file} engine={engine} onFiles={open} />;
   return <PdfToWord key={source.id} lang={lang} file={source.file} engine={engine} onFiles={open} />;
-}
-
-function OtherFile({ onFiles }: { onFiles: (files: File[]) => void }) {
-  const t = useMessages().tools["pdf-word"].ui;
-  return (
-    <FileInput accept={accept} value={[]} onValueChange={onFiles}>
-      <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>{t.otherFile}</FileInputTrigger>
-    </FileInput>
-  );
 }
 
 function SheetLoading({ note, working }: { note?: ReactNode; working?: ReactNode }) {
@@ -229,7 +219,7 @@ function PdfToWord({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
     <Workspace>
       <Canvas aria-label={file.name} className="@2xl/main:col-span-2">
         <CanvasBar title={file.name} meta={meta}>
-          <OtherFile onFiles={onFiles} />
+          <FileSwap accept={accept} onFiles={onFiles} />
           {!problem && <span aria-hidden className={separator} />}
           {!problem && <div className="hidden items-center gap-2 @2xl/main:flex">{actions(true)}</div>}
         </CanvasBar>
@@ -509,7 +499,7 @@ function WordToPdf({ lang, file, engine, onFiles }: { lang: Lang; file: File; en
     <Workspace>
       <Canvas aria-label={file.name} className="@2xl/main:col-span-2">
         <CanvasBar title={file.name} meta={meta}>
-          <OtherFile onFiles={onFiles} />
+          <FileSwap accept={accept} onFiles={onFiles} />
           {!problem && <span aria-hidden className={separator} />}
           {!problem && <div className="hidden items-center gap-2 @2xl/main:flex">{actions(true)}</div>}
         </CanvasBar>

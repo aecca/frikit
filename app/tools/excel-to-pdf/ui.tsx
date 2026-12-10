@@ -1,12 +1,11 @@
-import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { FileInput } from "@ui-sdk/react/file-input";
 import { cn } from "cn";
 import { type Dispatch, memo, type RefObject, type SetStateAction, useDeferredValue, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
-import { DropStage } from "~/components/file-drop";
-import { DownloadIcon, FileWarningIcon, XIcon } from "~/components/icons";
+import { DropStage, FileSwap } from "~/components/file-drop";
+import { DownloadIcon, FileWarningIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
-import { buttonVariants } from "~/components/ui/button-variants";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Label } from "~/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
@@ -212,10 +211,6 @@ export default function ExcelToPdf({ lang }: { lang: Lang }) {
       opening={opening}
       onFiles={open}
       onReject={reject}
-      onClose={() => {
-        setSource(null);
-        setProblem(null);
-      }}
     />
   );
 }
@@ -229,7 +224,6 @@ function Converter({
   opening,
   onFiles,
   onReject,
-  onClose,
 }: {
   lang: Lang;
   source: Source;
@@ -239,7 +233,6 @@ function Converter({
   opening: string | null;
   onFiles: (files: File[]) => void;
   onReject: () => void;
-  onClose: () => void;
 }) {
   const texts = useMessages().tools["excel-to-pdf"];
   const t = texts.ui;
@@ -329,12 +322,7 @@ function Converter({
     <Workspace>
       <Canvas aria-label={source.name}>
         <CanvasBar title={source.name} meta={meta}>
-          <FileInput accept={accept} value={[]} onValueChange={onFiles} onReject={onReject}>
-            <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>{t.otherFile}</FileInputTrigger>
-          </FileInput>
-          <Button variant="ghost" size="icon-sm" aria-label={t.clear} onClick={onClose}>
-            <XIcon />
-          </Button>
+          <FileSwap accept={accept} onFiles={onFiles} onReject={onReject} />
         </CanvasBar>
         {message && (
           <p role="alert" className="text-sm text-pretty text-destructive">

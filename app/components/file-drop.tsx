@@ -155,18 +155,7 @@ export function FileDrop({
       announcement={(change) => (change.added.length > 0 ? t.added(change.added.length) : null)}
     >
       {compact ? (
-        <FileInputDropzone target="document" pasteTarget={pasteTarget} className="group w-fit">
-          <FileInputTrigger className={cn(buttonVariants({ variant: "outline" }))}>
-            {multiple && <PlusIcon />}
-            {t.more[count]}
-          </FileInputTrigger>
-          <div
-            aria-hidden
-            className="pointer-events-none fixed inset-3 z-50 hidden place-items-center rounded-xl border-2 border-dashed border-foreground/20 bg-background/90 text-lg font-medium group-data-dragging:grid group-data-dragging:animate-in group-data-dragging:fade-in group-data-dragging:zoom-in-[0.98] group-data-dragging:duration-150 motion-reduce:animate-none"
-          >
-            {t.drop}
-          </div>
-        </FileInputDropzone>
+        <SwapZone multiple={multiple} pasteTarget={pasteTarget} />
       ) : (
         <DropStage
           title={t.title[kind][count]}
@@ -198,6 +187,42 @@ export function FileDrop({
           )}
         </p>
       )}
+    </FileInput>
+  );
+}
+
+function SwapZone({ multiple, pasteTarget }: { multiple: boolean; pasteTarget?: "document" }) {
+  const t = useMessages().components.fileDrop;
+  return (
+    <FileInputDropzone target="document" pasteTarget={pasteTarget} className="group w-fit">
+      <FileInputTrigger className={cn(buttonVariants({ variant: "outline" }))}>
+        {multiple && <PlusIcon />}
+        {t.more[multiple ? "many" : "one"]}
+      </FileInputTrigger>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-3 z-50 hidden place-items-center rounded-xl border-2 border-dashed border-foreground/20 bg-background/90 text-lg font-medium group-data-dragging:grid group-data-dragging:animate-in group-data-dragging:fade-in group-data-dragging:zoom-in-[0.98] group-data-dragging:duration-150 motion-reduce:animate-none"
+      >
+        {t.drop}
+      </div>
+    </FileInputDropzone>
+  );
+}
+
+export function FileSwap({ accept, onFiles, onReject }: { accept: string; onFiles: (files: File[]) => void; onReject?: () => void }) {
+  const t = useMessages().components.fileDrop;
+  return (
+    <FileInput
+      className="grid justify-items-end"
+      accept={accept}
+      value={[]}
+      onValueChange={(files) => {
+        if (files.length > 0) onFiles([...files]);
+      }}
+      onReject={onReject}
+      announcement={(change) => (change.added.length > 0 ? t.added(change.added.length) : null)}
+    >
+      <SwapZone multiple={false} />
     </FileInput>
   );
 }

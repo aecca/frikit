@@ -1,11 +1,10 @@
-import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
+import { FileInput } from "@ui-sdk/react/file-input";
 import { useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { DataTable } from "~/components/data-table";
-import { DropStage } from "~/components/file-drop";
-import { DownloadIcon, SearchIcon, XIcon } from "~/components/icons";
+import { DropStage, FileSwap } from "~/components/file-drop";
+import { DownloadIcon, SearchIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { Button } from "~/components/ui/button";
-import { buttonVariants } from "~/components/ui/button-variants";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -145,20 +144,7 @@ export default function TableViewer({ lang }: { lang: Lang }) {
             filtered.removedDupes > 0 ? ` · ${t.dupesRemoved(filtered.removedDupes, showCount)}` : ""
           }`}
         >
-          <FileInput accept={accept} value={[]} onValueChange={openFile} onReject={() => setProblem("unsupported")}>
-            <FileInputTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>{t.otherFile}</FileInputTrigger>
-          </FileInput>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t.clear}
-            onClick={() => {
-              setSource(null);
-              setProblem(null);
-            }}
-          >
-            <XIcon />
-          </Button>
+          <FileSwap accept={accept} onFiles={openFile} onReject={() => setProblem("unsupported")} />
         </CanvasBar>
 
         {message && (
