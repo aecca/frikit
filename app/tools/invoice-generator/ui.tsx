@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { Fragment, type ReactNode, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { ContinueWith } from "~/components/continue-with";
-import { DownloadIcon, EraserIcon, FilePlus2Icon, ImagePlusIcon, PlusIcon, Trash2Icon, XIcon } from "~/components/icons";
+import { ArrowDownIcon, ArrowUpIcon, CopyIcon, DownloadIcon, EraserIcon, FilePlus2Icon, ImagePlusIcon, PlusIcon, PrinterIcon, Trash2Icon, XIcon } from "~/components/icons";
 import { MainButton } from "~/components/main-button";
 import { NumberField } from "~/components/number-field";
 import { ProfileSync, useProfileStart } from "~/components/profile-sync";
@@ -26,44 +26,87 @@ import { useLostCharacters } from "~/lib/printable";
 import { joinContact, type Profile, splitContact, useProfile } from "~/lib/profile";
 import { storedValue } from "~/lib/stored";
 import {
-  blankParty,
+  blankLine,
   buildInvoicePdf,
   type CurrencyCode,
   currencyCodes,
   currencyLabels,
   type DocumentKind,
+  type Draft,
   documentKinds,
   documentLocale,
   documentText,
+  draftStarted,
   emptySettings,
   endDateLabel,
+  endDateOf,
+  freshDraft,
   type InvoiceView,
   invoiceView,
+  type LineText,
   localDate,
   nextNumber,
   oneCurrency,
+  type Paper,
   type Party,
+  papers,
+  readDraft,
   readLogo,
   readSettings,
+  type Stamp,
+  stamps,
   standardTax,
   startingCurrency,
+  startingPaper,
   type Tax,
+  type Term,
+  terms,
   validRate,
 } from "./logic";
 
 type Texts = Messages["tools"]["invoice-generator"]["ui"];
-type LineText = { id: string; description: string; quantity: string; unitPrice: string };
-type Draft = { number: string | null; issueDate: string | null; endDate: string; client: Party; lines: LineText[] };
 
 const settings = storedValue("frikit:invoice-generator", readSettings, emptySettings);
 const savedLogo = storedValue("frikit:invoice-generator:logo", readLogo, "");
+const savedDraft = storedValue("frikit:invoice-generator:draft", readDraft, freshDraft());
+const stampTones: Record<Exclude<Stamp, "none">, string> = {
+  paid: "border-green-700 text-green-700",
+  pending: "border-amber-700 text-amber-700",
+  void: "border-red-700 text-red-700",
+};
 
-function blankLine(id: string): LineText {
-  return { id, description: "", quantity: "1", unitPrice: "" };
+let printFrame: HTMLIFrameElement | null = null;
+
+function printSheet(sheet: HTMLElement, title: string, lang: Lang, paper: Paper) {
+  printFrame?.remove();
+  const frame = document.createElement("iframe");
+  frame.tabIndex = -1;
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+  frame.addEventListener(
+    "load",
+    async () => {
+      const view = frame.contentWindow;
+      const doc = frame.contentDocument;
+      if (!view || !doc) return;
+      doc.title = title;
+      doc.body.getBoundingClientRect();
+      await doc.fonts.ready;
+      view.focus();
+      view.print();
+    },
+    { once: true },
+  );
+  const styles = [...document.querySelectorAll('link[rel="stylesheet"], style')].map((node) => node.outerHTML).join("");
+  const page = `@page{size:${paper === "letter" ? "letter" : "A4"};margin:10mm}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{background:#fff}body{margin:0}`;
+  frame.srcdoc = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">${styles}<style>${page}</style></head><body>${sheet.outerHTML}</body></html>`;
+  document.body.append(frame);
+  printFrame = frame;
 }
 
-function freshDraft(): Draft {
-  return { number: null, issueDate: null, endDate: "", client: blankParty, lines: [blankLine("first")] };
+function termFrom(value: string | null): Term {
+  if (value === "date") return "date";
+  return terms.find((days) => String(days) === value) ?? "none";
 }
 
 function numberOk(text: string, locale: string) {
@@ -120,7 +163,9 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
   const locale = useNumberLocale(lang);
   useProfileStart(() => noIssuer(settings.get().issuer, savedLogo.get()), takeProfile);
   const today = useBrowserValue(() => localDate(), "");
-  const [draft, setDraft] = useState(freshDraft);
+  const draft = savedDraft.use();
+  const sheet = useRef<HTMLDivElement>(null);
+  const id = useId();
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState<{ file: File; signature: string } | null>(null);
@@ -132,12 +177,15 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
   const notes = saved.notes[kind] ?? "";
   const number = draft.number ?? nextNumber(saved.last[kind], t.prefixes[kind]);
   const docLocale = documentLocale(currency, lang, locale);
+  const issueDate = draft.issueDate ?? today;
+  const endDate = endDateOf(draft.term, issueDate, draft.endDate);
+  const paper = saved.paper ?? startingPaper(locale);
   const view = invoiceView(
     {
       kind,
       number,
-      issueDate: draft.issueDate ?? today,
-      endDate: draft.endDate,
+      issueDate,
+      endDate,
       currency,
       tax: { name: tax.name, rate: rate ?? 0 },
       issuer: saved.issuer,
@@ -148,23 +196,61 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
         unitPrice: parseNumber(line.unitPrice, locale) ?? 0,
       })),
       notes,
+      reference: draft.reference,
+      stamp: draft.stamp,
     },
-    { kinds: t.kinds, issueDate: t.issueDate, validUntil: t.validUntil, dueDate: t.dueDate, tax: t.tax },
+    { kinds: t.kinds, issueDate: t.issueDate, validUntil: t.validUntil, dueDate: t.dueDate, tax: t.tax, reference: t.reference, stamps: t.stamps },
     docLocale,
   );
   const lost = useLostCharacters(documentText(view));
-  const signature = JSON.stringify([view, saved.accent, logo]);
+  const signature = JSON.stringify([view, saved.accent, logo, paper]);
   const downloaded = done?.signature === signature ? done.file : null;
   const rateOk = validRate(rate);
   const numbersOk = rateOk && draft.lines.every((line) => numberOk(line.quantity, locale) && numberOk(line.unitPrice, locale));
-  const hasSaved = logo !== "" || JSON.stringify(saved) !== JSON.stringify(emptySettings);
+  const started = draftStarted(draft);
+  const hasSaved = logo !== "" || JSON.stringify(saved) !== JSON.stringify(emptySettings) || started;
 
   function changeDraft(next: Partial<Draft>) {
-    setDraft((current) => ({ ...current, ...next }));
+    savedDraft.update((current) => ({ ...current, ...next }));
   }
 
-  function changeLine(id: string, next: Partial<LineText>) {
-    setDraft((current) => ({ ...current, lines: current.lines.map((line) => (line.id === id ? { ...line, ...next } : line)) }));
+  function changeLines(change: (lines: LineText[]) => LineText[]) {
+    savedDraft.update((current) => ({ ...current, lines: change(current.lines) }));
+  }
+
+  function changeLine(lineId: string, next: Partial<LineText>) {
+    changeLines((lines) => lines.map((line) => (line.id === lineId ? { ...line, ...next } : line)));
+  }
+
+  function moveLine(lineId: string, step: number) {
+    changeLines((lines) => {
+      const from = lines.findIndex((line) => line.id === lineId);
+      const moved = lines[from];
+      const to = from + step;
+      if (!moved || to < 0 || to >= lines.length) return lines;
+      const next = lines.filter((line) => line.id !== lineId);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+
+  function duplicateLine(lineId: string) {
+    changeLines((lines) => lines.flatMap((line) => (line.id === lineId ? [line, { ...line, id: crypto.randomUUID() }] : [line])));
+  }
+
+  function changeTerm(term: Term) {
+    changeDraft(term === "date" ? { term, endDate: draft.endDate || endDate || issueDate } : { term });
+  }
+
+  function issue() {
+    savedDraft.update((current) => ({ ...current, number: view.number, issueDate: current.issueDate ?? today }));
+    if (view.number) settings.update((current) => ({ ...current, last: { ...current.last, [kind]: view.number } }));
+  }
+
+  function print() {
+    if (!sheet.current) return;
+    printSheet(sheet.current, [view.title, view.number].filter(Boolean).join(" "), lang, paper);
+    issue();
   }
 
   function changeKind(next: DocumentKind) {
@@ -195,13 +281,12 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
           total: t.total,
           notes: t.notes,
         },
-        { accent: saved.accent, logo: logo || null, locale: docLocale },
+        { accent: saved.accent, logo: logo || null, locale: docLocale, paper },
       );
       const name = `${[fileSlug(view.title), fileSlug(view.number)].filter(Boolean).join("-")}.pdf`;
       const file = new File([pdfBlob(bytes)], name, { type: "application/pdf" });
       saveBlob(file, name);
-      setDraft((current) => ({ ...current, number: view.number, issueDate: current.issueDate ?? today }));
-      if (view.number) settings.update((current) => ({ ...current, last: { ...current.last, [kind]: view.number } }));
+      issue();
       setDone({ file, signature });
     } catch {
       setFailed(true);
@@ -215,7 +300,7 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
       <Canvas aria-label={t.preview}>
         <CanvasBar title={[view.title, view.number].filter(Boolean).join(" ")} meta={view.total} />
         <div className="-m-1 p-1 @2xl/main:sticky @2xl/main:top-2 @2xl/main:max-h-[calc(100dvh-1rem)] @2xl/main:overflow-y-auto">
-          <Sheet view={view} accent={saved.accent} logo={logo} t={t} />
+          <Sheet ref={sheet} view={view} accent={saved.accent} logo={logo} t={t} />
         </div>
       </Canvas>
 
@@ -224,14 +309,20 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
           kind={kind}
           number={number}
           currency={currency}
-          issueDate={draft.issueDate ?? today}
+          issueDate={issueDate}
+          term={draft.term}
           endDate={draft.endDate}
+          reference={draft.reference}
+          stamp={draft.stamp}
           t={t}
           onKind={changeKind}
           onNumber={(next) => changeDraft({ number: next })}
           onCurrency={(next) => settings.update((current) => ({ ...current, currency: next }))}
-          onIssueDate={(issueDate) => changeDraft({ issueDate })}
-          onEndDate={(endDate) => changeDraft({ endDate })}
+          onIssueDate={(next) => changeDraft({ issueDate: next })}
+          onTerm={changeTerm}
+          onEndDate={(next) => changeDraft({ endDate: next })}
+          onReference={(next) => changeDraft({ reference: next })}
+          onStamp={(next) => changeDraft({ stamp: next })}
         />
 
         <IssuerGroup issuer={saved.issuer} accent={saved.accent} logo={logo} t={t} />
@@ -241,7 +332,7 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
             party={draft.client}
             namePlaceholder={t.clientNamePlaceholder}
             t={t}
-            onChange={(next) => setDraft((current) => ({ ...current, client: { ...current.client, ...next } }))}
+            onChange={(next) => savedDraft.update((current) => ({ ...current, client: { ...current.client, ...next } }))}
           />
         </PanelGroup>
 
@@ -251,18 +342,16 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
               key={line.id}
               line={line}
               index={index}
-              removable={draft.lines.length > 1}
+              count={draft.lines.length}
               locale={locale}
               t={t}
               onChange={(next) => changeLine(line.id, next)}
-              onRemove={() => setDraft((current) => ({ ...current, lines: current.lines.filter((entry) => entry.id !== line.id) }))}
+              onMove={(step) => moveLine(line.id, step)}
+              onDuplicate={() => duplicateLine(line.id)}
+              onRemove={() => changeLines((lines) => lines.filter((entry) => entry.id !== line.id))}
             />
           ))}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setDraft((current) => ({ ...current, lines: [...current.lines, blankLine(crypto.randomUUID())] }))}
-          >
+          <Button variant="outline" size="sm" onClick={() => changeLines((lines) => [...lines, blankLine(crypto.randomUUID())])}>
             <PlusIcon />
             {t.addItem}
           </Button>
@@ -278,6 +367,15 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
           onNotes={(value) => settings.update((current) => ({ ...current, notes: { ...current.notes, [kind]: value } }))}
         />
 
+        <PanelGroup label={t.paper} labelId={`${id}-paper`}>
+          <SegmentedControl
+            aria-labelledby={`${id}-paper`}
+            value={paper}
+            onValueChange={(next) => settings.update((current) => ({ ...current, paper: next }))}
+            options={papers.map((value) => ({ value, label: t.papers[value] }))}
+          />
+        </PanelGroup>
+
         <PanelResult>
           <p className="text-sm font-medium tabular-nums">
             {t.total}: {view.total}
@@ -286,6 +384,10 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
             <DownloadIcon />
             {t.downloadPdf}
           </MainButton>
+          <Button variant="outline" className="w-full" disabled={!view.issuer.name} onClick={print}>
+            <PrinterIcon />
+            {t.print}
+          </Button>
           {!view.issuer.name && <p className="text-xs text-pretty text-muted-foreground">{t.issuerNeeded}</p>}
           {!numbersOk && <p className="text-xs text-pretty text-destructive">{t.badNumbers}</p>}
           {lost.length > 0 && <p className="text-xs text-pretty text-muted-foreground">{t.lost(lost.join(" "))}</p>}
@@ -294,21 +396,19 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
               {t.exportFailed}
             </p>
           )}
-          {downloaded && (
-            <>
-              <ContinueWith className="w-full justify-center" files={() => [downloaded]} />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setDraft(freshDraft());
-                  setDone(null);
-                }}
-              >
-                <FilePlus2Icon />
-                {t.newDocument}
-              </Button>
-            </>
+          {downloaded && <ContinueWith className="w-full justify-center" files={() => [downloaded]} />}
+          {(downloaded || started) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                savedDraft.set(freshDraft());
+                setDone(null);
+              }}
+            >
+              <FilePlus2Icon />
+              {t.newDocument}
+            </Button>
           )}
           <Forget hasSaved={hasSaved} t={t} />
         </PanelResult>
@@ -317,9 +417,12 @@ export default function InvoiceGenerator({ lang }: { lang: Lang }) {
   );
 }
 
-function Sheet({ view, accent, logo, t }: { view: InvoiceView; accent: string; logo: string; t: Texts }) {
+function Sheet({ ref, view, accent, logo, t }: { ref: Ref<HTMLDivElement>; view: InvoiceView; accent: string; logo: string; t: Texts }) {
   return (
-    <div className="mx-auto w-full max-w-[44rem] overflow-hidden rounded-xl border bg-white text-zinc-900 shadow-sm">
+    <div
+      ref={ref}
+      className="mx-auto w-full max-w-[44rem] overflow-hidden rounded-xl border bg-white text-zinc-900 shadow-sm print:max-w-none print:rounded-none print:border-0 print:shadow-none"
+    >
       <div className="h-2 w-full" style={{ backgroundColor: accent }} />
       <div className="grid gap-6 p-4 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-5">
@@ -350,12 +453,12 @@ function Sheet({ view, accent, logo, t }: { view: InvoiceView; accent: string; l
               </>
             )}
           </div>
-          {view.dates.length > 0 && (
+          {view.details.length > 0 && (
             <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 text-right">
-              {view.dates.map((date) => (
-                <Fragment key={date.label}>
-                  <dt className="text-zinc-400">{date.label}</dt>
-                  <dd className="font-medium text-zinc-800">{date.value}</dd>
+              {view.details.map((detail) => (
+                <Fragment key={detail.label}>
+                  <dt className="text-zinc-400">{detail.label}</dt>
+                  <dd className="font-medium break-words text-zinc-800">{detail.value}</dd>
                 </Fragment>
               ))}
             </dl>
@@ -385,8 +488,13 @@ function Sheet({ view, accent, logo, t }: { view: InvoiceView; accent: string; l
           </table>
         </div>
 
-        <div className="flex justify-end">
-          <div className="grid w-full max-w-64 gap-1.5 text-sm tabular-nums">
+        <div className="flex items-start gap-4">
+          {view.stamp && (
+            <p className={cn("mt-4 ml-1 shrink-0 -rotate-8 rounded-md border-2 px-2.5 py-0.5 text-base font-bold tracking-wider uppercase opacity-85", stampTones[view.stamp.tone])}>
+              {view.stamp.label}
+            </p>
+          )}
+          <div className="ml-auto grid w-full max-w-64 gap-1.5 text-sm tabular-nums">
             <div className="flex justify-between gap-3 text-zinc-500">
               <span>{t.subtotal}</span>
               <span className="text-zinc-800">{view.subtotal}</span>
@@ -433,28 +541,62 @@ function DocumentGroup({
   number,
   currency,
   issueDate,
+  term,
   endDate,
+  reference,
+  stamp,
   t,
   onKind,
   onNumber,
   onCurrency,
   onIssueDate,
+  onTerm,
   onEndDate,
+  onReference,
+  onStamp,
 }: {
   kind: DocumentKind;
   number: string;
   currency: CurrencyCode;
   issueDate: string;
+  term: Term;
   endDate: string;
+  reference: string;
+  stamp: Stamp;
   t: Texts;
   onKind: (kind: DocumentKind) => void;
   onNumber: (number: string) => void;
   onCurrency: (currency: CurrencyCode) => void;
   onIssueDate: (date: string) => void;
+  onTerm: (term: Term) => void;
   onEndDate: (date: string) => void;
+  onReference: (reference: string) => void;
+  onStamp: (stamp: Stamp) => void;
 }) {
   const id = useId();
   const endLabel = endDateLabel(kind, t);
+  const stampField = (
+    <Field id={`${id}-stamp`} label={t.stamp}>
+      <Select
+        value={stamp}
+        onValueChange={(next) => {
+          const value = stamps.find((option) => option === next);
+          if (value) onStamp(value);
+        }}
+      >
+        <SelectTrigger id={`${id}-stamp`} className="h-9 w-full min-w-0">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {stamps.map((value) => (
+            <SelectItem key={value} value={value} label={t.stamps[value]}>
+              {t.stamps[value]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
 
   return (
     <PanelGroup label={t.documentType} labelId={`${id}-kind`}>
@@ -497,17 +639,49 @@ function DocumentGroup({
             className="h-9 min-w-0 px-2 text-xs tabular-nums"
           />
         </Field>
-        {endLabel && (
-          <Field id={`${id}-end`} label={endLabel}>
-            <Input
-              id={`${id}-end`}
-              type="date"
-              value={endDate}
-              onChange={(event) => onEndDate(event.target.value)}
-              className="h-9 min-w-0 px-2 text-xs tabular-nums"
-            />
+        {endLabel ? (
+          <Field id={`${id}-term`} label={kind === "quote" ? t.validity : t.paymentTerm}>
+            <Select value={String(term)} onValueChange={(next) => onTerm(termFrom(next))}>
+              <SelectTrigger id={`${id}-term`} className="h-9 w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none" label={t.noDate}>
+                  {t.noDate}
+                </SelectItem>
+                {terms.map((days) => (
+                  <SelectItem key={days} value={String(days)} label={t.days(days)}>
+                    {t.days(days)}
+                  </SelectItem>
+                ))}
+                <SelectItem value="date" label={t.pickDate}>
+                  {t.pickDate}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            {term === "date" && (
+              <Input
+                type="date"
+                aria-label={endLabel}
+                value={endDate}
+                onChange={(event) => onEndDate(event.target.value)}
+                className="mt-1 h-9 min-w-0 px-2 text-xs tabular-nums"
+              />
+            )}
           </Field>
+        ) : (
+          stampField
         )}
+        <Field id={`${id}-reference`} label={t.reference} className={kind === "invoice" ? undefined : "col-span-2"}>
+          <Input
+            id={`${id}-reference`}
+            placeholder={t.referencePlaceholder}
+            value={reference}
+            onChange={(event) => onReference(event.target.value)}
+            className="h-9 min-w-0"
+          />
+        </Field>
+        {kind === "invoice" && stampField}
       </div>
     </PanelGroup>
   );
@@ -605,37 +779,62 @@ function PartyFields({
 function LineFields({
   line,
   index,
-  removable,
+  count,
   locale,
   t,
   onChange,
+  onMove,
+  onDuplicate,
   onRemove,
 }: {
   line: LineText;
   index: number;
-  removable: boolean;
+  count: number;
   locale: string;
   t: Texts;
   onChange: (next: Partial<LineText>) => void;
+  onMove: (step: number) => void;
+  onDuplicate: () => void;
   onRemove: () => void;
 }) {
   const id = useId();
+  const many = count > 1;
 
   return (
     <div className="grid gap-2 rounded-lg border bg-card/60 p-2.5">
-      <div className="flex items-center gap-1.5">
+      <div className="grid min-w-0 gap-1">
+        <div className="flex h-6 items-center justify-between gap-2">
+          <Label htmlFor={`${id}-description`} className="text-xs text-muted-foreground">
+            {t.description}
+          </Label>
+          <div className="flex items-center gap-0.5">
+            {many && (
+              <>
+                <Button variant="ghost" size="icon-xs" aria-label={t.moveUp(index + 1)} disabled={index === 0} onClick={() => onMove(-1)}>
+                  <ArrowUpIcon className="size-3.5" />
+                </Button>
+                <Button variant="ghost" size="icon-xs" aria-label={t.moveDown(index + 1)} disabled={index === count - 1} onClick={() => onMove(1)}>
+                  <ArrowDownIcon className="size-3.5" />
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" size="icon-xs" aria-label={t.duplicateItem(index + 1)} onClick={onDuplicate}>
+              <CopyIcon className="size-3.5" />
+            </Button>
+            {many && (
+              <Button variant="ghost" size="icon-xs" aria-label={t.removeItem(index + 1)} onClick={onRemove}>
+                <Trash2Icon className="size-3.5" />
+              </Button>
+            )}
+          </div>
+        </div>
         <Input
+          id={`${id}-description`}
           aria-label={`${t.description} ${index + 1}`}
-          placeholder={t.description}
           value={line.description}
           onChange={(event) => onChange({ description: event.target.value })}
           className="h-9 min-w-0"
         />
-        {removable && (
-          <Button variant="ghost" size="icon-sm" aria-label={t.removeItem(index + 1)} onClick={onRemove}>
-            <Trash2Icon />
-          </Button>
-        )}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Field id={`${id}-qty`} label={t.qty}>
@@ -719,6 +918,7 @@ function Forget({ hasSaved, t }: { hasSaved: boolean; t: Texts }) {
             onClick={() => {
               settings.clear();
               savedLogo.clear();
+              savedDraft.clear();
               setAsking(false);
             }}
           >

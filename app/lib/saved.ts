@@ -24,7 +24,7 @@ const shelfKey = "frikit:shelf";
 const savedKeys: Record<Exclude<SavedId, "pdf-editor">, readonly string[]> = {
   profile: [profileKey],
   "cv-builder": ["frikit:cv-builder"],
-  "invoice-generator": ["frikit:invoice-generator", "frikit:invoice-generator:logo"],
+  "invoice-generator": ["frikit:invoice-generator", "frikit:invoice-generator:logo", "frikit:invoice-generator:draft"],
   "email-signature": ["frikit:email-signature"],
   "diagram-editor": ["frikit:diagram-editor"],
   "data-classifier": ["frikit:data-classifier"],

@@ -1,4 +1,4 @@
-import { PDFDocument, type PDFFont, type RGB, rgb, StandardFonts } from "pdf-lib";
+import { degrees, PDFDocument, type PDFFont, type PDFPage, type RGB, rgb, StandardFonts } from "pdf-lib";
 import type { Lang } from "~/lib/paths";
 import { charsetOf, printableText, wrapText } from "~/lib/pdf-text";
 import { recordOf, textOf } from "~/lib/stored";
@@ -23,6 +23,27 @@ export const currencyLabels: Record<CurrencyCode, string> = {
 export type Party = { name: string; taxId: string; contact: string };
 export type Tax = { name: string; rate: string };
 export type Line = { description: string; quantity: number; unitPrice: number };
+export type LineText = { id: string; description: string; quantity: string; unitPrice: string };
+
+export const terms = [7, 15, 30, 45, 60, 90] as const;
+export type Term = "none" | "date" | (typeof terms)[number];
+
+export const stamps = ["none", "paid", "pending", "void"] as const;
+export type Stamp = (typeof stamps)[number];
+
+export const papers = ["a4", "letter"] as const;
+export type Paper = (typeof papers)[number];
+
+export type Draft = {
+  number: string | null;
+  issueDate: string | null;
+  term: Term;
+  endDate: string;
+  reference: string;
+  stamp: Stamp;
+  client: Party;
+  lines: LineText[];
+};
 
 export type Settings = {
   kind: DocumentKind;
@@ -32,6 +53,7 @@ export type Settings = {
   taxes: Partial<Record<CurrencyCode, Tax>>;
   notes: Partial<Record<DocumentKind, string>>;
   last: Partial<Record<DocumentKind, string>>;
+  paper: Paper | null;
 };
 
 export const blankParty: Party = { name: "", taxId: "", contact: "" };
@@ -44,6 +66,7 @@ export const emptySettings: Settings = {
   taxes: {},
   notes: {},
   last: {},
+  paper: null,
 };
 
 function oneOf<Value extends string>(value: unknown, options: readonly Value[]) {
@@ -85,11 +108,83 @@ export function readSettings(raw: unknown): Settings {
     taxes: taxesOf(record.taxes),
     notes: perKind(record.notes, 2000),
     last: perKind(record.last, 60),
+    paper: oneOf(record.paper, papers),
   };
 }
 
 export function readLogo(raw: unknown) {
   return typeof raw === "string" && raw.startsWith("data:image/png;base64,") && raw.length <= 3_000_000 ? raw : "";
+}
+
+const longestDraft = 200;
+
+export function blankLine(id: string): LineText {
+  return { id, description: "", quantity: "1", unitPrice: "" };
+}
+
+export function freshDraft(): Draft {
+  return { number: null, issueDate: null, term: "none", endDate: "", reference: "", stamp: "none", client: blankParty, lines: [blankLine("first")] };
+}
+
+function isoDate(value: unknown) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
+function termOf(value: unknown): Term {
+  if (value === "date") return "date";
+  return terms.find((days) => days === value) ?? "none";
+}
+
+function linesOf(value: unknown) {
+  const seen = new Set<string>();
+  return (Array.isArray(value) ? value.slice(0, longestDraft) : []).map((entry, index): LineText => {
+    const record = recordOf(entry);
+    let id = textOf(record.id, 60);
+    for (let step = index; !id || seen.has(id); step += longestDraft) id = `line-${step}`;
+    seen.add(id);
+    return {
+      id,
+      description: textOf(record.description, 500),
+      quantity: typeof record.quantity === "string" ? textOf(record.quantity, 30) : "1",
+      unitPrice: textOf(record.unitPrice, 30),
+    };
+  });
+}
+
+export function readDraft(raw: unknown): Draft {
+  const record = recordOf(raw);
+  const lines = linesOf(record.lines);
+  return {
+    number: typeof record.number === "string" ? textOf(record.number, 60) : null,
+    issueDate: isoDate(record.issueDate),
+    term: termOf(record.term),
+    endDate: isoDate(record.endDate) ?? "",
+    reference: textOf(record.reference, 120),
+    stamp: oneOf(record.stamp, stamps) ?? "none",
+    client: partyOf(record.client),
+    lines: lines.length > 0 ? lines : [blankLine("first")],
+  };
+}
+
+export function draftStarted(draft: Draft) {
+  const client = [draft.client.name, draft.client.taxId, draft.client.contact].some((value) => value.trim() !== "");
+  const lines = draft.lines.some((line) => line.description.trim() !== "" || line.unitPrice.trim() !== "");
+  return client || lines || draft.reference.trim() !== "" || draft.number !== null || draft.issueDate !== null || draft.term !== "none" || draft.stamp !== "none";
+}
+
+export function addDays(iso: string, days: number) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return "";
+  const date = new Date(0);
+  date.setUTCFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days);
+  const pad = (value: number, size = 2) => String(value).padStart(size, "0");
+  return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+export function endDateOf(term: Term, issueDate: string, endDate: string) {
+  if (term === "none") return "";
+  if (term === "date") return endDate;
+  return addDays(issueDate, term);
 }
 
 export function oneCurrency(value: unknown) {
@@ -133,6 +228,12 @@ function countryOf(currency: CurrencyCode, locale: string) {
 
 export function startingCurrency(lang: Lang, locale: string): CurrencyCode {
   return countries[regionOf(locale)]?.currency ?? languageCurrencies[lang];
+}
+
+const letterRegions = new Set(["US", "CA", "MX", "CO", "CL", "VE", "PH", "PR", "DO", "GT", "HN", "SV", "NI", "CR", "PA"]);
+
+export function startingPaper(locale: string): Paper {
+  return letterRegions.has(regionOf(locale)) ? "letter" : "a4";
 }
 
 export function standardTax(currency: CurrencyCode, locale: string): Tax {
@@ -202,6 +303,8 @@ export type InvoiceInput = {
   client: Party;
   lines: readonly Line[];
   notes: string;
+  reference: string;
+  stamp: Stamp;
 };
 
 export type ViewLabels = {
@@ -210,6 +313,8 @@ export type ViewLabels = {
   validUntil: string;
   dueDate: string;
   tax: string;
+  reference: string;
+  stamps: Record<Stamp, string>;
 };
 
 export type InvoiceView = {
@@ -217,12 +322,13 @@ export type InvoiceView = {
   number: string;
   issuer: Party;
   client: Party | null;
-  dates: { label: string; value: string }[];
+  details: { label: string; value: string }[];
   rows: { description: string; quantity: string; unitPrice: string; amount: string }[];
   subtotal: string;
   tax: { label: string; amount: string } | null;
   total: string;
   notes: string;
+  stamp: { label: string; tone: Exclude<Stamp, "none"> } | null;
 };
 
 function trimmed(party: Party): Party {
@@ -244,15 +350,16 @@ export function invoiceView(input: InvoiceInput, labels: ViewLabels, locale: str
   const totals = totalsOf(lines, rate, fractionDigits(input.currency));
   const client = trimmed(input.client);
   const endLabel = endDateLabel(input.kind, labels);
-  const dates = [{ label: labels.issueDate, value: formatDate(input.issueDate, locale) }];
-  if (endLabel) dates.push({ label: endLabel, value: formatDate(input.endDate, locale) });
+  const details = [{ label: labels.issueDate, value: formatDate(input.issueDate, locale) }];
+  if (endLabel) details.push({ label: endLabel, value: formatDate(input.endDate, locale) });
+  details.push({ label: labels.reference, value: input.reference.trim() });
 
   return {
     title: labels.kinds[input.kind],
     number: input.number.trim(),
     issuer: trimmed(input.issuer),
     client: client.name || client.taxId || client.contact ? client : null,
-    dates: dates.filter((date) => date.value),
+    details: details.filter((detail) => detail.value),
     rows: lines.map((line, index) => ({
       description: line.description.trim(),
       quantity: count.format(line.quantity),
@@ -263,12 +370,14 @@ export function invoiceView(input: InvoiceInput, labels: ViewLabels, locale: str
     tax: rate > 0 ? { label: `${input.tax.name.trim() || labels.tax} (${percent.format(rate / 100)})`, amount: money.format(totals.tax) } : null,
     total: money.format(totals.total),
     notes: input.notes.trim(),
+    stamp: input.kind === "quote" || input.stamp === "none" ? null : { label: labels.stamps[input.stamp], tone: input.stamp },
   };
 }
 
 export function documentText(view: InvoiceView) {
   const parties = [view.issuer, view.client ?? blankParty].flatMap((party) => [party.name, party.taxId, party.contact]);
-  return [view.number, ...parties, ...view.rows.map((row) => row.description), view.tax?.label ?? "", view.notes].join("\n");
+  const details = view.details.map((detail) => detail.value);
+  return [view.number, ...parties, ...details, ...view.rows.map((row) => row.description), view.tax?.label ?? "", view.notes, view.stamp?.label ?? ""].join("\n");
 }
 
 export type PdfLabels = {
@@ -282,13 +391,16 @@ export type PdfLabels = {
   notes: string;
 };
 
-export type PdfStyle = { accent: string; logo: string | null; locale: string };
+export type PdfStyle = { accent: string; logo: string | null; locale: string; paper: Paper };
 
-const pageWidth = 595.28;
-const pageHeight = 841.89;
+const paperSizes: Record<Paper, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
 const margin = 44;
 const bottom = 52;
-const contentWidth = pageWidth - margin * 2;
+const stampColors: Record<Exclude<Stamp, "none">, RGB> = {
+  paid: rgb(0.08, 0.5, 0.24),
+  pending: rgb(0.71, 0.33, 0.04),
+  void: rgb(0.73, 0.11, 0.11),
+};
 const ink = rgb(0.11, 0.12, 0.14);
 const muted = rgb(0.42, 0.45, 0.5);
 const border = rgb(0.86, 0.88, 0.9);
@@ -299,7 +411,28 @@ function colorOf(hex: string): RGB {
   return rgb(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
 }
 
+function drawStamp(page: PDFPage, text: string, x: number, y: number, font: PDFFont, color: RGB) {
+  const size = 15;
+  const angle = 8;
+  const turn = (angle * Math.PI) / 180;
+  const width = font.widthOfTextAtSize(text, size) + 20;
+  const height = 24;
+  const baseline = (height - font.heightAtSize(size, { descender: false })) / 2;
+  page.drawRectangle({ x, y, width, height, borderColor: color, borderWidth: 2, borderOpacity: 0.85, rotate: degrees(angle) });
+  page.drawText(text, {
+    x: x + 10 * Math.cos(turn) - baseline * Math.sin(turn),
+    y: y + 10 * Math.sin(turn) + baseline * Math.cos(turn),
+    size,
+    font,
+    color,
+    opacity: 0.85,
+    rotate: degrees(angle),
+  });
+}
+
 export async function buildInvoicePdf(view: InvoiceView, labels: PdfLabels, style: PdfStyle): Promise<Uint8Array> {
+  const [pageWidth, pageHeight] = paperSizes[style.paper];
+  const contentWidth = pageWidth - margin * 2;
   const pdf = await PDFDocument.create();
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -383,9 +516,9 @@ export async function buildInvoicePdf(view: InvoiceView, labels: PdfLabels, styl
 
   const metaX = pageWidth - margin - 175;
   let metaY = y;
-  for (const date of view.dates) {
-    write(print(date.label), metaX, metaY, 8.5, bold, muted);
-    writeRight(print(date.value), pageWidth - margin, metaY, 9.5, regular, ink);
+  for (const detail of view.details) {
+    write(print(detail.label), metaX, metaY, 8.5, bold, muted);
+    writeRight(print(detail.value), pageWidth - margin, metaY, 9.5, regular, ink);
     metaY -= 16;
   }
 
@@ -427,6 +560,7 @@ export async function buildInvoicePdf(view: InvoiceView, labels: PdfLabels, styl
   y -= 14;
   const boxWidth = 215;
   const boxX = pageWidth - margin - boxWidth;
+  if (view.stamp) drawStamp(page, print(view.stamp.label.toLocaleUpperCase(style.locale)), margin + 6, y - 44, bold, stampColors[view.stamp.tone]);
 
   const summaryRow = (label: string, value: string, strong: boolean) => {
     const font = strong ? bold : regular;

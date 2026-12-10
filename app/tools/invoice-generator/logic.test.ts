@@ -1,18 +1,25 @@
+import { PDFDocument } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
   blankParty,
   buildInvoicePdf,
   documentLocale,
   documentText,
+  draftStarted,
   emptySettings,
+  endDateOf,
   formatDate,
+  freshDraft,
   type InvoiceInput,
   invoiceView,
   nextNumber,
+  readDraft,
   readSettings,
   standardTax,
   startingCurrency,
+  startingPaper,
   totalsOf,
 } from "./logic";
 
@@ -22,6 +29,8 @@ const viewLabels = {
   validUntil: "Válida hasta",
   dueDate: "Vencimiento",
   tax: "Impuesto",
+  reference: "Referencia",
+  stamps: { none: "Sin sello", paid: "Pagado", pending: "Pendiente", void: "Anulado" },
 };
 
 const pdfLabels = {
@@ -50,6 +59,8 @@ const input: InvoiceInput = {
     { description: "Horas de ajuste", quantity: 1.5, unitPrice: 40 },
   ],
   notes: "Transferencia a la cuenta ES12 3456 7890.",
+  reference: "",
+  stamp: "none",
 };
 
 async function readPdf(bytes: Uint8Array) {
@@ -77,6 +88,7 @@ describe("readSettings", () => {
       taxes: { EUR: { name: "IVA", rate: "21" } },
       notes: { invoice: "Pago a 30 días" },
       last: { invoice: "FAC-0007" },
+      paper: "letter",
     });
     expect(saved).toEqual({
       kind: "invoice",
@@ -86,7 +98,64 @@ describe("readSettings", () => {
       taxes: { EUR: { name: "IVA", rate: "21" } },
       notes: { invoice: "Pago a 30 días" },
       last: { invoice: "FAC-0007" },
+      paper: "letter",
     });
+    expect(readSettings({ paper: "a5" }).paper).toBeNull();
+  });
+});
+
+describe("readDraft", () => {
+  it("keeps the document in progress and repairs what does not fit", () => {
+    const draft = readDraft({
+      number: "FAC-0009",
+      issueDate: "2026-12-01",
+      term: 30,
+      endDate: "mañana",
+      reference: "OC-118",
+      stamp: "paid",
+      client: { name: "Óptica Peña", taxId: 7, contact: "" },
+      lines: [{ id: "a", description: "Logo", quantity: "2", unitPrice: "150" }, { id: "a", description: "Copia" }, "x"],
+    });
+    expect(draft).toEqual({
+      number: "FAC-0009",
+      issueDate: "2026-12-01",
+      term: 30,
+      endDate: "",
+      reference: "OC-118",
+      stamp: "paid",
+      client: { name: "Óptica Peña", taxId: "", contact: "" },
+      lines: [
+        { id: "a", description: "Logo", quantity: "2", unitPrice: "150" },
+        { id: "line-1", description: "Copia", quantity: "1", unitPrice: "" },
+        { id: "line-2", description: "", quantity: "1", unitPrice: "" },
+      ],
+    });
+    expect(readDraft({ term: 31, stamp: "lost", lines: [] })).toEqual(freshDraft());
+    expect(readDraft(null)).toEqual(freshDraft());
+  });
+
+  it("knows when a document was started", () => {
+    expect(draftStarted(freshDraft())).toBe(false);
+    expect(draftStarted({ ...freshDraft(), reference: "OC-1" })).toBe(true);
+    expect(draftStarted({ ...freshDraft(), lines: [{ id: "a", description: "", quantity: "1", unitPrice: "20" }] })).toBe(true);
+  });
+});
+
+describe("dates and paper", () => {
+  it("counts the term from the issue date or keeps the date picked", () => {
+    expect(endDateOf("none", "2026-12-10", "2026-12-31")).toBe("");
+    expect(endDateOf(30, "2026-12-10", "")).toBe("2027-01-09");
+    expect(endDateOf(15, "2028-02-20", "")).toBe("2028-03-06");
+    expect(endDateOf("date", "2026-12-10", "2026-12-31")).toBe("2026-12-31");
+    expect(addDays("", 7)).toBe("");
+  });
+
+  it("starts on Letter where that is the usual paper", () => {
+    expect(startingPaper("es-MX")).toBe("letter");
+    expect(startingPaper("en-US")).toBe("letter");
+    expect(startingPaper("es-PE")).toBe("a4");
+    expect(startingPaper("pt-BR")).toBe("a4");
+    expect(startingPaper("es")).toBe("a4");
   });
 });
 
@@ -156,7 +225,7 @@ describe("invoiceView", () => {
   it("formats every figure and date for the document's locale", () => {
     const view = invoiceView(input, viewLabels, "es-ES");
     expect(view.title).toBe("Factura");
-    expect(view.dates).toEqual([
+    expect(view.details).toEqual([
       { label: "Fecha", value: "7 de diciembre de 2026" },
       { label: "Vencimiento", value: "22 de diciembre de 2026" },
     ]);
@@ -171,14 +240,23 @@ describe("invoiceView", () => {
 
   it("names the second date by document type and leaves out what is empty", () => {
     const quote = invoiceView({ ...input, kind: "quote", tax: { name: "", rate: 7.5 } }, viewLabels, "es-PE");
-    expect(quote.dates.map((date) => date.label)).toEqual(["Fecha", "Válida hasta"]);
+    expect(quote.details.map((detail) => detail.label)).toEqual(["Fecha", "Válida hasta"]);
     expect(quote.tax?.label).toBe("Impuesto (7.5%)");
     const receipt = invoiceView({ ...input, kind: "receipt", client: blankParty, tax: { name: "IVA", rate: 0 }, notes: "  " }, viewLabels, "es-PE");
-    expect(receipt.dates.map((date) => date.label)).toEqual(["Fecha"]);
+    expect(receipt.details.map((detail) => detail.label)).toEqual(["Fecha"]);
     expect(receipt.client).toBeNull();
     expect(receipt.tax).toBeNull();
     expect(receipt.notes).toBe("");
     expect(invoiceView({ ...input, tax: { name: "IVA", rate: 140 } }, viewLabels, "es-ES").tax).toBeNull();
+  });
+
+  it("adds the reference and the stamp, never a stamp on a quote", () => {
+    const view = invoiceView({ ...input, reference: " OC-118 ", stamp: "paid" }, viewLabels, "es-ES");
+    expect(view.details.at(-1)).toEqual({ label: "Referencia", value: "OC-118" });
+    expect(view.stamp).toEqual({ label: "Pagado", tone: "paid" });
+    expect(documentText(view)).toContain("OC-118");
+    expect(invoiceView({ ...input, kind: "quote", stamp: "paid" }, viewLabels, "es-ES").stamp).toBeNull();
+    expect(invoiceView({ ...input, stamp: "none" }, viewLabels, "es-ES").stamp).toBeNull();
   });
 
   it("collects the text a person typed", () => {
@@ -192,7 +270,7 @@ describe("invoiceView", () => {
 describe("buildInvoicePdf", () => {
   it("writes the euro sign, the dates and the tax as shown on screen", async () => {
     const view = invoiceView(input, viewLabels, "es-ES");
-    const pdf = await readPdf(await buildInvoicePdf(view, pdfLabels, { accent: "#1d4ed8", logo: null, locale: "es-ES" }));
+    const pdf = await readPdf(await buildInvoicePdf(view, pdfLabels, { accent: "#1d4ed8", logo: null, locale: "es-ES", paper: "a4" }));
     expect(pdf.pages).toBe(1);
     expect(pdf.info.Title).toBe("Factura FAC-0007");
     expect(pdf.info.Language).toBe("es-ES");
@@ -206,12 +284,23 @@ describe("buildInvoicePdf", () => {
     const logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
     const lines = Array.from({ length: 60 }, (_, index) => ({ description: `Servicio ${index + 1}`, quantity: 1, unitPrice: 10 }));
     const view = invoiceView({ ...input, currency: "PEN", lines }, viewLabels, "es-PE");
-    const bytes = await buildInvoicePdf(view, pdfLabels, { accent: "#000000", logo, locale: "es-PE" });
+    const bytes = await buildInvoicePdf(view, pdfLabels, { accent: "#000000", logo, locale: "es-PE", paper: "a4" });
     const pdf = await readPdf(bytes);
     expect(pdf.pages).toBe(3);
     expect(pdf.text.match(/Descripción/g)?.length).toBe(3);
     expect(pdf.text).toContain("Servicio 60");
     expect(pdf.text).toContain("S/ 600.00");
     expect(new TextDecoder("latin1").decode(bytes)).toContain("/Subtype /Image");
+  });
+
+  it("uses the paper picked and prints the stamp and the reference", async () => {
+    const view = invoiceView({ ...input, reference: "OC-118", stamp: "void" }, viewLabels, "es-ES");
+    const bytes = await buildInvoicePdf(view, pdfLabels, { accent: "#1d4ed8", logo: null, locale: "es-ES", paper: "letter" });
+    const document = await PDFDocument.load(bytes);
+    expect(document.getPage(0).getSize()).toEqual({ width: 612, height: 792 });
+    const pdf = await readPdf(bytes);
+    expect(pdf.text).toContain("ANULADO");
+    expect(pdf.text).toContain("Referencia");
+    expect(pdf.text).toContain("OC-118");
   });
 });

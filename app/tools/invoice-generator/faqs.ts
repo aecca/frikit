@@ -21,7 +21,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "¿Dónde se guardan mis datos y mi logo?",
       answer:
-        "Solo en este navegador, sin cuenta: tus datos de emisor, logo, moneda, impuesto, notas y numeración quedan para la próxima vez. Los datos del cliente y los conceptos no se guardan, y nada se envía a un servidor. Bórralos con «Borrar datos guardados».",
+        "Solo en este navegador, sin cuenta: tus datos de emisor, logo, moneda, impuesto, notas y numeración quedan para la próxima vez. El documento en curso, con su cliente y sus conceptos, también queda hasta que empiezas uno nuevo. Nada se envía a un servidor. Bórralos con «Borrar datos guardados».",
     },
   ],
   pt: [
@@ -43,7 +43,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Onde ficam salvos meus dados e meu logo?",
       answer:
-        "Só neste navegador, sem conta: seus dados de emissor, logo, moeda, imposto, observações e numeração ficam para a próxima vez. Os dados do cliente e os itens não são salvos, e nada é enviado a um servidor. Apague com «Apagar dados salvos».",
+        "Só neste navegador, sem conta: seus dados de emissor, logo, moeda, imposto, observações e numeração ficam para a próxima vez. O documento em andamento, com cliente e itens, também fica até você começar outro. Nada é enviado a um servidor. Apague com «Apagar dados salvos».",
     },
   ],
   en: [
@@ -65,7 +65,7 @@ export const faqs: Record<Lang, FaqItem[]> = {
     {
       question: "Where are my details and logo saved?",
       answer:
-        "Only in this browser, with no account: your “From” details, logo, currency, tax, notes and numbering stay for next time. Client details and line items aren't saved, and nothing is sent to a server. Delete them with “Clear saved data”.",
+        "Only in this browser, with no account: your “From” details, logo, currency, tax, notes and numbering stay for next time. The current document, with its client and line items, also stays until you start a new one. Nothing is sent to a server. Delete them with “Clear saved data”.",
     },
   ],
 };
