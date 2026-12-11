@@ -5,5 +5,5 @@ export const tool = {
   category: "calculators",
   icon: "credit-card",
   slug: { es: "pago-minimo-tarjeta", pt: "pagamento-minimo-cartao", en: "credit-card-minimum-payment" },
-  countries: ["MX", "PE"],
+  countries: ["MX", "PE", "other"],
 } satisfies ToolInfo;

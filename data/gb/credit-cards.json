@@ -1,0 +1,15 @@
+{
+  "minimumPayment": [
+    {
+      "value": { "balanceShare": 1, "floor": 5 },
+      "from": "2011-04-01",
+      "source": [
+        "https://www.fca.org.uk/your-fca/documents/market-studies/ms14-6-2-ccms-interim-report-annex-2",
+        "https://www.fca.org.uk/publication/research/research-note-helping-credit-card-users-repay-their-debt-summary-experimental-research.pdf",
+        "https://handbook.fca.org.uk/handbook/concapp1/concapp1s2"
+      ],
+      "checked": "2026-12-11",
+      "note": "FCA Credit Card Market Study, Annex 2: cards taken out since 1 April 2011 ask at least the interest, fees and charges plus 1% of the balance. FCA research note (2018): or £5, whichever is larger. Each card's summary box gives its own rule. The APR is a yearly compounded rate (CONC App 1.2.6)."
+    }
+  ]
+}

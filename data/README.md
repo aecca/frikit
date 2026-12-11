@@ -13,7 +13,7 @@ The legal values behind frikit's country tools: public holidays, VAT rates, inco
 | `vat.json` | Standard VAT rate | ar, bo, cl, co, cr, do, ec, es, gt, hn, mx, ni, pa, pe, pt, py, sv, uy, ve |
 | `income-tax.json` | Withholding tables and tax units | ar, br, cl, co, ec, mx, pe, uy |
 | `labor.json` | Minimum wage, contributions and benefits | ar, br, cl, co, ec, mx, pe, uy |
-| `credit-cards.json` | Minimum payment rules | mx, pe |
+| `credit-cards.json` | Minimum payment rules | gb, mx, pe, us |
 | `tax-calendar.json` | Monthly due dates by the last digit of the RUC | pe |
 | `procedures.json` | File formats and size limits of online procedures | ar, br, cl, co, mx, pe, us |
 

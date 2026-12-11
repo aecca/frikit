@@ -14,7 +14,7 @@ describe("calculate_credit_card_minimum_payment", () => {
   it("is one read-only tool that needs the country, the debt and the rate", () => {
     expect(agentTools("es").map((tool) => tool.name)).toEqual(["calculate_credit_card_minimum_payment"]);
     expect(minimum.readOnly).toBe(true);
-    expect(minimum.input).toMatchObject({ type: "object", required: ["country", "balance", "annualRate"], properties: { country: { enum: ["MX", "PE"] } } });
+    expect(minimum.input).toMatchObject({ type: "object", required: ["country", "balance", "annualRate"], properties: { country: { enum: ["MX", "PE", "GB", "US"] } } });
   });
 
   it("works out a Mexican minimum and how long each plan takes", () => {
@@ -38,8 +38,26 @@ describe("calculate_credit_card_minimum_payment", () => {
     expect(run({ country: "PE", balance: 600, annualRate: 75 })).toMatchObject({ minimumPayment: { principal: 30, rule: "floor" } });
   });
 
+  it("adds 1% of the debt to the interest in the United Kingdom and the United States", () => {
+    expect(run({ country: "GB", balance: 3000, annualRate: 25 })).toMatchObject({
+      country: "GB",
+      minimumPayment: { interest: 56.31, vat: 0, principal: 30, amount: 86.31, rule: "percent" },
+      plans: [{ plan: "minimum", months: 341, interest: 5414.86 }, { plan: "double", months: 94 }, { plan: "five" }],
+    });
+    expect(run({ country: "GB", balance: 150, annualRate: 25 })).toMatchObject({ minimumPayment: { amount: 5, rule: "lowest" } });
+    expect(run({ country: "US", balance: 5000, annualRate: 22 })).toMatchObject({
+      minimumPayment: { interest: 91.67, principal: 50, amount: 141.67, rule: "percent" },
+      plans: [{ plan: "minimum", months: 230, interest: 8099.7 }, {}, {}],
+    });
+  });
+
+  it("follows the card's own terms when they differ", () => {
+    expect(run({ country: "US", balance: 5000, annualRate: 22, percentOfBalance: 2 })).toMatchObject({ minimumPayment: { principal: 100, amount: 191.67 } });
+    expect(run({ country: "US", balance: 5000, annualRate: 22, lowestPayment: 40 })).toMatchObject({ plans: [{ plan: "minimum", months: 184 }, {}, {}] });
+  });
+
   it("gives what the page shows for the same details", () => {
-    const card: Card = { country: "MX", balance: 12345.67, rate: 0.6299, limit: 80000, factor: 24 };
+    const card: Card = { country: "MX", balance: 12345.67, rate: 0.6299, limit: 80000, factor: 24, share: 0, floor: 0 };
     const page = minimumFor(card, card.balance);
     const fixed = payOff(card, { fixed: 1500 });
     expect(run({ country: "MX", balance: 12345.67, annualRate: 62.99, creditLimit: 80000, fixedPayment: 1500 })).toMatchObject({
@@ -59,13 +77,16 @@ describe("calculate_credit_card_minimum_payment", () => {
   });
 
   it("explains what to fix when the input is wrong", () => {
-    expect(run({ balance: 20000, annualRate: 45 })).toEqual({ error: "Set country to one of MX, PE." });
+    expect(run({ balance: 20000, annualRate: 45 })).toEqual({ error: "Set country to one of MX, PE, GB, US." });
     expect(run({ ...mexico, balance: 0 })).toEqual({ error: "Send balance as a number over 0, like 20000." });
     expect(run({ country: "MX", balance: 20000, annualRate: 45 })).toEqual({
       error: "Send creditLimit as a number from 0 to under 1,000,000,000, like 50000.",
     });
     expect(run({ ...mexico, creditLimit: 0 })).toEqual({ error: "Send creditLimit as a number over 0, like 50000: Mexican cards need it." });
     expect(run({ country: "PE", balance: 5000, annualRate: 75, factor: 0.5 })).toEqual({ error: "Send factor as a number from 1 up, like 24, or leave it out." });
+    expect(run({ country: "GB", balance: 3000, annualRate: 25, lowestPayment: -5 })).toEqual({
+      error: "Send lowestPayment as a number from 0 to under 1,000,000,000, like 5, or leave it out.",
+    });
     expect(run({ ...mexico, fixedPayment: 1000 })).toEqual({ error: "Send fixedPayment of at least the first minimum payment, 1170, or leave it out." });
   });
 });

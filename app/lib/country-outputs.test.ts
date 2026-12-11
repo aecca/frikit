@@ -273,10 +273,10 @@ function cardLines() {
   for (const country of cardCountries) {
     for (const rate of [0.45, 0.9]) {
       for (const balance of [0, 20, 300, 1000, 5000, 50000]) {
-        lines.push(line(`minimum ${country} ${rate} ${balance}`, minimumFor({ country, balance, rate, limit: 20000, factor: 24 }, balance)));
+        lines.push(line(`minimum ${country} ${rate} ${balance}`, minimumFor({ country, balance, rate, limit: 20000, factor: 24, share: 0.01, floor: 25 }, balance)));
       }
       for (const plan of plans) {
-        lines.push(line(`payoff ${country} ${rate} ${JSON.stringify(plan)}`, payOff({ country, balance: 12000, rate, limit: 30000, factor: 24 }, plan)));
+        lines.push(line(`payoff ${country} ${rate} ${JSON.stringify(plan)}`, payOff({ country, balance: 12000, rate, limit: 30000, factor: 24, share: 0.01, floor: 25 }, plan)));
       }
     }
   }

@@ -79,7 +79,7 @@ export const countryScript = `(function(){var s=null,c="";try{s=${keptScript}.ge
 
 export function shownIn(tool: Pick<ToolInfo, "countries">, view: View) {
   if (!tool.countries || view === "any") return true;
-  return view !== "other" && tool.countries.includes(view);
+  return tool.countries.includes(view);
 }
 
 function isView(value: string | undefined): value is View {

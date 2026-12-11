@@ -384,6 +384,7 @@ export const dataFiles = {
   }),
   "ec/vat.json": vatFile,
   "es/vat.json": vatFile,
+  "gb/credit-cards.json": object({ minimumPayment: history(object({ balanceShare: number, floor: number })) }),
   "gt/vat.json": vatFile,
   "hn/vat.json": vatFile,
   "mx/credit-cards.json": object({ minimumPayment: history(object({ balanceShare: number, limitShare: number })) }),
@@ -438,6 +439,7 @@ export const dataFiles = {
   "pt/vat.json": vatFile,
   "py/vat.json": vatFile,
   "sv/vat.json": vatFile,
+  "us/credit-cards.json": object({ minimumPayment: history(object({ balanceShare: number, floor: number })) }),
   "us/procedures.json": proceduresFile,
   "uy/holidays.json": holidaysFile,
   "uy/income-tax.json": object({

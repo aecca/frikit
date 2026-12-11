@@ -1,0 +1,14 @@
+{
+  "minimumPayment": [
+    {
+      "value": { "balanceShare": 1, "floor": 25 },
+      "source": [
+        "https://www.federalreserve.gov/boarddocs/srletters/2003/SR0301a1.pdf",
+        "https://files.consumerfinance.gov/f/201512_cfpb_report-the-consumer-credit-card-market.pdf",
+        "https://www.consumerfinance.gov/rules-policy/regulations/1026/14/"
+      ],
+      "checked": "2026-12-11",
+      "note": "No federal formula: the 2003 interagency guidance asks for minimum payments that pay off the balance over a reasonable period. CFPB, The Consumer Credit Card Market (2015), pages 130 and 131: large issuers add the interest to a share of the balance, almost always 1%, and the most common floor is $25. Each card's agreement gives its own rule. The APR is the monthly rate times 12 (Regulation Z, 12 CFR 1026.14(b))."
+    }
+  ]
+}

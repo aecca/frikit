@@ -22,7 +22,7 @@ export type ToolInfo = {
   input?: FileKind | FileKind[];
   output?: FileKind;
   layout?: "workspace";
-  countries?: readonly Country[];
+  countries?: readonly (Country | "other")[];
   internet?: "always" | "first-use";
   sample?: Sample;
 };

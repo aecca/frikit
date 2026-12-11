@@ -93,6 +93,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
   const texts = messages.tools[tool.id];
   const landing = loaderData.landing ? messages.landings[loaderData.landing] : undefined;
   const heading = landing ?? texts;
+  const home = tool.countries?.length === 1 && tool.countries[0] !== "other" ? tool.countries[0] : undefined;
   const group = groups.find((item) => item.category === tool.category);
   const related = relatedTools(tool);
   const next = useMemo(() => nextTools(tool), [tool]);
@@ -172,7 +173,7 @@ export default function ToolPage({ loaderData }: Route.ComponentProps) {
           )
         }
       >
-        {!embedded && tool.countries?.length === 1 && <CountryLink country={tool.countries[0]} />}
+        {!embedded && home && <CountryLink country={home} />}
         <h1 className="min-w-0 truncate text-[15px] font-medium">{heading.name}</h1>
         <p className="min-w-0 flex-1 truncate text-[13.5px] text-muted-foreground max-lg:hidden group-has-[[data-canvas-bar]]/page-bar:hidden">{heading.description}</p>
       </PageBar>

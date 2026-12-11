@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type Card, minimumFor, payOff } from "./logic";
+import { type Card, countryFromLanguages, minimumFor, monthlyRate, payOff } from "./logic";
 
-const mexico: Card = { country: "MX", balance: 20000, rate: 0.45, limit: 50000, factor: 24 };
-const peru: Card = { country: "PE", balance: 5000, rate: 0.75, limit: 0, factor: 24 };
+const mexico: Card = { country: "MX", balance: 20000, rate: 0.45, limit: 50000, factor: 24, share: 0, floor: 0 };
+const peru: Card = { country: "PE", balance: 5000, rate: 0.75, limit: 0, factor: 24, share: 0, floor: 0 };
+const britain: Card = { country: "GB", balance: 3000, rate: 0.25, limit: 0, factor: 24, share: 0.01, floor: 5 };
+const unitedStates: Card = { country: "US", balance: 5000, rate: 0.22, limit: 0, factor: 24, share: 0.01, floor: 25 };
 
 describe("minimumFor in Mexico", () => {
   it("adds 1.5% of the debt to the interest and its VAT", () => {
@@ -32,6 +34,52 @@ describe("minimumFor in Peru", () => {
   });
 });
 
+describe("minimumFor in the United Kingdom", () => {
+  it("compounds the APR into a monthly rate", () => {
+    expect(monthlyRate(britain)).toBeCloseTo(0.018769, 6);
+  });
+
+  it("adds 1% of the debt to the interest", () => {
+    expect(minimumFor(britain, 3000)).toEqual({ interest: 56.31, vat: 0, capital: 30, amount: 86.31, owed: 3056.31, rule: "percent" });
+  });
+
+  it("never asks less than the card's lowest payment", () => {
+    expect(minimumFor(britain, 150)).toMatchObject({ interest: 2.82, capital: 2.18, amount: 5, rule: "lowest" });
+  });
+
+  it("asks the whole debt when it is below the lowest payment", () => {
+    expect(minimumFor(britain, 4)).toMatchObject({ amount: 4.08, owed: 4.08, rule: "all" });
+  });
+});
+
+describe("minimumFor in the United States", () => {
+  it("divides the APR by 12", () => {
+    expect(monthlyRate(unitedStates)).toBe(0.22 / 12);
+  });
+
+  it("adds 1% of the debt to the interest", () => {
+    expect(minimumFor(unitedStates, 5000)).toEqual({ interest: 91.67, vat: 0, capital: 50, amount: 141.67, owed: 5091.67, rule: "percent" });
+  });
+
+  it("never asks less than $25", () => {
+    expect(minimumFor(unitedStates, 800)).toMatchObject({ interest: 14.67, capital: 10.33, amount: 25, rule: "lowest" });
+  });
+});
+
+describe("countryFromLanguages", () => {
+  it("takes the first language with a country the calculator knows", () => {
+    expect(countryFromLanguages(["en-GB", "en"], "en")).toBe("GB");
+    expect(countryFromLanguages(["es-US"], "es")).toBe("US");
+    expect(countryFromLanguages(["und-PE", "en-US"], "en")).toBe("PE");
+  });
+
+  it("falls back on the page language", () => {
+    expect(countryFromLanguages(["es-419", "de-DE"], "es")).toBe("MX");
+    expect(countryFromLanguages([], "pt")).toBe("MX");
+    expect(countryFromLanguages([], "en")).toBe("US");
+  });
+});
+
 describe("payOff", () => {
   it("takes years when paying only the Mexican minimum", () => {
     expect(payOff(mexico, { times: 1 })).toEqual({ months: 74, interest: 36309.9, paid: 56309.9, first: 1170, ended: true });
@@ -52,8 +100,23 @@ describe("payOff", () => {
     expect(payOff(peru, { fixed: 600 })).toMatchObject({ months: 11, interest: 1527.26 });
   });
 
+  it("takes about 25 years to clear £2,000 at 26% paying the UK minimum", () => {
+    expect(payOff({ ...britain, balance: 2000, rate: 0.26 }, { times: 1 })).toMatchObject({ months: 302, interest: 3669.76, first: 58.89, ended: true });
+  });
+
+  it("follows the UK and US minimums to the end", () => {
+    expect(payOff(britain, { times: 1 })).toEqual({ months: 341, interest: 5414.86, paid: 8414.86, first: 86.31, ended: true });
+    expect(payOff(britain, { times: 2 })).toMatchObject({ months: 94, interest: 1406.73 });
+    expect(payOff(unitedStates, { times: 1 })).toEqual({ months: 230, interest: 8099.7, paid: 13099.7, first: 141.67, ended: true });
+    expect(payOff(unitedStates, { fixed: 300 })).toMatchObject({ months: 21, interest: 1021.61 });
+  });
+
+  it("ends sooner with a higher lowest payment", () => {
+    expect(payOff({ ...unitedStates, floor: 40 }, { times: 1 })).toMatchObject({ months: 184, interest: 7459.63 });
+  });
+
   it("pays the debt plus the interest in total", () => {
-    for (const card of [mexico, peru]) {
+    for (const card of [mexico, peru, britain, unitedStates]) {
       const result = payOff(card, { times: 1 });
       expect(result.paid).toBeCloseTo(card.balance + result.interest, 2);
     }

@@ -4,13 +4,27 @@ import { Breakdown, ResultCard, readAmount, usePayFormats } from "~/components/p
 import { CountrySelect } from "~/components/country-select";
 import { Label } from "~/components/ui/label";
 import { useMessages } from "~/i18n/context";
-import { useBrowserValue } from "~/lib/browser";
-import { visitorCountry } from "~/lib/country";
+import { useLanguagesValue } from "~/lib/browser";
+import { withVisitorRegion } from "~/lib/country";
 import { useLinkState } from "~/lib/link-state";
 import { useNumberLocale } from "~/lib/numbers";
 import type { Lang } from "~/lib/paths";
 import { type Form, formFrom, linkFields, linkValues, samples } from "./link";
-import { type Card, comparisonFactor, type Country, countries, minimumFor, type Payoff, paces, payOff, payOffAt } from "./logic";
+import {
+  type Card,
+  comparisonFactor,
+  type Country,
+  countries,
+  countryFromLanguages,
+  hasTerms,
+  type Minimum,
+  minimumFor,
+  type Payoff,
+  paces,
+  payOff,
+  payOffAt,
+  usualTerms,
+} from "./logic";
 
 export type Texts = {
   country: string;
@@ -22,6 +36,9 @@ export type Texts = {
   factor: string;
   factorHint: string;
   factorLow: string;
+  share: string;
+  floor: string;
+  termsHint: (share: string, floor: string) => string;
   fixed: string;
   fixedHint: string;
   missing: Record<Country, string>;
@@ -41,17 +58,20 @@ export type Texts = {
   years: (count: number) => string;
   months: (count: number) => string;
   never: string;
-  rules: { balance: string; limit: string; factor: (factor: string) => string; floor: string; all: string };
+  rules: {
+    balance: string;
+    limit: string;
+    factor: (factor: string) => string;
+    floor: string;
+    percent: (share: string) => string;
+    lowest: (amount: string) => string;
+    all: string;
+  };
   assumptions: string;
   vatNote: string;
 };
 
-const prefixes: Record<Country, string> = { MX: "$", PE: "S/ " };
-
-function detectedCountry(): Country {
-  const country = visitorCountry();
-  return countries.find((item) => item === country) ?? "MX";
-}
+const prefixes: Record<Country, string> = { MX: "$", PE: "S/ ", GB: "£", US: "$" };
 
 function Hint({ id, children }: { id: string; children: string }) {
   return (
@@ -65,7 +85,7 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
   const t = useMessages().tools["minimum-payment-calculator"].ui;
   const id = useId();
   const locale = useNumberLocale(lang);
-  const detected = useBrowserValue(detectedCountry, "MX");
+  const detected = useLanguagesValue((languages) => countryFromLanguages(withVisitorRegion(languages), lang), countryFromLanguages([], lang));
   const [chosen, setChosen] = useState<Country | null>(null);
   const country = chosen ?? detected;
   const format = usePayFormats(lang, locale, prefixes[country]);
@@ -79,7 +99,7 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
     values: linkValues(country, form),
     defaults: linkValues(detected, samples[detected]),
     apply: (found) => {
-      const linked = found.country ?? detectedCountry();
+      const linked = found.country ?? countryFromLanguages(withVisitorRegion(navigator.languages), lang);
       setChosen(found.country ?? null);
       setForms({ ...samples, [linked]: formFrom(found, linked) });
     },
@@ -87,17 +107,35 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
   const set = (change: Partial<Form>) => setForms((current) => ({ ...current, [country]: { ...current[country], ...change } }));
 
   const mexico = country === "MX";
+  const peru = country === "PE";
+  const terms = hasTerms(country) ? usualTerms[country] : null;
   const balance = readAmount(form.balance, locale);
   const rate = readAmount(form.rate, locale);
   const limit = readAmount(form.limit, locale);
   const factor = readAmount(form.factor, locale);
+  const share = readAmount(form.share, locale);
+  const floor = readAmount(form.floor, locale);
   const fixed = readAmount(form.fixed, locale);
-  const invalid = [balance, rate, fixed, mexico ? limit : factor].some((reading) => reading.invalid);
-  const factorLow = !mexico && factor.value !== null && factor.value < 1;
+  const own = mexico ? [limit] : peru ? [factor] : [share, floor];
+  const ownIds = mexico ? [`${id}-limit`] : peru ? [`${id}-factor`] : [`${id}-share`, `${id}-floor`];
+  const invalid = [balance, rate, fixed, ...own].some((reading) => reading.invalid);
+  const factorLow = peru && factor.value !== null && factor.value < 1;
   const ready =
-    !invalid && !factorLow && Boolean(balance.value) && rate.value !== null && (mexico ? Boolean(limit.value) : factor.value !== null);
+    !invalid &&
+    !factorLow &&
+    Boolean(balance.value) &&
+    rate.value !== null &&
+    (mexico ? Boolean(limit.value) : own.every((reading) => reading.value !== null));
   const card: Card | null = ready
-    ? { country, balance: balance.value ?? 0, rate: (rate.value ?? 0) / 100, limit: limit.value ?? 0, factor: factor.value ?? comparisonFactor }
+    ? {
+        country,
+        balance: balance.value ?? 0,
+        rate: (rate.value ?? 0) / 100,
+        limit: limit.value ?? 0,
+        factor: factor.value ?? comparisonFactor,
+        share: (share.value ?? 0) / 100,
+        floor: floor.value ?? 0,
+      }
     : null;
   const first = card ? minimumFor(card, card.balance) : null;
   const low = first !== null && fixed.value !== null && fixed.value > 0 && fixed.value < first.amount;
@@ -124,13 +162,18 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
         { label: t.minimum, value: first.amount, strong: true },
       ]
     : [];
-  const rule = first
-    ? first.rule === "factor"
-      ? t.rules.factor(format.number(factor.value ?? comparisonFactor))
-      : t.rules[first.rule]
-    : "";
-  const notes = first ? [rule, t.assumptions, ...(mexico ? [t.vatNote] : [])] : [];
-  const countryItems = countries.map((value) => ({ value, label: regions.of(value) ?? value }));
+  function explain(minimum: Minimum) {
+    if (minimum.rule === "factor") return t.rules.factor(format.number(factor.value ?? comparisonFactor));
+    if (minimum.rule === "percent") return t.rules.percent(format.number(share.value ?? 0));
+    if (minimum.rule === "lowest") return t.rules.lowest(format.money(minimum.amount));
+    return t.rules[minimum.rule];
+  }
+
+  const notes = first ? [explain(first), t.assumptions, ...(mexico ? [t.vatNote] : [])] : [];
+  const countryItems = useMemo(
+    () => countries.map((value) => ({ value, label: regions.of(value) ?? value })).sort((a, b) => a.label.localeCompare(b.label, lang)),
+    [regions, lang],
+  );
 
   return (
     <div className="grid gap-10 md:grid-cols-2 md:gap-12">
@@ -175,6 +218,34 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
               className="w-full text-left"
             />
           </div>
+        ) : terms ? (
+          <div className="grid gap-2">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor={`${id}-share`}>{t.share}</Label>
+                <NumberField
+                  id={`${id}-share`}
+                  value={form.share}
+                  onChange={(value) => set({ share: value })}
+                  aria-invalid={share.invalid || undefined}
+                  aria-describedby={share.invalid ? `${id}-problem ${id}-terms-hint` : `${id}-terms-hint`}
+                  className="w-full text-left"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`${id}-floor`}>{t.floor}</Label>
+                <NumberField
+                  id={`${id}-floor`}
+                  value={form.floor}
+                  onChange={(value) => set({ floor: value })}
+                  aria-invalid={floor.invalid || undefined}
+                  aria-describedby={floor.invalid ? `${id}-problem ${id}-terms-hint` : `${id}-terms-hint`}
+                  className="w-full text-left"
+                />
+              </div>
+            </div>
+            <Hint id={`${id}-terms-hint`}>{t.termsHint(format.number(terms.share), format.plain(terms.floor))}</Hint>
+          </div>
         ) : (
           <div className="grid gap-2">
             <Label htmlFor={`${id}-factor`}>{t.factor}</Label>
@@ -206,7 +277,7 @@ export default function MinimumPaymentCalculator({ lang }: { lang: Lang }) {
         label={t.result}
         value={first?.amount ?? null}
         shown={first ? format.money(first.amount) : ""}
-        inputs={`${id}-balance ${id}-rate ${mexico ? `${id}-limit` : `${id}-factor`} ${id}-fixed`}
+        inputs={[`${id}-balance`, `${id}-rate`, ...ownIds, `${id}-fixed`].join(" ")}
         problem={problem}
         problemId={`${id}-problem`}
         link={link}

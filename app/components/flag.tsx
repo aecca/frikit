@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-export const flagCountries = ["PE", "MX", "CO", "AR", "CL", "EC", "BR", "UY", "BO", "CR", "DO", "ES", "GT", "HN", "NI", "PA", "PT", "PY", "SV", "VE"] as const;
+export const flagCountries = ["PE", "MX", "CO", "AR", "CL", "EC", "BR", "UY", "BO", "CR", "DO", "ES", "GT", "HN", "NI", "PA", "PT", "PY", "SV", "VE", "GB", "US"] as const;
 
 export type FlagCountry = (typeof flagCountries)[number];
 
@@ -29,6 +29,10 @@ const venezuelaStars = [
   [18.22, 9.9],
   [18.95, 11.16],
 ];
+
+const unitedStatesStripes = [0, 2, 4, 6, 8, 10, 12];
+
+const unitedStatesStars = [2.2, 5.4, 8.6].flatMap((y) => [1.8, 4.6, 7.4, 10.2].map((x) => [x, y]));
 
 const star = "M5 2.1L5.68 4.07L7.76 4.1L6.09 5.36L6.7 7.35L5 6.15L3.3 7.35L3.91 5.36L2.24 4.1L4.32 4.07Z";
 
@@ -185,6 +189,27 @@ const art: Record<FlagCountry, ReactNode> = {
       {bands("#ffcc00", "#00247d", "#cf142b")}
       {venezuelaStars.map(([x, y]) => (
         <circle key={`${x}-${y}`} cx={x} cy={y} r="0.5" fill="#fff" />
+      ))}
+    </>
+  ),
+  GB: (
+    <>
+      <rect width="30" height="20" fill="#012169" />
+      <path d="M0 0L30 20M30 0L0 20" stroke="#fff" strokeWidth="4" />
+      <path d="M0 0L30 20M30 0L0 20" stroke="#c8102e" strokeWidth="1.3" />
+      <path d="M15 0V20M0 10H30" stroke="#fff" strokeWidth="6" />
+      <path d="M15 0V20M0 10H30" stroke="#c8102e" strokeWidth="3.6" />
+    </>
+  ),
+  US: (
+    <>
+      <rect width="30" height="20" fill="#fff" />
+      {unitedStatesStripes.map((stripe) => (
+        <rect key={stripe} y={(stripe * 20) / 13} width="30" height={20 / 13} fill="#b22234" />
+      ))}
+      <rect width="12" height={140 / 13} fill="#3c3b6e" />
+      {unitedStatesStars.map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="0.55" fill="#fff" />
       ))}
     </>
   ),

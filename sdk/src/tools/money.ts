@@ -79,7 +79,7 @@ export const moneyTools = [
           vat: number,
           principal: number,
           amount: number,
-          rule: { enum: ["balance", "limit", "factor", "floor", "all"] },
+          rule: { enum: ["balance", "limit", "factor", "floor", "percent", "lowest", "all"] },
         }),
         plans: list(
           object({
